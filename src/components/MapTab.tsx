@@ -9,7 +9,9 @@ import {
   HOSTILITY_NAMES,
   ITEMS,
   LOCATIONS,
+  LOCATION_IDS,
   STANCE_LABELS,
+  neighbors,
   activeCharacters,
   backpackSlotBreakdown,
   characterPowerBreakdown,
@@ -20,6 +22,7 @@ import {
   planRoute,
   riskLabel,
   simulateScavenge,
+  type DistrictId,
   type GameState,
   type ItemId,
   type LocationId,
@@ -27,10 +30,12 @@ import {
   type Stance,
   type WeaponChoice,
 } from '@kusatma/rules';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useLatest } from '../fx';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, LOCATION_MAP_META } from '../art';
 import type { Dispatch } from '../store';
 import { CityMap3DScene } from './CityMap3DScene';
+import { Drawer } from './Drawer';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section, Segmented } from './ui';
@@ -50,6 +55,21 @@ export function MapTab({
   onJumpToMultiplayer?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<LocationId>('apartment');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [hiddenDistrict, setHiddenDistrict] = useState<DistrictId | null>(null);
+  const shownHidden = useLatest(hiddenDistrict);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const closeHidden = useCallback(() => setHiddenDistrict(null), []);
+  const openLocation = (id: LocationId) => {
+    const district = LOCATIONS[id].district;
+    if (state.districts[district].fog === 'hidden') {
+      setHiddenDistrict(district);
+      return;
+    }
+    setHiddenDistrict(null);
+    setSelectedId(id);
+    setDrawerOpen(true);
+  };
   const journalist = hasActiveArchetype(state, 'journalist');
   const active = activeCharacters(state);
   const inv = state.inventory;
@@ -106,20 +126,20 @@ export function MapTab({
             : 'Şehrin çoğu sisin içinde: bir bölgeye ilk giden onu ve komşu yolları haritaya işler. Uzak hedefler daha zengin ama yolu uzun ve riskli; mahalleleri tutan fraksiyonlar da işini kolaylaştırır ya da zorlaştırır. Doğu yakası için köprü onarımı, kürek+levye ya da geçiş izni gerekir.'
         }
       >
-        <div className="city-recon-layout">
+        <div className="city-recon-layout single">
           <CityMap3DScene
             state={state}
             previous={previous ?? null}
             cityState={cityState}
             selectedId={selectedId}
-            onSelectLocation={(id) => {
-              if (state.districts[LOCATIONS[id].district].fog !== 'hidden') setSelectedId(id);
-            }}
+            onSelectLocation={openLocation}
+            onSelectHidden={(d) => setHiddenDistrict(d)}
             onSelectPlayerShelter={() => onJumpToMultiplayer?.()}
             onRepairBridge={() => dispatch({ type: 'clearBridge' })}
           />
 
-          <aside className="card location-inspector">
+          <Drawer open={drawerOpen} onClose={closeDrawer} label={selectedDef.name} className="loc-drawer">
+          <div className="location-inspector in-drawer">
             <div className="inspector-art">
               <img src={LOCATION_IMAGES[selectedId]} alt={selectedDef.name} />
               <span className="district-badge">{selectedMeta.district}</span>
@@ -339,7 +359,14 @@ export function MapTab({
                 })}
               </div>
             </div>
-          </aside>
+          </div>
+          </Drawer>
+
+          <Drawer open={!!hiddenDistrict} onClose={closeHidden} label="Bilinmeyen bölge" className="loc-drawer">
+            {shownHidden && (
+              <HiddenDistrictInfo state={state} district={shownHidden} onOpenLocation={openLocation} />
+            )}
+          </Drawer>
         </div>
       </Section>
 
@@ -382,7 +409,11 @@ export function MapTab({
             const fog = state.districts[def.district].fog;
             if (fog === 'hidden') {
               return (
-                <article key={loc.id} className="card location-card fogged">
+                <article
+                  key={loc.id}
+                  className="card location-card fogged"
+                  onClick={() => setHiddenDistrict(def.district)}
+                >
                   <div className="location-card-art">
                     <img src={LOCATION_IMAGES[loc.id]} alt="" loading="lazy" />
                   </div>
@@ -403,7 +434,7 @@ export function MapTab({
               <article
                 key={loc.id}
                 className={`card location-card ${selectedId === loc.id ? 'selected' : ''}`}
-                onClick={() => setSelectedId(loc.id)}
+                onClick={() => openLocation(loc.id)}
               >
                 <div className="location-card-art">
                   <img src={LOCATION_IMAGES[loc.id]} alt={def.name} loading="lazy" />
@@ -463,5 +494,58 @@ function RouteSummary({ state, locationId }: { state: GameState; locationId: Loc
         ? ` · düşman bölgeden geçiş: ${route.hostileTransit.map((d) => DISTRICTS[d].name).join(', ')}`
         : ''}
     </p>
+  );
+}
+
+/** Sisli (bilinmeyen) bir bölgeye tıklanınca: nasıl açılacağı ve komşu bilinen yerler. */
+function HiddenDistrictInfo({
+  state,
+  district,
+  onOpenLocation,
+}: {
+  state: GameState;
+  district: DistrictId;
+  onOpenLocation: (id: LocationId) => void;
+}) {
+  const known = neighbors(district).filter((n) => state.districts[n].fog !== 'hidden');
+  const gateways = LOCATION_IDS.filter((id) => known.includes(LOCATIONS[id].district));
+  return (
+    <div className="hidden-district">
+      <div className="hd-fog" aria-hidden="true">
+        ?
+      </div>
+      <h3>Bilinmeyen bölge</h3>
+      <p className="muted">
+        Bu mahalle hâlâ sisin içinde. Orada ne olduğunu, kimin tuttuğunu ve yolun ne kadar riskli olduğunu bilmiyoruz.
+      </p>
+      <h5 className="hd-sub">Nasıl açılır?</h5>
+      <ul className="hd-ways">
+        <li>
+          <strong>Komşu bölgeye keşif:</strong> komşu bir yere giden ekip, dönüşte buranın yolunu haritaya işler.
+        </li>
+        <li>
+          <strong>Telsiz:</strong> gündüz telsiz başında biri olursa bazen sisli bir bölgeyi yakalar.
+        </li>
+        <li>
+          <strong>Fraksiyon istihbaratı:</strong> Fraksiyonlar sekmesinden istihbarat almak o fraksiyonun bölgelerini açar.
+        </li>
+      </ul>
+      {gateways.length > 0 && (
+        <>
+          <h5 className="hd-sub">Buraya açılan yerler</h5>
+          <div className="hd-gates">
+            {gateways.map((id) => (
+              <button key={id} type="button" className="hd-gate" onClick={() => onOpenLocation(id)}>
+                <img src={LOCATION_IMAGES[id]} alt="" />
+                <span>
+                  <strong>{LOCATIONS[id].name}</strong>
+                  <em>{DISTRICTS[LOCATIONS[id].district].name} · keşif planla →</em>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }

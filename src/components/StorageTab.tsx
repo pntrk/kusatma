@@ -24,6 +24,7 @@ import {
 } from '@kusatma/rules';
 import { useState } from 'react';
 import { STRUCTURE_IMAGES } from '../art';
+import { expectedWork } from '../plan';
 import type { Dispatch } from '../store';
 import { CategoryIcon } from './icons';
 import {
@@ -36,11 +37,6 @@ import {
 } from './ItemMedia';
 import { Chip, Segmented, Section } from './ui';
 
-function expectedWork(state: GameState): number {
-  return activeCharacters(state)
-    .filter((c) => c.orders.day.kind === 'craft' && !isBroken(c))
-    .reduce((sum, c) => sum + 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0), 0);
-}
 
 type RecipeFilter = 'all' | 'appliances' | 'structures' | 'provisions' | 'gear';
 

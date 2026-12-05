@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeCharacters, applyAction, newGame, type GameState } from './rules';
-import { rankTargets, suggestPlan } from './plan';
+import { rankTargets, structureSlotInfo, suggestPlan } from './plan';
 
 function applyAll(s: GameState) {
   let next = s;
@@ -39,5 +39,39 @@ describe('önerilen plan', () => {
     expect(ids).not.toContain('factory');
     expect(ids).not.toContain('checkpoint');
     expect(ids.length).toBeGreaterThan(0);
+  });
+});
+
+describe('sığınak yuvası bilgisi', () => {
+  it('kuyruğa eklenen yapı yuvada "yapılıyor" görünür ve iptal edilebilir sırayı verir', () => {
+    let s = newGame(1);
+    const before = structureSlotInfo(s, 'stove');
+    expect(before.recipe).not.toBeNull();
+    expect(before.inputs.length).toBeGreaterThan(0);
+    // Malzemeleri doldur ki inşa edilebilsin
+    const inv = { ...s.inventory };
+    for (const i of before.inputs) inv[i.item] = i.need;
+    s = { ...s, inventory: inv };
+    const ready = structureSlotInfo(s, 'stove');
+    expect(ready.blocker).toBeNull();
+    const r = applyAction(s, { type: 'enqueueCraft', recipeId: ready.recipe!.id });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = structureSlotInfo(r.state, 'stove');
+    expect(after.queued).toHaveLength(1);
+    expect(after.queued[0]!.index).toBe(r.state.craftQueue.length - 1);
+    expect(after.canBuildMore).toBe(after.built + 1 < after.max);
+  });
+
+  it('kurulu yapının açtığı tarifler ve görevi listelenir', () => {
+    const s = newGame(1);
+    const wb = structureSlotInfo(s, 'workbench');
+    expect(wb.linkedTask).toBe('craft');
+    const radio = structureSlotInfo(s, 'radio');
+    expect(radio.linkedTask).toBe('radio');
+    const any = (['stove', 'workbench', 'distiller', 'waterFilter'] as const).some(
+      (id) => structureSlotInfo(s, id).unlocks.length > 0,
+    );
+    expect(any).toBe(true);
   });
 });

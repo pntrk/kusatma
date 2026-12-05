@@ -13,7 +13,11 @@ import {
   type GameState,
   type StructureId,
 } from '@kusatma/rules';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useLatest } from '../fx';
+import { Drawer } from './Drawer';
+import type { Dispatch } from '../store';
+import { SlotPanel } from './SlotPanel';
 import {
   ARCHETYPE_PORTRAITS,
   HUB_IMAGES,
@@ -138,8 +142,10 @@ export function Shelter3DScene({
   onOpenWorkshop,
   onOpenMap,
   previous,
+  dispatch,
 }: {
   state: GameState;
+  dispatch: Dispatch;
   previous?: GameState | null;
   selectedCharId: string | null;
   onSelectChar: (id: string) => void;
@@ -151,6 +157,9 @@ export function Shelter3DScene({
   const [showUnbuilt, setShowUnbuilt] = useState(true);
   const [inspectedStructure, setInspectedStructure] = useState<StructureId | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [pingKey, setPingKey] = useState(0);
+  const closeSlot = useCallback(() => setInspectedStructure(null), []);
+  const shownSlot = useLatest(inspectedStructure);
 
   const winter = isWinter(state);
   const active = activeCharacters(state);
@@ -208,7 +217,7 @@ export function Shelter3DScene({
       </div>
 
       {/* 2D Hand-Drawn Cutaway Viewport */}
-      <div className="shelter-2d-viewport">
+      <div className={`shelter-2d-viewport ${inspectedStructure ? 'has-inspect' : ''}`}>
         <div
           className="shelter-2d-stage"
           style={{
@@ -268,6 +277,12 @@ export function Shelter3DScene({
 
             const def = STRUCTURES[spot.id];
             const isSelected = inspectedStructure === spot.id;
+            const queuedJob = state.craftQueue.find((q) => {
+              const r = RECIPES.find((x) => x.id === q.recipeId);
+              return r?.output.kind === 'structure' && r.output.structure === spot.id;
+            });
+            const queuedRecipe = queuedJob ? RECIPES.find((x) => x.id === queuedJob.recipeId) : null;
+            const queuedPct = queuedJob && queuedRecipe ? Math.round((queuedJob.progress / queuedRecipe.work) * 100) : 0;
             const justBuilt =
               !!previous && previous.day === state.day - 1 && countBuilt > (previous.structures[spot.id] ?? 0);
 
@@ -275,21 +290,29 @@ export function Shelter3DScene({
               <button
                 key={spot.id}
                 type="button"
-                className={`shelter-2d-hotspot ${isBuilt ? 'built' : 'unbuilt'} ${def.isAppliance ? 'appliance-node' : ''} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''}`}
+                className={`shelter-2d-hotspot ${isBuilt ? 'built' : 'unbuilt'} ${def.isAppliance ? 'appliance-node' : ''} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''}`}
                 style={{ left: `${spot.xPct}%`, top: `${spot.yPct}%` }}
                 onClick={() => {
-                  setInspectedStructure(spot.id);
+                  setInspectedStructure((cur) => (cur === spot.id ? null : spot.id));
+                  setPingKey((k) => k + 1);
                   setDockCollapsed(false);
                 }}
-                title={`${def.name} (${countBuilt}/${def.max}) — ${def.description}`}
+                aria-expanded={isSelected}
+                title={`${def.name} (${countBuilt}/${def.max})`}
               >
+                {isSelected && <span key={pingKey} className="hotspot-ping" aria-hidden="true" />}
                 <div className="hotspot-art-frame">
                   <img src={STRUCTURE_IMAGES[spot.id]} alt={def.name} draggable={false} />
+                  {queuedJob && (
+                    <span className="hotspot-queued-tag" style={{ ['--pct' as string]: `${queuedPct}%` }}>
+                      ⚒ %{queuedPct}
+                    </span>
+                  )}
                   {isBuilt ? (
                     <span className="hotspot-count-badge">
                       {countBuilt}/{def.max}
                     </span>
-                  ) : (
+                  ) : queuedJob ? null : (
                     <span className="hotspot-unbuilt-tag">{def.isAppliance ? '+ Tasarla' : '+ Kur'}</span>
                   )}
                 </div>
@@ -353,6 +376,21 @@ export function Shelter3DScene({
             );
           })}
         </div>
+
+        <Drawer open={!!inspectedStructure} onClose={closeSlot} label={shownSlot ? STRUCTURES[shownSlot].name : 'Yuva'}>
+          {shownSlot && (
+            <SlotPanel
+              key={shownSlot}
+              state={state}
+              id={shownSlot}
+              dispatch={dispatch}
+              onOpenWorkshop={() => {
+                closeSlot();
+                onOpenWorkshop();
+              }}
+            />
+          )}
+        </Drawer>
       </div>
 
       {/* Collapsible Bottom Control & Illustrated Inspector Dock */}
