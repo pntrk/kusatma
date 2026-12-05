@@ -13,8 +13,10 @@ import {
   type GameState,
   type StructureId,
 } from '@kusatma/rules';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLatest } from '../fx';
+import { SceneCanvas } from '../scene/SceneCanvas';
+import { shelterInput, shelterSceneSpec } from '../scene/shelterScene';
 import { Drawer } from './Drawer';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
@@ -171,6 +173,9 @@ export function Shelter3DScene({
   const builtCount = (Object.keys(STRUCTURES) as StructureId[]).filter((k) => (state.structures[k] ?? 0) > 0).length;
 
   const selectedChar = active.find((c) => c.id === selectedCharId) ?? active[0] ?? null;
+  const artRef = useRef<HTMLDivElement | null>(null);
+  const sceneKey = JSON.stringify(shelterInput(state, nightPreview || powerBlackout));
+  const sceneSpec = useMemo(() => shelterSceneSpec(JSON.parse(sceneKey)), [sceneKey]);
   const activeStructDef = inspectedStructure ? STRUCTURES[inspectedStructure] : null;
   const activeStructCount = inspectedStructure ? (state.structures[inspectedStructure] ?? 0) : 0;
   const activeStructRecipe = inspectedStructure
@@ -224,39 +229,43 @@ export function Shelter3DScene({
             transform: ROOM_PRESETS[roomFocus].transform,
           }}
         >
-          {/* Main Hand-Drawn Cross-Section Artwork */}
-          <img
-            className="shelter-2d-backdrop-img"
-            src={SCENE_ILLUSTRATIONS.shelterCutawayBackdrop}
-            alt="Sığınak mimari kesit illüstrasyonu"
-            draggable={false}
-          />
-
-          {/* Seasonal Winter Frost & Night Atmosphere Lighting Overlays */}
-          {winter && (
-            <div
-              className="shelter-2d-winter-overlay"
-              style={{
-                backgroundImage: `linear-gradient(180deg, rgba(127, 166, 201, 0.28) 0%, rgba(14, 19, 28, 0.45) 45%, rgba(12, 15, 20, 0.22) 100%)`,
-              }}
+          {/* Arka plan katmanı: illüstrasyon, ışık örtüleri ve canlı sahne. Bombardımanda yalnızca bu katman sarsılır. */}
+          <div className="shelter-2d-art" ref={artRef}>
+            {/* Main Hand-Drawn Cross-Section Artwork */}
+            <img
+              className="shelter-2d-backdrop-img"
+              src={SCENE_ILLUSTRATIONS.shelterCutawayBackdrop}
+              alt="Sığınak mimari kesit illüstrasyonu"
+              draggable={false}
             />
-          )}
-          {(nightPreview || powerBlackout) && <div className="shelter-2d-night-overlay" />}
 
-          {/* Entrance Floodlight Beam when Perimeter Floodlight is Active */}
-          {floodlightActive && (
-            <div className="shelter-2d-warm-glow" style={{ left: '10%', top: '46%' }} />
-          )}
+            {/* Seasonal Winter Frost & Night Atmosphere Lighting Overlays */}
+            {winter && (
+              <div
+                className="shelter-2d-winter-overlay"
+                style={{
+                  backgroundImage: `linear-gradient(180deg, rgba(127, 166, 201, 0.28) 0%, rgba(14, 19, 28, 0.45) 45%, rgba(12, 15, 20, 0.22) 100%)`,
+                }}
+              />
+            )}
+            {(nightPreview || powerBlackout) && <div className="shelter-2d-night-overlay" />}
 
-          {/* Warm Firelight Pool when Stove or Heater is Active */}
-          {(heaterLit || (state.structures.stove ?? 0) > 0) && (
-            <div className="shelter-2d-warm-glow" style={{ left: '50%', top: '66%' }} />
-          )}
+            {/* Entrance Floodlight Beam when Perimeter Floodlight is Active */}
+            {floodlightActive && (
+              <div className="shelter-2d-warm-glow" style={{ left: '10%', top: '46%' }} />
+            )}
 
-          {/* UV Grow Lamp Pool when Vegetable Garden is Built */}
-          {(state.structures.garden ?? 0) > 0 && !powerBlackout && (
-            <div className="shelter-2d-uv-glow" style={{ left: '88%', top: '64%' }} />
-          )}
+            {/* Warm Firelight Pool when Stove or Heater is Active */}
+            {(heaterLit || (state.structures.stove ?? 0) > 0) && (
+              <div className="shelter-2d-warm-glow" style={{ left: '50%', top: '66%' }} />
+            )}
+
+            {/* UV Grow Lamp Pool when Vegetable Garden is Built */}
+            {(state.structures.garden ?? 0) > 0 && !powerBlackout && (
+              <div className="shelter-2d-uv-glow" style={{ left: '88%', top: '64%' }} />
+            )}
+            <SceneCanvas spec={sceneSpec} shakeTarget={artRef} />
+          </div>
 
           {/* Architectural Room Labels on the Cross-Section */}
           <div className="shelter-2d-zone-tag" style={{ left: '16%', top: '39%' }}>
