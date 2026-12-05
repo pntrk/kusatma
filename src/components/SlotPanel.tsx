@@ -10,6 +10,7 @@ import {
 import { structureSlotInfo } from '../plan';
 import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
+import { LevelBadge, UpgradeBlock } from './Upgrades';
 
 const TASK_VERB: Record<DayTask['kind'], string> = {
   craft: 'Atölyede çalışanlar',
@@ -72,6 +73,7 @@ export function SlotPanel({
           <strong>{def.name}</strong>
           <div className="sp-chips">
             <span className={`chip ${status.tone}`}>{status.text}</span>
+            <LevelBadge state={state} id={id} />
             {def.powerDelta ? (
               <span className={`chip ${def.powerDelta > 0 ? 'good' : 'neutral'}`}>
                 ⚡ {def.powerDelta > 0 ? `+${def.powerDelta}` : def.powerDelta}/gün
@@ -141,6 +143,8 @@ export function SlotPanel({
           )}
         </section>
       )}
+
+      <UpgradeBlock state={state} id={id} dispatch={dispatch} />
 
       {info.linkedTask && info.built > 0 && (
         <section className="sp-block">

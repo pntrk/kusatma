@@ -41,9 +41,9 @@ export function weatherOn(state: WeatherState, day: number): Weather {
   return r < W.rain ? 'rain' : r < W.rain + W.overcast ? 'overcast' : 'dry';
 }
 
-/** Gecelik odun ihtiyacı (kış ve sobayla). */
-export function heatNeed(crewCount: number): number {
-  return SCARCITY.heat.base + Math.ceil(Math.max(1, crewCount) / SCARCITY.heat.perPeople);
+/** Gecelik odun ihtiyacı (kış ve sobayla). saving: soba yükseltmesinin indirimi. */
+export function heatNeed(crewCount: number, saving = 0): number {
+  return Math.max(1, SCARCITY.heat.base + Math.ceil(Math.max(1, crewCount) / SCARCITY.heat.perPeople) - saving);
 }
 
 export function coolerRunning(state: Pick<GameState, 'structures' | 'powerStorage'>): boolean {
@@ -71,10 +71,13 @@ export function expectedSpoilage(state: GameState): number {
 export function rainYieldRange(state: GameState, heaterLit: boolean): [number, number] {
   const n = state.structures.rainCollector ?? 0;
   if (n === 0) return [0, 0];
+  const level = state.structureLevels?.rainCollector ?? 1;
   const w = weatherOn(state, state.day);
-  if (w === 'rain') return [n * SCARCITY.rainYield.rain[0], n * SCARCITY.rainYield.rain[1]];
+  const extra = level >= 2 ? 1 : 0;
+  if (w === 'rain') return [n * (SCARCITY.rainYield.rain[0] + extra), n * (SCARCITY.rainYield.rain[1] + extra)];
   if (w === 'overcast') return [0, n];
   if (w === 'snow' && heaterLit) return [n * SCARCITY.rainYield.snowmelt, n * SCARCITY.rainYield.snowmelt];
+  if (w === 'dry' && level >= 3) return [n, n];
   return [0, 0];
 }
 

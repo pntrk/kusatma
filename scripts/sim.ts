@@ -49,6 +49,8 @@ interface SeasonResult {
   spoilNights: number;
   dryCollectorNights: number;
   halfHeatNights: number;
+  blueprints: number;
+  upgradeLevels: number;
 }
 
 function playOne(seed: number): SeasonResult {
@@ -138,6 +140,8 @@ function playOne(seed: number): SeasonResult {
     spoilNights,
     dryCollectorNights,
     halfHeatNights,
+    blueprints: (s.blueprints ?? []).length,
+    upgradeLevels: Object.values(s.structureLevels ?? {}).reduce((a, b) => a + Math.max(0, (b ?? 1) - 1), 0),
   };
 }
 
@@ -207,6 +211,7 @@ if (asJson) {
   console.log(`Yiyecek bozulan gece      : ${avg((r) => r.spoilNights)} / sezon`);
   console.log(`Susuz toplayıcı gecesi    : ${avg((r) => r.dryCollectorNights)} / sezon`);
   console.log(`Yarım ısınan kış gecesi   : ${avg((r) => r.halfHeatNights)} / sezon`);
+  console.log(`Bulunan şema / yükseltme  : ${avg((r) => r.blueprints)} / ${avg((r) => r.upgradeLevels)} sezon sonunda`);
   console.log('\nÖlüm nedenleri (tahmini):');
   for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {
     console.log(`  ${cause.padEnd(10)} ${String(n).padStart(4)}  (%${((100 * n) / Math.max(1, totalDeaths)).toFixed(0)})`);

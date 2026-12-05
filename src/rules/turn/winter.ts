@@ -1,6 +1,7 @@
 import { SCARCITY } from '../content';
 import { count, isWinter } from '../helpers';
 import { heatNeed, weatherOn } from '../scarcity';
+import { heaterSaving } from '../upgrades';
 import { clamp, removeItem } from '../internal';
 import type { TurnContext } from './context';
 
@@ -13,7 +14,7 @@ export function winterPhase(ctx: TurnContext): void {
   const crew = active();
   const hasHeater = (structures.heater ?? 0) > 0;
   if (isWinter(prevState) && crew.length > 0) {
-    const need = heatNeed(crew.length);
+    const need = heatNeed(crew.length, heaterSaving({ structures, structureLevels: prevState.structureLevels }));
     const wood = count(inv, 'wood');
     if (hasHeater && wood >= need) {
       removeItem(inv, 'wood', need);

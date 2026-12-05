@@ -20,6 +20,7 @@ import {
   isBroken,
   maxCharacters,
   offensiveAgainst,
+  upgradeBlocker,
   resolveTurn,
   type DilemmaChoice,
   type GameAction,
@@ -43,6 +44,8 @@ const CRAFT_PRIORITY = [
   'craft_bandage',
   'craft_meds',
 ];
+
+const UPGRADE_PRIORITY = ['heater', 'rainCollector', 'waterFilter', 'stove', 'workbench'] as const;
 
 const ABUNDANCE_RANK = { rich: 3, medium: 2, scarce: 1, empty: 0 } as const;
 const FOOD_ITEMS = ['meal', 'canned', 'rawFood', 'vegetables'] as const;
@@ -158,6 +161,14 @@ export function planDay(input: GameState): GameState {
         state = act(state, { type: 'enqueueCraft', recipeId });
         break;
       }
+    }
+  }
+
+  // Yükseltmeler: önce hayatta tutan yapılar; malzeme yetiyorsa günde bir tane.
+  for (const id of UPGRADE_PRIORITY) {
+    if (upgradeBlocker(state, id) === null) {
+      state = act(state, { type: 'upgradeStructure', structure: id });
+      break;
     }
   }
 

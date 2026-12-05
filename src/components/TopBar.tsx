@@ -5,6 +5,7 @@ import {
   coolerRunning,
   expectedSpoilage,
   heatNeed,
+  heaterSaving,
   isWinter,
   rainYieldRange,
   waterTainted,
@@ -41,7 +42,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
   const water = count(inv, 'cleanWater');
   const wood = count(inv, 'wood');
   const winter = isWinter(state);
-  const need = heatNeed(crew);
+  const need = heatNeed(crew, heaterSaving(state));
   const heaterLit = (state.structures.heater ?? 0) > 0 && wood >= need;
   const [rainMin, rainMax] = rainYieldRange(state, heaterLit);
   const spoil = expectedSpoilage(state);

@@ -1,4 +1,16 @@
-import { DISTRICTS, ITEMS, ITEM_IDS, LOCATIONS, NIGHT_MISSIONS, RAID_GRACE_DAYS, TERRITORY } from '../content';
+import {
+  BLUEPRINTS,
+  BLUEPRINT_FIND,
+  DISTRICTS,
+  ITEMS,
+  ITEM_IDS,
+  LOCATIONS,
+  NIGHT_MISSIONS,
+  RAID_GRACE_DAYS,
+  STRUCTURES,
+  TERRITORY,
+} from '../content';
+import { blueprintsAt } from '../upgrades';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
 import { allocateWeapons, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, homeDefense, isBroken, raidChance } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
@@ -380,6 +392,23 @@ export function scavengePhase(ctx: TurnContext): void {
         tag: 'support',
       });
       xpGain(NIGHT_MISSIONS.support.xp);
+    }
+
+    // Şema: aranan ya da gözetlenen yerde eski bir çizim bulunabilir
+    if (mission !== 'support') {
+      const candidates = blueprintsAt({ blueprints: ctx.blueprints }, task.locationId);
+      const p = mission === 'scout' ? BLUEPRINT_FIND.scout : BLUEPRINT_FIND.search;
+      if (candidates.length > 0 && rng.chance(p)) {
+        const b = rng.pick(candidates);
+        ctx.blueprints.push(b);
+        const unlock = STRUCTURES[BLUEPRINTS[b].unlocks].name;
+        entries.push({
+          tone: 'event',
+          text: `${c.name}, ${locDef.name} içinde "${BLUEPRINTS[b].name}" buldu. ${unlock} artık 3. seviyeye yükseltilebilir.`,
+          tag: 'blueprint',
+        });
+        xpGain(6);
+      }
     }
 
     // Sis: ilk ziyaret bölgeyi ve komşu yolları haritaya işler

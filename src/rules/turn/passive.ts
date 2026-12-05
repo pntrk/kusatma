@@ -1,6 +1,7 @@
 import { SCARCITY } from '../content';
 import { count } from '../helpers';
 import { heatNeed, weatherOn } from '../scarcity';
+import { filterPassive, heaterSaving, structureLevel } from '../upgrades';
 import { addItem, removeItem } from '../internal';
 import type { TurnContext } from './context';
 
@@ -14,14 +15,20 @@ export function passiveProductionPhase(ctx: TurnContext): void {
   if (collectors > 0) {
     const weather = weatherOn(prevState, day);
     const crew = ctx.active().length;
-    const heaterLit = (structures.heater ?? 0) > 0 && count(inv, 'wood') >= heatNeed(crew);
+    const levels = { structures, structureLevels: prevState.structureLevels };
+    const heaterLit = (structures.heater ?? 0) > 0 && count(inv, 'wood') >= heatNeed(crew, heaterSaving(levels));
+    const collectorLevel = structureLevel(levels, 'rainCollector');
+    const extra = collectorLevel >= 2 ? 1 : 0;
     let collected = 0;
     if (weather === 'rain') {
-      for (let i = 0; i < collectors; i++) collected += rng.int(SCARCITY.rainYield.rain[0], SCARCITY.rainYield.rain[1]);
+      for (let i = 0; i < collectors; i++) collected += rng.int(SCARCITY.rainYield.rain[0], SCARCITY.rainYield.rain[1]) + extra;
     } else if (weather === 'overcast') {
-      for (let i = 0; i < collectors; i++) if (rng.chance(SCARCITY.rainYield.overcastChance)) collected += 1;
+      const p = collectorLevel >= 2 ? 0.8 : SCARCITY.rainYield.overcastChance;
+      for (let i = 0; i < collectors; i++) if (rng.chance(p)) collected += 1;
     } else if (weather === 'snow' && heaterLit) {
       collected = collectors * SCARCITY.rainYield.snowmelt;
+    } else if (weather === 'dry' && collectorLevel >= 3) {
+      collected = collectors;
     }
     if (collected > 0) {
       addItem(inv, 'dirtyWater', collected);
@@ -30,7 +37,9 @@ export function passiveProductionPhase(ctx: TurnContext): void {
         text:
           weather === 'snow'
             ? `Sobanın yanında eritilen kar ${collected} birim kirli su verdi.`
-            : `Yağmur toplayıcı gece boyunca ${collected} birim kirli su biriktirdi.`,
+            : weather === 'dry'
+              ? `Çiy tuzağı kuru gecede ${collected} birim su yoğuşturdu.`
+              : `Yağmur toplayıcı gece boyunca ${collected} birim kirli su biriktirdi.`,
       });
     } else {
       entries.push({
@@ -43,6 +52,13 @@ export function passiveProductionPhase(ctx: TurnContext): void {
               : 'Kuru bir gece: yağmur toplayıcı boş kaldı.',
       });
     }
+  }
+  // Yükseltilmiş su filtresi gece kendiliğinden arıtır
+  const filtered = Math.min(filterPassive({ structures, structureLevels: prevState.structureLevels }), count(inv, 'dirtyWater'));
+  if (filtered > 0) {
+    removeItem(inv, 'dirtyWater', filtered);
+    addItem(inv, 'cleanWater', filtered);
+    entries.push({ tone: 'good', text: `Su filtresi gece boyunca ${filtered} birim kirli suyu arıttı.` });
   }
   if ((structures.distiller ?? 0) > 0) {
     const dirtyHave = count(inv, 'dirtyWater');

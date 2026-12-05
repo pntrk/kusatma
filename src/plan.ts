@@ -19,6 +19,7 @@ import {
   isLocationScouted,
   planRoute,
   simulateScavenge,
+  workbenchMultiplier,
   type Abundance,
   type Character,
   type DayTask,
@@ -173,9 +174,10 @@ export function suggestPlan(state: GameState): GameAction[] {
 
 /** Yarın atölyede birikecek iş puanı (gündüz "Atölye" görevindekiler). */
 export function expectedWork(state: GameState): number {
-  return activeCharacters(state)
+  const raw = activeCharacters(state)
     .filter((c) => c.orders.day.kind === 'craft' && !isBroken(c))
-    .reduce((sum, c) => sum + 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0), 0);
+    .reduce((sum, c) => sum + Math.max(1, 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0)), 0);
+  return Math.round(raw * workbenchMultiplier(state));
 }
 
 /** Bir yapıyla doğrudan ilişkili gündüz görevi (görevli atanabilir). */
