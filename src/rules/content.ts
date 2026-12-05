@@ -22,6 +22,43 @@ import type {
 
 export const RAID_GRACE_DAYS = 5;
 
+/** Hayatta kalma ihtiyaçlarının denge sayıları. Değiştirince `npm run sim` ile etkisine bak. */
+export const SURVIVAL = {
+  hunger: {
+    dailyGain: 18,
+    athleteGain: 24,
+    retireeGain: 14,
+    /** Otomatik yemekte bu açlığın üstünde yer. */
+    eatThreshold: 20,
+    severe: 90,
+    severeHealthLoss: 15,
+    severeMoraleLoss: 10,
+    moderate: 65,
+    moderateHealthLoss: 4,
+  },
+  thirst: {
+    dailyGain: 22,
+    athleteGain: 26,
+    /** Otomatik içmede bu susuzluğun üstünde içer. */
+    drinkThreshold: 25,
+    cleanWaterRelief: 50,
+    dirtyWaterRelief: 40,
+    /** Temiz su yokken kirli su içenin hastalanma olasılığı. */
+    dirtyWaterIllnessChance: 0.3,
+    severe: 90,
+    severeHealthLoss: 18,
+    severeMoraleLoss: 8,
+    moderate: 65,
+    moderateHealthLoss: 5,
+    moderateFatigueGain: 6,
+  },
+  /** Bölgelerde eksik her eşya türünün bir gecede 1 birim yenilenme olasılığı. */
+  regen: {
+    food: 0.18,
+    other: 0.18,
+  },
+} as const;
+
 export const LEVEL_XP = [0, 35, 90, 170, 270, 400, 560, 760];
 
 export const CATEGORY_NAMES: Record<ItemCategory, string> = {

@@ -89,6 +89,7 @@ export function createCharacter(
     traits,
     backstory: archDef.canonicalBackstory,
     hunger: rng.int(12, 24),
+    thirst: 15,
     fatigue: rng.int(8, 20),
     health: rng.int(88, 100),
     morale: rng.int(68, 84),

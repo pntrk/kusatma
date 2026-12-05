@@ -4,6 +4,8 @@ import { planDay, playSeason, randomPlanDay } from '../sim/bot';
 import {
   ITEM_IDS,
   RECIPES,
+  SURVIVAL,
+  normalizeGameState,
   activeCharacters,
   applyAction,
   craftBlocker,
@@ -26,7 +28,7 @@ function expectSaneState(s: GameState) {
     expect(Number.isFinite(qty), `envanter ${id} sayı olmalı`).toBe(true);
   }
   for (const c of s.characters) {
-    for (const key of ['hunger', 'fatigue', 'health', 'morale'] as const) {
+    for (const key of ['hunger', 'thirst', 'fatigue', 'health', 'morale'] as const) {
       expect(c[key], `${c.name}.${key}`).toBeGreaterThanOrEqual(0);
       expect(c[key], `${c.name}.${key}`).toBeLessThanOrEqual(100);
     }
@@ -196,5 +198,68 @@ describe('applyAction', () => {
     const s: GameState = { ...newGame(2), inventory: {} };
     const r = applyAction(s, { type: 'enqueueCraft', recipeId: 'cook_meal' });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('su ihtiyacı', () => {
+  /** Tek karakterli, olaysız ve kontrollü bir başlangıç durumu. */
+  function soloState(inventory: GameState['inventory'], thirst: number): GameState {
+    const base = newGame(77);
+    const [c] = base.characters;
+    return {
+      ...base,
+      inventory,
+      cityEvents: [],
+      characters: [
+        {
+          ...c!,
+          thirst,
+          hunger: 0,
+          health: 100,
+          illness: 0,
+          wound: 0,
+          traits: [],
+          orders: { ...c!.orders, day: { kind: 'rest' }, night: { kind: 'sleep' } },
+        },
+      ],
+    };
+  }
+
+  it('susamış karakter önce temiz su içer', () => {
+    const next = resolveTurn(soloState({ cleanWater: 2, dirtyWater: 2 }, 60));
+    expect(next.inventory.cleanWater).toBe(1);
+    expect(next.inventory.dirtyWater).toBe(2);
+    expect(next.characters[0]!.thirst).toBe(60 - SURVIVAL.thirst.cleanWaterRelief + SURVIVAL.thirst.dailyGain);
+  });
+
+  it('temiz su yoksa kirli su içer', () => {
+    const next = resolveTurn(soloState({ dirtyWater: 2 }, 60));
+    expect(next.inventory.dirtyWater).toBe(1);
+    expect(next.characters[0]!.thirst).toBe(60 - SURVIVAL.thirst.dirtyWaterRelief + SURVIVAL.thirst.dailyGain);
+  });
+
+  it('susamamış karakter su içmez', () => {
+    const next = resolveTurn(soloState({ cleanWater: 2 }, 0));
+    expect(next.inventory.cleanWater).toBe(2);
+    expect(next.characters[0]!.thirst).toBe(SURVIVAL.thirst.dailyGain);
+  });
+
+  it('susuzluk sağlığı düşürür ve sonunda öldürür', () => {
+    let s = soloState({}, 80);
+    const firstDay = resolveTurn(s);
+    expect(firstDay.characters[0]!.health).toBeLessThan(100);
+    for (let i = 0; i < 30 && !s.gameOver; i++) s = resolveTurn(s);
+    expect(s.characters[0]!.status).toBe('dead');
+    expect(s.reports.some((r) => r.entries.some((e) => e.text.includes('susuzluğa')))).toBe(true);
+  });
+
+  it('eski kayıtlarda eksik susuzluk değeri tamamlanır', () => {
+    const base = newGame(5);
+    const old = {
+      ...base,
+      characters: base.characters.map(({ thirst: _thirst, ...rest }) => rest),
+    } as unknown as GameState;
+    const fixed = normalizeGameState(old);
+    for (const c of fixed.characters) expect(c.thirst).toBe(20);
   });
 });

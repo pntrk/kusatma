@@ -145,6 +145,8 @@ export interface Character {
   traits: TraitId[];
   backstory: string;
   hunger: number;
+  /** 0 = susuz değil, 100 = ağır susuzluk. */
+  thirst: number;
   fatigue: number;
   health: number;
   morale: number;

@@ -60,6 +60,8 @@ Kurallar motoru `@kusatma/rules` takma adıyla içe aktarılır.
 
 RNG çağrılarının sırası sonucu belirlediği için aşamaların sırası önemlidir.
 
+Açlık, susuzluk ve bölge yenilenmesi gibi denge sayıları `content.ts` içindeki `SURVIVAL` nesnesinde toplanır.
+
 ### Testler ve denge
 
 - `engine.test.ts`: tohum tekrarlanabilirliği, önceki durumun değişmemesi, tam sezon boyunca değişmezler (envanter eksiye düşmez, göstergeler 0-100 arasında kalır), eylem doğrulamaları.

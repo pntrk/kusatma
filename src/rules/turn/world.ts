@@ -1,4 +1,4 @@
-import { LOCATIONS } from '../content';
+import { ITEMS, LOCATIONS, SURVIVAL } from '../content';
 import { computeAbundance, hasActiveArchetype } from '../helpers';
 import { clamp, generateTraderStock } from '../internal';
 import type { CityEvent, ItemId } from '../types';
@@ -15,7 +15,8 @@ export function worldPhase(ctx: TurnContext): void {
     const def = LOCATIONS[loc.id];
     for (const [k, maxQty] of Object.entries(def.stock) as [ItemId, number][]) {
       const cur = loc.stock[k] ?? 0;
-      if (cur < maxQty && rng.chance(0.18)) {
+      const regenChance = ITEMS[k].category === 'food' ? SURVIVAL.regen.food : SURVIVAL.regen.other;
+      if (cur < maxQty && rng.chance(regenChance)) {
         loc.stock[k] = cur + 1;
       }
     }
