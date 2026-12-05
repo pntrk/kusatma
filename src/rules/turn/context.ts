@@ -1,10 +1,15 @@
 import { allocateWeapons } from '../helpers';
+import { cloneDistricts, initialDistricts } from '../territory';
 import { Rng } from '../rng';
 import type {
   Character,
   CharacterRelationship,
   CityEvent,
   CraftJob,
+  DistrictId,
+  DistrictState,
+  FactionId,
+  FactionStanding,
   EquipmentDurability,
   GameState,
   Inventory,
@@ -30,6 +35,8 @@ export interface TurnContext {
   readonly structures: Partial<Record<StructureId, number>>;
   readonly characters: Character[];
   readonly locations: LocationState[];
+  readonly districts: Record<DistrictId, DistrictState>;
+  readonly factions: Record<FactionId, FactionStanding>;
   /** Şu an aktif (ölmemiş, ayrılmamış) karakterler. */
   readonly active: () => Character[];
   /** XP ekler; grupta öğrenci varsa %25 bonus uygular. */
@@ -86,6 +93,10 @@ export function createTurnContext(prevState: GameState): TurnContext {
     structures: { ...prevState.structures },
     characters,
     locations: prevState.locations.map((l) => ({ ...l, stock: { ...l.stock } })),
+    districts: cloneDistricts(prevState.districts ?? initialDistricts()),
+    factions: Object.fromEntries(
+      Object.entries(prevState.factions).map(([k, v]) => [k, { ...v }]),
+    ) as Record<FactionId, FactionStanding>,
     active: () => characters.filter((c) => c.status === 'active'),
     xpGain: (base: number) => {
       const hasStudent = ctx.active().some((c) => c.archetype === 'student');

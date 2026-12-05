@@ -2,6 +2,8 @@ import type {
   Abundance,
   ArchetypeDef,
   ArchetypeId,
+  DistrictDef,
+  DistrictId,
   EngineeringBlueprint,
   FactionId,
   FactionStanding,
@@ -13,6 +15,7 @@ import type {
   LocationId,
   PendingDilemma,
   Recipe,
+  RouteDef,
   SpecialCondition,
   StructureDef,
   StructureId,
@@ -984,6 +987,106 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
 };
 
 export const LOCATION_IDS = Object.keys(LOCATIONS) as LocationId[];
+
+export const DISTRICTS: Record<DistrictId, DistrictDef> = {
+  oldQuarter: {
+    id: 'oldQuarter',
+    name: 'Eski Mahalle',
+    description: 'Sığınağın bulunduğu dar sokaklı mahalle. Bağımsız sivillerin direnişi ayakta tutuyor.',
+    home: true,
+    initialController: null,
+    initialHold: 50,
+  },
+  deadEnd: {
+    id: 'deadEnd',
+    name: 'Çıkmaz Sokak',
+    description: 'Cemaatin gözettiği sessiz arka sokaklar.',
+    initialController: 'church',
+    initialHold: 55,
+  },
+  centralBlvd: {
+    id: 'centralBlvd',
+    name: 'Merkez Bulvar',
+    description: 'Kaçakçıların tuttuğu geniş bulvar. Keskin nişancılar burayı sever.',
+    initialController: 'trader',
+    initialHold: 50,
+  },
+  riverbank: {
+    id: 'riverbank',
+    name: 'Nehir Kıyısı',
+    description: 'Hastanenin çevresi. Cemaat gönüllüleri koridorları korumaya çalışıyor.',
+    initialController: 'church',
+    initialHold: 55,
+  },
+  marketSq: {
+    id: 'marketSq',
+    name: 'Ticaret Meydanı',
+    description: 'Çetenin doğu yakasındaki karargâhı. Devriyeler her köşede.',
+    initialController: 'gang',
+    initialHold: 65,
+  },
+  industrial: {
+    id: 'industrial',
+    name: 'Sanayi Bölgesi',
+    description: 'Fabrikalar ve depolar; çetenin silah atölyeleri.',
+    initialController: 'gang',
+    initialHold: 70,
+  },
+  northFront: {
+    id: 'northFront',
+    name: 'Kuzey Cephe Hattı',
+    description: 'Garnizonun kontrol noktaları ve mayınlı geçitler.',
+    initialController: 'military',
+    initialHold: 80,
+  },
+};
+
+export const DISTRICT_IDS = Object.keys(DISTRICTS) as DistrictId[];
+
+export const HOME_DISTRICT: DistrictId = 'oldQuarter';
+
+/** Mahalleler arası yollar. Sığınaktan bir bölgeye en kısa yol bu ağ üzerinden bulunur. */
+export const ROUTES: RouteDef[] = [
+  { a: 'oldQuarter', b: 'deadEnd', name: 'Arka sokaklar', danger: 0.03 },
+  { a: 'oldQuarter', b: 'centralBlvd', name: 'Bulvar geçidi', danger: 0.06, boulevard: true },
+  { a: 'centralBlvd', b: 'riverbank', name: 'Yıkık Köprü (kuzey ayağı)', danger: 0.07, bridge: true },
+  { a: 'centralBlvd', b: 'marketSq', name: 'Demir Köprü', danger: 0.08, bridge: true, boulevard: true },
+  { a: 'riverbank', b: 'marketSq', name: 'Rıhtım yolu', danger: 0.05 },
+  { a: 'riverbank', b: 'northFront', name: 'Mayınlı set', danger: 0.1 },
+  { a: 'marketSq', b: 'industrial', name: 'Fabrika caddesi', danger: 0.06 },
+  { a: 'marketSq', b: 'northFront', name: 'Barikat hattı', danger: 0.09 },
+];
+
+/** Harita, yol ve bölge kontrolü ayarları. */
+export const TERRITORY = {
+  /** Her ek durak için yorgunluk (ilk durak serbest). */
+  fatiguePerExtraHop: 4,
+  winterFatiguePerHop: 2,
+  winterDangerPerHop: 0.01,
+  /** Düşman bölgeden geçmenin ek riski. */
+  hostileTransitDanger: 0.05,
+  maxRouteDanger: 0.5,
+  friendlyRep: 25,
+  hostileRep: -20,
+  /** Bilinmeyen bölgeye ilk gidiş riski çarpanı. */
+  unscoutedRisk: 1.2,
+  hostileRisk: 1.3,
+  friendlyRisk: 0.5,
+  contestedHold: 35,
+  contestedRisk: 1.15,
+  holdRegen: 1,
+  maxHold: 80,
+  pushChance: 0.28,
+  pushStartDay: 4,
+  pushDamage: [10, 22] as const,
+  captureHold: 30,
+  /** Fraksiyonların saldırganlık ağırlığı (0 = asla saldırmaz). */
+  aggression: { gang: 3, military: 2, trader: 1, church: 0 } as Record<FactionId, number>,
+  aggressiveRepLoss: 3,
+  aggressiveHoldLoss: 5,
+  supportHoldGain: 8,
+  homeRaid: { hostile: 0.06, gang: 0.03, friendly: -0.05 },
+} as const;
 
 export const WOUND_LABELS: Record<0 | 1 | 2, string> = {
   0: 'Sağlam',

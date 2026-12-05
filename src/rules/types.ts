@@ -255,6 +255,40 @@ export interface LocationDef {
   stock: Partial<Record<ItemId, number>>;
 }
 
+/** Sis seviyesi: gizli (haritada yok), duyulan (yeri biliniyor), keşfedilmiş. */
+export type FogLevel = 'hidden' | 'rumored' | 'scouted';
+
+export interface DistrictDef {
+  id: DistrictId;
+  name: string;
+  description: string;
+  /** Oyuncunun sığınağının bulunduğu mahalle. */
+  home?: boolean;
+  initialController: FactionId | null;
+  initialHold: number;
+}
+
+/** İki mahalle arasındaki yol. */
+export interface RouteDef {
+  a: DistrictId;
+  b: DistrictId;
+  name: string;
+  /** Yolculuk başına temel olay olasılığı. */
+  danger: number;
+  bridge?: boolean;
+  /** Keskin nişancı ablukasında iki kat tehlikeli bulvar hattı. */
+  boulevard?: boolean;
+}
+
+export interface DistrictState {
+  id: DistrictId;
+  fog: FogLevel;
+  /** Bölgeyi tutan fraksiyon; null = bağımsız sivil mahalle. */
+  controller: FactionId | null;
+  /** 0..100 hakimiyet gücü; düşükse bölge çekişmeli. */
+  hold: number;
+}
+
 export interface LocationState {
   id: LocationId;
   stock: Partial<Record<ItemId, number>>;
@@ -356,6 +390,7 @@ export interface GameState {
   cityEvents: CityEvent[];
   factions: Record<FactionId, FactionStanding>;
   locations: LocationState[];
+  districts: Record<DistrictId, DistrictState>;
   trader: TraderState;
   reports: TurnReport[];
   gameOver: GameOverState | null;

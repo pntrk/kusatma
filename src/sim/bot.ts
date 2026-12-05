@@ -11,7 +11,9 @@ import {
   computeAbundance,
   count,
   craftBlocker,
-  isBridgeAccessible,
+  canTargetLocation,
+  isLocationScouted,
+  planRoute,
   isBroken,
   maxCharacters,
   resolveTurn,
@@ -65,7 +67,7 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
   let best: LocationId | null = null;
   let bestScore = -Infinity;
   for (const id of LOCATION_IDS) {
-    if (!isBridgeAccessible(state, id)) continue;
+    if (!canTargetLocation(state, id)) continue;
     const loc = state.locations.find((l) => l.id === id);
     if (!loc) continue;
     const stockOf = (items: readonly string[]) =>
@@ -74,6 +76,8 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
     if (score === 0) continue;
     if (needWater) score += stockOf(WATER_ITEMS) * 0.6;
     if (needFood) score += stockOf(FOOD_ITEMS) * 0.4;
+    if (!isLocationScouted(state, id)) score += 1.5; // keşif merakı
+    score -= planRoute(state, id).danger * 8;
     if (score > bestScore) {
       bestScore = score;
       best = id;

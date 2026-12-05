@@ -1,8 +1,10 @@
 import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, LOCATION_IDS, RECIPES_BY_ID } from './content';
-import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, maxCharacters, sellPrice } from './helpers';
+import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, GameAction, GameState, Inventory, ItemId, PackChoice, ToolChoice, WeaponChoice } from './types';
 import { Rng } from './rng';
+import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
+import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
 import { dayTasksPhase, craftingPhase } from './turn/day';
@@ -112,6 +114,7 @@ export function newGame(seed: number): GameState {
     ],
     factions: structuredClone(INITIAL_FACTIONS),
     locations,
+    districts: initialDistricts(),
     trader: {
       stock: generateTraderStock(rng, 1),
       restockDay: 5,
@@ -166,6 +169,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       const char = state.characters[idx]!;
       if ((action.task.kind === 'scavenge' || action.task.kind === 'raidPlayer') && isBroken(char)) {
         return { ok: false, error: `${char.name} morali çöktüğü için gece operasyonuna çıkamaz.` };
+      }
+      if (action.task.kind === 'scavenge' && !isLocationKnown(state, action.task.locationId)) {
+        return {
+          ok: false,
+          error: 'Bu bölge henüz sisin içinde. Önce komşu mahalleyi keşfet, telsizden dinle ya da fraksiyonlardan istihbarat al.',
+        };
       }
       if (action.task.kind === 'scavenge' && !isBridgeAccessible(state, action.task.locationId)) {
         return {
@@ -431,12 +440,25 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         };
       }
 
+      // Fraksiyonu desteklemek en zayıf bölgesini güçlendirir; istihbarat bölgelerini haritaya ekler.
+      const districts = cloneDistricts(state.districts);
+      supportFaction(districts, action.factionId);
+      if (action.actionKind === 'intel') {
+        for (const id of districtsOf({ districts }, action.factionId)) {
+          if (districts[id].fog === 'hidden') districts[id].fog = 'rumored';
+          for (const n of neighbors(id)) {
+            if (districts[n].fog === 'hidden' && districts[n].controller === action.factionId) districts[n].fog = 'rumored';
+          }
+        }
+      }
+
       return {
         ok: true,
         state: {
           ...state,
           inventory: inv,
           factions,
+          districts,
           powerStorage,
           moralRecord,
           helped,
@@ -689,5 +711,6 @@ export function resolveTurn(prevState: GameState): GameState {
   winterPhase(ctx);
   needsPhase(ctx);
   worldPhase(ctx);
+  territoryPhase(ctx);
   return finishPhase(ctx);
 }

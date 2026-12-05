@@ -33,6 +33,10 @@ function expectSaneState(s: GameState) {
       expect(c[key], `${c.name}.${key}`).toBeLessThanOrEqual(100);
     }
   }
+  for (const d of Object.values(s.districts)) {
+    expect(d.hold, `${d.id} hakimiyeti`).toBeGreaterThanOrEqual(1);
+    expect(d.hold, `${d.id} hakimiyeti`).toBeLessThanOrEqual(100);
+  }
   for (const loc of s.locations) {
     for (const [id, qty] of Object.entries(loc.stock)) {
       expect(qty, `${loc.id} stoğu ${id}`).toBeGreaterThanOrEqual(0);

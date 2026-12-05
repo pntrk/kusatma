@@ -1,6 +1,6 @@
 // Denge simülasyonu: bot birçok sezon oynar ve özet istatistikleri yazar.
 // Kullanım: npm run sim -- [sezon sayısı=200] [başlangıç tohumu=1] [--json]
-import { activeCharacters, newGame, resolveTurn, type Character, type GameState } from '../src/rules';
+import { DISTRICT_IDS, HOME_DISTRICT, activeCharacters, newGame, resolveTurn, type Character, type GameState } from '../src/rules';
 import { planDay } from '../src/sim/bot';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -34,6 +34,10 @@ interface SeasonResult {
   hungryDays: number;
   thirstyDays: number;
   dirtyDrinks: number;
+  scoutedDistricts: number;
+  captures: number;
+  routeIncidents: number;
+  homeTaken: boolean;
 }
 
 function playOne(seed: number): SeasonResult {
@@ -44,6 +48,8 @@ function playOne(seed: number): SeasonResult {
   let hungryDays = 0;
   let thirstyDays = 0;
   let dirtyDrinks = 0;
+  let captures = 0;
+  let routeIncidents = 0;
   for (let i = 0; i < 200 && !s.gameOver; i++) {
     const planned = planDay(s);
     const next = resolveTurn(planned);
@@ -57,6 +63,10 @@ function playOne(seed: number): SeasonResult {
       if (c.thirst >= 65) thirstyDays++;
     }
     dirtyDrinks += next.reports[0]!.entries.filter((e) => e.text.includes('kirli su içti')).length;
+    for (const id of DISTRICT_IDS) if (next.districts[id].controller !== planned.districts[id].controller) captures++;
+    routeIncidents += next.reports[0]!.entries.filter(
+      (e) => e.text.includes('dönüşte') || e.text.includes('keskin nişancı ateşine') || e.text.includes('devriyeye yakalandı'),
+    ).length;
     s = next;
     peakCrew = Math.max(peakCrew, activeCharacters(s).length);
   }
@@ -75,6 +85,10 @@ function playOne(seed: number): SeasonResult {
     hungryDays,
     thirstyDays,
     dirtyDrinks,
+    scoutedDistricts: DISTRICT_IDS.filter((id) => s.districts[id].fog === 'scouted').length,
+    captures,
+    routeIncidents,
+    homeTaken: s.districts[HOME_DISTRICT].controller !== null,
   };
 }
 
@@ -111,6 +125,10 @@ const summary = {
   hungryDayShare: results.reduce((a, r) => a + r.hungryDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
   thirstyDayShare: results.reduce((a, r) => a + r.thirstyDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
   avgDirtyDrinkIllness: Number(avg((r) => r.dirtyDrinks)),
+  avgScoutedDistricts: Number(avg((r) => r.scoutedDistricts)),
+  avgCaptures: Number(avg((r) => r.captures)),
+  avgRouteIncidents: Number(avg((r) => r.routeIncidents)),
+  homeTakenRate: results.filter((r) => r.homeTaken).length / results.length,
 };
 
 if (asJson) {
@@ -128,6 +146,10 @@ if (asJson) {
   console.log(`Çok aç geçen gün oranı    : %${(100 * summary.hungryDayShare).toFixed(1)} (karakter-gün)`);
   console.log(`Çok susuz geçen gün oranı : %${(100 * summary.thirstyDayShare).toFixed(1)} (karakter-gün)`);
   console.log(`Kirli sudan hastalanma    : ${summary.avgDirtyDrinkIllness} kez / sezon`);
+  console.log(`Keşfedilen mahalle (ort.) : ${summary.avgScoutedDistricts} / ${DISTRICT_IDS.length}`);
+  console.log(`El değiştiren bölge       : ${summary.avgCaptures} / sezon`);
+  console.log(`Yol olayı                 : ${summary.avgRouteIncidents} / sezon`);
+  console.log(`Ev mahallesi düştü        : ${pct(results.filter((r) => r.homeTaken).length)}`);
   console.log('\nÖlüm nedenleri (tahmini):');
   for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {
     console.log(`  ${cause.padEnd(10)} ${String(n).padStart(4)}  (%${((100 * n) / Math.max(1, totalDeaths)).toFixed(0)})`);
