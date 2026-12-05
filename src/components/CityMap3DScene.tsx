@@ -1,16 +1,34 @@
 import {
   ABUNDANCE_LABELS,
+  DISTRICTS,
+  DISTRICT_IDS,
   LOCATIONS,
   LOCATION_IDS,
+  ROUTES,
   activeCharacters,
+  factionAttitude,
   isBridgeAccessible,
   isBroken,
+  isContested,
   isWinter,
+  planRoute,
   riskLabel,
+  type DistrictId,
   type GameState,
   type LocationId,
   type MultiplayerCityState,
+  type RouteDef,
 } from '@kusatma/rules';
+import {
+  ATTITUDE_LABELS,
+  BRIDGE_ANCHOR,
+  DISTRICT_ANCHORS,
+  FACTION_COLORS,
+  FACTION_SHORT,
+  INDEPENDENT_COLOR,
+  controllerColor,
+  controllerShort,
+} from '../territoryUi';
 import { useState } from 'react';
 import {
   ARCHETYPE_PORTRAITS,
@@ -48,6 +66,25 @@ const SHELTER_2D_COORD = { xPct: 31, yPct: 53 };
 const TRADER_2D_COORD = { xPct: 22, yPct: 82 };
 const CHURCH_2D_COORD = { xPct: 49, yPct: 37 };
 const BRIDGE_2D_COORD = { xPct: 63.5, yPct: 51 };
+
+const sx = (p: { xPct: number }) => p.xPct * 10;
+const sy = (p: { yPct: number }) => p.yPct * 5.6;
+
+/** Bir yol kesimini harita üzerinde hafif kavisli çizer; köprü yolları köprü noktasından geçer. */
+function edgePath(edge: RouteDef, from: DistrictId): string {
+  const to = edge.a === from ? edge.b : edge.a;
+  const a = DISTRICT_ANCHORS[from];
+  const b = DISTRICT_ANCHORS[to];
+  const viaBridge = edge.bridge && edge.boulevard;
+  if (viaBridge) {
+    return `M ${sx(a)} ${sy(a)} Q ${(sx(a) + sx(BRIDGE_ANCHOR)) / 2} ${(sy(a) + sy(BRIDGE_ANCHOR)) / 2 - 16} ${sx(BRIDGE_ANCHOR)} ${sy(BRIDGE_ANCHOR)} Q ${(sx(BRIDGE_ANCHOR) + sx(b)) / 2} ${(sy(BRIDGE_ANCHOR) + sy(b)) / 2 - 14} ${sx(b)} ${sy(b)}`;
+  }
+  return `M ${sx(a)} ${sy(a)} Q ${(sx(a) + sx(b)) / 2} ${(sy(a) + sy(b)) / 2 - 22} ${sx(b)} ${sy(b)}`;
+}
+
+function routePath(districts: DistrictId[], edges: RouteDef[]): string {
+  return edges.map((e, i) => edgePath(e, districts[i]!)).join(' ');
+}
 
 function onlineShelterTo2D(mapX: number, mapZ: number, index: number): { xPct: number; yPct: number } {
   const presets = [
@@ -90,6 +127,9 @@ export function CityMap3DScene({
   const selMeta = LOCATION_MAP_META[selectedId];
   const selState = state.locations.find((l) => l.id === selectedId);
   const bridgeOk = isBridgeAccessible(state, selectedId);
+  const selDistrict = state.districts[selDef.district];
+  const selRoute = planRoute(state, selectedId);
+  const scoutedCount = DISTRICT_IDS.filter((id) => state.districts[id].fog === 'scouted').length;
 
   const onlineOthers = (cityState?.shelters ?? []).filter(
     (sh) => Math.abs(sh.mapX + 7.5) > 0.6 || Math.abs(sh.mapZ - 1.5) > 0.6,
@@ -107,6 +147,9 @@ export function CityMap3DScene({
         </div>
 
         <div className="scene3d-kpis">
+          <span className="chip neutral" title="Keşfedilen mahalle sayısı">
+            🧭 Keşif: {scoutedCount}/{DISTRICT_IDS.length}
+          </span>
           <span className={`chip ${state.bridgeRepaired ? 'good' : 'warn'}`}>
             🌉 Köprü: {state.bridgeRepaired ? 'Onarıldı (Açık)' : 'Yıkık (Geçiş Kısıtlı)'}
           </span>
@@ -161,56 +204,53 @@ export function CityMap3DScene({
               </filter>
             </defs>
 
-            {/* Subtle dashed tactical connections from Shelter to all 8 locations */}
-            {LOCATION_IDS.map((locId) => {
-              const dest = LOCATION_2D_COORDS[locId];
-              const sx = SHELTER_2D_COORD.xPct * 10;
-              const sy = SHELTER_2D_COORD.yPct * 5.6;
-              const dx = dest.xPct * 10;
-              const dy = dest.yPct * 5.6;
-              const isSel = locId === selectedId;
-              const across = LOCATIONS[locId].acrossBridge;
-              const bx = BRIDGE_2D_COORD.xPct * 10;
-              const by = BRIDGE_2D_COORD.yPct * 5.6;
-
-              const pathD = across
-                ? `M ${sx} ${sy} Q ${(sx + bx) * 0.5} ${(sy + by) * 0.5 - 22} ${bx} ${by} Q ${(bx + dx) * 0.5} ${(by + dy) * 0.5 - 18} ${dx} ${dy}`
-                : `M ${sx} ${sy} Q ${(sx + dx) * 0.5} ${(sy + dy) * 0.5 - 26} ${dx} ${dy}`;
-
+            {/* Yol ağı: yalnızca haritada bilinen mahalleler arasındaki yollar */}
+            {ROUTES.map((edge) => {
+              const fa = state.districts[edge.a].fog;
+              const fb = state.districts[edge.b].fog;
+              if (fa === 'hidden' || fb === 'hidden') return null;
+              const known = fa === 'scouted' && fb === 'scouted';
               return (
                 <path
-                  key={`grid_${locId}`}
-                  d={pathD}
+                  key={`road_${edge.a}_${edge.b}`}
+                  d={edgePath(edge, edge.a)}
                   fill="none"
-                  stroke={isSel ? 'rgba(255, 148, 87, 0.78)' : 'rgba(222, 216, 204, 0.22)'}
-                  strokeWidth={isSel ? 3 : 1.5}
-                  strokeDasharray={isSel ? '9 5' : '5 7'}
+                  stroke={known ? 'rgba(222, 216, 204, 0.42)' : 'rgba(222, 216, 204, 0.2)'}
+                  strokeWidth={known ? 2 : 1.5}
+                  strokeDasharray={known ? '6 6' : '2 7'}
                   filter="url(#inkGlow)"
                 />
               );
             })}
 
-            {/* Active Night Scavenge Routes with Bright Amber Ink */}
-            {scouts.map((c, idx) => {
-              if (c.orders.night.kind !== 'scavenge') return null;
-              const dest = LOCATION_2D_COORDS[c.orders.night.locationId];
-              const sx = SHELTER_2D_COORD.xPct * 10;
-              const sy = SHELTER_2D_COORD.yPct * 5.6;
-              const dx = dest.xPct * 10;
-              const dy = dest.yPct * 5.6;
-              const cx = (sx + dx) * 0.5;
-              const cy = (sy + dy) * 0.5 - 34 - idx * 14;
+            {/* Seçili hedefe giden rota */}
+            {selRoute.hops > 0 && state.districts[selDef.district].fog !== 'hidden' && (
+              <path
+                className="city-route-selected"
+                d={routePath(selRoute.districts, selRoute.edges)}
+                fill="none"
+                stroke="rgba(255, 148, 87, 0.9)"
+                strokeWidth={3.2}
+                strokeDasharray="9 5"
+                filter="url(#inkGlow)"
+              />
+            )}
 
+            {/* Active Night Scavenge Routes with Bright Amber Ink */}
+            {scouts.map((c) => {
+              if (c.orders.night.kind !== 'scavenge') return null;
+              const route = planRoute(state, c.orders.night.locationId);
+              const dest = LOCATION_2D_COORDS[c.orders.night.locationId];
+              const home = SHELTER_2D_COORD;
+              const d =
+                route.hops > 0
+                  ? routePath(route.districts, route.edges)
+                  : `M ${sx(home)} ${sy(home)} Q ${(sx(home) + sx(dest)) / 2} ${(sy(home) + sy(dest)) / 2 - 26} ${sx(dest)} ${sy(dest)}`;
+              const end = route.hops > 0 ? DISTRICT_ANCHORS[route.districts[route.districts.length - 1]!] : dest;
               return (
                 <g key={`route_${c.id}`} filter="url(#inkGlow)">
-                  <path
-                    d={`M ${sx} ${sy} Q ${cx} ${cy} ${dx} ${dy}`}
-                    fill="none"
-                    stroke="#ff8a47"
-                    strokeWidth="3.8"
-                    strokeDasharray="10 6"
-                  />
-                  <circle cx={dx} cy={dy} r="8" fill="#ff8a47" />
+                  <path className="city-route-active" d={d} fill="none" stroke="#ff8a47" strokeWidth="3.8" strokeDasharray="10 6" />
+                  <circle cx={sx(end)} cy={sy(end)} r="8" fill="#ff8a47" />
                 </g>
               );
             })}
@@ -303,9 +343,45 @@ export function CityMap3DScene({
             </>
           )}
 
+          {/* Sis: bilinmeyen mahalleler */}
+          {DISTRICT_IDS.filter((id) => state.districts[id].fog === 'hidden').map((id) => {
+            const p = DISTRICT_ANCHORS[id];
+            return (
+              <div
+                key={`fog_${id}`}
+                className="city-fog"
+                style={{ left: `${p.xPct}%`, top: `${p.yPct}%` }}
+                title="Bilinmeyen bölge. Komşu mahalleyi keşfet, telsizi dinle ya da fraksiyonlardan istihbarat al."
+              >
+                <span>?</span>
+                <em>Bilinmeyen bölge</em>
+              </div>
+            );
+          })}
+
+          {/* Mahalle kontrol işaretleri */}
+          {DISTRICT_IDS.filter((id) => state.districts[id].fog !== 'hidden' && !DISTRICTS[id].home).map((id) => {
+            const d = state.districts[id];
+            const p = DISTRICT_ANCHORS[id];
+            return (
+              <span
+                key={`ctl_${id}`}
+                className={`city-ctl-flag ${isContested(d) ? 'contested' : ''} ${d.fog === 'rumored' ? 'rumored' : ''}`}
+                style={{ left: `${p.xPct}%`, top: `${p.yPct}%`, ['--ctl' as string]: controllerColor(d.controller) }}
+                title={`${DISTRICTS[id].name}: ${controllerShort(d.controller)}${d.controller ? ` (${ATTITUDE_LABELS[factionAttitude(state, d.controller)]})` : ''} · hakimiyet ${d.hold}${isContested(d) ? ' · çekişmeli' : ''}`}
+              >
+                {isContested(d) ? '⚔ ' : ''}
+                {controllerShort(d.controller)}
+              </span>
+            );
+          })}
+
           {/* 8 Interactive 2D Hand-Drawn Location Vignettes */}
           {LOCATION_IDS.map((id) => {
             const def = LOCATIONS[id];
+            const fog = state.districts[def.district].fog;
+            if (fog === 'hidden') return null;
+            const rumored = fog === 'rumored';
             const locState = state.locations.find((l) => l.id === id);
             const pos = LOCATION_2D_COORDS[id];
             const isSel = id === selectedId;
@@ -320,7 +396,7 @@ export function CityMap3DScene({
               <button
                 key={id}
                 type="button"
-                className={`city-2d-loc-pin risk-${riskTone} ${isSel ? 'selected' : ''}`}
+                className={`city-2d-loc-pin risk-${riskTone} ${isSel ? 'selected' : ''} ${rumored ? 'rumored' : ''}`}
                 style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
                 onClick={() => {
                   onSelectLocation(id);
@@ -330,7 +406,7 @@ export function CityMap3DScene({
                 <div className="loc-pin-vignette">
                   <img src={LOCATION_IMAGES[id]} alt={def.name} draggable={false} />
                   <span className={`loc-risk-pip ${riskTone}`}>
-                    {!bridgeAccess ? '🔒' : `%${Math.round(def.risk * 100)}`}
+                    {!bridgeAccess ? '🔒' : rumored ? '?' : `%${Math.round(def.risk * 100)}`}
                   </span>
                   {hasConvoy && <span className="loc-convoy-pip">📦 Konvoy</span>}
                 </div>
@@ -338,9 +414,11 @@ export function CityMap3DScene({
                 <div className="loc-pin-caption">
                   <strong>{def.name}</strong>
                   <span>
-                    {locState?.lastSeenAbundance
-                      ? `Stok: ${ABUNDANCE_LABELS[locState.lastSeenAbundance]}`
-                      : riskLabel(def.risk)}
+                    {rumored
+                      ? 'Keşfedilmedi'
+                      : locState?.lastSeenAbundance
+                        ? `Stok: ${ABUNDANCE_LABELS[locState.lastSeenAbundance]}`
+                        : riskLabel(def.risk)}
                   </span>
                 </div>
 
@@ -360,6 +438,19 @@ export function CityMap3DScene({
               </button>
             );
           })}
+        </div>
+        <div className="city-legend" aria-label="Bölge kontrolü renkleri">
+          {(Object.keys(FACTION_COLORS) as (keyof typeof FACTION_COLORS)[]).map((f) => (
+            <span key={f}>
+              <i style={{ background: FACTION_COLORS[f] }} />
+              {FACTION_SHORT[f]}
+            </span>
+          ))}
+          <span>
+            <i style={{ background: INDEPENDENT_COLOR }} />
+            Bağımsız
+          </span>
+          <span>⚔ çekişmeli</span>
         </div>
       </div>
 
@@ -389,11 +480,21 @@ export function CityMap3DScene({
                     <span className={`chip ${bridgeOk ? 'good' : 'bad'}`}>
                       {bridgeOk ? 'Erişilebilir' : 'Köprü Kapalı (Onarım / Kürek+Levye / İzin Gerekli)'}
                     </span>
-                    {selState?.lastSeenAbundance && (
+                    {selState?.lastSeenAbundance && selDistrict.fog === 'scouted' && (
                       <span className="chip neutral">
                         Stok: {ABUNDANCE_LABELS[selState.lastSeenAbundance]}
                       </span>
                     )}
+                    <span className="chip neutral" style={{ borderColor: controllerColor(selDistrict.controller) }}>
+                      {controllerShort(selDistrict.controller)}
+                      {selDistrict.controller ? ` · ${ATTITUDE_LABELS[factionAttitude(state, selDistrict.controller)]}` : ''} · hakimiyet{' '}
+                      {selDistrict.hold}
+                    </span>
+                    <span className={`chip ${selRoute.danger >= 0.15 ? 'bad' : selRoute.danger >= 0.07 ? 'warn' : 'good'}`}>
+                      {selRoute.hops === 0
+                        ? 'Ev mahallesi · yol riski yok'
+                        : `${selRoute.hops} durak · yol riski %${Math.round(selRoute.danger * 100)}${selRoute.fatigue ? ` · +${selRoute.fatigue} yorgunluk` : ''}`}
+                    </span>
                   </div>
                   <p className="small muted no-margin">{selDef.description}</p>
                 </div>

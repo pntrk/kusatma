@@ -387,9 +387,17 @@ export function CharacterCard({
                 >
                   {LOCATION_IDS.map((id) => {
                     const bridgeOk = isBridgeAccessible(state, id);
+                    const fog = state.districts?.[LOCATIONS[id].district]?.fog ?? 'scouted';
+                    if (fog === 'hidden') {
+                      return (
+                        <option key={id} value={id} disabled>
+                          Bilinmeyen bölge [Sis]
+                        </option>
+                      );
+                    }
                     return (
                       <option key={id} value={id} disabled={!bridgeOk}>
-                        {LOCATIONS[id].name} · Risk: {riskLabel(LOCATIONS[id].risk)}
+                        {LOCATIONS[id].name} · {fog === 'rumored' ? 'Keşfedilmedi' : `Risk: ${riskLabel(LOCATIONS[id].risk)}`}
                         {!bridgeOk ? ' [Köprü Kapalı]' : ''}
                       </option>
                     );

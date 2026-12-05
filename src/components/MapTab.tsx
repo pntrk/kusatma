@@ -1,6 +1,11 @@
 import {
   ABUNDANCE_LABELS,
   ARCHETYPES,
+  DISTRICTS,
+  DISTRICT_IDS,
+  TERRITORY,
+  factionAttitude,
+  isContested,
   HOSTILITY_NAMES,
   ITEMS,
   LOCATIONS,
@@ -12,6 +17,7 @@ import {
   hasActiveArchetype,
   isBridgeAccessible,
   isBroken,
+  planRoute,
   riskLabel,
   simulateScavenge,
   type GameState,
@@ -28,6 +34,7 @@ import { CityMap3DScene } from './CityMap3DScene';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section, Segmented } from './ui';
+import { ATTITUDE_LABELS, ATTITUDE_TONE, controllerColor, controllerShort } from '../territoryUi';
 
 export function MapTab({
   state,
@@ -51,6 +58,9 @@ export function MapTab({
   const selectedMeta = LOCATION_MAP_META[selectedId];
   const selectedLootIds = (Object.keys(selectedDef.stock) as ItemId[]).filter((k) => (selectedDef.stock[k] ?? 0) > 0);
   const bridgeAccessible = isBridgeAccessible(state, selectedId);
+  const selDistrict = state.districts[selectedDef.district];
+  const selRumored = selDistrict.fog === 'rumored';
+  const selAttitude = factionAttitude(state, selDistrict.controller);
 
   const assignToLocation = (charId: string, locationId: LocationId) => {
     const c = active.find((x) => x.id === charId);
@@ -91,7 +101,7 @@ export function MapTab({
         subtitle={
           journalist
             ? 'Gazeteciniz Zeynep Aksoy ve telsiz istasyonu her sabah bölgelerdeki kalan malzeme yoğunluğunu raporluyor. Haritadan bir bölge seçerek karakterlerin gücüne ve çanta slotuna göre gece operasyonunu planla.'
-            : 'Bölgeler sezon ilerledikçe yağmalanır. Nehrin doğu yakasına geçmek için Yıkık Köprü’yü onarmalı, kürek+levye bulundurmalı veya fraksiyon geçiş izni almalısın.'
+            : 'Şehrin çoğu sisin içinde: bir bölgeye ilk giden onu ve komşu yolları haritaya işler. Uzak hedefler daha zengin ama yolu uzun ve riskli; mahalleleri tutan fraksiyonlar da işini kolaylaştırır ya da zorlaştırır. Doğu yakası için köprü onarımı, kürek+levye ya da geçiş izni gerekir.'
         }
       >
         <div className="city-recon-layout">
@@ -99,7 +109,9 @@ export function MapTab({
             state={state}
             cityState={cityState}
             selectedId={selectedId}
-            onSelectLocation={(id) => setSelectedId(id)}
+            onSelectLocation={(id) => {
+              if (state.districts[LOCATIONS[id].district].fog !== 'hidden') setSelectedId(id);
+            }}
             onSelectPlayerShelter={() => onJumpToMultiplayer?.()}
             onRepairBridge={() => dispatch({ type: 'clearBridge' })}
           />
@@ -115,8 +127,18 @@ export function MapTab({
               <p className="muted">{selectedDef.description}</p>
 
               <div className="chips">
-                <Chip tone={selectedDef.risk < 0.2 ? 'good' : selectedDef.risk < 0.4 ? 'warn' : 'bad'}>
-                  Risk: {riskLabel(selectedDef.risk)} (%{Math.round(selectedDef.risk * 100)})
+                {selRumored ? (
+                  <Chip tone="warn">Keşfedilmedi · ilk ziyaret riski +%{Math.round((TERRITORY.unscoutedRisk - 1) * 100)}</Chip>
+                ) : (
+                  <Chip tone={selectedDef.risk < 0.2 ? 'good' : selectedDef.risk < 0.4 ? 'warn' : 'bad'}>
+                    Risk: {riskLabel(selectedDef.risk)} (%{Math.round(selectedDef.risk * 100)})
+                  </Chip>
+                )}
+                <Chip tone={selDistrict.controller ? ATTITUDE_TONE[selAttitude] : 'neutral'}>
+                  <span className="ctl-dot" style={{ background: controllerColor(selDistrict.controller) }} />
+                  {controllerShort(selDistrict.controller)}
+                  {selDistrict.controller ? ` (${ATTITUDE_LABELS[selAttitude]})` : ''} · hakimiyet {selDistrict.hold}
+                  {isContested(selDistrict) ? ' · çekişmeli' : ''}
                 </Chip>
                 <Chip tone={selectedDef.hostility === 'vulnerable' ? 'warn' : 'neutral'}>
                   {HOSTILITY_NAMES[selectedDef.hostility]}
@@ -130,22 +152,31 @@ export function MapTab({
                   <Chip tone="good">Önerilen Alet: {ITEMS[selectedDef.recommendedTool].name} (+2 Çanta Slotu)</Chip>
                 )}
                 <Chip tone="neutral">
-                  {selectedState.lastSeenAbundance
+                  {selectedState.lastSeenAbundance && !selRumored
                     ? `Kalan stok: ${ABUNDANCE_LABELS[selectedState.lastSeenAbundance]}`
                     : 'Stok bilinmiyor'}
                 </Chip>
               </div>
 
+              <RouteSummary state={state} locationId={selectedId} />
+
               <div className="loot-preview-block">
                 <span className="small muted mono">BULUNABİLECEK EŞYALAR:</span>
-                <div className="loot-thumbs-row">
-                  {selectedLootIds.map((itemId) => (
-                    <div key={itemId} className="loot-thumb-card">
-                      <ItemThumb item={itemId} size={36} />
-                      <span className="small">{ITEMS[itemId].name}</span>
-                    </div>
-                  ))}
-                </div>
+                {selRumored ? (
+                  <p className="small muted no-margin">
+                    Bölge henüz keşfedilmedi. Birini göndermeden ne bulunacağı belli değil; ilk ziyaret haritayı ve
+                    komşu yolları açar.
+                  </p>
+                ) : (
+                  <div className="loot-thumbs-row">
+                    {selectedLootIds.map((itemId) => (
+                      <div key={itemId} className="loot-thumb-card">
+                        <ItemThumb item={itemId} size={36} />
+                        <span className="small">{ITEMS[itemId].name}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="inspector-assign">
@@ -279,6 +310,17 @@ export function MapTab({
                                 </strong>
                               </div>
                               <div className="sim-stat">
+                                <span className="muted small">Yol Riski</span>
+                                <strong
+                                  className={`mono ${
+                                    sim.routeRiskPct <= 6 ? 'good-text' : sim.routeRiskPct <= 15 ? 'warn-text' : 'bad-text'
+                                  }`}
+                                >
+                                  %{sim.routeRiskPct}
+                                  {sim.route.fatigue ? ` · +${sim.route.fatigue} yorgunluk` : ''}
+                                </strong>
+                              </div>
+                              <div className="sim-stat">
                                 <span className="muted small">Çanta Kapasitesi</span>
                                 <strong className="mono good-text">
                                   {sim.expectedLootMin}–{sim.expectedLootMax} birim ({sim.effectiveSlots} Slot)
@@ -297,10 +339,58 @@ export function MapTab({
         </div>
       </Section>
 
-      <Section title="Bölgeler">
+      <Section title="Bölgeler" subtitle="Mahalleleri kim tutuyor? Hakimiyet 35'in altına düşerse bölge çekişmeli olur.">
+        <div className="territory-strip">
+          {DISTRICT_IDS.map((id) => {
+            const d = state.districts[id];
+            const hidden = d.fog === 'hidden';
+            const att = factionAttitude(state, d.controller);
+            return (
+              <div
+                key={id}
+                className={`territory-cell ${hidden ? 'hidden-fog' : ''}`}
+                style={{ ['--ctl' as string]: controllerColor(d.controller) }}
+              >
+                <strong>{hidden ? 'Bilinmeyen bölge' : DISTRICTS[id].name}</strong>
+                {hidden ? (
+                  <span className="muted">Sisin içinde</span>
+                ) : (
+                  <>
+                    <span className="muted">
+                      {DISTRICTS[id].home ? 'Sığınağın · ' : ''}
+                      {controllerShort(d.controller)}
+                      {d.controller ? ` (${ATTITUDE_LABELS[att]})` : ''}
+                      {isContested(d) ? ' · ⚔ çekişmeli' : ''}
+                      {d.fog === 'rumored' ? ' · keşfedilmedi' : ''}
+                    </span>
+                    <span className="hold-bar" title={`Hakimiyet ${d.hold}`}>
+                      <i style={{ width: `${Math.min(100, (d.hold / TERRITORY.maxHold) * 100)}%` }} />
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
         <div className="grid">
           {state.locations.map((loc) => {
             const def = LOCATIONS[loc.id];
+            const fog = state.districts[def.district].fog;
+            if (fog === 'hidden') {
+              return (
+                <article key={loc.id} className="card location-card fogged">
+                  <div className="location-card-art">
+                    <img src={LOCATION_IMAGES[loc.id]} alt="" loading="lazy" />
+                  </div>
+                  <div className="location-card-body">
+                    <h3>Bilinmeyen bölge</h3>
+                    <p className="muted small">
+                      Sisin içinde. Komşu mahalleyi keşfet, telsizi dinle ya da fraksiyonlardan istihbarat al.
+                    </p>
+                  </div>
+                </article>
+              );
+            }
             const going = active.filter((c) => c.orders.night.kind === 'scavenge' && c.orders.night.locationId === loc.id);
             const risk = riskLabel(def.risk);
             const lootPreview = (Object.keys(def.stock) as ItemId[]).slice(0, 6);
@@ -324,14 +414,18 @@ export function MapTab({
                 <div className="location-card-body">
                   <h3>{def.name}</h3>
                   <p className="muted small">{def.description}</p>
-                  <div className="location-loot-strip">
-                    {lootPreview.map((itemId) => (
-                      <ItemThumb key={itemId} item={itemId} size={34} />
-                    ))}
-                  </div>
+                  {fog === 'scouted' ? (
+                    <div className="location-loot-strip">
+                      {lootPreview.map((itemId) => (
+                        <ItemThumb key={itemId} item={itemId} size={34} />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="small warn-text no-margin">Keşfedilmedi: içerik bilinmiyor.</p>
+                  )}
                   <div className="location-card-foot">
                     <span className="small muted mono">
-                      {loc.lastSeenAbundance
+                      {loc.lastSeenAbundance && fog === 'scouted'
                         ? `Stok: ${ABUNDANCE_LABELS[loc.lastSeenAbundance]}${loc.lastVisitDay ? ` (${loc.lastVisitDay}. gün)` : ''}`
                         : 'Henüz keşfedilmedi'}
                     </span>
@@ -348,5 +442,22 @@ export function MapTab({
         </div>
       </Section>
     </div>
+  );
+}
+
+function RouteSummary({ state, locationId }: { state: GameState; locationId: LocationId }) {
+  const route = planRoute(state, locationId);
+  if (route.hops === 0) {
+    return <p className="route-line no-margin">Rota: sığınağın mahallesinde · yol riski yok</p>;
+  }
+  return (
+    <p className="route-line no-margin">
+      Rota: {route.districts.map((d) => DISTRICTS[d].name).join(' → ')} · {route.hops} durak · yol riski %
+      {Math.round(route.danger * 100)}
+      {route.fatigue ? ` · +${route.fatigue} yorgunluk` : ''}
+      {route.hostileTransit.length > 0
+        ? ` · düşman bölgeden geçiş: ${route.hostileTransit.map((d) => DISTRICTS[d].name).join(', ')}`
+        : ''}
+    </p>
   );
 }

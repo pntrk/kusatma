@@ -3,7 +3,9 @@ import {
   INITIAL_FACTIONS,
   ITEMS,
   ITEM_IDS,
+  DISTRICTS,
   activeCharacters,
+  districtsOf,
   buyPrice,
   combatPower,
   count,
@@ -22,12 +24,6 @@ import type { Dispatch } from '../store';
 import { ITEM_FLAVOR, ItemThumb } from './ItemMedia';
 import { Chip, Section } from './ui';
 
-const FACTION_DISTRICTS: Record<FactionId, string> = {
-  trader: 'Merkez Bulvarı',
-  church: 'Eski Mahalle',
-  gang: 'Sanayi & AVM',
-  military: 'Kuzey Cephe Hattı',
-};
 
 export type MarketView = 'market' | 'diplomacy' | 'online';
 
@@ -331,7 +327,7 @@ export function TradeTab({
       {(view === 'diplomacy') && (
       <Section
         title="Fraksiyonlar"
-        subtitle="Şehrin farklı mahallelerini kontrol eden gruplarla ilişkilerini yönet. İtibarın fiyatlara, köprü geçişlerine ve gece güvenliğine doğrudan etki eder."
+        subtitle="Mahalleleri tutan gruplarla ilişkini yönet. Dost (+25) bölgelerde risk yarıya iner, düşman (-20) bölgeler ve geçişler tehlikelidir. Her destek fraksiyonun en zayıf bölgesini güçlendirir; istihbarat bölgelerini haritaya ekler."
       >
         <div className="grid two">
           {(Object.keys(INITIAL_FACTIONS) as FactionId[]).map((fId) => {
@@ -344,7 +340,12 @@ export function TradeTab({
                 <div className="facility-head">
                   <div>
                     <strong>{standing.name}</strong>
-                    <div className="muted small mono">Bölge: {FACTION_DISTRICTS[fId]}</div>
+                    <div className="muted small mono">
+                      Bölgeler:{' '}
+                      {districtsOf(state, fId)
+                        .map((d) => (state.districts[d].fog === 'hidden' ? '?' : DISTRICTS[d].name))
+                        .join(', ') || 'yok'}
+                    </div>
                   </div>
                   <Chip tone={repTone}>
                     {repLabel} ({rep >= 0 ? `+${rep}` : rep})
