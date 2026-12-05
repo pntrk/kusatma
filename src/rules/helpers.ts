@@ -395,6 +395,7 @@ export function homeDefense(
 
 export function raidChance(state: GameState, nobodyHome: boolean): number {
   if (state.day <= 5) return 0;
+  if ((state.raidShieldUntil ?? 0) >= state.day) return 0;
   let base = 0.16 + Math.min(0.24, (state.day - 5) * 0.008);
   const barricades = state.structures.barricade ?? 0;
   const alarms = state.structures.trapAlarm ?? 0;
@@ -653,6 +654,9 @@ export function normalizeGameState(state: GameState): GameState {
     districts: state.districts ?? initialDistricts(),
     memories: state.memories ?? [],
     seenDilemmas: state.seenDilemmas ?? [],
+    offensives: state.offensives ?? [],
+    factionRequests: state.factionRequests ?? [],
+    raidShieldUntil: state.raidShieldUntil ?? 0,
   };
 }
 

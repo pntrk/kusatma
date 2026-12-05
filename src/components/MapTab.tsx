@@ -2,6 +2,9 @@ import {
   ABUNDANCE_LABELS,
   ARCHETYPES,
   DISTRICTS,
+  HOME_DISTRICT,
+  INITIAL_FACTIONS,
+  isOffensiveActive,
   DISTRICT_IDS,
   TERRITORY,
   factionAttitude,
@@ -37,6 +40,7 @@ import type { Dispatch } from '../store';
 import { CityMap3DScene } from './CityMap3DScene';
 import { Drawer } from './Drawer';
 import { CityPlacePanel, cityPlaceLabel, type CityPlace } from './HubPanels';
+import { FactionRequestList } from './FactionRequests';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section, Segmented } from './ui';
@@ -85,6 +89,7 @@ export function MapTab({
     setSelectedId(id);
     setDrawerOpen(true);
   };
+  const visibleOffensives = (state.offensives ?? []).filter((o) => state.districts[o.target].fog !== 'hidden');
   const journalist = hasActiveArchetype(state, 'journalist');
   const active = activeCharacters(state);
   const inv = state.inventory;
@@ -407,6 +412,41 @@ export function MapTab({
             )}
           </Drawer>
         </div>
+      </Section>
+
+      <Section
+        title="Cephe ve istekler"
+        subtitle="Fraksiyonlar birkaç gün süren saldırılar yapıyor; bir mahalle düşerse oradaki riskler ve dostların değişir. Savunmaya yardım edebilir ya da isteklere yanıt verebilirsin."
+      >
+        {visibleOffensives.length === 0 ? (
+          <p className="muted small">Şu an bilinen bir saldırı yok.</p>
+        ) : (
+          <ul className="front-list">
+            {visibleOffensives.map((o) => {
+              const active = isOffensiveActive(o, state.day);
+              const wait = o.startDay - state.day;
+              return (
+                <li key={o.id}>
+                  <button type="button" className={`front-row ${active ? 'active' : 'planned'}`} onClick={() => openPlace({ kind: 'district', id: o.target })}>
+                    <span className="front-icon">{active ? '⚔' : '⚠'}</span>
+                    <span className="front-text">
+                      <strong>
+                        {INITIAL_FACTIONS[o.attacker].name} → {DISTRICTS[o.target].name}
+                      </strong>
+                      <em>
+                        {active ? `Saldırı sürüyor, ${o.endDay - state.day + 1} gün daha` : wait === 1 ? 'Yarın başlıyor' : `${wait} gün sonra başlıyor`} · hakimiyet{' '}
+                        {state.districts[o.target].hold}
+                        {o.target === HOME_DISTRICT ? ' · senin mahallen' : ''}
+                      </em>
+                    </span>
+                    <span className="front-go">Ayrıntı ›</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests ?? []} compact />
       </Section>
 
       <Section title="Bölgeler" subtitle="Mahalleleri kim tutuyor? Hakimiyet 35'in altına düşerse bölge çekişmeli olur.">

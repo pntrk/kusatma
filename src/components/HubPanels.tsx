@@ -2,6 +2,7 @@ import {
   ARCHETYPES,
   CATEGORY_NAMES,
   DISTRICTS,
+  HOME_DISTRICT,
   INITIAL_FACTIONS,
   ITEMS,
   ITEM_IDS,
@@ -18,6 +19,7 @@ import {
   healthLabel,
   homeDefense,
   isContested,
+  isOffensiveActive,
   isWinter,
   neighbors,
   raidChance,
@@ -31,6 +33,7 @@ import { ARCHETYPE_PORTRAITS, HUB_IMAGES, LOCATION_IMAGES } from '../art';
 import type { Dispatch } from '../store';
 import { ATTITUDE_LABELS, ATTITUDE_TONE, controllerColor, controllerShort } from '../territoryUi';
 import { ITEM_FLAVOR, ItemThumb } from './ItemMedia';
+import { FactionRequestList } from './FactionRequests';
 import { Chip } from './ui';
 
 /** Şehir haritasında tıklanabilen sabit yerler. */
@@ -276,6 +279,29 @@ export function ChurchShelter({ state, dispatch, compact = false }: { state: Gam
   );
 }
 
+function OffensiveStatus({ state, district }: { state: GameState; district: DistrictId }) {
+  const offs = state.offensives.filter((o) => o.target === district);
+  if (offs.length === 0) return null;
+  return (
+    <>
+      {offs.map((o) => {
+        const active = isOffensiveActive(o, state.day);
+        const wait = o.startDay - state.day;
+        return (
+          <div key={o.id} className={`hp-front ${active ? 'active' : 'planned'}`}>
+            <strong>{active ? '⚔ Saldırı altında' : '⚠ Saldırı hazırlığı'}</strong>
+            <span>
+              {INITIAL_FACTIONS[o.attacker].name}{' '}
+              {active ? `${o.endDay - state.day + 1} gün daha yüklenecek.` : `${wait === 1 ? 'yarın' : `${wait} gün sonra`} saldıracak.`} Hakimiyet{' '}
+              {state.districts[district].hold}; sıfıra düşerse mahalle el değiştirir.
+            </span>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function OpenFullButton({ label, onClick }: { label: string; onClick?: () => void }) {
   if (!onClick) return null;
   return (
@@ -285,7 +311,7 @@ function OpenFullButton({ label, onClick }: { label: string; onClick?: () => voi
   );
 }
 
-function HomePanel({ state, onOpenShelter }: { state: GameState; onOpenShelter?: () => void }) {
+function HomePanel({ state, dispatch, onOpenShelter }: { state: GameState; dispatch: Dispatch; onOpenShelter?: () => void }) {
   const crew = activeCharacters(state);
   const food = count(state.inventory, 'canned') + count(state.inventory, 'meal') + count(state.inventory, 'vegetables') + count(state.inventory, 'rawFood');
   const water = count(state.inventory, 'cleanWater');
@@ -300,6 +326,14 @@ function HomePanel({ state, onOpenShelter }: { state: GameState; onOpenShelter?:
         <img src={winter ? HUB_IMAGES.shelterWinter : HUB_IMAGES.shelter} alt="Sığınağın" />
       </div>
       <h3>Sığınağın</h3>
+      <OffensiveStatus state={state} district={HOME_DISTRICT} />
+      {(state.raidShieldUntil ?? 0) >= state.day && (
+        <div className="hp-front shield">
+          <strong>🛡 Çete koruması</strong>
+          <span>{state.raidShieldUntil - state.day + 1} gece daha kimse kapına gelmeyecek.</span>
+        </div>
+      )}
+      <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests.filter((r) => r.district === HOME_DISTRICT)} />
       <p className="muted small">
         Eski Mahalle'deki bodrum. Gece dışarı çıkan her kişi evi biraz daha savunmasız bırakır; burayı ayakta tutan şey
         erzak, ısı ve nöbet.
@@ -366,6 +400,12 @@ function DistrictPanel({
         </Chip>
         {d.fog === 'rumored' && <Chip tone="warn">Yalnızca söylenti, keşfedilmedi</Chip>}
       </div>
+      <OffensiveStatus state={state} district={id} />
+      <FactionRequestList
+        state={state}
+        dispatch={dispatch}
+        requests={state.factionRequests.filter((r) => r.district === id || (r.kind === 'supply' && d.controller && r.faction === d.controller))}
+      />
       {d.controller && (
         <p className="small muted">
           {attitude === 'friendly'
@@ -453,7 +493,7 @@ export function CityPlacePanel({
   onOpenShelter?: () => void;
   onOpenMarket?: () => void;
 }) {
-  if (place.kind === 'home') return <HomePanel state={state} onOpenShelter={onOpenShelter} />;
+  if (place.kind === 'home') return <HomePanel state={state} dispatch={dispatch} onOpenShelter={onOpenShelter} />;
   if (place.kind === 'district')
     return (
       <DistrictPanel
@@ -468,6 +508,7 @@ export function CityPlacePanel({
     return (
       <div className="hub-panel">
         <TraderStall state={state} dispatch={dispatch} compact />
+        <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests.filter((r) => r.faction === 'trader')} />
         <h5 className="hd-sub">Lonca ile ilişki</h5>
         <FactionStrip state={state} dispatch={dispatch} factionId="trader" />
         <OpenFullButton label="Pazar ekranında aç" onClick={onOpenMarket} />
@@ -475,6 +516,7 @@ export function CityPlacePanel({
     );
   return (
     <div className="hub-panel">
+      <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests.filter((r) => r.faction === 'church')} />
       <ChurchShelter state={state} dispatch={dispatch} compact />
       <h5 className="hd-sub">Cemaat ile ilişki</h5>
       <FactionStrip state={state} dispatch={dispatch} factionId="church" />

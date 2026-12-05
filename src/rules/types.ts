@@ -405,6 +405,47 @@ export interface FactionStanding {
   bridgePassGranted?: boolean;
 }
 
+/** Bir fraksiyonun birkaç gün süren bölge saldırısı. Başlamadan önce söylenti olarak duyulur. */
+export interface FactionOffensive {
+  id: string;
+  attacker: FactionId;
+  target: DistrictId;
+  /** Saldırının ilk günü (öncesi yalnızca hazırlık söylentisi). */
+  startDay: number;
+  /** Son gün (dahil). */
+  endDay: number;
+}
+
+export interface FactionRequestReward {
+  rep: number;
+  credit?: number;
+  items?: Partial<Record<ItemId, number>>;
+  /** defend: hedef mahallenin hakimiyetine eklenir. */
+  hold?: number;
+  /** Fraksiyonun bölgelerini haritada açar. */
+  intel?: boolean;
+  /** Bu kadar gün sığınağa baskın olmaz (çete koruması). */
+  raidShieldDays?: number;
+  /** Sığınaktakilerin moraline eklenir. */
+  morale?: number;
+}
+
+/** Fraksiyonun senden istediği iş: malzeme getir ya da bir mahallenin savunmasına destek ol. */
+export interface FactionRequest {
+  id: string;
+  faction: FactionId;
+  kind: 'supply' | 'defend';
+  /** defend: savunulacak mahalle. */
+  district?: DistrictId;
+  title: string;
+  text: string;
+  items: Partial<Record<ItemId, number>>;
+  reward: FactionRequestReward;
+  postedDay: number;
+  /** Bu günün sonuna kadar teslim edilmeli. */
+  dueDay: number;
+}
+
 export interface GameOverState {
   reason: 'ceasefire' | 'allDead';
   score: number;
@@ -441,6 +482,12 @@ export interface GameState {
   seenDilemmas: string[];
   cityEvents: CityEvent[];
   factions: Record<FactionId, FactionStanding>;
+  /** Süren ve hazırlanan fraksiyon saldırıları. */
+  offensives: FactionOffensive[];
+  /** Fraksiyonların açık istekleri. */
+  factionRequests: FactionRequest[];
+  /** Bu güne kadar (dahil) sığınağa baskın olmaz. */
+  raidShieldUntil: number;
   locations: LocationState[];
   districts: Record<DistrictId, DistrictState>;
   trader: TraderState;
@@ -460,6 +507,7 @@ export type GameAction =
   | { type: 'clearBridge' }
   | { type: 'resolveDilemma'; choiceId: string }
   | { type: 'factionAction'; factionId: FactionId; actionKind: 'bribe' | 'aid' | 'intel' | 'pass' }
+  | { type: 'fulfillRequest'; requestId: string }
   | { type: 'enqueueCraft'; recipeId: string }
   | { type: 'cancelCraft'; index: number }
   | { type: 'buy'; item: ItemId }
