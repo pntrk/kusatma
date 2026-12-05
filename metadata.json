@@ -1,0 +1,6 @@
+{
+  "name": "KUŞATMA — Hayatta Kalma Stratejisi",
+  "description": "Kuşatma altındaki bir şehirde sığınak yönetimi ve sivil hayatta kalma stratejisi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

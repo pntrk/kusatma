@@ -1,0 +1,459 @@
+export type ItemCategory = 'raw' | 'food' | 'medical' | 'luxury' | 'tool' | 'weapon';
+
+export type ItemId =
+  | 'wood'
+  | 'scrap'
+  | 'parts'
+  | 'electronics'
+  | 'cloth'
+  | 'chemicals'
+  | 'dirtyWater'
+  | 'cleanWater'
+  | 'canned'
+  | 'rawFood'
+  | 'meal'
+  | 'bandage'
+  | 'meds'
+  | 'cigarettes'
+  | 'coffee'
+  | 'battery'
+  | 'knife'
+  | 'pistol'
+  | 'ammo'
+  | 'crowbar'
+  | 'antibiotics'
+  | 'insulin'
+  | 'painkillers'
+  | 'seeds'
+  | 'vegetables'
+  | 'fuel'
+  | 'powerbank'
+  | 'lockpick'
+  | 'flashlight'
+  | 'shovel'
+  | 'armorVest'
+  | 'rifle'
+  | 'weaponParts'
+  | 'tacticalPack'
+  | 'sterileKit'
+  | 'shockTrapMod';
+
+export type StructureId =
+  | 'workbench'
+  | 'stove'
+  | 'bed'
+  | 'waterFilter'
+  | 'rainCollector'
+  | 'heater'
+  | 'barricade'
+  | 'garden'
+  | 'radio'
+  | 'solarPanel'
+  | 'generator'
+  | 'trapAlarm'
+  | 'distiller'
+  | 'dynamo'
+  | 'cooler'
+  | 'airPurifier'
+  | 'floodlight';
+
+export type ArchetypeId =
+  | 'doctor'
+  | 'mechanic'
+  | 'cook'
+  | 'veteran'
+  | 'engineer'
+  | 'merchant'
+  | 'athlete'
+  | 'journalist'
+  | 'student'
+  | 'retiree';
+
+export type TraitId =
+  | 'brave'
+  | 'empathetic'
+  | 'silentStep'
+  | 'strongBack'
+  | 'resourceful'
+  | 'optimist'
+  | 'coward'
+  | 'selfish'
+  | 'cynic'
+  | 'insomniac'
+  | 'asthma'
+  | 'diabetic'
+  | 'smoker'
+  | 'coffeeAddict';
+
+export type LocationId =
+  | 'apartment'
+  | 'school'
+  | 'supermarket'
+  | 'hospital'
+  | 'mall'
+  | 'factory'
+  | 'elderly'
+  | 'checkpoint';
+
+export type DistrictId = 'oldQuarter' | 'deadEnd' | 'centralBlvd' | 'riverbank' | 'industrial' | 'marketSq' | 'northFront';
+
+export type FactionId = 'trader' | 'church' | 'gang' | 'military';
+
+export type Hostility = 'safe' | 'vulnerable' | 'cautious' | 'hostile';
+export type Abundance = 'rich' | 'medium' | 'scarce' | 'empty';
+export type Stance = 'cautious' | 'aggressive';
+export type WeaponChoice = 'none' | 'knife' | 'pistol' | 'rifle';
+export type ArmorChoice = 'none' | 'armorVest';
+export type ToolChoice = 'none' | 'crowbar' | 'lockpick' | 'flashlight' | 'shovel';
+export type PackChoice = 'none' | 'tacticalPack';
+export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
+export type MedicineChoice = 'auto' | 'none';
+
+export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' };
+
+export type NightTask =
+  | { kind: 'sleep' }
+  | { kind: 'guard' }
+  | { kind: 'scavenge'; locationId: LocationId; stance: Stance; weapon: WeaponChoice }
+  | { kind: 'raidPlayer'; targetPlayerId: string; weapon: WeaponChoice };
+
+export interface CharacterEquipment {
+  weapon: WeaponChoice;
+  armor: ArmorChoice;
+  tool: ToolChoice;
+  pack?: PackChoice;
+  upgradedWeapon?: boolean;
+}
+
+export interface CharacterOrders {
+  day: DayTask;
+  night: NightTask;
+  eat: EatChoice;
+  medicine: MedicineChoice;
+}
+
+export type SpecialCondition = 'none' | 'infection' | 'diabeticCrisis' | 'hypothermia' | 'trauma';
+
+export interface Character {
+  id: string;
+  name: string;
+  archetype: ArchetypeId;
+  age: number;
+  joinedDay: number;
+  endedDay?: number;
+  status: 'active' | 'dead' | 'left';
+  traits: TraitId[];
+  backstory: string;
+  hunger: number;
+  fatigue: number;
+  health: number;
+  morale: number;
+  wound: 0 | 1 | 2;
+  illness: 0 | 1 | 2;
+  specialCondition: SpecialCondition;
+  brokenDays: number;
+  equipment: CharacterEquipment;
+  orders: CharacterOrders;
+}
+
+export interface CharacterRelationship {
+  pairKey: string; // e.g. "c1:c2"
+  charA: string;
+  charB: string;
+  affinity: number; // -100 .. +100
+  status: 'bonded' | 'neutral' | 'tense' | 'conflicted';
+  lastDialogue: string;
+}
+
+export interface Newcomer {
+  name: string;
+  age: number;
+  archetype: ArchetypeId;
+  traits: TraitId[];
+  backstory: string;
+}
+
+export type Inventory = Partial<Record<ItemId, number>>;
+export type EquipmentDurability = Partial<Record<ItemId, number>>;
+
+export interface ItemDef {
+  id: ItemId;
+  name: string;
+  category: ItemCategory;
+  baseValue: number;
+  nutrition?: number;
+  equippable?: 'weapon' | 'armor' | 'tool' | 'pack';
+  powerCharge?: number;
+  slotBonus?: number;
+}
+
+export interface StructureDef {
+  id: StructureId;
+  name: string;
+  description: string;
+  max: number;
+  room: 'workshop' | 'kitchen' | 'dorm' | 'utility' | 'garden' | 'comms' | 'entry';
+  powerDelta?: number; // + generates, - consumes per day
+  isAppliance?: boolean;
+}
+
+export interface Recipe {
+  id: string;
+  name: string;
+  work: number;
+  requires?: StructureId;
+  inputs: Partial<Record<ItemId, number>>;
+  output: { kind: 'item'; item: ItemId; qty: number } | { kind: 'structure'; structure: StructureId };
+}
+
+export interface EngineeringBlueprint {
+  id: string;
+  name: string;
+  category: 'appliance' | 'pack_gear' | 'medical_tech' | 'defense_mod';
+  summary: string;
+  strategicRole: string;
+  components: [ItemId, ItemId, ItemId];
+  inputs: Partial<Record<ItemId, number>>;
+  recipeId: string;
+}
+
+export interface ArchetypeDef {
+  id: ArchetypeId;
+  name: string;
+  canonicalName: string;
+  gender: 'Kadın' | 'Erkek';
+  canonicalAge: number;
+  canonicalBackstory: string;
+  basePower: number; // 1..10 scale
+  baseBackpackSlots: number; // 8..14 backpack inventory slots
+  scavengeSpecialty: string;
+  strength: string;
+  weakness: string;
+  carryBonus: number;
+  combatBonus: number;
+}
+
+export interface TraitDef {
+  id: TraitId;
+  name: string;
+  kind: 'positive' | 'negative' | 'addiction';
+  description: string;
+}
+
+export interface LocationDef {
+  id: LocationId;
+  name: string;
+  description: string;
+  risk: number;
+  hostility: Hostility;
+  district: DistrictId;
+  acrossBridge?: boolean;
+  recommendedTool?: ToolChoice;
+  controllingFaction?: FactionId;
+  stock: Partial<Record<ItemId, number>>;
+}
+
+export interface LocationState {
+  id: LocationId;
+  stock: Partial<Record<ItemId, number>>;
+  lastSeenAbundance: Abundance | null;
+  lastVisitDay: number | null;
+  bridgeCleared?: boolean;
+}
+
+export interface CraftJob {
+  recipeId: string;
+  progress: number;
+}
+
+export interface ReportEntry {
+  tone: 'good' | 'bad' | 'neutral' | 'event';
+  text: string;
+}
+
+export interface TurnReport {
+  day: number;
+  entries: ReportEntry[];
+}
+
+export interface TraderState {
+  stock: Inventory;
+  restockDay: number;
+}
+
+export interface CityEvent {
+  id: string;
+  kind: 'epidemic' | 'convoy' | 'gridSpark' | 'sniperCurfew';
+  title: string;
+  description: string;
+  targetLocation?: LocationId;
+  daysRemaining: number;
+}
+
+export interface DilemmaChoice {
+  id: string;
+  label: string;
+  summary: string;
+  moralDelta: number;
+  moraleDelta: number;
+  factionId?: FactionId;
+  factionDelta?: number;
+  rewardItems?: Partial<Record<ItemId, number>>;
+  costItems?: Partial<Record<ItemId, number>>;
+  healthDelta?: number;
+}
+
+export interface PendingDilemma {
+  id: string;
+  day: number;
+  locationId: LocationId;
+  charName: string;
+  title: string;
+  description: string;
+  choices: DilemmaChoice[];
+}
+
+export interface FactionStanding {
+  id: FactionId;
+  name: string;
+  description: string;
+  reputation: number; // -100 .. +100
+  bridgePassGranted?: boolean;
+}
+
+export interface GameOverState {
+  reason: 'ceasefire' | 'allDead';
+  score: number;
+}
+
+export interface GameState {
+  version: 2;
+  seed: number;
+  rngState: number;
+  day: number;
+  seasonLength: number;
+  winterStart: number;
+  winterEnd: number;
+  xp: number;
+  moralRecord: number;
+  helped: number;
+  tradeCredit: number;
+  donatedToday: boolean;
+  powerStorage: number; // 0..100 kWh/charge
+  maxPowerStorage: number;
+  bridgeRepaired: boolean;
+  weaponUpgrades: Partial<Record<'knife' | 'pistol' | 'rifle', boolean>>;
+  inventory: Inventory;
+  durability: EquipmentDurability;
+  structures: Partial<Record<StructureId, number>>;
+  craftQueue: CraftJob[];
+  characters: Character[];
+  relationships: CharacterRelationship[];
+  pendingNewcomer: Newcomer | null;
+  pendingDilemma: PendingDilemma | null;
+  cityEvents: CityEvent[];
+  factions: Record<FactionId, FactionStanding>;
+  locations: LocationState[];
+  trader: TraderState;
+  reports: TurnReport[];
+  gameOver: GameOverState | null;
+  nextCharSeq: number;
+}
+
+export type GameAction =
+  | { type: 'setDayTask'; charId: string; task: DayTask }
+  | { type: 'setNightTask'; charId: string; task: NightTask }
+  | { type: 'setEat'; charId: string; eat: EatChoice }
+  | { type: 'setMedicine'; charId: string; medicine: MedicineChoice }
+  | { type: 'setEquipment'; charId: string; slot: 'weapon' | 'armor' | 'tool' | 'pack'; value: string }
+  | { type: 'repairEquipment'; item: ItemId }
+  | { type: 'upgradeWeapon'; weapon: 'knife' | 'pistol' | 'rifle' }
+  | { type: 'clearBridge' }
+  | { type: 'resolveDilemma'; choiceId: string }
+  | { type: 'factionAction'; factionId: FactionId; actionKind: 'bribe' | 'aid' | 'intel' | 'pass' }
+  | { type: 'enqueueCraft'; recipeId: string }
+  | { type: 'cancelCraft'; index: number }
+  | { type: 'buy'; item: ItemId }
+  | { type: 'sell'; item: ItemId }
+  | { type: 'donate'; item: ItemId }
+  | { type: 'acceptNewcomer' }
+  | { type: 'rejectNewcomer' };
+
+export type ActionResult = { ok: true; state: GameState } | { ok: false; error: string };
+
+export interface WeaponAllocation {
+  scavengers: Record<string, { weapon: WeaponChoice; hasAmmo: boolean }>;
+  defenders: Record<string, { weapon: WeaponChoice; hasAmmo: boolean }>;
+  remainingKnives: number;
+  remainingPistols: number;
+  remainingRifles: number;
+  remainingAmmo: number;
+}
+
+// ============================================================================
+// MULTIPLAYER SHARED CITY TYPES
+// ============================================================================
+
+export interface OnlinePlayerShelter {
+  playerId: string;
+  playerName: string;
+  shelterName: string;
+  district: string;
+  mapX: number;
+  mapZ: number;
+  day: number;
+  survivorCount: number;
+  defenseEstimate: 'Düşük' | 'Orta' | 'Yüksek' | 'Tahkimatlı';
+  defenseScore: number;
+  moralTier: 'İnsancıl' | 'Temkinli' | 'Acımasız';
+  protectedUntilDay: number;
+  hasTrapAlarm: boolean;
+  online: boolean;
+  readyForNextTurn: boolean;
+  stashPreview: Partial<Record<ItemId, number>>;
+}
+
+export interface CityTradeOffer {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  offerItem: ItemId;
+  offerQty: number;
+  requestItem: ItemId;
+  requestQty: number;
+  createdAtDay: number;
+}
+
+export interface RadioMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  frequency: string;
+  text: string;
+  timestamp: string;
+  isSystem?: boolean;
+}
+
+export interface RaidLogEntry {
+  id: string;
+  day: number;
+  attackerId: string;
+  attackerName: string;
+  defenderId: string;
+  defenderName: string;
+  success: boolean;
+  witnessIdentified: boolean;
+  loot: Partial<Record<ItemId, number>>;
+  summary: string;
+}
+
+export interface MultiplayerCityState {
+  cityName: string;
+  globalDay: number;
+  activeCityEvent: CityEvent | null;
+  sharedLocations: Record<LocationId, Abundance>;
+  shelters: OnlinePlayerShelter[];
+  tradeOffers: CityTradeOffer[];
+  radioMessages: RadioMessage[];
+  raidLogs: RaidLogEntry[];
+}

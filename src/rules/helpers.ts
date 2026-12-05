@@ -1,0 +1,698 @@
+import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, RECIPES_BY_ID, STRUCTURES, TRAITS } from './content';
+import type {
+  Abundance,
+  ArchetypeId,
+  Character,
+  GameState,
+  Inventory,
+  ItemId,
+  LocationId,
+  Stance,
+  StructureId,
+  WeaponAllocation,
+  WeaponChoice,
+} from './types';
+
+export function count(inv: Inventory, item: ItemId): number {
+  return inv[item] ?? 0;
+}
+
+export function totalUnits(inv: Inventory): number {
+  return Object.values(inv).reduce((sum, n) => sum + (n ?? 0), 0);
+}
+
+export function activeCharacters(state: GameState): Character[] {
+  return state.characters.filter((c) => c.status === 'active');
+}
+
+export function isBroken(c: Character): boolean {
+  return c.morale <= 12;
+}
+
+export function hasActiveArchetype(state: GameState, archetype: ArchetypeId): boolean {
+  return state.characters.some((c) => c.status === 'active' && c.archetype === archetype);
+}
+
+export function levelForXp(xp: number): number {
+  let lvl = 1;
+  for (let i = 0; i < LEVEL_XP.length; i++) {
+    if (xp >= LEVEL_XP[i]!) {
+      lvl = i + 1;
+    }
+  }
+  return lvl;
+}
+
+export function nextLevelXp(xp: number): number | null {
+  const lvl = levelForXp(xp);
+  return LEVEL_XP[lvl] ?? null;
+}
+
+export function maxCharacters(xp: number): number {
+  return Math.min(6, 1 + levelForXp(xp));
+}
+
+export function isWinter(state: GameState): boolean {
+  return state.day >= state.winterStart && state.day <= state.winterEnd;
+}
+
+export function hungerLabel(v: number): string {
+  if (v < 25) return 'Tok';
+  if (v < 50) return 'Aç';
+  if (v < 75) return 'Çok aç';
+  return 'Açlıktan bitkin';
+}
+
+export function fatigueLabel(v: number): string {
+  if (v < 30) return 'Dinç';
+  if (v < 65) return 'Yorgun';
+  return 'Bitkin';
+}
+
+export function healthLabel(v: number): string {
+  if (v >= 75) return 'İyi';
+  if (v >= 45) return 'Zayıf';
+  if (v >= 20) return 'Kötü';
+  return 'Kritik';
+}
+
+export function moraleLabel(v: number): string {
+  if (v >= 65) return 'İyi';
+  if (v >= 40) return 'Üzgün';
+  if (v >= 15) return 'Depresif';
+  return 'Çökmüş';
+}
+
+export function riskLabel(risk: number): string {
+  if (risk < 0.2) return 'Düşük';
+  if (risk < 0.36) return 'Orta';
+  if (risk < 0.5) return 'Yüksek';
+  return 'Çok yüksek';
+}
+
+export function itemDurability(state: GameState, item: ItemId): number {
+  return state.durability?.[item] ?? 100;
+}
+
+export function dailyPowerBalance(state: GameState): { produced: number; consumed: number; net: number } {
+  const engineerBonus = hasActiveArchetype(state, 'engineer') ? 1.25 : 1;
+  const solar = (state.structures.solarPanel ?? 0) * 14 * (isWinter(state) ? 0.65 : 1);
+  const genActive = (state.structures.generator ?? 0) > 0 && count(state.inventory, 'fuel') > 0;
+  const gen = genActive ? 28 : 0;
+  const dynamo = (state.structures.dynamo ?? 0) * 10;
+  const produced = Math.round((solar + gen + dynamo) * engineerBonus);
+
+  const gardenCost = (state.structures.garden ?? 0) * 8;
+  const radioCost = (state.structures.radio ?? 0) * 6;
+  const alarmCost = (state.structures.trapAlarm ?? 0) * 5;
+  const coolerCost = (state.structures.cooler ?? 0) * 4;
+  const airPurifierCost = (state.structures.airPurifier ?? 0) * 3;
+  const floodlightCost = (state.structures.floodlight ?? 0) * 5;
+  const consumed = gardenCost + radioCost + alarmCost + coolerCost + airPurifierCost + floodlightCost;
+
+  return { produced, consumed, net: produced - consumed };
+}
+
+export function isBridgeAccessible(state: GameState, locationId: LocationId): boolean {
+  const def = LOCATIONS[locationId];
+  if (!def.acrossBridge) return true;
+  if (state.bridgeRepaired) return true;
+  if (state.factions?.military?.reputation >= 25 || state.factions?.gang?.reputation >= 25) return true;
+  if (count(state.inventory, 'shovel') > 0 && count(state.inventory, 'crowbar') > 0) return true;
+  return false;
+}
+
+export interface BackpackSlotBreakdown {
+  baseSlots: number;
+  traitBonus: number;
+  packBonus: number;
+  toolBonus: number;
+  penaltySlots: number;
+  totalSlots: number;
+  maxPotentialSlots: number;
+}
+
+export function backpackSlotBreakdown(c: Character, state?: GameState): BackpackSlotBreakdown {
+  const arch = ARCHETYPES[c.archetype];
+  const baseSlots = arch.baseBackpackSlots;
+  const traitBonus = c.traits.includes('strongBack') ? 2 : 0;
+  const hasPack =
+    c.equipment?.pack === 'tacticalPack' && (!state || count(state.inventory, 'tacticalPack') > 0);
+  const packBonus = hasPack ? 3 : 0;
+
+  let toolBonus = 0;
+  if (c.equipment?.tool === 'shovel' || c.equipment?.tool === 'crowbar') toolBonus += 1;
+  if (c.equipment?.tool === 'flashlight') toolBonus += 1;
+  if (state && c.equipment?.tool && c.equipment.tool !== 'none') {
+    if (itemDurability(state, c.equipment.tool) <= 15) toolBonus = Math.max(0, toolBonus - 1);
+  }
+
+  let penaltySlots = 0;
+  if (c.fatigue >= 70) penaltySlots += 1;
+  if (c.hunger >= 75) penaltySlots += 1;
+  if (c.wound >= 2) penaltySlots += 2;
+  else if (c.wound === 1) penaltySlots += 1;
+
+  const maxPotentialSlots = baseSlots + traitBonus + packBonus + toolBonus;
+  const totalSlots = Math.max(4, maxPotentialSlots - penaltySlots);
+
+  return {
+    baseSlots,
+    traitBonus,
+    packBonus,
+    toolBonus,
+    penaltySlots,
+    totalSlots,
+    maxPotentialSlots,
+  };
+}
+
+export function carryCapacity(c: Character, state?: GameState): number {
+  return backpackSlotBreakdown(c, state).totalSlots;
+}
+
+export interface CharacterPowerBreakdown {
+  basePower10: number;
+  equippedPower10: number;
+  weaponBonus: number;
+  armorBonus: number;
+  traitBonus: number;
+  penalty: number;
+  combatScore: number;
+}
+
+export function characterPowerBreakdown(
+  c: Character,
+  weapon: WeaponChoice,
+  hasAmmo: boolean,
+  state?: GameState,
+): CharacterPowerBreakdown {
+  const arch = ARCHETYPES[c.archetype];
+  const basePower10 = arch.basePower;
+
+  let traitBonus = 0;
+  if (c.traits.includes('brave')) traitBonus += 1.0;
+  if (c.traits.includes('strongBack')) traitBonus += 0.5;
+  if (c.traits.includes('coward')) traitBonus -= 0.8;
+
+  let weaponBonus = 0;
+  if (weapon === 'knife') {
+    weaponBonus += 1.6;
+    if (state?.weaponUpgrades?.knife) weaponBonus += 0.7;
+  } else if (weapon === 'pistol') {
+    weaponBonus += hasAmmo ? 3.5 : 0.8;
+    if (hasAmmo && state?.weaponUpgrades?.pistol) weaponBonus += 1.0;
+  } else if (weapon === 'rifle') {
+    weaponBonus += hasAmmo ? 5.2 : 1.0;
+    if (hasAmmo && state?.weaponUpgrades?.rifle) weaponBonus += 1.5;
+  }
+
+  const armorBonus = c.equipment?.armor === 'armorVest' ? 1.5 : 0;
+
+  let penalty = 0;
+  if (c.wound === 1) penalty += 0.7;
+  if (c.wound >= 2) penalty += 1.6;
+  if (c.fatigue >= 75) penalty += 0.7;
+  if (c.hunger >= 75) penalty += 0.6;
+
+  const equippedPower10 = Math.max(1.0, Number((basePower10 + traitBonus + weaponBonus + armorBonus - penalty).toFixed(1)));
+  const combatScore = Math.max(
+    0.8,
+    Number((1.5 + arch.combatBonus + traitBonus * 0.8 + weaponBonus + armorBonus - penalty * 0.8).toFixed(1)),
+  );
+
+  return {
+    basePower10,
+    equippedPower10,
+    weaponBonus: Number(weaponBonus.toFixed(1)),
+    armorBonus: Number(armorBonus.toFixed(1)),
+    traitBonus: Number(traitBonus.toFixed(1)),
+    penalty: Number(penalty.toFixed(1)),
+    combatScore,
+  };
+}
+
+export function combatPower(c: Character, weapon: WeaponChoice, hasAmmo: boolean, state?: GameState): number {
+  return characterPowerBreakdown(c, weapon, hasAmmo, state).combatScore;
+}
+
+export function allocateWeapons(state: GameState): WeaponAllocation {
+  let knives = count(state.inventory, 'knife');
+  let pistols = count(state.inventory, 'pistol');
+  let rifles = count(state.inventory, 'rifle');
+  let ammo = count(state.inventory, 'ammo');
+
+  const scavengers: WeaponAllocation['scavengers'] = {};
+  const defenders: WeaponAllocation['defenders'] = {};
+
+  const active = activeCharacters(state);
+
+  for (const c of active) {
+    if ((c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') && !isBroken(c)) {
+      let chosen: WeaponChoice = c.orders.night.weapon;
+      let usedAmmo = false;
+      if (chosen === 'rifle') {
+        if (rifles > 0) {
+          rifles--;
+          if (ammo > 0) {
+            ammo--;
+            usedAmmo = true;
+          }
+        } else if (pistols > 0) {
+          chosen = 'pistol';
+          pistols--;
+          if (ammo > 0) {
+            ammo--;
+            usedAmmo = true;
+          }
+        } else if (knives > 0) {
+          chosen = 'knife';
+          knives--;
+        } else {
+          chosen = 'none';
+        }
+      } else if (chosen === 'pistol') {
+        if (pistols > 0) {
+          pistols--;
+          if (ammo > 0) {
+            ammo--;
+            usedAmmo = true;
+          }
+        } else if (knives > 0) {
+          chosen = 'knife';
+          knives--;
+        } else {
+          chosen = 'none';
+        }
+      } else if (chosen === 'knife') {
+        if (knives > 0) {
+          knives--;
+        } else {
+          chosen = 'none';
+        }
+      }
+      scavengers[c.id] = { weapon: chosen, hasAmmo: usedAmmo };
+    }
+  }
+
+  const homeChars = active
+    .filter((c) => !(c.id in scavengers))
+    .sort((a, b) => {
+      const aGuard = a.orders.night.kind === 'guard' ? 0 : 1;
+      const bGuard = b.orders.night.kind === 'guard' ? 0 : 1;
+      return aGuard - bGuard;
+    });
+
+  for (const c of homeChars) {
+    if (rifles > 0 && ammo > 0) {
+      rifles--;
+      ammo--;
+      defenders[c.id] = { weapon: 'rifle', hasAmmo: true };
+    } else if (pistols > 0 && ammo > 0) {
+      pistols--;
+      ammo--;
+      defenders[c.id] = { weapon: 'pistol', hasAmmo: true };
+    } else if (knives > 0) {
+      knives--;
+      defenders[c.id] = { weapon: 'knife', hasAmmo: false };
+    } else if (rifles > 0) {
+      rifles--;
+      defenders[c.id] = { weapon: 'rifle', hasAmmo: false };
+    } else if (pistols > 0) {
+      pistols--;
+      defenders[c.id] = { weapon: 'pistol', hasAmmo: false };
+    } else {
+      defenders[c.id] = { weapon: 'none', hasAmmo: false };
+    }
+  }
+
+  return {
+    scavengers,
+    defenders,
+    remainingKnives: knives,
+    remainingPistols: pistols,
+    remainingRifles: rifles,
+    remainingAmmo: ammo,
+  };
+}
+
+export function homeDefense(
+  state: GameState,
+  alloc: WeaponAllocation,
+): { total: number; guards: Character[]; sleepers: Character[] } {
+  const active = activeCharacters(state);
+  const guards = active.filter((c) => !(c.id in alloc.scavengers) && c.orders.night.kind === 'guard' && !isBroken(c));
+  const sleepers = active.filter((c) => !(c.id in alloc.scavengers) && !guards.some((g) => g.id === c.id));
+
+  const alarmOnline = (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= 5;
+  const floodlightOnline = (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5;
+  const shockMods = count(state.inventory, 'shockTrapMod') * 2.0;
+
+  let total =
+    (state.structures.barricade ?? 0) * 2.5 +
+    (alarmOnline ? (state.structures.trapAlarm ?? 0) * 3.5 : (state.structures.trapAlarm ?? 0) * 1.5) +
+    (floodlightOnline ? 3.0 : 0) +
+    shockMods;
+
+  for (const g of guards) {
+    const w = alloc.defenders[g.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
+    total += combatPower(g, w.weapon, w.hasAmmo, state);
+  }
+  for (const s of sleepers) {
+    if (isBroken(s)) continue;
+    const w = alloc.defenders[s.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
+    total += combatPower(s, w.weapon, w.hasAmmo, state) * 0.45;
+  }
+
+  return { total, guards, sleepers };
+}
+
+export function raidChance(state: GameState, nobodyHome: boolean): number {
+  if (state.day <= 5) return 0;
+  let base = 0.16 + Math.min(0.24, (state.day - 5) * 0.008);
+  const barricades = state.structures.barricade ?? 0;
+  const alarms = state.structures.trapAlarm ?? 0;
+  const floodlightActive = (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5;
+  base -= barricades * 0.03 + alarms * 0.04;
+  if (floodlightActive) base *= 0.75;
+  if (state.factions?.gang?.reputation >= 20) base -= 0.06;
+  if (nobodyHome) base += 0.25;
+  return Math.max(0.05, Math.min(0.65, base));
+}
+
+export interface ScavengeSimulationResult {
+  backpackSlots: number;
+  toolBonusSlots: number;
+  effectiveSlots: number;
+  expectedLootMin: number;
+  expectedLootMax: number;
+  charPower10: number;
+  combatScore: number;
+  enemyThreatScore: number;
+  encounterRiskPct: number;
+  stealthSuccessPct: number;
+  combatWinPct: number;
+  injuryRiskPct: number;
+  overallSuccessPct: number;
+  hasRecommendedTool: boolean;
+}
+
+export function simulateScavenge(
+  state: GameState,
+  c: Character,
+  locationId: LocationId,
+  stance: Stance,
+  weapon: WeaponChoice,
+): ScavengeSimulationResult {
+  const locDef = LOCATIONS[locationId];
+  const hasAmmo = count(state.inventory, 'ammo') > 0;
+  const slots = backpackSlotBreakdown(c, state);
+  const hasRecommendedTool = Boolean(locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool);
+  const toolBonusSlots = hasRecommendedTool ? 2 : 0;
+  const effectiveSlots = slots.totalSlots + toolBonusSlots;
+
+  const expectedLootMin = stance === 'aggressive' ? Math.min(effectiveSlots, 5) : Math.min(effectiveSlots, 3);
+  const expectedLootMax = stance === 'aggressive' ? effectiveSlots : Math.max(4, effectiveSlots - 1);
+
+  const pwr = characterPowerBreakdown(c, weapon, hasAmmo, state);
+  const enemyThreatScore = Number((2.2 + locDef.risk * 5).toFixed(1));
+
+  let encounterRisk = locDef.risk;
+  if (c.traits.includes('silentStep') || c.archetype === 'student') encounterRisk *= 0.7;
+  if (c.equipment.tool === 'flashlight') encounterRisk *= 0.85;
+  if (c.archetype === 'journalist') encounterRisk *= 1.15;
+  if (state.cityEvents?.some((e) => e.kind === 'sniperCurfew')) encounterRisk *= 1.25;
+  if (stance === 'aggressive') encounterRisk *= 1.35;
+  if (stance === 'cautious') encounterRisk *= 0.75;
+  if (locDef.controllingFaction && (state.factions[locDef.controllingFaction]?.reputation ?? 0) >= 25) {
+    encounterRisk *= 0.5;
+  }
+  encounterRisk = Math.max(0.04, Math.min(0.92, encounterRisk));
+
+  const encounterRiskPct = Math.round(encounterRisk * 100);
+  const stealthSuccessPct = 100 - encounterRiskPct;
+
+  const powerDiff = pwr.combatScore + 0.7 - enemyThreatScore;
+  const rawWin = 0.55 + powerDiff * 0.14;
+  const combatWinPct = Math.round(Math.max(0.12, Math.min(0.96, rawWin)) * 100);
+
+  const escapeChance = c.archetype === 'athlete' ? 0.85 : 0.68;
+  const injuryGivenEncounter =
+    locDef.hostility === 'safe' || locDef.hostility === 'vulnerable'
+      ? 0.45
+      : stance === 'cautious'
+        ? 1 - escapeChance
+        : 1 - combatWinPct / 100 * 0.75;
+  const injuryRiskPct = Math.round(Math.max(4, Math.min(88, encounterRisk * injuryGivenEncounter * 100)));
+  const overallSuccessPct = Math.round(Math.max(15, Math.min(98, 100 - injuryRiskPct * 0.85)));
+
+  return {
+    backpackSlots: slots.totalSlots,
+    toolBonusSlots,
+    effectiveSlots,
+    expectedLootMin,
+    expectedLootMax,
+    charPower10: pwr.equippedPower10,
+    combatScore: pwr.combatScore,
+    enemyThreatScore,
+    encounterRiskPct,
+    stealthSuccessPct,
+    combatWinPct,
+    injuryRiskPct,
+    overallSuccessPct,
+    hasRecommendedTool,
+  };
+}
+
+export interface NightDefenseSimulation {
+  defenseScore: number;
+  threatMin: number;
+  threatMax: number;
+  raidChancePct: number;
+  repelSuccessPct: number;
+  guardCount: number;
+  sleeperCount: number;
+  floodlightOnline: boolean;
+  alarmOnline: boolean;
+}
+
+export function simulateNightDefense(state: GameState): NightDefenseSimulation {
+  const alloc = allocateWeapons(state);
+  const def = homeDefense(state, alloc);
+  const nobodyHome = def.guards.length + def.sleepers.length === 0;
+  const rChancePct = Math.round(raidChance(state, nobodyHome) * 100);
+  const threatMin = 2.0;
+  const threatMax = Number((5 + Math.floor(state.day / 8)).toFixed(1));
+  const avgThreat = (threatMin + threatMax) / 2;
+  const ratio = def.total >= threatMax ? 0.96 : def.total / Math.max(1, avgThreat) * 0.62;
+  const repelSuccessPct = state.day <= 5 ? 100 : Math.round(Math.max(8, Math.min(98, ratio * 100)));
+
+  return {
+    defenseScore: Number(def.total.toFixed(1)),
+    threatMin,
+    threatMax,
+    raidChancePct: rChancePct,
+    repelSuccessPct,
+    guardCount: def.guards.length,
+    sleeperCount: def.sleepers.length,
+    floodlightOnline: (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5,
+    alarmOnline: (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= 5,
+  };
+}
+
+export interface StrategicResourceRates {
+  totalFood: number;
+  foodDailyUse: number;
+  foodDaysRemaining: number;
+  cleanWater: number;
+  waterDailyNet: number;
+  wood: number;
+  woodNightlyUse: number;
+  powerStorage: number;
+  powerDailyNet: number;
+  tempCelsius: number;
+  weatherSummary: string;
+  daysUntilWinter: number;
+}
+
+export function strategicResourceRates(state: GameState): StrategicResourceRates {
+  const active = activeCharacters(state);
+  const totalFood =
+    count(state.inventory, 'meal') +
+    count(state.inventory, 'canned') +
+    count(state.inventory, 'vegetables') +
+    count(state.inventory, 'rawFood');
+  const foodDailyUse = active.filter((c) => c.orders.eat !== 'none').length;
+  const foodDaysRemaining = foodDailyUse > 0 ? Math.floor(totalFood / foodDailyUse) : 99;
+
+  const cleanWater = count(state.inventory, 'cleanWater');
+  const distillerPassive = (state.structures.distiller ?? 0) * 2;
+  const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * 0.5));
+
+  const winter = isWinter(state);
+  const wood = count(state.inventory, 'wood');
+  const woodNightlyUse = winter && (state.structures.heater ?? 0) > 0 ? 2 : 0;
+
+  const pBal = dailyPowerBalance(state);
+  const daysUntilWinter = Math.max(0, state.winterStart - state.day);
+
+  const tempCelsius = winter
+    ? -6 - (state.day % 4)
+    : daysUntilWinter <= 4
+      ? 2 + (state.day % 3)
+      : 9 - Math.floor(state.day / 4);
+  const weatherSummary = winter
+    ? 'Kar Tipisi ve Dondurucu Soğuk'
+    : daysUntilWinter <= 4
+      ? 'Soğuk Kırağı · Kış Yaklaşıyor'
+      : state.day % 3 === 0
+        ? 'Yağmurlu ve Kapalı'
+        : 'Parçalı Bulutlu';
+
+  return {
+    totalFood,
+    foodDailyUse,
+    foodDaysRemaining,
+    cleanWater,
+    waterDailyNet,
+    wood,
+    woodNightlyUse,
+    powerStorage: state.powerStorage,
+    powerDailyNet: pBal.net,
+    tempCelsius,
+    weatherSummary,
+    daysUntilWinter,
+  };
+}
+
+export function normalizeCharacterIdentity(c: Character): Character {
+  const arch = ARCHETYPES[c.archetype];
+  if (!arch) return c;
+  return {
+    ...c,
+    name: arch.canonicalName,
+    age: arch.canonicalAge,
+    backstory: arch.canonicalBackstory,
+    equipment: {
+      weapon: c.equipment?.weapon ?? 'none',
+      armor: c.equipment?.armor ?? 'none',
+      tool: c.equipment?.tool ?? 'none',
+      pack: c.equipment?.pack ?? 'none',
+      upgradedWeapon: c.equipment?.upgradedWeapon,
+    },
+  };
+}
+
+export function normalizeGameState(state: GameState): GameState {
+  const seenArchetypes = new Set<ArchetypeId>();
+  const allArchs = Object.keys(ARCHETYPES) as ArchetypeId[];
+
+  const characters = state.characters.map((c) => {
+    let arch = c.archetype;
+    if (seenArchetypes.has(arch)) {
+      const replacement = allArchs.find((a) => !seenArchetypes.has(a));
+      if (replacement) arch = replacement;
+    }
+    seenArchetypes.add(arch);
+    return normalizeCharacterIdentity({ ...c, archetype: arch });
+  });
+
+  let pendingNewcomer = state.pendingNewcomer;
+  if (pendingNewcomer) {
+    let nArch = pendingNewcomer.archetype;
+    if (seenArchetypes.has(nArch)) {
+      const unused = allArchs.find((a) => !seenArchetypes.has(a));
+      if (unused) nArch = unused;
+    }
+    const archDef = ARCHETYPES[nArch];
+    pendingNewcomer = {
+      ...pendingNewcomer,
+      archetype: nArch,
+      name: archDef.canonicalName,
+      age: archDef.canonicalAge,
+      backstory: archDef.canonicalBackstory,
+    };
+  }
+
+  return {
+    ...state,
+    characters,
+    pendingNewcomer,
+  };
+}
+
+export function sellPrice(state: GameState, item: ItemId): number {
+  let price = ITEMS[item].baseValue;
+  if (hasActiveArchetype(state, 'engineer') && (item === 'electronics' || item === 'battery' || item === 'powerbank')) {
+    price *= 2;
+  }
+  if (hasActiveArchetype(state, 'merchant')) {
+    price = Math.ceil(price * 1.25);
+  }
+  const traderRep = state.factions?.trader?.reputation ?? 0;
+  if (traderRep >= 25) {
+    price = Math.ceil(price * 1.15);
+  }
+  return price;
+}
+
+export function buyPrice(state: GameState, item: ItemId): number {
+  let price = Math.ceil(ITEMS[item].baseValue * 1.6);
+  if (hasActiveArchetype(state, 'merchant')) {
+    price = Math.max(2, Math.floor(price * 0.8));
+  }
+  const traderRep = state.factions?.trader?.reputation ?? 0;
+  if (traderRep >= 25) {
+    price = Math.max(2, Math.floor(price * 0.85));
+  }
+  return price;
+}
+
+export function craftBlocker(state: GameState, recipeId: string): string | null {
+  const recipe = RECIPES_BY_ID[recipeId];
+  if (!recipe) return 'Tarif bulunamadı';
+
+  if (recipe.requires && (state.structures[recipe.requires] ?? 0) === 0) {
+    return `${STRUCTURES[recipe.requires].name} gerekli`;
+  }
+
+  if (recipe.output.kind === 'structure') {
+    const sid: StructureId = recipe.output.structure;
+    const built = state.structures[sid] ?? 0;
+    const queued = state.craftQueue.filter(
+      (q) =>
+        RECIPES_BY_ID[q.recipeId]?.output.kind === 'structure' &&
+        (RECIPES_BY_ID[q.recipeId]!.output as { kind: 'structure'; structure: StructureId }).structure === sid,
+    ).length;
+    if (built + queued >= STRUCTURES[sid].max) {
+      return 'Azami sayıya ulaşıldı';
+    }
+  }
+
+  for (const [id, need] of Object.entries(recipe.inputs) as [ItemId, number][]) {
+    if (count(state.inventory, id) < need) {
+      return `Eksik: ${ITEMS[id].name}`;
+    }
+  }
+
+  return null;
+}
+
+export function computeAbundance(locationId: LocationId, stock: Partial<Record<ItemId, number>>): Abundance {
+  const maxStock = LOCATIONS[locationId].stock;
+  let curSum = 0;
+  let maxSum = 0;
+  for (const [k, v] of Object.entries(maxStock) as [ItemId, number][]) {
+    maxSum += v;
+    curSum += stock[k] ?? 0;
+  }
+  if (curSum <= 0 || maxSum <= 0) return 'empty';
+  const ratio = curSum / maxSum;
+  if (ratio >= 0.65) return 'rich';
+  if (ratio >= 0.3) return 'medium';
+  return 'scarce';
+}
+
+export function traitNameList(c: Character): string {
+  return c.traits.map((t) => TRAITS[t].name).join(', ');
+}
