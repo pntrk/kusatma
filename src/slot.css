@@ -977,3 +977,105 @@ button.city-ctl-flag:focus-visible {
     display: none;
   }
 }
+
+/* Yapı seviyeleri ve şemalar */
+.lvl-badge {
+  font-family: var(--mono, monospace);
+  font-size: 0.7rem;
+}
+.lvl-badge.lvl-2 {
+  border-color: rgba(229, 160, 61, 0.6);
+  color: #f0c27a;
+}
+.lvl-badge.lvl-3 {
+  border-color: rgba(120, 200, 140, 0.6);
+  color: #9fe0b0;
+}
+.up-steps {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.up-steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  font-size: 0.82rem;
+}
+.up-steps li strong {
+  font-family: var(--mono, monospace);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.up-steps li em {
+  grid-column: 2;
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--warn, #e5a03d);
+}
+.up-steps li small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.up-steps li.done {
+  border-color: rgba(120, 200, 140, 0.35);
+}
+.up-steps li.done strong {
+  color: #9fe0b0;
+}
+.up-steps li.next {
+  border-color: rgba(229, 160, 61, 0.55);
+  background: rgba(229, 160, 61, 0.06);
+}
+.up-steps li.later {
+  opacity: 0.7;
+}
+.bp-shelf {
+  margin-top: 1rem;
+}
+.bp-shelf h4 {
+  margin: 0 0 0.2rem;
+}
+.bp-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0.45rem;
+}
+.bp-list li {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  padding: 0.5rem 0.6rem;
+  border-radius: 10px;
+  border: 1px dashed var(--line-strong, rgba(255, 255, 255, 0.15));
+}
+.bp-list li.owned {
+  border-style: solid;
+  border-color: rgba(229, 160, 61, 0.5);
+  background: rgba(229, 160, 61, 0.05);
+}
+.bp-icon {
+  font-size: 1.1rem;
+  width: 1.4rem;
+  text-align: center;
+  color: var(--muted);
+}
+.bp-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.bp-text em {
+  font-style: normal;
+  font-size: 0.76rem;
+  color: var(--muted);
+}

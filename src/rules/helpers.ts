@@ -598,7 +598,12 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
   const wood = count(state.inventory, 'wood');
   const woodNightlyUse =
     winter && (state.structures.heater ?? 0) > 0
-      ? SCARCITY.heat.base + Math.ceil(Math.max(1, active.length) / SCARCITY.heat.perPeople)
+      ? Math.max(
+          1,
+          SCARCITY.heat.base +
+            Math.ceil(Math.max(1, active.length) / SCARCITY.heat.perPeople) -
+            Math.max(0, (state.structureLevels?.heater ?? 1) - 1),
+        )
       : 0;
 
   const pBal = dailyPowerBalance(state);
@@ -692,6 +697,8 @@ export function normalizeGameState(state: GameState): GameState {
     offensives: state.offensives ?? [],
     factionRequests: state.factionRequests ?? [],
     raidShieldUntil: state.raidShieldUntil ?? 0,
+    structureLevels: state.structureLevels ?? {},
+    blueprints: state.blueprints ?? [],
   };
 }
 

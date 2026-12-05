@@ -1,6 +1,7 @@
 import { DISTRICTS, DISTRICT_IDS, ITEMS, RECIPES_BY_ID, STRUCTURES } from '../content';
 import { computeAbundance, isBroken } from '../helpers';
 import { clamp, addItem } from '../internal';
+import { recipeBonus, workbenchMultiplier } from '../upgrades';
 import type { TurnContext } from './context';
 
 /** 1a. Gündüz işleri: üretim, tedavi, bahçe, telsiz, dinlenme. */
@@ -62,7 +63,8 @@ export function dayTasksPhase(ctx: TurnContext): void {
     xpGain(4);
   }
 
-  ctx.workPoints = workPoints;
+  // Yükseltilmiş tezgâh işi hızlandırır
+  ctx.workPoints = Math.round(workPoints * workbenchMultiplier({ structures, structureLevels: ctx.prevState.structureLevels }));
   ctx.doctorsTreating = doctorsTreating;
   ctx.gardenersWorking = gardenersWorking;
   ctx.radioOperators = radioOperators;
@@ -94,13 +96,14 @@ export function craftingPhase(ctx: TurnContext): void {
           entries.push({ tone: 'good', text: `Atölyede "${STRUCTURES[sid].name}" tamamlandı.` });
           xpGain(8);
         } else {
-          addItem(inv, recipe.output.item, recipe.output.qty);
+          const qty = recipe.output.qty + recipeBonus({ structures, structureLevels: ctx.prevState.structureLevels }, recipe.id);
+          addItem(inv, recipe.output.item, qty);
           if (ITEMS[recipe.output.item].equippable) {
             durability[recipe.output.item] = 100;
           }
           entries.push({
             tone: 'good',
-            text: `Atölyede ${recipe.output.qty} adet ${ITEMS[recipe.output.item].name} üretildi.`,
+            text: `Atölyede ${qty} adet ${ITEMS[recipe.output.item].name} üretildi.`,
           });
           xpGain(4);
         }

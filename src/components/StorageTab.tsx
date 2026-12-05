@@ -30,6 +30,7 @@ import type { Dispatch } from '../store';
 import { CategoryIcon } from './icons';
 import { Drawer } from './Drawer';
 import { SlotPanel } from './SlotPanel';
+import { BlueprintShelf, LevelBadge, UpgradeBlock } from './Upgrades';
 import {
   ITEM_FLAVOR,
   ItemThumb,
@@ -625,6 +626,7 @@ export function StorageTab({
                     <Chip tone={n > 0 ? 'good' : 'neutral'}>
                       {n}/{def.max}
                     </Chip>
+                    <LevelBadge state={state} id={id} />
                   </div>
                   <p className="muted small">{def.description}</p>
                   {def.powerDelta !== undefined && def.powerDelta !== 0 && (
@@ -643,11 +645,13 @@ export function StorageTab({
                       {blocker ?? `+ İnşa et (${buildRecipe.work} iş)`}
                     </button>
                   )}
+                  <UpgradeBlock state={state} id={id} dispatch={dispatch} compact />
                 </div>
               </article>
             );
           })}
         </div>
+        <BlueprintShelf state={state} />
       </Section>
       )}
 

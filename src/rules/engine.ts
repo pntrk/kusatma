@@ -7,6 +7,7 @@ import { Rng } from './rng';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
 import { rivalPenalties } from './factionWar';
 import { canSupportAt } from './nightMissions';
+import { nextUpgrade, upgradeBlocker } from './upgrades';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
@@ -111,6 +112,8 @@ export function newGame(seed: number): GameState {
     offensives: [],
     factionRequests: [],
     raidShieldUntil: 0,
+    structureLevels: {},
+    blueprints: [],
     cityEvents: [
       {
         id: 'ev_init_convoy',
@@ -291,6 +294,23 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           inventory: inv,
           weaponUpgrades: { ...state.weaponUpgrades, [action.weapon]: true },
           xp: state.xp + 6,
+        },
+      };
+    }
+
+    case 'upgradeStructure': {
+      const blocker = upgradeBlocker(state, action.structure);
+      if (blocker) return { ok: false, error: blocker };
+      const next = nextUpgrade(state, action.structure)!;
+      const inv: Inventory = { ...state.inventory };
+      for (const [item, n] of Object.entries(next.cost) as [ItemId, number][]) removeItem(inv, item, n);
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: inv,
+          structureLevels: { ...(state.structureLevels ?? {}), [action.structure]: next.level },
+          xp: state.xp + 5 * next.level,
         },
       };
     }

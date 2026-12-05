@@ -2,6 +2,8 @@ import type {
   Abundance,
   ArchetypeDef,
   ArchetypeId,
+  BlueprintDef,
+  BlueprintId,
   DistrictDef,
   DistrictId,
   EngineeringBlueprint,
@@ -18,6 +20,7 @@ import type {
   SpecialCondition,
   StructureDef,
   StructureId,
+  StructureUpgradeLevel,
   TraitDef,
   TraitId,
 } from './types';
@@ -1169,6 +1172,108 @@ export const NIGHT_MISSIONS = {
   },
   road: { base: 0.1, perHop: 0.05 },
 } as const;
+
+/** Yapı yükseltmeleri: 2. seviye malzemeyle, 3. seviye ayrıca şemayla. */
+export const STRUCTURE_UPGRADES: Partial<Record<StructureId, StructureUpgradeLevel[]>> = {
+  workbench: [
+    { level: 2, name: 'Mengeneli tezgâh', effect: 'Atölyedeki iş puanı +%25.', cost: { scrap: 4, parts: 2 } },
+    {
+      level: 3,
+      name: 'Makine atölyesi',
+      effect: 'Atölyedeki iş puanı +%50.',
+      cost: { parts: 3, electronics: 2 },
+      blueprint: 'bp_machineShop',
+    },
+  ],
+  heater: [
+    { level: 2, name: 'Döküm gövde', effect: 'Soba gecede 1 odun az yakar.', cost: { scrap: 5, parts: 1 } },
+    {
+      level: 3,
+      name: 'Isı borulu soba',
+      effect: 'Soba gecede 2 odun az yakar (en az 1).',
+      cost: { scrap: 4, parts: 2 },
+      blueprint: 'bp_castStove',
+    },
+  ],
+  stove: [
+    { level: 2, name: 'Çift gözlü ocak', effect: 'Sıcak yemek tarifi 1 porsiyon fazla verir.', cost: { scrap: 3, wood: 2 } },
+    {
+      level: 3,
+      name: 'Sahra mutfağı',
+      effect: 'Sıcak yemek tarifi 2 porsiyon fazla verir.',
+      cost: { scrap: 3, parts: 2 },
+      blueprint: 'bp_fieldKitchen',
+    },
+  ],
+  waterFilter: [
+    { level: 2, name: 'Kum ve kömür katmanı', effect: 'Filtre her gece 1 kirli suyu kendiliğinden arıtır.', cost: { cloth: 3, chemicals: 1 } },
+    {
+      level: 3,
+      name: 'Basınçlı arıtma',
+      effect: 'Filtre her gece 2 kirli suyu kendiliğinden arıtır.',
+      cost: { chemicals: 2, parts: 2 },
+      blueprint: 'bp_waterWorks',
+    },
+  ],
+  rainCollector: [
+    {
+      level: 2,
+      name: 'Geniş huni',
+      effect: 'Yağmurda toplayıcı başına 1 su fazla; kapalı havada daha sık su gelir.',
+      cost: { cloth: 2, scrap: 2 },
+    },
+    {
+      level: 3,
+      name: 'Çiy tuzağı',
+      effect: 'Kuru gecelerde de toplayıcı başına 1 su yoğuşur.',
+      cost: { scrap: 3, parts: 1, cloth: 2 },
+      blueprint: 'bp_dewTrap',
+    },
+  ],
+};
+
+export const BLUEPRINTS: Record<BlueprintId, BlueprintDef> = {
+  bp_machineShop: {
+    id: 'bp_machineShop',
+    name: 'Makine atölyesi şeması',
+    description: 'Fabrikanın bakım ustasının yağlı defteri: tezgâha takılacak dişli düzenekleri.',
+    unlocks: 'workbench',
+    foundAt: ['factory', 'mall'],
+  },
+  bp_castStove: {
+    id: 'bp_castStove',
+    name: 'Döküm soba çizimi',
+    description: 'Isı borularıyla dumanın sıcaklığını odaya geri veren eski bir dökümhane çizimi.',
+    unlocks: 'heater',
+    foundAt: ['factory', 'apartment'],
+  },
+  bp_fieldKitchen: {
+    id: 'bp_fieldKitchen',
+    name: 'Sahra mutfağı kılavuzu',
+    description: 'Garnizonun az odunla çok kişiyi doyurma talimatnamesi.',
+    unlocks: 'stove',
+    foundAt: ['checkpoint', 'supermarket'],
+  },
+  bp_waterWorks: {
+    id: 'bp_waterWorks',
+    name: 'Belediye su arıtma planı',
+    description: 'Basınçlı filtre katmanlarını gösteren, mühürlü bir belediye planı.',
+    unlocks: 'waterFilter',
+    foundAt: ['hospital', 'school'],
+  },
+  bp_dewTrap: {
+    id: 'bp_dewTrap',
+    name: 'Çiy tuzağı notları',
+    description: 'Bir öğretmenin çocuklar için çizdiği, geceleri havadan su toplayan düzenek.',
+    unlocks: 'rainCollector',
+    foundAt: ['school', 'elderly'],
+  },
+};
+
+export const BLUEPRINT_IDS = Object.keys(BLUEPRINTS) as BlueprintId[];
+
+/** Şema bulma olasılığı (mekânda bulunmamış şema varsa). */
+export const BLUEPRINT_FIND = { search: 0.07, scout: 0.22 } as const;
 
 export const WOUND_LABELS: Record<0 | 1 | 2, string> = {
   0: 'Sağlam',

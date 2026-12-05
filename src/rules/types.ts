@@ -216,6 +216,27 @@ export interface Recipe {
   output: { kind: 'item'; item: ItemId; qty: number } | { kind: 'structure'; structure: StructureId };
 }
 
+export type BlueprintId = 'bp_machineShop' | 'bp_castStove' | 'bp_fieldKitchen' | 'bp_waterWorks' | 'bp_dewTrap';
+
+/** Şehirde bulunan bir şema: bir yapının 3. seviyesini açar. */
+export interface BlueprintDef {
+  id: BlueprintId;
+  name: string;
+  description: string;
+  /** Hangi yapının 3. seviyesini açar. */
+  unlocks: StructureId;
+  /** Bulunabileceği mekânlar. */
+  foundAt: LocationId[];
+}
+
+export interface StructureUpgradeLevel {
+  level: 2 | 3;
+  name: string;
+  effect: string;
+  cost: Partial<Record<ItemId, number>>;
+  blueprint?: BlueprintId;
+}
+
 export interface EngineeringBlueprint {
   id: string;
   name: string;
@@ -316,7 +337,7 @@ export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
-  tag?: 'road' | 'trail' | 'scout' | 'support';
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint';
 }
 
 export interface TurnReport {
@@ -496,6 +517,10 @@ export interface GameState {
   factions: Record<FactionId, FactionStanding>;
   /** Süren ve hazırlanan fraksiyon saldırıları. */
   offensives: FactionOffensive[];
+  /** Kurulu yapıların seviyesi (yoksa 1). */
+  structureLevels: Partial<Record<StructureId, number>>;
+  /** Keşifte bulunan şemalar. */
+  blueprints: BlueprintId[];
   /** Fraksiyonların açık istekleri. */
   factionRequests: FactionRequest[];
   /** Bu güne kadar (dahil) sığınağa baskın olmaz. */
@@ -516,6 +541,7 @@ export type GameAction =
   | { type: 'setEquipment'; charId: string; slot: 'weapon' | 'armor' | 'tool' | 'pack'; value: string }
   | { type: 'repairEquipment'; item: ItemId }
   | { type: 'upgradeWeapon'; weapon: 'knife' | 'pistol' | 'rifle' }
+  | { type: 'upgradeStructure'; structure: StructureId }
   | { type: 'clearBridge' }
   | { type: 'resolveDilemma'; choiceId: string }
   | { type: 'factionAction'; factionId: FactionId; actionKind: 'bribe' | 'aid' | 'intel' | 'pass' }

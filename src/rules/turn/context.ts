@@ -2,6 +2,7 @@ import { allocateWeapons } from '../helpers';
 import { cloneDistricts, initialDistricts } from '../territory';
 import { Rng } from '../rng';
 import type {
+  BlueprintId,
   Character,
   CharacterRelationship,
   CityEvent,
@@ -66,6 +67,8 @@ export interface TurnContext {
   hasEpidemicEvent: boolean;
   /** Bu gece sığınağa taşınan iz sayısı (baskın olasılığını artırır). */
   trail: number;
+  /** Bulunan şemalar (gece keşfinde eklenir). */
+  blueprints: BlueprintId[];
 
   /** Kararların izleri (geri dönen sonuçlar burada işaretlenir). */
   memories: Memory[];
@@ -136,6 +139,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     hasSniperEvent: activeEvents.some((e) => e.kind === 'sniperCurfew'),
     hasEpidemicEvent: activeEvents.some((e) => e.kind === 'epidemic'),
     trail: 0,
+    blueprints: [...(prevState.blueprints ?? [])],
 
     relationships: prevState.relationships ?? [],
     nextEvents: [],

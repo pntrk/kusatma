@@ -7,3 +7,4 @@ export * from './dilemmas';
 export * from './factionWar';
 export * from './nightMissions';
 export * from './scarcity';
+export * from './upgrades';

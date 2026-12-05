@@ -12,6 +12,7 @@ import {
   coolerRunning,
   expectedSpoilage,
   heatNeed,
+  heaterSaving,
   isWinter,
   waterTainted,
   weatherOn,
@@ -113,7 +114,7 @@ export function computeAlerts(state: GameState): Alert[] {
   const daysToWinter = state.winterStart - state.day;
   const hasHeater = (state.structures.heater ?? 0) > 0;
   const wood = count(state.inventory, 'wood');
-  const need = heatNeed(crew.length);
+  const need = heatNeed(crew.length, heaterSaving(state));
   if (winter && (!hasHeater || wood < need)) {
     const half = hasHeater && wood > 0 && wood * 2 >= need;
     alerts.push({

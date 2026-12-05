@@ -13,6 +13,7 @@ export const ENTRY_TAG_ICONS: Record<NonNullable<ReportEntry['tag']>, string> = 
   trail: '👣',
   scout: '👁',
   support: '⚔',
+  blueprint: '📜',
 };
 
 export function EntryTag({ tag }: { tag?: ReportEntry['tag'] }) {
