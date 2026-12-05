@@ -18,6 +18,7 @@ import { TopBar } from './components/TopBar';
 import { TradeTab, type MarketView } from './components/TradeTab';
 import { SubTabs } from './components/ui';
 import { OFFLINE, useGame, type Dispatch } from './store';
+import { MOTION_LABELS, nextMotion, setMotion, useMotion } from './scene/motion';
 
 type CityView = 'map' | MarketView;
 
@@ -75,6 +76,7 @@ export function App() {
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const motion = useMotion();
   const lastClicked = useRef<HTMLElement | null>(null);
 
   // Görsel geri bildirim için son tıklanan düğmeyi hatırla
@@ -242,6 +244,17 @@ export function App() {
         )}
         <button type="button" className="nav-journal" onClick={() => setJournalOpen(true)} title="Kısayol: G">
           Günlük
+        </button>
+        <button
+          type="button"
+          className="nav-motion"
+          data-level={motion}
+          onClick={() => setMotion(nextMotion(motion))}
+          title="Canlı sahneler: yağmur, duman, ışık ve bombardıman hareketi. Tıkla: Tam → Azaltılmış → Kapalı"
+          aria-label={`Sahne hareketi: ${MOTION_LABELS[motion]}`}
+        >
+          <span className="motion-dot" aria-hidden="true" />
+          <span className="motion-text">Hareket: {MOTION_LABELS[motion]}</span>
         </button>
         <button type="button" className="nav-help" onClick={() => setHelpOpen(true)} aria-label="Kısayollar" title="Kısayollar (?)">
           ⌨

@@ -365,7 +365,11 @@ body.no-scroll {
 /* --- Kış: kar --- */
 .snow {
   position: fixed;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: -320px;
+  height: calc(100% + 320px);
+  will-change: transform;
   z-index: 5;
   pointer-events: none;
   background-image:
@@ -381,9 +385,15 @@ body.no-scroll {
   opacity: 0.55;
 }
 .snow.far {
+  top: -200px;
+  height: calc(100% + 200px);
   background-size: 200px 200px;
+  animation-name: snowfall-far;
   animation-duration: 22s;
   opacity: 0.3;
+}
+:root[data-motion='off'] .snow {
+  animation: none;
 }
 
 @keyframes twinkle {
@@ -409,9 +419,14 @@ body.no-scroll {
   from { opacity: 0; transform: translateX(-10px); }
   to { opacity: 1; transform: none; }
 }
+/* Yalnızca transform: tarayıcı katmanı her karede yeniden boyamaz. */
 @keyframes snowfall {
-  from { background-position: 0 0; }
-  to { background-position: 60px 320px; }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 320px, 0); }
+}
+@keyframes snowfall-far {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 200px, 0); }
 }
 
 @media (max-width: 600px) {
