@@ -1,0 +1,110 @@
+// Denge simülasyonu: bot birçok sezon oynar ve özet istatistikleri yazar.
+// Kullanım: npm run sim -- [sezon sayısı=200] [başlangıç tohumu=1] [--json]
+import { activeCharacters, newGame, resolveTurn, type Character, type GameState } from '../src/rules';
+import { planDay } from '../src/sim/bot';
+
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const asJson = process.argv.includes('--json');
+const seasons = Number(args[0] ?? 200);
+const firstSeed = Number(args[1] ?? 1);
+
+type Cause = 'açlık' | 'yara' | 'hastalık' | 'soğuk' | 'diğer';
+
+function deathCause(c: Character): Cause {
+  if (c.hunger >= 85) return 'açlık';
+  if (c.specialCondition === 'hypothermia') return 'soğuk';
+  if (c.wound >= c.illness && c.wound > 0) return 'yara';
+  if (c.illness > 0 || c.specialCondition === 'infection' || c.specialCondition === 'diabeticCrisis') return 'hastalık';
+  return 'diğer';
+}
+
+interface SeasonResult {
+  seed: number;
+  outcome: 'ceasefire' | 'allDead';
+  lastDay: number;
+  score: number;
+  survivors: number;
+  deaths: Cause[];
+  left: number;
+  peakCrew: number;
+  structures: number;
+  moralRecord: number;
+}
+
+function playOne(seed: number): SeasonResult {
+  let s: GameState = newGame(seed);
+  let peakCrew = activeCharacters(s).length;
+  const deaths: Cause[] = [];
+  for (let i = 0; i < 200 && !s.gameOver; i++) {
+    const planned = planDay(s);
+    const next = resolveTurn(planned);
+    for (const c of next.characters) {
+      const before = planned.characters.find((p) => p.id === c.id);
+      if (before?.status === 'active' && c.status === 'dead') deaths.push(deathCause(c));
+    }
+    s = next;
+    peakCrew = Math.max(peakCrew, activeCharacters(s).length);
+  }
+  return {
+    seed,
+    outcome: s.gameOver?.reason ?? 'allDead',
+    lastDay: s.day - 1,
+    score: s.gameOver?.score ?? 0,
+    survivors: activeCharacters(s).length,
+    deaths,
+    left: s.characters.filter((c) => c.status === 'left').length,
+    peakCrew,
+    structures: Object.values(s.structures).reduce((a, b) => a + (b ?? 0), 0),
+    moralRecord: s.moralRecord,
+  };
+}
+
+const results: SeasonResult[] = [];
+for (let i = 0; i < seasons; i++) results.push(playOne(firstSeed + i));
+
+const pct = (n: number) => `%${((100 * n) / results.length).toFixed(1)}`;
+const avg = (f: (r: SeasonResult) => number, rs = results) =>
+  rs.length ? (rs.reduce((a, r) => a + f(r), 0) / rs.length).toFixed(1) : '-';
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)]! : 0;
+};
+
+const ceasefire = results.filter((r) => r.outcome === 'ceasefire');
+const wiped = results.filter((r) => r.outcome === 'allDead');
+const causeCounts = new Map<Cause, number>();
+for (const r of results) for (const c of r.deaths) causeCounts.set(c, (causeCounts.get(c) ?? 0) + 1);
+const totalDeaths = [...causeCounts.values()].reduce((a, b) => a + b, 0);
+
+const summary = {
+  seasons: results.length,
+  seeds: `${firstSeed}..${firstSeed + results.length - 1}`,
+  ceasefireRate: ceasefire.length / results.length,
+  avgScore: Number(avg((r) => r.score)),
+  avgSurvivorsAtCeasefire: Number(avg((r) => r.survivors, ceasefire)),
+  medianWipeDay: median(wiped.map((r) => r.lastDay)),
+  avgPeakCrew: Number(avg((r) => r.peakCrew)),
+  avgDeathsPerSeason: totalDeaths / results.length,
+  avgLeftPerSeason: Number(avg((r) => r.left)),
+  avgStructures: Number(avg((r) => r.structures)),
+  avgMoralRecord: Number(avg((r) => r.moralRecord)),
+  deathCauses: Object.fromEntries(causeCounts),
+};
+
+if (asJson) {
+  console.log(JSON.stringify(summary, null, 2));
+} else {
+  console.log(`Kuşatma denge simülasyonu: ${results.length} sezon (tohum ${summary.seeds})\n`);
+  console.log(`Ateşkese ulaşan sezon     : ${ceasefire.length} (${pct(ceasefire.length)})`);
+  console.log(`Herkesin öldüğü sezon     : ${wiped.length} (${pct(wiped.length)}), medyan gün ${summary.medianWipeDay}`);
+  console.log(`Ortalama sezon puanı      : ${summary.avgScore}`);
+  console.log(`Ateşkeste hayatta kalan   : ${summary.avgSurvivorsAtCeasefire} kişi (ort.)`);
+  console.log(`En kalabalık grup         : ${summary.avgPeakCrew} kişi (ort.)`);
+  console.log(`Sezon başına ölüm / ayrılma: ${summary.avgDeathsPerSeason.toFixed(2)} / ${summary.avgLeftPerSeason}`);
+  console.log(`Kurulan yapı (ort.)       : ${summary.avgStructures}`);
+  console.log(`Ahlaki sicil (ort.)       : ${summary.avgMoralRecord}`);
+  console.log('\nÖlüm nedenleri (tahmini):');
+  for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {
+    console.log(`  ${cause.padEnd(10)} ${String(n).padStart(4)}  (%${((100 * n) / Math.max(1, totalDeaths)).toFixed(0)})`);
+  }
+}

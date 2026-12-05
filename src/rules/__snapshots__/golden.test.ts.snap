@@ -1,0 +1,26 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`altın sezonlar > 20 tohumun sezon sonu durumu değişmedi 1`] = `
+[
+  "500: gün 46 ceasefire puan 1167 a2974051b7b9d53e",
+  "501: gün 46 ceasefire puan 1486 1c907b3ba46d88d2",
+  "502: gün 46 ceasefire puan 1310 3dd3359996639c23",
+  "503: gün 46 ceasefire puan 721 cf1ca5e972274ede",
+  "504: gün 46 ceasefire puan 1061 1e7bc884c03deb82",
+  "505: gün 46 ceasefire puan 1360 0b2be70fe1b96325",
+  "506: gün 46 ceasefire puan 1507 c58f2531f681427a",
+  "507: gün 46 ceasefire puan 1227 1f22e1ddde3bed89",
+  "508: gün 46 ceasefire puan 1203 0f89777587a02eed",
+  "509: gün 31 allDead puan 651 ca7121f3c8cb0542",
+  "510: gün 46 ceasefire puan 1553 be12e68520fde6f0",
+  "511: gün 46 ceasefire puan 1256 c4c9d277fffc76c7",
+  "512: gün 46 ceasefire puan 1314 9dd940707ac90e8e",
+  "513: gün 33 allDead puan 402 b0db9f27267eff8e",
+  "514: gün 46 ceasefire puan 1368 832dc04907adcd6b",
+  "515: gün 46 ceasefire puan 1249 c3ed44632ae6621f",
+  "516: gün 31 allDead puan 338 409ffa8133e82a5d",
+  "517: gün 46 ceasefire puan 1434 23ccea6e1589b737",
+  "518: gün 46 ceasefire puan 1271 85a124d7fd9c666b",
+  "519: gün 46 ceasefire puan 1174 137e8573b687a62c",
+]
+`;
