@@ -165,9 +165,9 @@ export function Shelter3DScene({
       <div className="scene3d-top-hud">
         <div className="scene3d-title-cluster">
           <span className="mono small accent-text">
-            {state.day}. GÜN · 2D EL ÇİZİMİ SIĞINAK KESİTİ ({builtCount}/{totalStructures} İSTASYON &amp; EV ALETİ)
+            {builtCount}/{totalStructures} yapı kurulu
           </span>
-          <h2>{winter ? 'Kar Altındaki Sığınak Kesiti' : 'Yıkık Apartman Bodrumu — İllüstrasyonlu Kesit'}</h2>
+          <h2>{winter ? 'Kar altındaki bodrum' : 'Bodrum'}</h2>
         </div>
 
         <div className="scene3d-kpis">

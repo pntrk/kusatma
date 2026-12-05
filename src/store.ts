@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** Sunucusuz (tek oyunculu, statik) derlemede çok oyunculu ağ çağrıları kapatılır. */
-const OFFLINE = import.meta.env.VITE_OFFLINE === 'true';
+export const OFFLINE = import.meta.env.VITE_OFFLINE === 'true';
 
 const SAVE_KEY = 'kusatma/save-v2';
 const PLAYER_ID_KEY = 'kusatma/player-id';
@@ -63,6 +63,8 @@ export type Dispatch = (action: GameAction) => void;
 
 export function useGame() {
   const [state, setState] = useState<GameState>(() => load() ?? newGame(randomSeed()));
+  /** Bir önceki günün durumu: kaynak değişimlerini göstermek için (kaydedilmez). */
+  const [previous, setPrevious] = useState<GameState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [playerId] = useState<string>(getOrInitPlayerId);
@@ -364,6 +366,7 @@ export function useGame() {
 
   const endTurn = () => {
     const next = resolveTurn(state);
+    setPrevious(state);
     setState(next);
     setError(null);
     syncShelterToServer(next);
@@ -381,6 +384,7 @@ export function useGame() {
 
   const restart = () => {
     const fresh = newGame(randomSeed());
+    setPrevious(null);
     setState(fresh);
     setError(null);
     syncShelterToServer(fresh);
@@ -388,6 +392,7 @@ export function useGame() {
 
   return {
     state,
+    previous,
     error,
     notice,
     playerId,
