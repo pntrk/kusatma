@@ -29,6 +29,8 @@ const FACTION_DISTRICTS: Record<FactionId, string> = {
   military: 'Kuzey Cephe Hattı',
 };
 
+export type MarketView = 'market' | 'diplomacy' | 'online';
+
 export function TradeTab({
   state,
   dispatch,
@@ -41,7 +43,9 @@ export function TradeTab({
   createCityTradeOffer,
   acceptCityTradeOffer,
   executePlayerRaid,
+  view,
 }: {
+  view: MarketView;
   state: GameState;
   dispatch: Dispatch;
   cityState: MultiplayerCityState | null;
@@ -76,8 +80,9 @@ export function TradeTab({
   return (
     <div className="stack">
       {/* MULTIPLAYER ONLINE SHARED CITY HUB */}
+      {(view === 'online') && (
       <Section
-        title="Çok Oyunculu Ortak Şehir — Telsiz, Açık Pazar ve Sığınak Baskınları"
+        title="Telsiz ve diğer sığınaklar"
         subtitle="Aynı kuşatma altındaki diğer sığınaklarla 104.8 MHz frekansından haberleş, açık takas ilanları ver veya gece baskını düzenle."
         aside={
           <div className="chips">
@@ -320,10 +325,12 @@ export function TradeTab({
           )}
         </div>
       </Section>
+      )}
 
       {/* REGIONAL FACTIONS & DIPLOMACY */}
+      {(view === 'diplomacy') && (
       <Section
-        title="Bölgesel Fraksiyonlar ve Diplomasi"
+        title="Fraksiyonlar"
         subtitle="Şehrin farklı mahallelerini kontrol eden gruplarla ilişkilerini yönet. İtibarın fiyatlara, köprü geçişlerine ve gece güvenliğine doğrudan etki eder."
       >
         <div className="grid two">
@@ -401,10 +408,12 @@ export function TradeTab({
           })}
         </div>
       </Section>
+      )}
 
       {/* BLACK MARKET TRADER */}
+      {(view === 'market') && (
       <Section
-        title="Kara Borsa Tüccarı"
+        title="Kara borsa"
         aside={
           <div className="chips">
             <Chip tone="warn">Takas Bakiyesi: {state.tradeCredit}</Chip>
@@ -509,10 +518,12 @@ export function TradeTab({
           </div>
         </div>
       </Section>
+      )}
 
       {/* CHURCH BASEMENT DONATION */}
+      {(view === 'market') && (
       <Section
-        title="Kilise Bodrumundaki Aileler"
+        title="Kilisedeki aileler"
         aside={
           <div className="chips">
             <Chip tone="good">Yardım edilen: {state.helped}</Chip>
@@ -555,6 +566,7 @@ export function TradeTab({
           </div>
         </div>
       </Section>
+      )}
     </div>
   );
 }

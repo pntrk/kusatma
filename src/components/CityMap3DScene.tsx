@@ -101,9 +101,9 @@ export function CityMap3DScene({
       <div className="scene3d-top-hud">
         <div className="scene3d-title-cluster">
           <span className="mono small accent-text">
-            2D EL ÇİZİMİ TAKTİK ŞEHİR HARİTASI · {cityState?.cityName ?? 'KUŞATMA HATTI'}
+            {cityState?.cityName ?? 'Kuşatma hattı'}
           </span>
-          <h3>Seçili Bölge: {selDef.name}</h3>
+          <h3>{selDef.name}</h3>
         </div>
 
         <div className="scene3d-kpis">

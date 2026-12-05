@@ -87,7 +87,7 @@ export function MapTab({
   return (
     <div className="stack">
       <Section
-        title="Kuşatma Altındaki Şehir — 2D İllüstrasyonlu Taktik Harita"
+        title="Şehir"
         subtitle={
           journalist
             ? 'Gazeteciniz Zeynep Aksoy ve telsiz istasyonu her sabah bölgelerdeki kalan malzeme yoğunluğunu raporluyor. Haritadan bir bölge seçerek karakterlerin gücüne ve çanta slotuna göre gece operasyonunu planla.'
@@ -297,7 +297,7 @@ export function MapTab({
         </div>
       </Section>
 
-      <Section title="Tüm Keşif Bölgeleri" subtitle="Detaylarını incelemek veya keşifçi atamak için bir bölge kartına tıkla.">
+      <Section title="Bölgeler">
         <div className="grid">
           {state.locations.map((loc) => {
             const def = LOCATIONS[loc.id];

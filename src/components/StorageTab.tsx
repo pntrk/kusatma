@@ -98,14 +98,18 @@ const UPGRADEABLE_WEAPONS: { id: 'knife' | 'pistol' | 'rifle'; label: string; bo
   { id: 'rifle', label: 'Tüfek Modifikasyonu', bonusDesc: 'Dürbün ve dengeleyici kundak (+1.5 Savaş Gücü)' },
 ];
 
+export type WorkshopView = 'craft' | 'build' | 'design' | 'stash' | 'gear';
+
 export function StorageTab({
   state,
   dispatch,
   onJumpToMap,
+  view,
 }: {
   state: GameState;
   dispatch: Dispatch;
   onJumpToMap?: () => void;
+  view: WorkshopView;
 }) {
   const [showEmpty, setShowEmpty] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ItemId>('tacticalPack');
@@ -143,8 +147,9 @@ export function StorageTab({
   return (
     <div className="stack">
       {/* Strategic Engineering, Component Combiner & Home Appliance Design Lab */}
+      {(view === 'design') && (
       <Section
-        title="Stratejik Mühendislik, Parça Birleştirme ve Ev Aletleri Tasarım Laboratuvarı"
+        title="Tasarım tezgâhı"
         subtitle="Eldeki ham maddeleri ve mekanik/elektronik parçaları birleştirerek sığınak için yeni ev aletleri, çanta genişletmeleri ve taktik cihazlar tasarla."
         aside={
           <div className="chips">
@@ -306,9 +311,11 @@ export function StorageTab({
           </div>
         </div>
       </Section>
+      )}
 
+      {(view === 'stash') && (
       <Section
-        title="Sığınak Deposu ve Eşya Rehberi"
+        title="Depo"
         subtitle="Detaylarını, hangi gece bölgelerinde bulunduğunu ve tariflerini görmek için bir eşyaya tıkla."
         aside={
           <div className="row no-margin">
@@ -448,10 +455,12 @@ export function StorageTab({
           })}
         </div>
       </Section>
+      )}
 
       {/* Equipment Durability, Repair & Weapon Modifications */}
+      {(view === 'gear') && (
       <Section
-        title="Ekipman Bakımı, Onarım ve Silah Modifikasyonları"
+        title="Ekipman bakımı"
         subtitle="Gece keşiflerinde ve baskın savunmasında kullanılan silah, zırh, çanta ve aletler zamanla aşınır. Atölye tezgahında onarabilir veya silahları geliştirebilirsin."
         aside={
           <div className="chips">
@@ -568,10 +577,12 @@ export function StorageTab({
           </div>
         </div>
       </Section>
+      )}
 
       {/* Shelter Structures, Home Appliances & Power Grid Summary */}
+      {(view === 'build') && (
       <Section
-        title="Sığınak Yapıları, Ev Aletleri ve Enerji Şebekesi"
+        title="Yapılar"
         subtitle="Bodrumda kurulu istasyonlar, tasarlanan ev aletleri (Buhar Kazanı, Dinamo, Erzak Dolabı, Hava Filtresi, Projektör) ve savunma tahkimatı."
         aside={
           <div className="chips">
@@ -623,9 +634,11 @@ export function StorageTab({
           })}
         </div>
       </Section>
+      )}
 
+      {(view === 'craft' || view === 'build') && (
       <Section
-        title="Üretim Kuyruğu"
+        title="Üretim kuyruğu"
         subtitle={
           crafters.length > 0
             ? `Gündüz atölyede çalışanlar: ${crafters.map((c) => c.name).join(', ')}.`
@@ -673,9 +686,11 @@ export function StorageTab({
           <p className="warning">Kimse gündüz "Atölye" görevinde değil! Kuyruktaki işler yarın ilerlemeyecek.</p>
         )}
       </Section>
+      )}
 
+      {(view === 'craft') && (
       <Section
-        title="Atölye, Ev Aletleri ve Ocak Tarifleri"
+        title="Tarifler"
         subtitle="Yeşil çerçeveli malzemeler depoda yeterli, kırmızı olanlar eksik."
         aside={
           <Segmented<RecipeFilter>
@@ -773,6 +788,7 @@ export function StorageTab({
           })}
         </div>
       </Section>
+      )}
     </div>
   );
 }

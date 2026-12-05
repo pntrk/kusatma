@@ -1,0 +1,113 @@
+// Üst bardaki "şu an en önemli şey" uyarıları. Saf fonksiyon: arayüzden bağımsız test edilir.
+import {
+  RAID_GRACE_DAYS,
+  SURVIVAL,
+  activeCharacters,
+  count,
+  isWinter,
+  simulateNightDefense,
+  strategicResourceRates,
+  type GameState,
+} from '@kusatma/rules';
+
+export type Screen = 'shelter' | 'city' | 'workshop';
+
+export interface Alert {
+  id: string;
+  tone: 'bad' | 'warn' | 'info';
+  text: string;
+  /** Uyarıyla ilgilenmek için gidilecek ekran. */
+  screen?: Screen;
+}
+
+const TONE_ORDER: Record<Alert['tone'], number> = { bad: 0, warn: 1, info: 2 };
+
+export function computeAlerts(state: GameState): Alert[] {
+  if (state.gameOver) return [];
+  const alerts: Alert[] = [];
+  const crew = activeCharacters(state);
+  const rates = strategicResourceRates(state);
+  const defense = simulateNightDefense(state);
+  const winter = isWinter(state);
+
+  if (state.pendingDilemma) {
+    alerts.push({ id: 'dilemma', tone: 'warn', text: 'Bir karar seni bekliyor.' });
+  }
+  if (state.pendingNewcomer) {
+    alerts.push({
+      id: 'newcomer',
+      tone: 'info',
+      text: `Kapıda biri var: ${state.pendingNewcomer.name}.`,
+      screen: 'shelter',
+    });
+  }
+
+  if (rates.totalFood === 0) {
+    alerts.push({ id: 'food', tone: 'bad', text: 'Hiç yiyecek kalmadı.', screen: 'city' });
+  } else if (rates.foodDaysRemaining <= 2) {
+    alerts.push({
+      id: 'food',
+      tone: 'warn',
+      text: `Yiyecek ${rates.foodDaysRemaining} gün yeter.`,
+      screen: 'city',
+    });
+  }
+
+  const water = count(state.inventory, 'cleanWater');
+  const dirty = count(state.inventory, 'dirtyWater');
+  const thirsty = crew.filter((c) => c.thirst >= SURVIVAL.thirst.moderate).length;
+  if (water === 0 && dirty === 0) {
+    alerts.push({ id: 'water', tone: 'bad', text: 'Hiç su kalmadı.', screen: 'city' });
+  } else if (water === 0) {
+    alerts.push({
+      id: 'water',
+      tone: 'warn',
+      text: 'Temiz su bitti; kirli su hastalık yapar.',
+      screen: 'workshop',
+    });
+  } else if (thirsty > 0 && water < crew.length) {
+    alerts.push({ id: 'water', tone: 'warn', text: 'Temiz su azalıyor.', screen: 'workshop' });
+  }
+
+  const daysToWinter = state.winterStart - state.day;
+  const hasHeater = (state.structures.heater ?? 0) > 0;
+  const wood = count(state.inventory, 'wood');
+  if (winter && (!hasHeater || wood < 2)) {
+    alerts.push({
+      id: 'cold',
+      tone: 'bad',
+      text: hasHeater ? 'Soba için odun yok; bu gece donacaksınız.' : 'Soba yok; kış herkesi hasta ediyor.',
+      screen: 'workshop',
+    });
+  } else if (!winter && daysToWinter > 0 && daysToWinter <= 5 && !hasHeater) {
+    alerts.push({
+      id: 'cold',
+      tone: 'warn',
+      text: `Kışa ${daysToWinter} gün var ve soba yok.`,
+      screen: 'workshop',
+    });
+  }
+
+  const dying = crew.filter((c) => c.health < 25);
+  if (dying.length > 0) {
+    alerts.push({
+      id: 'health',
+      tone: 'bad',
+      text: `${dying.map((c) => c.name.split(' ')[0]).join(', ')} ölümün eşiğinde.`,
+      screen: 'shelter',
+    });
+  }
+
+  if (crew.length > 0 && defense.guardCount + defense.sleeperCount === 0) {
+    alerts.push({ id: 'empty', tone: 'warn', text: 'Bu gece sığınakta kimse kalmıyor.', screen: 'shelter' });
+  } else if (state.day > RAID_GRACE_DAYS && defense.raidChancePct >= 25 && defense.repelSuccessPct < 50) {
+    alerts.push({
+      id: 'raid',
+      tone: 'warn',
+      text: `Baskın riski %${defense.raidChancePct}, savunma zayıf.`,
+      screen: 'shelter',
+    });
+  }
+
+  return alerts.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+}
