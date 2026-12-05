@@ -91,53 +91,100 @@
     rgba(12, 13, 16, 0.92);
 }
 
-/* Panel */
-.slot-panel {
+/* Yan çekmece (Drawer): sağdan, telefonda alttan */
+.ss-root {
+  position: fixed;
+  inset: 0;
+  z-index: 65; /* rehber kartının (60) üstünde, rehber balonunun (70) ve modalların (80) altında */
+}
+.ss-backdrop {
   position: absolute;
-  z-index: 20;
-  top: 12px;
-  bottom: 12px;
-  width: min(330px, 46%);
+  inset: 0;
+  background: rgba(6, 7, 9, 0.45);
+  animation: drawer-fade 0.2s ease both;
+}
+.ss-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, 92vw);
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding: 0.95rem 0.95rem 1rem;
+  background: var(--bg-elev);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.55);
+  animation: drawer-in-right 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+}
+.ss-close {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.ss-root.is-closing .ss-backdrop {
+  animation: drawer-fade-out 0.2s ease forwards;
+}
+.ss-root.is-closing .ss-panel {
+  animation: drawer-out-right 0.2s ease-in forwards;
+}
+@keyframes drawer-fade {
+  from { opacity: 0; }
+}
+@keyframes drawer-fade-out {
+  to { opacity: 0; }
+}
+@keyframes drawer-in-right {
+  from { transform: translateX(40px); opacity: 0; }
+}
+@keyframes drawer-out-right {
+  to { transform: translateX(40px); opacity: 0; }
+}
+@media (max-width: 640px) {
+  .ss-panel {
+    top: auto;
+    left: 0;
+    width: auto;
+    max-height: 82vh;
+    border-left: none;
+    border-top: 1px solid var(--line-strong);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.55);
+    animation-name: drawer-in-up;
+  }
+  .ss-panel::before {
+    content: '';
+    display: block;
+    width: 42px;
+    height: 4px;
+    margin: -0.35rem auto 0.6rem;
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+  .ss-root.is-closing .ss-panel {
+    animation-name: drawer-out-down;
+  }
+}
+@keyframes drawer-in-up {
+  from { transform: translateY(60px); opacity: 0; }
+}
+@keyframes drawer-out-down {
+  to { transform: translateY(60px); opacity: 0; }
+}
+
+/* Yuva paneli içeriği */
+.slot-panel {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  padding: 0.8rem 0.85rem 0.7rem;
-  border-radius: 14px;
-  background: rgba(21, 23, 27, 0.94);
-  backdrop-filter: blur(6px);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
-  color: var(--text);
-  cursor: default;
-  user-select: text;
-}
-.slot-panel.side-right {
-  right: 12px;
-  animation: sp-in-right 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-}
-.slot-panel.side-left {
-  left: 12px;
-  animation: sp-in-left 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-}
-.slot-panel.is-closing.side-right {
-  animation: sp-out-right 0.2s ease-in forwards;
-}
-.slot-panel.is-closing.side-left {
-  animation: sp-out-left 0.2s ease-in forwards;
-}
-@keyframes sp-in-right {
-  from { opacity: 0; transform: translateX(24px) scale(0.98); }
-}
-@keyframes sp-in-left {
-  from { opacity: 0; transform: translateX(-24px) scale(0.98); }
-}
-@keyframes sp-out-right {
-  to { opacity: 0; transform: translateX(24px); }
-}
-@keyframes sp-out-left {
-  to { opacity: 0; transform: translateX(-24px); }
+  min-height: 100%;
 }
 .slot-panel > * {
   animation: sp-rise 0.3s ease both;
@@ -152,6 +199,7 @@
 }
 
 .sp-head {
+  padding-right: 2.4rem;
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -192,16 +240,6 @@
   flex-wrap: wrap;
   gap: 0.3rem;
   margin-top: 0.25rem;
-}
-.sp-close {
-  align-self: flex-start;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 1.2rem;
-  line-height: 1;
-  flex-shrink: 0;
 }
 .sp-desc {
   margin: 0;
@@ -329,34 +367,157 @@
   justify-content: flex-end;
 }
 
-/* Telefon: ekranın altından yükselen sayfa (body'ye taşınır) */
-.slot-panel.sp-sheet {
-  position: fixed;
-  z-index: 60;
-  left: 8px;
-  right: 8px;
-  top: auto;
-  bottom: 8px;
-  width: auto;
-  max-height: 56vh;
-  animation: sp-in-up 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.05);
-}
-.slot-panel.sp-sheet.is-closing {
-  animation: sp-out-down 0.2s ease-in forwards;
-}
-@keyframes sp-in-up {
-  from { opacity: 0; transform: translateY(40px); }
-}
-@keyframes sp-out-down {
-  to { opacity: 0; transform: translateY(40px); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .slot-panel,
+  .ss-panel,
+  .ss-backdrop,
   .slot-panel > *,
   .hotspot-ping,
   .shelter-2d-hotspot.queued .hotspot-art-frame,
   .sp-build.primary:not(:disabled) {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Şehir: yer paneli ve sisli bölge
+   ========================================================================== */
+.city-recon-layout.single {
+  grid-template-columns: 1fr;
+}
+.city-fog.is-clickable {
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.city-fog.is-clickable:hover em,
+.city-fog.is-clickable:focus-visible em {
+  color: var(--text-bright);
+  text-decoration: underline;
+}
+.city-2d-loc-pin {
+  cursor: pointer;
+}
+.city-2d-loc-pin:active .loc-pin-vignette {
+  transform: scale(0.94);
+}
+.location-card {
+  cursor: pointer;
+}
+.location-card.fogged {
+  cursor: help;
+}
+
+.location-inspector.in-drawer {
+  margin: -0.95rem -0.95rem 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.location-inspector.in-drawer .inspector-art {
+  height: 200px;
+}
+.location-inspector.in-drawer .inspector-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 55%, var(--bg-elev) 100%);
+}
+.location-inspector.in-drawer .inspector-art img {
+  animation: drawer-kenburns 9s ease-out both;
+}
+@keyframes drawer-kenburns {
+  from { transform: scale(1.08); }
+  to { transform: scale(1); }
+}
+.location-inspector.in-drawer .inspector-body > * {
+  animation: sp-rise 0.3s ease both;
+}
+.location-inspector.in-drawer .inspector-body > *:nth-child(2) { animation-delay: 0.04s; }
+.location-inspector.in-drawer .inspector-body > *:nth-child(3) { animation-delay: 0.08s; }
+.location-inspector.in-drawer .inspector-body > *:nth-child(4) { animation-delay: 0.12s; }
+.location-inspector.in-drawer .inspector-body > *:nth-child(n + 5) { animation-delay: 0.16s; }
+.loc-drawer .ss-close {
+  background: rgba(12, 13, 16, 0.8);
+}
+.ss-panel.loc-drawer {
+  width: min(460px, 94vw);
+}
+
+.hidden-district {
+  padding-top: 0.4rem;
+}
+.hd-fog {
+  width: 96px;
+  height: 68px;
+  margin: 0.4rem auto 0.6rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 700;
+  color: rgba(240, 236, 226, 0.85);
+  background: radial-gradient(ellipse at center, rgba(92, 98, 110, 0.95) 0%, rgba(40, 44, 52, 0.6) 70%, transparent 100%);
+  animation: hd-breathe 4s ease-in-out infinite alternate;
+}
+@keyframes hd-breathe {
+  from { transform: scale(1); opacity: 0.85; }
+  to { transform: scale(1.08); opacity: 1; }
+}
+.hidden-district h3 {
+  margin: 0 0 0.3rem;
+  text-align: center;
+}
+.hd-sub {
+  margin: 0.9rem 0 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hd-ways {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.86rem;
+}
+.hd-gates {
+  display: grid;
+  gap: 0.4rem;
+}
+.hd-gate {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem;
+  text-align: left;
+  border-radius: 10px;
+}
+.hd-gate img {
+  width: 56px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.hd-gate span {
+  display: flex;
+  flex-direction: column;
+}
+.hd-gate em {
+  font-style: normal;
+  font-size: 0.76rem;
+  color: var(--accent-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .location-inspector.in-drawer .inspector-art img,
+  .location-inspector.in-drawer .inspector-body > *,
+  .hd-fog {
     animation: none !important;
   }
 }

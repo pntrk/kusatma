@@ -133,6 +133,17 @@ export function GuideCard({
  * Etkin adımın hedef öğesini parlatır ve yanına kısa bir balon koyar.
  * Hedef yalnızca doğru ekrandaysa (ve görünüyorsa) işaretlenir.
  */
+/** Hedef "a|b" biçiminde birden çok aday olabilir: ilk bulunan (tercihen etkin) seçilir. */
+function queryGuideTarget(target: string): HTMLElement | null {
+  for (const t of target.split('|')) {
+    const el =
+      document.querySelector<HTMLElement>(`[data-guide="${t}"]:not([disabled])`) ??
+      document.querySelector<HTMLElement>(`[data-guide="${t}"]`);
+    if (el) return el;
+  }
+  return null;
+}
+
 export function GuideSpotlight({
   step,
   screen,
@@ -155,8 +166,7 @@ export function GuideSpotlight({
     }
     let el: HTMLElement | null = null;
     const find = () => {
-      const next = document.querySelector<HTMLElement>(`[data-guide="${step.target}"]:not([disabled])`)
-        ?? document.querySelector<HTMLElement>(`[data-guide="${step.target}"]`);
+      const next = queryGuideTarget(step.target);
       if (next !== el) {
         el?.classList.remove('guide-target');
         el = next;
@@ -188,7 +198,7 @@ export function GuideSpotlight({
   useEffect(() => {
     if (!pulse || !step) return;
     const t = window.setTimeout(() => {
-      const el = document.querySelector<HTMLElement>(`[data-guide="${step.target}"]`);
+      const el = queryGuideTarget(step.target);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 120);
     return () => window.clearTimeout(t);

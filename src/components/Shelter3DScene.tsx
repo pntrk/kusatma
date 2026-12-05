@@ -14,7 +14,8 @@ import {
   type StructureId,
 } from '@kusatma/rules';
 import { useCallback, useState } from 'react';
-import { useLatest, usePresence } from '../fx';
+import { useLatest } from '../fx';
+import { Drawer } from './Drawer';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
 import {
@@ -158,9 +159,7 @@ export function Shelter3DScene({
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [pingKey, setPingKey] = useState(0);
   const closeSlot = useCallback(() => setInspectedStructure(null), []);
-  const slotPresence = usePresence(!!inspectedStructure, 200);
   const shownSlot = useLatest(inspectedStructure);
-  const shownSpot = STRUCTURE_HOTSPOTS.find((h) => h.id === shownSlot);
 
   const winter = isWinter(state);
   const active = activeCharacters(state);
@@ -293,14 +292,8 @@ export function Shelter3DScene({
                 type="button"
                 className={`shelter-2d-hotspot ${isBuilt ? 'built' : 'unbuilt'} ${def.isAppliance ? 'appliance-node' : ''} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''}`}
                 style={{ left: `${spot.xPct}%`, top: `${spot.yPct}%` }}
-                onClick={(e) => {
-                  const opening = inspectedStructure !== spot.id;
+                onClick={() => {
                   setInspectedStructure((cur) => (cur === spot.id ? null : spot.id));
-                  // Telefonda panel alttan açılır: yuvayı ekranın üst kısmına getir.
-                  if (opening && window.matchMedia?.('(max-width: 640px)').matches) {
-                    const top = e.currentTarget.getBoundingClientRect().top;
-                    window.scrollBy({ top: top - window.innerHeight * 0.22, behavior: 'smooth' });
-                  }
                   setPingKey((k) => k + 1);
                   setDockCollapsed(false);
                 }}
@@ -384,18 +377,20 @@ export function Shelter3DScene({
           })}
         </div>
 
-        {slotPresence.mounted && shownSlot && (
-          <SlotPanel
-            key={shownSlot}
-            state={state}
-            id={shownSlot}
-            side={(shownSpot?.xPct ?? 50) < 50 ? 'right' : 'left'}
-            closing={slotPresence.closing}
-            dispatch={dispatch}
-            onClose={closeSlot}
-            onOpenWorkshop={onOpenWorkshop}
-          />
-        )}
+        <Drawer open={!!inspectedStructure} onClose={closeSlot} label={shownSlot ? STRUCTURES[shownSlot].name : 'Yuva'}>
+          {shownSlot && (
+            <SlotPanel
+              key={shownSlot}
+              state={state}
+              id={shownSlot}
+              dispatch={dispatch}
+              onOpenWorkshop={() => {
+                closeSlot();
+                onOpenWorkshop();
+              }}
+            />
+          )}
+        </Drawer>
       </div>
 
       {/* Collapsible Bottom Control & Illustrated Inspector Dock */}

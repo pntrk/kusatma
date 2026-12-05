@@ -105,6 +105,7 @@ export function CityMap3DScene({
   cityState,
   selectedId,
   onSelectLocation,
+  onSelectHidden,
   onSelectPlayerShelter,
   onRepairBridge,
 }: {
@@ -113,6 +114,7 @@ export function CityMap3DScene({
   cityState: MultiplayerCityState | null;
   selectedId: LocationId;
   onSelectLocation: (id: LocationId) => void;
+  onSelectHidden?: (district: DistrictId) => void;
   onSelectPlayerShelter?: (shelterId: string) => void;
   onRepairBridge: () => void;
 }) {
@@ -384,15 +386,17 @@ export function CityMap3DScene({
           {DISTRICT_IDS.filter((id) => state.districts[id].fog === 'hidden').map((id) => {
             const p = DISTRICT_ANCHORS[id];
             return (
-              <div
+              <button
+                type="button"
                 key={`fog_${id}`}
-                className="city-fog"
+                className="city-fog is-clickable"
                 style={{ left: `${p.xPct}%`, top: `${p.yPct}%` }}
-                title="Bilinmeyen bölge. Komşu mahalleyi keşfet, telsizi dinle ya da fraksiyonlardan istihbarat al."
+                onClick={() => onSelectHidden?.(id)}
+                title="Bilinmeyen bölge: nasıl açılacağını görmek için tıkla"
               >
                 <span>?</span>
                 <em>Bilinmeyen bölge</em>
-              </div>
+              </button>
             );
           })}
 
@@ -449,6 +453,7 @@ export function CityMap3DScene({
                 key={id}
                 type="button"
                 data-loc-pin={id}
+                data-guide={id === 'apartment' ? 'scout-pin' : undefined}
                 className={`city-2d-loc-pin risk-${riskTone} ${isSel ? 'selected' : ''} ${rumored ? 'rumored' : ''}`}
                 style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
                 onClick={() => {

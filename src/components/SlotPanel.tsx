@@ -7,8 +7,6 @@ import {
   type GameState,
   type StructureId,
 } from '@kusatma/rules';
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { structureSlotInfo } from '../plan';
 import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
@@ -41,45 +39,17 @@ function daysText(d: number | null): string {
 export function SlotPanel({
   state,
   id,
-  side,
-  closing,
   dispatch,
-  onClose,
   onOpenWorkshop,
 }: {
   state: GameState;
   id: StructureId;
-  side: 'left' | 'right';
-  closing?: boolean;
   dispatch: Dispatch;
-  onClose: () => void;
   onOpenWorkshop: () => void;
 }) {
   const def = STRUCTURES[id];
   const info = structureSlotInfo(state, id);
   const crew = activeCharacters(state);
-
-  const ref = useRef<HTMLElement>(null);
-  const sheet = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    // Panel ve yuvalar dışında bir yere tıklanınca kapan (geri al düğmesi hariç).
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (!t || ref.current?.contains(t)) return;
-      if (t.closest('.shelter-2d-hotspot, .tb-undo, .modal, .overlay')) return;
-      onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onDown);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onDown);
-    };
-  }, [onClose]);
 
   const status =
     info.built >= info.max
@@ -92,13 +62,8 @@ export function SlotPanel({
 
   const missing = info.inputs.filter((i) => i.have < i.need);
 
-  const panel = (
-    <aside
-      ref={ref}
-      className={`slot-panel side-${side} ${sheet ? 'sp-sheet' : ''} ${info.built > 0 ? 'is-built' : 'is-empty'} ${closing ? 'is-closing' : ''}`}
-      role="dialog"
-      aria-label={def.name}
-    >
+  return (
+    <div className={`slot-panel ${info.built > 0 ? 'is-built' : 'is-empty'}`}>
       <header className="sp-head">
         <div className={`sp-art ${info.built > 0 ? '' : 'dim'}`}>
           <img src={STRUCTURE_IMAGES[id]} alt="" draggable={false} />
@@ -114,9 +79,6 @@ export function SlotPanel({
             ) : null}
           </div>
         </div>
-        <button type="button" className="sp-close" onClick={onClose} aria-label="Kapat" title="Kapat (Esc)">
-          ×
-        </button>
       </header>
 
       <p className="sp-desc">{def.description}</p>
@@ -248,7 +210,6 @@ export function SlotPanel({
           Atölyede aç →
         </button>
       </footer>
-    </aside>
+    </div>
   );
-  return sheet ? createPortal(panel, document.body) : panel;
 }

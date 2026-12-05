@@ -19,10 +19,10 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     id: 'scout',
     title: 'Birini gece keşfe gönder',
-    text: 'Malzeme gece toplanır. Şehir haritasından yakın bir bölge seç ve birini "Gönder" ile yola çıkar.',
+    text: 'Malzeme gece toplanır. Şehir haritasında yakın bir yere tıkla, açılan panelde birini "Gönder" ile yola çıkar.',
     screen: 'city',
     view: 'map',
-    target: 'scout-send',
+    target: 'scout-send|scout-pin',
     done: (s) => activeCharacters(s).some((c) => c.orders.night.kind === 'scavenge'),
   },
   {
