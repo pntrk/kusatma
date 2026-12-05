@@ -61,6 +61,16 @@
   color: var(--cold);
   font-size: 0.8rem;
 }
+.tb-season-text .tb-weather {
+  color: var(--text);
+  font-size: 0.76rem;
+  white-space: nowrap;
+  cursor: help;
+}
+.tb-weather small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
 .tb-track {
   position: relative;
   height: 6px;

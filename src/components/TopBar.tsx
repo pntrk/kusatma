@@ -1,4 +1,17 @@
-import { count, isWinter, type GameState, type Inventory } from '@kusatma/rules';
+import {
+  WEATHER_ICONS,
+  WEATHER_LABELS,
+  count,
+  coolerRunning,
+  expectedSpoilage,
+  heatNeed,
+  isWinter,
+  rainYieldRange,
+  waterTainted,
+  weatherOn,
+  type GameState,
+  type Inventory,
+} from '@kusatma/rules';
 import type { ReactNode } from 'react';
 import type { Alert, Screen } from '../alerts';
 import { ITEM_IMAGES } from '../art';
@@ -28,6 +41,10 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
   const water = count(inv, 'cleanWater');
   const wood = count(inv, 'wood');
   const winter = isWinter(state);
+  const need = heatNeed(crew);
+  const heaterLit = (state.structures.heater ?? 0) > 0 && wood >= need;
+  const [rainMin, rainMax] = rainYieldRange(state, heaterLit);
+  const spoil = expectedSpoilage(state);
   return [
     {
       id: 'food',
@@ -36,7 +53,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       value: food,
       prev: pInv ? sum(pInv, FOOD) : null,
       tone: food === 0 ? 'bad' : food <= crew ? 'warn' : undefined,
-      title: `Pişmiş yemek ${count(inv, 'meal')}, konserve ${count(inv, 'canned')}, sebze ${count(inv, 'vegetables')}, çiğ ${count(inv, 'rawFood')}`,
+      title: `Pişmiş yemek ${count(inv, 'meal')}, konserve ${count(inv, 'canned')}, sebze ${count(inv, 'vegetables')}, çiğ ${count(inv, 'rawFood')}. Bu gece ~${spoil.toFixed(1)} birim bozulabilir${coolerRunning(state) ? ' (erzak dolabı çalışıyor)' : ''}; konserve bozulmaz.`,
     },
     {
       id: 'water',
@@ -45,7 +62,9 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       value: water,
       prev: pInv ? count(pInv, 'cleanWater') : null,
       tone: water === 0 ? 'bad' : water < crew ? 'warn' : undefined,
-      title: `Temiz su ${water}, kirli su ${count(inv, 'dirtyWater')}`,
+      title: `Temiz su ${water}, kirli su ${count(inv, 'dirtyWater')}.${
+        (state.structures.rainCollector ?? 0) > 0 ? ` Toplayıcı bu gece ${rainMin === rainMax ? rainMin : `${rainMin}–${rainMax}`} kirli su getirir.` : ''
+      }${waterTainted(state) ? ' Su kaynakları kirli: kirli su iki kat hastalık yapar.' : ''}`,
     },
     {
       id: 'meds',
@@ -61,8 +80,8 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       icon: <img src={ITEM_IMAGES.wood} alt="" />,
       value: wood,
       prev: pInv ? count(pInv, 'wood') : null,
-      tone: winter && wood < 2 ? 'bad' : undefined,
-      title: 'Kışın soba her gece 2 odun yakar',
+      tone: winter && wood < need ? 'bad' : undefined,
+      title: `Kışın soba her gece ${need} odun yakar (her 3 kişi için 1 fazla); az odunla yarım güçte yanar.`,
     },
     {
       id: 'power',
@@ -107,6 +126,8 @@ export function TopBar({
       ? `Kışa ${toWinter} gün`
       : `Ateşkese ${state.seasonLength - state.day + 1} gün`;
   const top = alerts[0];
+  const today = weatherOn(state, state.day);
+  const tomorrow = weatherOn(state, state.day + 1);
 
   return (
     <header className="tb">
@@ -123,6 +144,16 @@ export function TopBar({
             <strong>{day}. gün</strong>
             <span>/ {state.seasonLength}</span>
             <em>{seasonNote}</em>
+            <span
+              className="tb-weather"
+              title={`Bu gece: ${WEATHER_LABELS[today]}. Yarın: ${WEATHER_LABELS[tomorrow]}. Yağmur toplayıcı yalnızca yağmurda (kapalı havada az) su toplar; ayazda donar, karda soba yanıyorsa kar eritir.`}
+            >
+              {WEATHER_ICONS[today]} {WEATHER_LABELS[today]}
+              <small>
+                {' '}
+                · yarın {WEATHER_ICONS[tomorrow]}
+              </small>
+            </span>
           </div>
           <div className="tb-track">
             <span className="tb-winter" style={{ left: `${winterLeft}%`, width: `${winterWidth}%` }} />

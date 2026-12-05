@@ -13,6 +13,7 @@ import { powerPhase } from './turn/power';
 import { dayTasksPhase, craftingPhase } from './turn/day';
 import { carePhase } from './turn/care';
 import { passiveProductionPhase } from './turn/passive';
+import { spoilagePhase } from './turn/spoilage';
 import { scavengePhase, sleepPhase, homeRaidPhase } from './turn/night';
 import { winterPhase } from './turn/winter';
 import { needsPhase } from './turn/needs';
@@ -780,6 +781,7 @@ export function resolveTurn(prevState: GameState): GameState {
   craftingPhase(ctx);
   carePhase(ctx);
   passiveProductionPhase(ctx);
+  spoilagePhase(ctx);
   scavengePhase(ctx);
   sleepPhase(ctx);
   homeRaidPhase(ctx);
