@@ -3,6 +3,7 @@
 // bulmak değil, kural değişikliklerinin dengeyi nasıl etkilediğini karşılaştırmaktır.
 import { Rng } from '../rules/rng';
 import {
+  ITEMS,
   ITEM_IDS,
   LOCATION_IDS,
   RECIPES,
@@ -17,8 +18,10 @@ import {
   isBroken,
   maxCharacters,
   resolveTurn,
+  type DilemmaChoice,
   type GameAction,
   type GameState,
+  type ItemId,
   type LocationId,
 } from '../rules';
 
@@ -91,13 +94,15 @@ export function planDay(input: GameState): GameState {
   let state = input;
 
   if (state.pendingDilemma) {
+    // Düşünen bir oyuncu gibi: kazanç - bedel, kıt kaynaklara daha çok değer verir.
+    let best: { score: number; next: GameState } | null = null;
     for (const choice of state.pendingDilemma.choices) {
       const next = applyAction(state, { type: 'resolveDilemma', choiceId: choice.id });
-      if (next.ok) {
-        state = next.state;
-        break;
-      }
+      if (!next.ok) continue;
+      const score = dilemmaChoiceScore(state, choice);
+      if (!best || score > best.score) best = { score, next: next.state };
     }
+    if (best) state = best.next;
   }
 
   if (state.pendingNewcomer) {
@@ -241,4 +246,23 @@ export function playChaosSeason(start: GameState, botSeed: number, maxDays = 200
     state = resolveTurn(randomPlanDay(state, rng));
   }
   return state;
+}
+
+function itemWorth(state: GameState, item: ItemId): number {
+  const base = ITEMS[item].baseValue;
+  const crew = Math.max(1, activeCharacters(state).length);
+  const scarce =
+    (ITEMS[item].category === 'food' && foodUnits(state) < crew * 3) ||
+    ((item === 'cleanWater' || item === 'dirtyWater') && waterUnits(state) < crew * 2) ||
+    (item === 'wood' && count(state.inventory, 'wood') < 4);
+  return scarce ? base * 3 : base;
+}
+
+function dilemmaChoiceScore(state: GameState, choice: DilemmaChoice): number {
+  let v = choice.moraleDelta * 3 * Math.max(1, activeCharacters(state).length) + choice.moralDelta * 4 + (choice.healthDelta ?? 0) * 0.8;
+  for (const [id, q] of Object.entries(choice.rewardItems ?? {}) as [ItemId, number][]) v += itemWorth(state, id) * q;
+  for (const [id, q] of Object.entries(choice.costItems ?? {}) as [ItemId, number][]) v -= itemWorth(state, id) * q;
+  for (const [id, q] of Object.entries(choice.takeItems ?? {}) as [ItemId, number][])
+    v -= itemWorth(state, id) * Math.min(q, count(state.inventory, id));
+  return v;
 }

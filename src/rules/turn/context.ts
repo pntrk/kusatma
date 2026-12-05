@@ -14,6 +14,7 @@ import type {
   GameState,
   Inventory,
   LocationState,
+  Memory,
   PendingDilemma,
   ReportEntry,
   StructureId,
@@ -61,6 +62,9 @@ export interface TurnContext {
   activeEvents: CityEvent[];
   hasSniperEvent: boolean;
   hasEpidemicEvent: boolean;
+
+  /** Kararların izleri (geri dönen sonuçlar burada işaretlenir). */
+  memories: Memory[];
 
   // İhtiyaçlar ve dünya aşamaları
   relationships: CharacterRelationship[];
@@ -117,6 +121,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
 
     alloc: allocateWeapons(prevState),
     triggeredDilemma: prevState.pendingDilemma,
+    memories: (prevState.memories ?? []).map((m) => ({ ...m })),
     activeEvents,
     hasSniperEvent: activeEvents.some((e) => e.kind === 'sniperCurfew'),
     hasEpidemicEvent: activeEvents.some((e) => e.kind === 'epidemic'),

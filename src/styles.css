@@ -104,7 +104,8 @@ select {
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
-    transform 0.08s ease;
+    transform 0.08s ease,
+    translate 0.08s ease;
 }
 
 button:hover:not(:disabled),
@@ -113,8 +114,12 @@ select:hover:not(:disabled) {
   background: var(--panel-hover);
 }
 
+/* Basılı düğme 1px iner. `transform` değil ayrı `translate` özelliği kullanılır:
+   harita/sığınak yuvaları konumlarını transform: translate(-50%, -50%) ile alıyor,
+   burada transform yazılırsa basılı anda yuva yarım boyu kadar kayıyor ve
+   bırakınca tıklama başka öğeye düşüyordu (panel açılmıyordu). */
 button:active:not(:disabled) {
-  transform: translateY(1px);
+  translate: 0 1px;
 }
 
 button:disabled {

@@ -37,6 +37,7 @@ import {
   LOCATION_MAP_META,
   SCENE_ILLUSTRATIONS,
 } from '../art';
+import type { CityPlace } from './HubPanels';
 
 type MapRegionFocus = 'iso' | 'west' | 'bridge' | 'east';
 
@@ -106,6 +107,7 @@ export function CityMap3DScene({
   selectedId,
   onSelectLocation,
   onSelectHidden,
+  onSelectPlace,
   onSelectPlayerShelter,
   onRepairBridge,
 }: {
@@ -115,6 +117,7 @@ export function CityMap3DScene({
   selectedId: LocationId;
   onSelectLocation: (id: LocationId) => void;
   onSelectHidden?: (district: DistrictId) => void;
+  onSelectPlace?: (place: CityPlace) => void;
   onSelectPlayerShelter?: (shelterId: string) => void;
   onRepairBridge: () => void;
 }) {
@@ -317,10 +320,13 @@ export function CityMap3DScene({
           </button>
 
           {/* Player's Own Shelter Home Node */}
-          <div
+          <button
+            type="button"
+            data-place="home"
             className="city-2d-hub-node home"
             style={{ left: `${SHELTER_2D_COORD.xPct}%`, top: `${SHELTER_2D_COORD.yPct}%` }}
             title={`Sığınağın (${active.length} sivil)`}
+            onClick={() => onSelectPlace?.({ kind: 'home' })}
           >
             <div className="hub-medallion">
               <img
@@ -331,32 +337,38 @@ export function CityMap3DScene({
               <span className="hub-count-pip">{active.length}</span>
             </div>
             <span className="hub-label">SIĞINAĞIN (EV)</span>
-          </div>
+          </button>
 
           {/* Black Market Trader & St. Nicholas Church Hubs */}
           {showHubs && (
             <>
-              <div
+              <button
+                type="button"
+                data-place="trader"
                 className="city-2d-hub-node trader"
                 style={{ left: `${TRADER_2D_COORD.xPct}%`, top: `${TRADER_2D_COORD.yPct}%` }}
                 title="Kara Borsa Takas Tezgahı"
+                onClick={() => onSelectPlace?.({ kind: 'trader' })}
               >
                 <div className="hub-medallion small">
                   <img src={HUB_IMAGES.trader} alt="Kara Borsa" draggable={false} />
                 </div>
                 <span className="hub-label">Kara Borsa</span>
-              </div>
+              </button>
 
-              <div
+              <button
+                type="button"
+                data-place="church"
                 className="city-2d-hub-node church"
                 style={{ left: `${CHURCH_2D_COORD.xPct}%`, top: `${CHURCH_2D_COORD.yPct}%` }}
                 title="Aziz Nikola Kilisesi Mahzeni"
+                onClick={() => onSelectPlace?.({ kind: 'church' })}
               >
                 <div className="hub-medallion small">
                   <img src={HUB_IMAGES.church} alt="Aziz Nikola Kilisesi" draggable={false} />
                 </div>
                 <span className="hub-label">Aziz Nikola Kilisesi</span>
-              </div>
+              </button>
 
               {/* Online Player Shelters in the Shared City */}
               {onlineOthers.map((sh, idx) => {
@@ -420,15 +432,18 @@ export function CityMap3DScene({
             const d = state.districts[id];
             const p = DISTRICT_ANCHORS[id];
             return (
-              <span
+              <button
+                type="button"
                 key={`ctl_${id}`}
+                data-place={`district-${id}`}
+                onClick={() => onSelectPlace?.({ kind: 'district', id })}
                 className={`city-ctl-flag ${isContested(d) ? 'contested' : ''} ${d.fog === 'rumored' ? 'rumored' : ''} ${captured.includes(id) ? 'captured' : ''}`}
                 style={{ left: `${p.xPct}%`, top: `${p.yPct}%`, ['--ctl' as string]: controllerColor(d.controller) }}
                 title={`${DISTRICTS[id].name}: ${controllerShort(d.controller)}${d.controller ? ` (${ATTITUDE_LABELS[factionAttitude(state, d.controller)]})` : ''} · hakimiyet ${d.hold}${isContested(d) ? ' · çekişmeli' : ''}`}
               >
                 {isContested(d) ? '⚔ ' : ''}
                 {controllerShort(d.controller)}
-              </span>
+              </button>
             );
           })}
 

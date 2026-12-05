@@ -336,17 +336,65 @@ export interface DilemmaChoice {
   factionDelta?: number;
   rewardItems?: Partial<Record<ItemId, number>>;
   costItems?: Partial<Record<ItemId, number>>;
+  /** Zorla alınanlar: depoda ne varsa (en fazla bu kadar) gider, seçimi engellemez. */
+  takeItems?: Partial<Record<ItemId, number>>;
   healthDelta?: number;
+  /** Bu karar hafızaya yazılır (günlükte görünür). {char} karar verenin adıdır. */
+  memory?: string;
+  /** Bu karar günler sonra yeni bir sahne olarak geri döner. */
+  echo?: DilemmaEcho;
+}
+
+export interface DilemmaEcho {
+  /** ECHO_SCENES içindeki sahne. */
+  scene: string;
+  minDays: number;
+  maxDays: number;
+  /** Geri dönme ihtimali (varsayılan 1). */
+  chance?: number;
+}
+
+/** "home": sahne sığınağın kapısında geçer. */
+export type DilemmaPlace = LocationId | 'home';
+
+export interface DilemmaTemplate {
+  id: string;
+  locationId: DilemmaPlace;
+  title: string;
+  description: string;
+  choices: DilemmaChoice[];
+  /** Bu günden önce çıkmaz. */
+  minDay?: number;
 }
 
 export interface PendingDilemma {
   id: string;
   day: number;
-  locationId: LocationId;
+  locationId: DilemmaPlace;
   charName: string;
   title: string;
   description: string;
   choices: DilemmaChoice[];
+  /** Hangi şablondan/sahneden geldiği. */
+  templateId?: string;
+  /** Geri dönen bir sonuçsa: geçmişte ne olduğunu hatırlatan satır. */
+  recall?: string;
+}
+
+/** Oyuncunun verdiği bir kararın izi. */
+export interface Memory {
+  id: string;
+  day: number;
+  /** Günlükte görünen cümle. */
+  text: string;
+  tone: 'kind' | 'cruel' | 'neutral';
+  charName: string;
+  /** Geri dönecekse sahnesi ve günü. */
+  echoScene?: string;
+  dueDay?: number;
+  /** Geri döndüyse hangi gün ve ne oldu. */
+  returnedDay?: number;
+  outcome?: string;
 }
 
 export interface FactionStanding {
@@ -387,6 +435,10 @@ export interface GameState {
   relationships: CharacterRelationship[];
   pendingNewcomer: Newcomer | null;
   pendingDilemma: PendingDilemma | null;
+  /** Verilen kararların izleri; bazıları günler sonra geri döner. */
+  memories: Memory[];
+  /** Görülmüş ikilem şablonları (tekrar etmesin diye). */
+  seenDilemmas: string[];
   cityEvents: CityEvent[];
   factions: Record<FactionId, FactionStanding>;
   locations: LocationState[];

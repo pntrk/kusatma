@@ -651,6 +651,8 @@ export function normalizeGameState(state: GameState): GameState {
     characters,
     pendingNewcomer,
     districts: state.districts ?? initialDistricts(),
+    memories: state.memories ?? [],
+    seenDilemmas: state.seenDilemmas ?? [],
   };
 }
 
