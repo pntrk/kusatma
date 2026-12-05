@@ -1,8 +1,13 @@
 // Tek tıkla "önerilen plan": ekibe makul gündüz/gece görevleri dağıtır.
 // Yalnızca oyuncunun görebildiği bilgiyi kullanır (sisli bölgelerin stoğunu bilmez).
 import {
+  ITEMS,
   LOCATION_IDS,
+  RECIPES,
+  RECIPES_BY_ID,
+  STRUCTURES,
   activeCharacters,
+  craftBlocker,
   canTargetLocation,
   carryCapacity,
   combatPower,
@@ -13,9 +18,13 @@ import {
   simulateScavenge,
   type Abundance,
   type Character,
+  type DayTask,
   type GameAction,
   type GameState,
+  type ItemId,
   type LocationId,
+  type Recipe,
+  type StructureId,
   type WeaponChoice,
 } from '@kusatma/rules';
 
@@ -112,4 +121,97 @@ export function suggestPlan(state: GameState): GameAction[] {
     if (c.orders.night.kind !== finalKind) actions.push({ type: 'setNightTask', charId: c.id, task: { kind: finalKind } });
   }
   return actions;
+}
+
+// ---------------------------------------------------------------------------
+// Sığınak yuvası (yapı) bilgisi: tıklanan yuvada ne gösterileceğini hesaplar.
+// ---------------------------------------------------------------------------
+
+/** Yarın atölyede birikecek iş puanı (gündüz "Atölye" görevindekiler). */
+export function expectedWork(state: GameState): number {
+  return activeCharacters(state)
+    .filter((c) => c.orders.day.kind === 'craft' && !isBroken(c))
+    .reduce((sum, c) => sum + 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0), 0);
+}
+
+/** Bir yapıyla doğrudan ilişkili gündüz görevi (görevli atanabilir). */
+export const STRUCTURE_DAY_TASK: Partial<Record<StructureId, DayTask['kind']>> = {
+  workbench: 'craft',
+  garden: 'garden',
+  radio: 'radio',
+  bed: 'rest',
+};
+
+export interface SlotInput {
+  item: ItemId;
+  name: string;
+  need: number;
+  have: number;
+}
+
+export interface SlotInfo {
+  id: StructureId;
+  built: number;
+  max: number;
+  /** Kuyruktaki bu yapıya ait işler (sıra numarası ve ilerleme yüzdesi). */
+  queued: { index: number; pct: number; daysLeft: number | null }[];
+  recipe: Recipe | null;
+  /** İnşa edilemiyorsa nedeni; yapılabiliyorsa null. */
+  blocker: string | null;
+  canBuildMore: boolean;
+  inputs: SlotInput[];
+  /** Şimdi kuyruğa eklenirse kaç günde biter (atölyede kimse yoksa null). */
+  etaDays: number | null;
+  linkedTask: DayTask['kind'] | null;
+  /** Bu yapı kurulunca açılan tarifler. */
+  unlocks: Recipe[];
+}
+
+function daysFor(work: number, perDay: number): number | null {
+  if (perDay <= 0) return null;
+  return Math.max(1, Math.ceil(work / perDay));
+}
+
+export function structureSlotInfo(state: GameState, id: StructureId): SlotInfo {
+  const def = STRUCTURES[id];
+  const built = state.structures[id] ?? 0;
+  const recipe = RECIPES.find((r) => r.output.kind === 'structure' && r.output.structure === id) ?? null;
+  const perDay = expectedWork(state);
+
+  // Kuyruk sırayla ilerler: her işin bitişi, önündeki işlerin kalan emeğine bağlı.
+  let workAhead = 0;
+  const queued: SlotInfo['queued'] = [];
+  state.craftQueue.forEach((job, index) => {
+    const r = RECIPES_BY_ID[job.recipeId];
+    if (!r) return;
+    const left = Math.max(0, r.work - job.progress);
+    workAhead += left;
+    if (r.output.kind === 'structure' && r.output.structure === id) {
+      queued.push({ index, pct: Math.min(100, Math.round((job.progress / r.work) * 100)), daysLeft: daysFor(workAhead, perDay) });
+    }
+  });
+
+  const blocker = recipe ? craftBlocker(state, recipe.id) : 'Bu yapının tarifi yok';
+  const inputs: SlotInput[] = recipe
+    ? (Object.entries(recipe.inputs) as [ItemId, number][]).map(([item, need]) => ({
+        item,
+        name: ITEMS[item].name,
+        need,
+        have: count(state.inventory, item),
+      }))
+    : [];
+
+  return {
+    id,
+    built,
+    max: def.max,
+    queued,
+    recipe,
+    blocker,
+    canBuildMore: built + queued.length < def.max,
+    inputs,
+    etaDays: recipe ? daysFor(workAhead + recipe.work, perDay) : null,
+    linkedTask: STRUCTURE_DAY_TASK[id] ?? null,
+    unlocks: RECIPES.filter((r) => r.requires === id),
+  };
 }

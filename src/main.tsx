@@ -7,6 +7,7 @@ import './night.css';
 import './map.css';
 import './guide.css';
 import './fx.css';
+import './slot.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -62,6 +62,7 @@ export function ShelterTab({
       <Shelter3DScene
         state={state}
         previous={previous}
+        dispatch={dispatch}
         selectedCharId={selectedCharId}
         onSelectChar={(id) => {
           setSelectedCharId(id);
