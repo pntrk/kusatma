@@ -148,7 +148,7 @@ export function TopBar({
           })}
         </ul>
 
-        <button className="tb-end" disabled={!!state.gameOver} onClick={onEndTurn}>
+        <button className="tb-end" data-guide="end-turn" disabled={!!state.gameOver} onClick={onEndTurn}>
           <StatIcon kind="night" size={18} />
           <span>Geceyi başlat</span>
         </button>

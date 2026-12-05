@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { computeAlerts, type Screen } from './alerts';
 import { ARCHETYPE_PORTRAITS, HUB_IMAGES } from './art';
 import { DilemmaModal } from './components/DilemmaModal';
+import { GuideCard, GuideSpotlight, WelcomeModal, useGuide } from './components/Guide';
+import type { GuideStep, GuideView } from './guide';
 import { MapTab } from './components/MapTab';
 import { NightSequence } from './components/NightSequence';
 import { ReportList } from './components/ReportList';
@@ -62,6 +64,8 @@ export function App() {
   const [workshopView, setWorkshopView] = useState<WorkshopView>('craft');
   const [journalOpen, setJournalOpen] = useState(false);
   const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
+  const guide = useGuide(state);
+  const [guidePulse, setGuidePulse] = useState(0);
 
   const active = activeCharacters(state);
   const winter = isWinter(state);
@@ -75,6 +79,18 @@ export function App() {
   const go = (s: Screen) => {
     setScreen(s);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const currentView: GuideView | null =
+    screen === 'city' ? (cityView as GuideView) : screen === 'workshop' ? (workshopView as GuideView) : null;
+  const modalOpen = !!nightRun || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed;
+  const guideActive = !guide.hidden && guide.welcomed && !state.gameOver;
+
+  const showGuideStep = (step: GuideStep) => {
+    setScreen(step.screen);
+    if (step.view === 'map' || step.view === 'market' || step.view === 'diplomacy') setCityView(step.view);
+    if (step.view === 'craft' || step.view === 'build') setWorkshopView(step.view);
+    setGuidePulse((n) => n + 1);
   };
 
   const onEndTurn = () => {
@@ -106,6 +122,11 @@ export function App() {
             {s.id === 'workshop' && state.craftQueue.length > 0 && <em className="nav-badge">{state.craftQueue.length} iş</em>}
           </button>
         ))}
+        {guide.hidden && guide.progress.current && (
+          <button type="button" className="nav-guide" onClick={guide.show}>
+            Rehber
+          </button>
+        )}
         <button type="button" className="nav-journal" onClick={() => setJournalOpen(true)}>
           Günlük
         </button>
@@ -125,7 +146,7 @@ export function App() {
         </div>
       )}
 
-      <main className="main-content">
+      <main className="main-content screen-enter" key={`${screen}-${currentView ?? ''}`}>
         {screen === 'shelter' && (
           <ShelterTab state={state} dispatch={dispatch} onOpenWorkshop={() => go('workshop')} onOpenMap={() => go('city')} />
         )}
@@ -136,6 +157,7 @@ export function App() {
             {cityView === 'map' ? (
               <MapTab
                 state={state}
+                previous={previous}
                 cityState={cityState}
                 dispatch={dispatch}
                 onJumpToMultiplayer={() => setCityView(OFFLINE ? 'market' : 'online')}
@@ -178,6 +200,14 @@ export function App() {
           </aside>
         </div>
       )}
+
+      {guideActive && !nightRun && (
+        <GuideCard progress={guide.progress} onShow={showGuideStep} onHide={guide.hide} />
+      )}
+      {guideActive && !modalOpen && !journalOpen && (
+        <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
+      )}
+      {!guide.welcomed && !state.gameOver && <WelcomeModal onStart={guide.welcome} />}
 
       {nightRun && <NightSequence before={nightRun.before} after={nightRun.after} onClose={() => setNightRun(null)} />}
 

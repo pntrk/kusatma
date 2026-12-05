@@ -101,6 +101,7 @@ function onlineShelterTo2D(mapX: number, mapZ: number, index: number): { xPct: n
 
 export function CityMap3DScene({
   state,
+  previous,
   cityState,
   selectedId,
   onSelectLocation,
@@ -108,6 +109,7 @@ export function CityMap3DScene({
   onRepairBridge,
 }: {
   state: GameState;
+  previous: GameState | null;
   cityState: MultiplayerCityState | null;
   selectedId: LocationId;
   onSelectLocation: (id: LocationId) => void;
@@ -119,6 +121,8 @@ export function CityMap3DScene({
   const [showHubs, setShowHubs] = useState(true);
 
   const winter = isWinter(state);
+  const reduceMotion =
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const active = activeCharacters(state);
   const scouts = active.filter((c) => c.orders.night.kind === 'scavenge' && !isBroken(c));
   const convoyLoc = state.cityEvents.find((e) => e.kind === 'convoy')?.targetLocation;
@@ -130,6 +134,14 @@ export function CityMap3DScene({
   const selDistrict = state.districts[selDef.district];
   const selRoute = planRoute(state, selectedId);
   const scoutedCount = DISTRICT_IDS.filter((id) => state.districts[id].fog === 'scouted').length;
+  // Dünden bu yana sisi kalkan ve el değiştiren mahalleler (bir kerelik animasyonlar için)
+  const prevDistricts = previous && previous.day === state.day - 1 ? previous.districts : null;
+  const lifted = prevDistricts
+    ? DISTRICT_IDS.filter((id) => prevDistricts[id] && prevDistricts[id].fog !== state.districts[id].fog)
+    : [];
+  const captured = prevDistricts
+    ? DISTRICT_IDS.filter((id) => prevDistricts[id] && prevDistricts[id].controller !== state.districts[id].controller)
+    : [];
 
   const onlineOthers = (cityState?.shelters ?? []).filter(
     (sh) => Math.abs(sh.mapX + 7.5) > 0.6 || Math.abs(sh.mapZ - 1.5) > 0.6,
@@ -174,7 +186,7 @@ export function CityMap3DScene({
       </div>
 
       {/* 2D Hand-Drawn Besieged City Map Board */}
-      <div className="city-2d-viewport">
+      <div className="city-2d-viewport" data-guide="city-map">
         <div
           className="city-2d-stage"
           style={{
@@ -202,6 +214,9 @@ export function CityMap3DScene({
               <filter id="inkGlow" x="-20%" y="-20%" width="140%" height="140%">
                 <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000000" floodOpacity="0.85" />
               </filter>
+              <clipPath id="walkerClip">
+                <circle r="11" cx="0" cy="0" />
+              </clipPath>
             </defs>
 
             {/* Yol ağı: yalnızca haritada bilinen mahalleler arasındaki yollar */}
@@ -237,7 +252,7 @@ export function CityMap3DScene({
             )}
 
             {/* Active Night Scavenge Routes with Bright Amber Ink */}
-            {scouts.map((c) => {
+            {scouts.map((c, idx) => {
               if (c.orders.night.kind !== 'scavenge') return null;
               const route = planRoute(state, c.orders.night.locationId);
               const dest = LOCATION_2D_COORDS[c.orders.night.locationId];
@@ -251,6 +266,28 @@ export function CityMap3DScene({
                 <g key={`route_${c.id}`} filter="url(#inkGlow)">
                   <path className="city-route-active" d={d} fill="none" stroke="#ff8a47" strokeWidth="3.8" strokeDasharray="10 6" />
                   <circle cx={sx(end)} cy={sy(end)} r="8" fill="#ff8a47" />
+                  {!reduceMotion && (
+                    <g className="city-walker">
+                      <circle r="13" fill="#1a1c21" stroke="#ff8a47" strokeWidth="2.5" />
+                      <image
+                        href={ARCHETYPE_PORTRAITS[c.archetype]}
+                        x={-11}
+                        y={-11}
+                        width={22}
+                        height={22}
+                        clipPath="url(#walkerClip)"
+                        preserveAspectRatio="xMidYMid slice"
+                      />
+                      <animateMotion
+                        dur={`${4 + route.hops * 1.5 + idx * 0.7}s`}
+                        repeatCount="indefinite"
+                        path={d}
+                        keyPoints="0;1;1;0;0"
+                        keyTimes="0;0.42;0.5;0.92;1"
+                        calcMode="linear"
+                      />
+                    </g>
+                  )}
                 </g>
               );
             })}
@@ -359,6 +396,21 @@ export function CityMap3DScene({
             );
           })}
 
+          {/* Dün gece kalkan sis */}
+          {lifted.map((id) => {
+            const p = DISTRICT_ANCHORS[id];
+            return (
+              <div
+                key={`lift_${id}_${state.day}`}
+                className="city-fog lifting"
+                style={{ left: `${p.xPct}%`, top: `${p.yPct}%` }}
+                aria-hidden="true"
+              >
+                <span>?</span>
+              </div>
+            );
+          })}
+
           {/* Mahalle kontrol işaretleri */}
           {DISTRICT_IDS.filter((id) => state.districts[id].fog !== 'hidden' && !DISTRICTS[id].home).map((id) => {
             const d = state.districts[id];
@@ -366,7 +418,7 @@ export function CityMap3DScene({
             return (
               <span
                 key={`ctl_${id}`}
-                className={`city-ctl-flag ${isContested(d) ? 'contested' : ''} ${d.fog === 'rumored' ? 'rumored' : ''}`}
+                className={`city-ctl-flag ${isContested(d) ? 'contested' : ''} ${d.fog === 'rumored' ? 'rumored' : ''} ${captured.includes(id) ? 'captured' : ''}`}
                 style={{ left: `${p.xPct}%`, top: `${p.yPct}%`, ['--ctl' as string]: controllerColor(d.controller) }}
                 title={`${DISTRICTS[id].name}: ${controllerShort(d.controller)}${d.controller ? ` (${ATTITUDE_LABELS[factionAttitude(state, d.controller)]})` : ''} · hakimiyet ${d.hold}${isContested(d) ? ' · çekişmeli' : ''}`}
               >
@@ -409,6 +461,9 @@ export function CityMap3DScene({
                     {!bridgeAccess ? '🔒' : rumored ? '?' : `%${Math.round(def.risk * 100)}`}
                   </span>
                   {hasConvoy && <span className="loc-convoy-pip">📦 Konvoy</span>}
+                  {lifted.includes(def.district) && state.districts[def.district].fog === 'scouted' && (
+                    <span className="loc-new-pip">Yeni</span>
+                  )}
                 </div>
 
                 <div className="loc-pin-caption">

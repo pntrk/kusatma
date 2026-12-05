@@ -1,0 +1,550 @@
+/* Oyuncu rehberi, karşılama ekranı ve ekran geçişleri */
+
+.screen-enter {
+  animation: screen-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nav-guide {
+  margin-left: auto;
+  color: var(--accent-2) !important;
+}
+
+.nav-guide + .nav-journal {
+  margin-left: 0;
+}
+
+/* Rehber kartı */
+.guide-card {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: min(320px, calc(100vw - 32px));
+  border-radius: 12px;
+  background: rgba(24, 26, 31, 0.97);
+  border: 1px solid var(--accent);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 0 4px var(--accent-glow);
+  animation: guide-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+@keyframes guide-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.guide-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  color: var(--text);
+}
+
+.guide-head:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.guide-badge {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  animation: badge-bob 2.4s ease-in-out infinite;
+}
+
+@keyframes badge-bob {
+  50% {
+    transform: translateY(-2px) rotate(-6deg);
+  }
+}
+
+.guide-head-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.guide-head-text strong {
+  font-size: 0.85rem;
+}
+
+.guide-head-text span {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guide-chevron {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.guide-body {
+  padding: 0 14px 14px;
+  animation: rise-in 0.35s ease;
+}
+
+.guide-body p {
+  margin: 4px 0 10px;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.guide-title {
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  color: var(--text-bright);
+}
+
+.guide-dots {
+  display: flex;
+  gap: 5px;
+  padding: 0;
+  margin: 0 0 8px;
+  list-style: none;
+}
+
+.guide-dots li {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  transition: background 0.4s ease;
+}
+
+.guide-dots li.done {
+  background: var(--good);
+}
+
+.guide-dots li.now {
+  background: var(--accent-2);
+  animation: guide-dot-now 1.4s ease-in-out infinite;
+}
+
+.guide-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@keyframes guide-dot-now {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Hedef öğe parlaması */
+.guide-target {
+  position: relative;
+  z-index: 3;
+  animation: guide-ring 1.6s ease-out infinite !important;
+  border-radius: 8px;
+}
+
+@keyframes guide-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(214, 118, 71, 0.75);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(214, 118, 71, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(214, 118, 71, 0);
+  }
+}
+
+.guide-bubble {
+  position: fixed;
+  z-index: 70;
+  width: 240px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--accent-2);
+  color: #1a0f08;
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  transition: top 0.25s ease, left 0.25s ease;
+}
+
+.guide-bubble.above {
+  transform: translateY(-100%);
+  animation: bubble-above 1.6s ease-in-out infinite;
+}
+
+.guide-bubble.below {
+  animation: bubble-below 1.6s ease-in-out infinite;
+}
+
+.guide-bubble::after {
+  content: '';
+  position: absolute;
+  left: var(--arrow-x, 50%);
+  width: 10px;
+  height: 10px;
+  background: var(--accent-2);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.guide-bubble.above::after {
+  bottom: -5px;
+}
+
+.guide-bubble.below::after {
+  top: -5px;
+}
+
+@keyframes bubble-above {
+  50% {
+    transform: translateY(calc(-100% - 4px));
+  }
+}
+
+@keyframes bubble-below {
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+/* Genel modal (karşılama ve sezon sonu ekranları) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgba(6, 7, 9, 0.82);
+  backdrop-filter: blur(5px);
+  animation: fade-in 0.3s ease;
+}
+
+.modal {
+  width: 100%;
+  max-width: 540px;
+  padding: 1.4rem 1.5rem;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal h2 {
+  font-family: var(--serif);
+  margin: 0.2rem 0 0.5rem;
+  color: var(--text-bright);
+}
+
+.modal img.gameover-banner {
+  width: calc(100% + 3rem);
+  height: 180px;
+  object-fit: cover;
+  display: block;
+  margin: -1.4rem -1.5rem 1rem;
+  border-radius: 14px 14px 0 0;
+}
+
+.gameover-eyebrow {
+  color: var(--accent-2);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+}
+
+/* Karşılama ekranı */
+.modal.welcome {
+  max-width: 520px;
+}
+
+.welcome-steps {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+  display: grid;
+  gap: 10px;
+}
+
+.welcome-steps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  opacity: 0;
+  animation: rise-in 0.5s ease forwards;
+  animation-delay: calc(0.15s + var(--i) * 0.18s);
+}
+
+.welcome-steps li > span {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  background: rgba(214, 118, 71, 0.14);
+  color: var(--accent-2);
+}
+
+.welcome-steps strong {
+  color: var(--text-bright);
+}
+
+.welcome-steps p {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.welcome-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .guide-card {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter,
+  .guide-card,
+  .guide-badge,
+  .guide-dots li.now,
+  .guide-target,
+  .guide-bubble,
+  .welcome-steps li {
+    animation: none !important;
+  }
+  .welcome-steps li {
+    opacity: 1;
+  }
+}
+
+/* Haritada kalkan sis, yeni bölge ve el değiştiren bayrak */
+.city-fog.lifting {
+  animation: fog-lift 2.6s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes fog-lift {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.7);
+    filter: blur(10px);
+  }
+}
+
+.loc-new-pip {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--good);
+  color: #10140c;
+  animation: new-pip 1.2s ease-in-out 3;
+}
+
+@keyframes new-pip {
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+.city-ctl-flag.captured {
+  animation: flag-flip 1s ease-in-out 2, ctl-pulse 1.6s ease-in-out 2s infinite;
+}
+
+@keyframes flag-flip {
+  0% {
+    transform: translate(-50%, calc(-50% - 44px)) rotateY(0);
+  }
+  50% {
+    transform: translate(-50%, calc(-50% - 44px)) rotateY(90deg);
+  }
+  100% {
+    transform: translate(-50%, calc(-50% - 44px)) rotateY(0);
+  }
+}
+
+/* Sığınakta görev değişince karakterler odalar arasında yürür ve işine göre hareket eder */
+.shelter-2d-char-token {
+  transition:
+    left 0.9s cubic-bezier(0.45, 0, 0.2, 1),
+    top 0.9s cubic-bezier(0.45, 0, 0.2, 1),
+    border-color 0.2s ease;
+}
+
+.char-token-act {
+  position: absolute;
+  top: -10px;
+  left: -8px;
+  font-size: 0.8rem;
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+
+.act-craft .char-token-act {
+  animation: act-hammer 0.9s ease-in-out infinite;
+  transform-origin: 80% 80%;
+}
+.act-craft .char-token-portrait {
+  animation: act-bob 0.9s ease-in-out infinite;
+}
+.act-treat .char-token-act {
+  color: #e66;
+  animation: act-pulse 1.4s ease-in-out infinite;
+}
+.act-garden .char-token-portrait {
+  animation: act-sway 2.6s ease-in-out infinite;
+}
+.act-garden .char-token-act {
+  animation: act-grow 2.6s ease-in-out infinite;
+}
+.act-radio .char-token-act {
+  animation: act-pulse 1s ease-in-out infinite;
+}
+.act-rest .char-token-portrait {
+  animation: act-breathe 3.4s ease-in-out infinite;
+}
+.act-rest .char-token-act {
+  animation: act-float 3.4s ease-in-out infinite;
+}
+.act-guard .char-token-portrait {
+  animation: act-look 4s ease-in-out infinite;
+}
+.act-scavenge .char-token-act {
+  animation: act-bob 1.2s ease-in-out infinite;
+}
+
+@keyframes act-hammer {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  40% {
+    transform: rotate(-35deg);
+  }
+  55% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes act-bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes act-pulse {
+  50% {
+    transform: scale(1.35);
+    opacity: 0.7;
+  }
+}
+@keyframes act-sway {
+  25% {
+    transform: rotate(-3deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes act-grow {
+  50% {
+    transform: translateY(-2px) scale(1.2);
+  }
+}
+@keyframes act-breathe {
+  50% {
+    transform: scale(0.95);
+    filter: brightness(0.85);
+  }
+}
+@keyframes act-float {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(4px, -8px);
+    opacity: 0;
+  }
+}
+@keyframes act-look {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateX(-2px) rotate(-3deg);
+  }
+  60% {
+    transform: translateX(2px) rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city-fog.lifting {
+    display: none;
+  }
+  .loc-new-pip,
+  .city-ctl-flag.captured,
+  .char-token-act,
+  .char-token-portrait {
+    animation: none !important;
+  }
+  .shelter-2d-char-token {
+    transition: none;
+  }
+}

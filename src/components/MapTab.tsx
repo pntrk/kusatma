@@ -38,11 +38,13 @@ import { ATTITUDE_LABELS, ATTITUDE_TONE, controllerColor, controllerShort } from
 
 export function MapTab({
   state,
+  previous,
   cityState,
   dispatch,
   onJumpToMultiplayer,
 }: {
   state: GameState;
+  previous?: GameState | null;
   cityState: MultiplayerCityState | null;
   dispatch: Dispatch;
   onJumpToMultiplayer?: () => void;
@@ -107,6 +109,7 @@ export function MapTab({
         <div className="city-recon-layout">
           <CityMap3DScene
             state={state}
+            previous={previous ?? null}
             cityState={cityState}
             selectedId={selectedId}
             onSelectLocation={(id) => {
@@ -228,6 +231,7 @@ export function MapTab({
                         <button
                           type="button"
                           className="small primary"
+                          data-guide="scout-send"
                           disabled={broken || !bridgeAccessible}
                           onClick={() => assignToLocation(c.id, selectedId)}
                         >
