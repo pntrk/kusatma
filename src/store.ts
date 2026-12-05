@@ -65,6 +65,8 @@ export function useGame() {
   const [state, setState] = useState<GameState>(() => load() ?? newGame(randomSeed()));
   /** Bir önceki günün durumu: kaynak değişimlerini göstermek için (kaydedilmez). */
   const [previous, setPrevious] = useState<GameState | null>(null);
+  /** Gün içindeki eylemlerin geri alma yığını (gece başlayınca temizlenir). */
+  const [undoStack, setUndoStack] = useState<GameState[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [playerId] = useState<string>(getOrInitPlayerId);
@@ -185,14 +187,52 @@ export function useGame() {
     syncShelterToServer(state, clean);
   };
 
+  // Bilgi bildirimleri kendiliğinden kapanır
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  const pushUndo = (s: GameState) => setUndoStack((stack) => [...stack.slice(-29), s]);
+
   const dispatch: Dispatch = (action) => {
     const res = applyAction(state, action);
     if (res.ok) {
+      pushUndo(state);
       setState(res.state);
       setError(null);
     } else {
       setError(res.error);
     }
+  };
+
+  /** Birden çok eylemi sırayla uygular (tek geri alma adımı). Başarısız eylemler atlanır. */
+  const dispatchMany = (actions: GameAction[]): number => {
+    let next = state;
+    let applied = 0;
+    for (const a of actions) {
+      const res = applyAction(next, a);
+      if (res.ok) {
+        next = res.state;
+        applied++;
+      }
+    }
+    if (applied > 0) {
+      pushUndo(state);
+      setState(next);
+      setError(null);
+    }
+    return applied;
+  };
+
+  const undo = () => {
+    const last = undoStack[undoStack.length - 1];
+    if (!last) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    setState(last);
+    setError(null);
+    setNotice('Son işlem geri alındı.');
   };
 
   const sendRadioMessage = async (text: string) => {
@@ -366,6 +406,7 @@ export function useGame() {
 
   const endTurn = () => {
     const next = resolveTurn(state);
+    setUndoStack([]);
     setPrevious(state);
     setState(next);
     setError(null);
@@ -385,6 +426,7 @@ export function useGame() {
 
   const restart = () => {
     const fresh = newGame(randomSeed());
+    setUndoStack([]);
     setPrevious(null);
     setState(fresh);
     setError(null);
@@ -402,6 +444,9 @@ export function useGame() {
     cityState,
     wsConnected,
     dispatch,
+    dispatchMany,
+    undo,
+    canUndo: undoStack.length > 0,
     sendRadioMessage,
     createCityTradeOffer,
     acceptCityTradeOffer,
@@ -410,5 +455,6 @@ export function useGame() {
     restart,
     clearError: () => setError(null),
     clearNotice: () => setNotice(null),
+    notify: (text: string) => setNotice(text),
   };
 }

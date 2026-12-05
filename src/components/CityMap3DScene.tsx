@@ -448,6 +448,7 @@ export function CityMap3DScene({
               <button
                 key={id}
                 type="button"
+                data-loc-pin={id}
                 className={`city-2d-loc-pin risk-${riskTone} ${isSel ? 'selected' : ''} ${rumored ? 'rumored' : ''}`}
                 style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
                 onClick={() => {

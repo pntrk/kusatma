@@ -19,9 +19,13 @@ export function ShelterTab({
   dispatch,
   onOpenWorkshop,
   onOpenMap,
+  onAutoPlan,
+  previous,
 }: {
   state: GameState;
+  previous?: GameState | null;
   dispatch: Dispatch;
+  onAutoPlan?: () => void;
   onOpenWorkshop: () => void;
   onOpenMap: () => void;
 }) {
@@ -57,6 +61,7 @@ export function ShelterTab({
       {/* Interactive 2D Hand-Drawn Cutaway Shelter Scene */}
       <Shelter3DScene
         state={state}
+        previous={previous}
         selectedCharId={selectedCharId}
         onSelectChar={(id) => {
           setSelectedCharId(id);
@@ -112,7 +117,13 @@ export function ShelterTab({
         </section>
       )}
 
-      <CrewBoard state={state} dispatch={dispatch} openRequest={openRequest} onPickTarget={onOpenMap} />
+      <CrewBoard
+        state={state}
+        dispatch={dispatch}
+        openRequest={openRequest}
+        onPickTarget={onOpenMap}
+        onAutoPlan={onAutoPlan}
+      />
 
       {latest && (
         <details className="lastnight" open={latest.day > 0}>

@@ -213,9 +213,14 @@ export function GuideSpotlight({
   );
 }
 
-export function WelcomeModal({ onStart }: { onStart: (withGuide: boolean) => void }) {
+export function WelcomeModal({ onStart, closing }: { onStart: (withGuide: boolean) => void; closing?: boolean }) {
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Kuşatma'ya hoş geldin">
+    <div
+      className={`modal-backdrop ${closing ? 'is-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Kuşatma'ya hoş geldin"
+    >
       <div className="modal welcome">
         <div className="gameover-eyebrow mono">1. GÜN</div>
         <h2>Şehir kuşatma altında</h2>
@@ -244,7 +249,7 @@ export function WelcomeModal({ onStart }: { onStart: (withGuide: boolean) => voi
           </li>
         </ol>
         <div className="welcome-actions">
-          <button type="button" className="primary" onClick={() => onStart(true)}>
+          <button type="button" className="primary" onClick={() => onStart(true)} autoFocus>
             Rehberle başla
           </button>
           <button type="button" onClick={() => onStart(false)}>

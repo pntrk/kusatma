@@ -137,8 +137,10 @@ export function Shelter3DScene({
   onSelectChar,
   onOpenWorkshop,
   onOpenMap,
+  previous,
 }: {
   state: GameState;
+  previous?: GameState | null;
   selectedCharId: string | null;
   onSelectChar: (id: string) => void;
   onOpenWorkshop: () => void;
@@ -266,12 +268,14 @@ export function Shelter3DScene({
 
             const def = STRUCTURES[spot.id];
             const isSelected = inspectedStructure === spot.id;
+            const justBuilt =
+              !!previous && previous.day === state.day - 1 && countBuilt > (previous.structures[spot.id] ?? 0);
 
             return (
               <button
                 key={spot.id}
                 type="button"
-                className={`shelter-2d-hotspot ${isBuilt ? 'built' : 'unbuilt'} ${def.isAppliance ? 'appliance-node' : ''} ${isSelected ? 'selected' : ''}`}
+                className={`shelter-2d-hotspot ${isBuilt ? 'built' : 'unbuilt'} ${def.isAppliance ? 'appliance-node' : ''} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''}`}
                 style={{ left: `${spot.xPct}%`, top: `${spot.yPct}%` }}
                 onClick={() => {
                   setInspectedStructure(spot.id);

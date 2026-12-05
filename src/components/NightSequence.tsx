@@ -204,7 +204,17 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
   );
 }
 
-export function NightSequence({ before, after, onClose }: { before: GameState; after: GameState; onClose: () => void }) {
+export function NightSequence({
+  before,
+  after,
+  onClose,
+  closing,
+}: {
+  before: GameState;
+  after: GameState;
+  onClose: () => void;
+  closing?: boolean;
+}) {
   const [phase, setPhase] = useState<'night' | 'morning'>(() => (prefersReducedMotion() ? 'morning' : 'night'));
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -227,11 +237,18 @@ export function NightSequence({ before, after, onClose }: { before: GameState; a
   }, []);
 
   return (
-    <div className={`ns ns-${phase}-phase`} role="dialog" aria-modal="true" aria-label="Gece ve sabah raporu">
+    <div
+      className={`ns ns-${phase}-phase ${closing ? 'is-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Gece ve sabah raporu"
+    >
       {phase === 'night' ? (
         <NightScene before={before} onDone={() => setPhase('morning')} />
       ) : (
-        <MorningReport before={before} after={after} onClose={onClose} />
+        <div className="ns-dawn-in">
+          <MorningReport before={before} after={after} onClose={onClose} />
+        </div>
       )}
       {phase === 'night' && (
         <button className="ns-skip" onClick={() => setPhase('morning')}>

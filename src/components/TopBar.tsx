@@ -83,12 +83,16 @@ export function TopBar({
   alerts,
   onEndTurn,
   onGo,
+  canUndo,
+  onUndo,
 }: {
   state: GameState;
   previous: GameState | null;
   alerts: Alert[];
   onEndTurn: () => void;
   onGo: (s: Screen) => void;
+  canUndo?: boolean;
+  onUndo?: () => void;
 }) {
   const day = Math.min(state.day, state.seasonLength);
   const span = Math.max(1, state.seasonLength - 1);
@@ -148,7 +152,25 @@ export function TopBar({
           })}
         </ul>
 
-        <button className="tb-end" data-guide="end-turn" disabled={!!state.gameOver} onClick={onEndTurn}>
+        {onUndo && (
+          <button
+            type="button"
+            className="tb-undo"
+            disabled={!canUndo}
+            onClick={onUndo}
+            title="Son işlemi geri al (U ya da Ctrl+Z)"
+            aria-label="Geri al"
+          >
+            ↶
+          </button>
+        )}
+        <button
+          className="tb-end"
+          data-guide="end-turn"
+          disabled={!!state.gameOver}
+          onClick={onEndTurn}
+          title="Kısayol: N"
+        >
           <StatIcon kind="night" size={18} />
           <span>Geceyi başlat</span>
         </button>

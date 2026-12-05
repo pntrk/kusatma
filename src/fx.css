@@ -1,0 +1,618 @@
+/* Oynanışı destekleyen hareketli görseller, modal geçişleri ve tıklama kolaylıkları */
+
+/* ---------- Uçan görsel ---------- */
+.fly-token {
+  position: fixed;
+  z-index: 200;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  pointer-events: none;
+  border: 2px solid var(--accent-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 18px var(--accent-glow);
+}
+
+.fly-hit {
+  animation: fly-hit 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) !important;
+}
+
+@keyframes fly-hit {
+  40% {
+    transform: scale(1.14);
+    box-shadow: 0 0 0 4px var(--accent-glow);
+  }
+}
+
+/* ---------- Üst bar: geri al ---------- */
+.tb-undo {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 10px;
+  font-size: 1.25rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+}
+.tb-undo:not(:disabled):hover {
+  transform: rotate(-25deg);
+}
+.tb-undo:disabled {
+  opacity: 0.35;
+}
+
+.nav-help {
+  font-size: 1rem !important;
+  padding-inline: 10px !important;
+}
+
+/* ---------- Ekip: önerilen plan ve hedef seçici ---------- */
+.crew-autoplan {
+  border-color: var(--accent) !important;
+  color: var(--accent-2) !important;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+.crew-autoplan:hover {
+  transform: translateY(-1px);
+  background: rgba(214, 118, 71, 0.12) !important;
+}
+
+.tp {
+  position: relative;
+  display: inline-block;
+}
+.tp-pop {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(320px, 86vw);
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+  transform-origin: top right;
+  animation: pop-in 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(-4px);
+  }
+}
+.tp-opt,
+.tp-map {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  opacity: 0;
+  animation: rise-in 0.25s ease forwards;
+}
+.tp-opt:nth-child(2) { animation-delay: 0.03s; }
+.tp-opt:nth-child(3) { animation-delay: 0.06s; }
+.tp-opt:nth-child(4) { animation-delay: 0.09s; }
+.tp-opt:nth-child(5) { animation-delay: 0.12s; }
+.tp-opt:nth-child(n + 6) { animation-delay: 0.15s; }
+.tp-opt:hover,
+.tp-map:hover {
+  background: var(--panel-hover);
+}
+.tp-opt.on {
+  background: rgba(214, 118, 71, 0.14);
+}
+.tp-opt img {
+  width: 44px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+}
+.tp-opt img.fogged {
+  filter: grayscale(1) blur(1.5px) brightness(0.6);
+}
+.tp-name {
+  display: grid;
+  line-height: 1.2;
+  min-width: 0;
+}
+.tp-name strong {
+  font-size: 0.82rem;
+  color: var(--text-bright);
+}
+.tp-name span {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+.tp-best {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.62rem;
+  font-family: var(--mono);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--good);
+  color: #10140c;
+}
+.tp-map {
+  justify-content: center;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  color: var(--accent-2);
+  font-size: 0.8rem;
+}
+
+/* ---------- Ekip portreleri: durum hareketleri ---------- */
+.crew-portrait {
+  position: relative;
+  flex: none;
+  border-radius: 10px;
+}
+.crew-id.is-hurt .crew-portrait {
+  animation: hurt-pulse 1.8s ease-in-out infinite;
+}
+.crew-id.is-sick .crew-portrait img {
+  filter: sepia(0.4) hue-rotate(40deg) saturate(1.2);
+  animation: sick-wobble 3s ease-in-out infinite;
+}
+.crew-id.is-tired .crew-portrait img {
+  filter: brightness(0.75);
+  animation: tired-droop 3.6s ease-in-out infinite;
+}
+.crew-id.is-starving .crew-portrait {
+  animation: starve-shake 4s ease-in-out infinite;
+}
+.crew-id.is-broken .crew-portrait img {
+  filter: grayscale(1) brightness(0.8);
+}
+.crew-id.is-tired .crew-portrait::after {
+  content: 'z';
+  position: absolute;
+  right: -4px;
+  top: -6px;
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--cold);
+  animation: zz 2.4s ease-in-out infinite;
+}
+
+@keyframes hurt-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(196, 81, 75, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(196, 81, 75, 0);
+  }
+}
+@keyframes sick-wobble {
+  25% {
+    transform: rotate(-2deg);
+  }
+  75% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes tired-droop {
+  50% {
+    transform: translateY(2px) scale(0.97);
+  }
+}
+@keyframes starve-shake {
+  0%,
+  90%,
+  100% {
+    transform: none;
+  }
+  92% {
+    transform: translateX(-2px);
+  }
+  94% {
+    transform: translateX(2px);
+  }
+  96% {
+    transform: translateX(-1px);
+  }
+}
+
+/* ---------- Kartlar: resimler canlansın ---------- */
+.location-card .location-card-art img,
+.recipe-card .recipe-top img,
+.facility-card-illustrated img,
+.inspector-art img,
+.loot-thumb-card img,
+.dock-illustration-thumb {
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.3s ease;
+}
+.location-card,
+.recipe-card,
+.facility-card-illustrated,
+.queue-item {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.location-card:not(.fogged):hover,
+.recipe-card:hover,
+.facility-card-illustrated:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+.location-card:not(.fogged):hover .location-card-art img,
+.recipe-card:hover .recipe-top img,
+.facility-card-illustrated:hover img {
+  transform: scale(1.06);
+}
+.location-card-art,
+.facility-card-illustrated,
+.recipe-top {
+  overflow: hidden;
+}
+
+/* Seçili bölge görseli yavaşça yaklaşır (Ken Burns) */
+.inspector-art img {
+  animation: ken-burns 18s ease-in-out infinite alternate;
+}
+@keyframes ken-burns {
+  from {
+    transform: scale(1) translate(0, 0);
+  }
+  to {
+    transform: scale(1.1) translate(-2%, -2%);
+  }
+}
+
+/* Yapılabilir tarif düğmesi parlar */
+.recipe-card.craftable button.primary {
+  position: relative;
+  overflow: hidden;
+}
+.recipe-card.craftable button.primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.28) 50%, transparent 60%);
+  transform: translateX(-120%);
+  animation: shimmer 3.2s ease-in-out infinite;
+}
+@keyframes shimmer {
+  60%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+/* Üretim ilerlemesi akar */
+.queue-item .meter-fill {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.14) 0 8px,
+    transparent 8px 16px
+  );
+  background-size: 23px 23px;
+  animation: meter-flow 1.2s linear infinite;
+  transition: width 0.6s ease;
+}
+@keyframes meter-flow {
+  to {
+    background-position: 23px 0;
+  }
+}
+
+/* Dün gece kurulan yapı parlar */
+.shelter-2d-hotspot.just-built .hotspot-art-frame {
+  animation: built-burst 1.4s ease-out 2;
+}
+.shelter-2d-hotspot.just-built::after {
+  content: 'Yeni';
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--good);
+  color: #10140c;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  animation: new-pip 1.2s ease-in-out 3;
+}
+@keyframes built-burst {
+  0% {
+    box-shadow: 0 0 0 0 rgba(126, 161, 107, 0.9);
+  }
+  100% {
+    box-shadow: 0 0 0 18px rgba(126, 161, 107, 0);
+  }
+}
+
+/* Kapıda biri var: kart kapı çalınır gibi sallanır */
+.newcomer-card {
+  animation: rise-in 0.5s ease;
+}
+.newcomer-portrait img {
+  animation: knock 3.5s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+@keyframes knock {
+  0%,
+  80%,
+  100% {
+    transform: none;
+  }
+  83% {
+    transform: rotate(-3deg);
+  }
+  86% {
+    transform: rotate(3deg);
+  }
+  89% {
+    transform: rotate(-2deg);
+  }
+  92% {
+    transform: rotate(1deg);
+  }
+}
+
+/* ---------- Modal ve çekmece geçişleri ---------- */
+.modal-backdrop,
+.overlay,
+.drawer-backdrop {
+  animation: backdrop-in 0.3s ease both;
+}
+@keyframes backdrop-in {
+  from {
+    background-color: rgba(6, 7, 9, 0);
+    backdrop-filter: blur(0);
+  }
+}
+.modal,
+.overlay > .card {
+  animation: modal-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+}
+
+.modal-backdrop.is-closing,
+.overlay.is-closing,
+.drawer-backdrop.is-closing {
+  animation: backdrop-out 0.26s ease forwards;
+  pointer-events: none;
+}
+.modal-backdrop.is-closing .modal,
+.overlay.is-closing > .card {
+  animation: modal-out 0.26s ease forwards;
+}
+.drawer-backdrop.is-closing .drawer {
+  animation: drawer-out 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+@keyframes drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* İkilem: görsel yavaşça yaklaşır, seçenekler sırayla gelir */
+.dilemma-modal .gameover-banner img {
+  animation: ken-burns 14s ease-in-out infinite alternate;
+}
+.dilemma-choice-btn {
+  opacity: 0;
+  animation: rise-in 0.35s ease forwards;
+  animation-delay: calc(0.25s + var(--i, 0) * 0.09s);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.dilemma-choice-btn:not(:disabled):hover {
+  transform: translateX(4px);
+}
+
+/* Gece → sabah geçişi ve kapanış */
+.ns-dawn-in {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  animation: dawn-in 0.7s ease both;
+}
+.ns-dawn-in > .ns-morning {
+  flex: 1;
+}
+@keyframes dawn-in {
+  from {
+    opacity: 0;
+    filter: brightness(0.4);
+  }
+}
+.ns.is-closing {
+  animation: ns-out 0.38s ease forwards;
+  pointer-events: none;
+}
+@keyframes ns-out {
+  to {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+/* Kısayol listesi */
+.modal.shortcuts {
+  max-width: 420px;
+}
+.shortcut-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 1rem;
+}
+.shortcut-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  opacity: 0;
+  animation: rise-in 0.3s ease forwards;
+  animation-delay: calc(var(--i) * 0.04s);
+}
+.shortcut-list dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: right;
+}
+.shortcut-list em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 3px;
+  background: var(--panel-2);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--text-bright);
+  text-align: center;
+}
+
+/* Sezon sonu ekranı */
+.score-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 1rem 0;
+}
+.score-grid > div {
+  display: grid;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+.score-grid strong {
+  font-size: 1.3rem;
+  color: var(--text-bright);
+}
+.gameover-roster {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 1rem;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.gameover-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gameover-person img {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.gameover-person.dead img {
+  filter: grayscale(1) brightness(0.6);
+}
+.gameover-person > div {
+  display: grid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fly-hit,
+  .tp-pop,
+  .tp-opt,
+  .crew-portrait,
+  .crew-portrait img,
+  .crew-portrait::after,
+  .inspector-art img,
+  .recipe-card.craftable button.primary::after,
+  .queue-item .meter-fill,
+  .shelter-2d-hotspot.just-built .hotspot-art-frame,
+  .shelter-2d-hotspot.just-built::after,
+  .newcomer-portrait img,
+  .modal,
+  .overlay > .card,
+  .modal-backdrop,
+  .overlay,
+  .drawer-backdrop,
+  .dilemma-modal .gameover-banner img,
+  .dilemma-choice-btn,
+  .ns-dawn-in,
+  .shortcut-list > div {
+    animation: none !important;
+  }
+  .tp-opt,
+  .tp-map,
+  .dilemma-choice-btn,
+  .shortcut-list > div {
+    opacity: 1;
+  }
+}
+
+/* Açık hedef listesi alttaki satırların üstünde kalsın */
+.crew-row {
+  position: relative;
+}
+.crew-row:has(.tp-pop) {
+  z-index: 30;
+}
+
+/* Telefonda hedef listesi alttan açılan bir sayfa olur */
+@media (max-width: 760px) {
+  .tp-pop {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    top: auto;
+    width: auto;
+    max-height: 60vh;
+    z-index: 90;
+    transform-origin: bottom center;
+    animation: sheet-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
+.tp-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: rgba(5, 6, 8, 0.55);
+  animation: fade-in 0.2s ease;
+}
