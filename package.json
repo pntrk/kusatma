@@ -13,7 +13,8 @@
     "lint": "npm run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sim": "tsx scripts/sim.ts"
+    "sim": "tsx scripts/sim.ts",
+    "build:static": "VITE_OFFLINE=true vite build --base ./ --outDir dist-static"
   },
   "dependencies": {
     "express": "^5.3.0",

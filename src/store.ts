@@ -17,6 +17,9 @@ import {
 } from '@kusatma/rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+/** Sunucusuz (tek oyunculu, statik) derlemede çok oyunculu ağ çağrıları kapatılır. */
+const OFFLINE = import.meta.env.VITE_OFFLINE === 'true';
+
 const SAVE_KEY = 'kusatma/save-v2';
 const PLAYER_ID_KEY = 'kusatma/player-id';
 const PLAYER_NAME_KEY = 'kusatma/player-name';
@@ -78,6 +81,7 @@ export function useGame() {
 
   const syncShelterToServer = useCallback(
     async (currentState: GameState, nameOverride?: string) => {
+      if (OFFLINE) return;
       try {
         const active = activeCharacters(currentState);
         const alloc = allocateWeapons(currentState);
@@ -129,6 +133,7 @@ export function useGame() {
     let reconnectTimer: number | undefined;
 
     function connect() {
+      if (OFFLINE) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${window.location.host}`);
       wsRef.current = ws;
