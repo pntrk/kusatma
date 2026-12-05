@@ -1,7 +1,8 @@
-import { DILEMMA_TEMPLATES, DISTRICTS, ITEMS, ITEM_IDS, LOCATIONS, RAID_GRACE_DAYS, TERRITORY } from '../content';
+import { DISTRICTS, ITEMS, ITEM_IDS, LOCATIONS, RAID_GRACE_DAYS, TERRITORY } from '../content';
 import { planRoute, revealDistrict, territoryRiskFactor } from '../territory';
 import { allocateWeapons, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, homeDefense, isBroken, raidChance } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
+import { DILEMMA_TEMPLATES, fillChar } from '../dilemmas';
 import type { ItemId, PendingDilemma } from '../types';
 import type { TurnContext } from './context';
 
@@ -78,14 +79,24 @@ export function scavengePhase(ctx: TurnContext): void {
 
     // Etkileşimli ikilem tetikleme
     if (!triggeredDilemma && rng.chance(0.42)) {
-      const matchingTemplates = DILEMMA_TEMPLATES.filter((d) => d.locationId === locDef.id);
-      const template = matchingTemplates.length > 0 ? rng.pick(matchingTemplates) : rng.pick(DILEMMA_TEMPLATES);
-      triggeredDilemma = {
-        ...template,
-        id: `dil_${day}_${c.id}`,
-        day,
-        charName: c.name,
-      };
+      // Önce bu mekânın görülmemiş ikilemleri; hepsi görüldüyse herhangi biri tekrar edebilir.
+      const seen = prevState.seenDilemmas ?? [];
+      const here = DILEMMA_TEMPLATES.filter((d) => d.locationId === locDef.id && (d.minDay ?? 0) <= day);
+      const fresh = here.filter((d) => !seen.includes(d.id));
+      const pool = fresh.length > 0 ? fresh : here;
+      if (pool.length > 0) {
+        const template = rng.pick(pool);
+        triggeredDilemma = {
+          id: `dil_${day}_${c.id}`,
+          day,
+          charName: c.name,
+          locationId: template.locationId,
+          templateId: template.id,
+          title: template.title,
+          description: fillChar(template.description, c.name),
+          choices: template.choices,
+        };
+      }
     }
 
     let encounterRisk = locDef.risk;

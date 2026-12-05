@@ -1,12 +1,58 @@
 import { maxCharacters } from '../helpers';
 import { createNewcomer, computeSeasonScore } from '../internal';
-import type { GameState } from '../types';
+import { DILEMMA_TEMPLATES, ECHO_SCENES, fillChar } from '../dilemmas';
+import type { GameState, PendingDilemma } from '../types';
 import type { TurnContext } from './context';
 
 /** 8. Yeni gelen, ateşkes / oyun sonu ve yeni durumun kurulması. */
 export function finishPhase(ctx: TurnContext): GameState {
   const { rng, day, prevState, entries, inv, durability, structures, characters, locations, districts, factions, active } = ctx;
-  const { xp, moralRecord, helped, powerStorage, craftQueue, triggeredDilemma, relationships, nextEvents, nextDay, trader } = ctx;
+  const { xp, moralRecord, helped, powerStorage, craftQueue, relationships, nextEvents, nextDay, trader, memories } = ctx;
+  let { triggeredDilemma } = ctx;
+
+  // GERİ DÖNEN SONUÇLAR ve KAPIDAKİ SAHNELER
+  // Gece başka bir ikilem çıkmadıysa: vadesi gelen bir geçmiş karar kapıya döner;
+  // o da yoksa küçük bir ihtimalle sığınağın kapısında yeni bir sahne yaşanır.
+  if (!triggeredDilemma && active().length > 0) {
+    const due = memories
+      .filter((m) => m.echoScene && m.dueDay !== undefined && m.dueDay <= nextDay && m.returnedDay === undefined)
+      .sort((a, b) => (a.dueDay ?? 0) - (b.dueDay ?? 0))[0];
+    const scene = due?.echoScene ? ECHO_SCENES[due.echoScene] : undefined;
+    if (due && scene) {
+      due.returnedDay = nextDay;
+      triggeredDilemma = {
+        id: `echo_${due.id}`,
+        day: nextDay,
+        charName: due.charName,
+        locationId: 'home',
+        templateId: due.echoScene,
+        title: scene.title,
+        description: fillChar(scene.description, due.charName),
+        choices: scene.choices,
+        recall: due.text,
+      } satisfies PendingDilemma;
+    } else if (day >= 3 && rng.chance(0.08)) {
+      const seen = prevState.seenDilemmas ?? [];
+      const doors = DILEMMA_TEMPLATES.filter(
+        (d) => d.locationId === 'home' && (d.minDay ?? 0) <= nextDay && !seen.includes(d.id),
+      );
+      if (doors.length > 0) {
+        const t = rng.pick(doors);
+        const crew = active();
+        const witness = crew.find((c) => c.orders.night.kind === 'guard') ?? rng.pick(crew);
+        triggeredDilemma = {
+          id: `door_${nextDay}_${t.id}`,
+          day: nextDay,
+          charName: witness.name,
+          locationId: 'home',
+          templateId: t.id,
+          title: t.title,
+          description: fillChar(t.description, witness.name),
+          choices: t.choices,
+        };
+      }
+    }
+  }
 
   // 8. YENİ GELEN KONTROLÜ & ATEŞKES / OYUN SONU
   const survivors = active();
@@ -39,6 +85,7 @@ export function finishPhase(ctx: TurnContext): GameState {
     relationships,
     pendingNewcomer,
     pendingDilemma: triggeredDilemma,
+    memories,
     cityEvents: nextEvents,
     locations,
     districts,

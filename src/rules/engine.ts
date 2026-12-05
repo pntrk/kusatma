@@ -1,7 +1,8 @@
 import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, LOCATION_IDS, RECIPES_BY_ID } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
-import type { ActionResult, ArchetypeId, ArmorChoice, Character, GameAction, GameState, Inventory, ItemId, PackChoice, ToolChoice, WeaponChoice } from './types';
+import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
+import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
 import { territoryPhase } from './turn/territory';
@@ -102,6 +103,8 @@ export function newGame(seed: number): GameState {
     relationships: initialRelationships,
     pendingNewcomer: null,
     pendingDilemma: null,
+    memories: [],
+    seenDilemmas: [],
     cityEvents: [
       {
         id: 'ev_init_convoy',
@@ -310,6 +313,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (!choice) return { ok: false, error: 'Geçersiz seçim.' };
 
       const inv: Inventory = { ...state.inventory };
+      const summary = fillChar(choice.summary, dilemma.charName);
       if (choice.costItems) {
         for (const [itemId, need] of Object.entries(choice.costItems) as [ItemId, number][]) {
           if (count(inv, itemId) < need) {
@@ -318,6 +322,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         }
         for (const [itemId, need] of Object.entries(choice.costItems) as [ItemId, number][]) {
           removeItem(inv, itemId, need);
+        }
+      }
+      // Zorla alınanlar: depoda ne varsa gider, seçimi engellemez.
+      if (choice.takeItems) {
+        for (const [itemId, qty] of Object.entries(choice.takeItems) as [ItemId, number][]) {
+          removeItem(inv, itemId, Math.min(qty, count(inv, itemId)));
         }
       }
       if (choice.rewardItems) {
@@ -353,7 +363,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
               entries: [
                 {
                   tone: choice.moralDelta >= 0 ? ('good' as const) : ('bad' as const),
-                  text: `[${dilemma.title}] ${choice.summary}`,
+                  text: `[${dilemma.title}] ${summary}`,
                 },
                 ...latestReport.entries,
               ],
@@ -374,6 +384,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           xp: state.xp + 6,
           pendingDilemma: null,
           reports: updatedReports,
+          ...rememberChoice(state, dilemma, choice, summary),
         },
       };
     }
@@ -713,4 +724,55 @@ export function resolveTurn(prevState: GameState): GameState {
   worldPhase(ctx);
   territoryPhase(ctx);
   return finishPhase(ctx);
+}
+
+/**
+ * Kararı hafızaya yazar, geri dönecekse gününü belirler; çözülen sahne bir
+ * geri dönüşse asıl kaydın sonucunu işler. Deterministiktir (karma ile).
+ */
+function rememberChoice(
+  state: GameState,
+  dilemma: PendingDilemma,
+  choice: DilemmaChoice,
+  summary: string,
+): Pick<GameState, 'memories' | 'seenDilemmas'> {
+  let memories = (state.memories ?? []).map((m) => ({ ...m }));
+  const seenDilemmas = [...(state.seenDilemmas ?? [])];
+  const tplId = dilemma.templateId;
+
+  if (tplId && ECHO_SCENES[tplId]) {
+    // Geri dönen sahne çözüldü: asıl kararın sonucunu yaz.
+    const origin = memories.find((m) => m.echoScene === tplId && m.returnedDay !== undefined && !m.outcome);
+    if (origin) origin.outcome = summary;
+  } else if (tplId && !seenDilemmas.includes(tplId)) {
+    seenDilemmas.push(tplId);
+  }
+
+  if (choice.memory || choice.echo) {
+    const id = `m_${state.day}_${tplId ?? dilemma.id}_${choice.id}`;
+    const h = hashString(`${state.seed}:${id}`);
+    let echoScene: string | undefined;
+    let dueDay: number | undefined;
+    if (choice.echo && ECHO_SCENES[choice.echo.scene]) {
+      const chance = choice.echo.chance ?? 1;
+      if ((h % 1000) / 1000 < chance) {
+        const span = Math.max(0, choice.echo.maxDays - choice.echo.minDays);
+        echoScene = choice.echo.scene;
+        dueDay = state.day + choice.echo.minDays + ((h >>> 10) % (span + 1));
+      }
+    }
+    memories = [
+      ...memories,
+      {
+        id,
+        day: state.day,
+        text: fillChar(choice.memory ?? summary, dilemma.charName),
+        tone: memoryTone(choice.moralDelta),
+        charName: dilemma.charName,
+        echoScene,
+        dueDay,
+      },
+    ];
+  }
+  return { memories, seenDilemmas };
 }

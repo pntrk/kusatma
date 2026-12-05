@@ -1,3 +1,4 @@
+import { MemoryLog } from './components/MemoryLog';
 import { ARCHETYPES, RECIPES_BY_ID, activeCharacters, applyAction, isWinter, type GameState } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeAlerts, type Screen } from './alerts';
@@ -318,6 +319,9 @@ export function App() {
               ✕
             </button>
             <h2 className="drawer-title">Günlük</h2>
+            <h3 className="journal-sub">Kararlar ve izleri</h3>
+            <MemoryLog memories={state.memories ?? []} />
+            <h3 className="journal-sub">Gece raporları</h3>
             <ReportList reports={state.reports} />
           </aside>
         </div>
