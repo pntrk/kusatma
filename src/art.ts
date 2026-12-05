@@ -9,7 +9,7 @@ export const ARCHETYPE_PORTRAITS: Record<ArchetypeId, string> = {
   merchant: '/art/characters/merchant.jpg',
   athlete: '/art/characters/athlete.jpg',
   journalist: '/art/characters/journalist.jpg',
-  student: '/src/assets/images/student_charcoal_portrait_1796466104458.jpg',
+  student: '/art/characters/student.jpg',
   retiree: '/art/characters/retiree.jpg',
 };
 
@@ -58,7 +58,7 @@ export const ITEM_IMAGES: Record<ItemId, string> = {
   armorVest: '/art/items/cloth.jpg',
   rifle: '/art/items/pistol.jpg',
   weaponParts: '/art/items/parts.jpg',
-  tacticalPack: '/src/assets/images/tactical_backpack_illustration_1796466105049.jpg',
+  tacticalPack: '/art/items/tacticalPack.jpg',
   sterileKit: '/art/items/bandage.jpg',
   shockTrapMod: '/art/items/electronics.jpg',
 };
@@ -71,16 +71,16 @@ export const STRUCTURE_IMAGES: Record<StructureId, string> = {
   rainCollector: '/art/structures/rainCollector.jpg',
   heater: '/art/structures/heater.jpg',
   barricade: '/art/structures/barricade.jpg',
-  garden: '/src/assets/images/garden_structure_illustration_1796458273846.jpg',
-  radio: '/src/assets/images/radio_station_illustration_1796458273510.jpg',
-  solarPanel: '/src/assets/images/solar_panel_illustration_1796458305677.jpg',
-  generator: '/src/assets/images/generator_structure_illustration_1796458305245.jpg',
-  trapAlarm: '/src/assets/images/trap_alarm_illustration_1796458306647.jpg',
-  distiller: '/src/assets/images/steam_distiller_appliance_1796466107816.jpg',
-  dynamo: '/src/assets/images/hand_crank_dynamo_appliance_1796466107063.jpg',
-  cooler: '/src/assets/images/insulated_cooler_purifier_1796466108622.jpg',
-  airPurifier: '/src/assets/images/insulated_cooler_purifier_1796466108622.jpg',
-  floodlight: '/src/assets/images/perimeter_floodlight_siren_1796466107871.jpg',
+  garden: '/art/structures/garden.jpg',
+  radio: '/art/structures/radio.jpg',
+  solarPanel: '/art/structures/solarPanel.jpg',
+  generator: '/art/structures/generator.jpg',
+  trapAlarm: '/art/structures/trapAlarm.jpg',
+  distiller: '/art/structures/distiller.jpg',
+  dynamo: '/art/structures/dynamo.jpg',
+  cooler: '/art/structures/cooler.jpg',
+  airPurifier: '/art/structures/cooler.jpg',
+  floodlight: '/art/structures/floodlight.jpg',
 };
 
 export const HUB_IMAGES = {
@@ -91,8 +91,8 @@ export const HUB_IMAGES = {
 } as const;
 
 export const SCENE_ILLUSTRATIONS = {
-  shelterCutawayBackdrop: '/src/assets/images/shelter_cutaway_backdrop_1796458273518.jpg',
-  cityTacticalMap: '/src/assets/images/city_tactical_map_illustration_1796458271674.jpg',
+  shelterCutawayBackdrop: '/art/scenes/shelterCutaway.jpg',
+  cityTacticalMap: '/art/scenes/cityMap.jpg',
 } as const;
 
 export interface MapNodeMeta {
