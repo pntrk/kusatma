@@ -1,4 +1,5 @@
-import { DILEMMA_TEMPLATES, ITEMS, ITEM_IDS, LOCATIONS, RAID_GRACE_DAYS } from '../content';
+import { DILEMMA_TEMPLATES, DISTRICTS, ITEMS, ITEM_IDS, LOCATIONS, RAID_GRACE_DAYS, TERRITORY } from '../content';
+import { planRoute, revealDistrict, territoryRiskFactor } from '../territory';
 import { allocateWeapons, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, homeDefense, isBroken, raidChance } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
 import type { ItemId, PendingDilemma } from '../types';
@@ -6,7 +7,7 @@ import type { TurnContext } from './context';
 
 /** 4a. Gece keşfi, ikilemler ve çatışmalar. */
 export function scavengePhase(ctx: TurnContext): void {
-  const { rng, day, prevState, entries, inv, durability, characters, locations, active, xpGain } = ctx;
+  const { rng, day, prevState, entries, inv, durability, characters, locations, districts, factions, active, xpGain } = ctx;
   let { moralRecord, moralDeltaToday } = ctx;
 
   // 4. GECE: SİLAH TAHSİSİ, KEŞİF, İKİLEMLER, NÖBET VE BASKIN
@@ -39,7 +40,8 @@ export function scavengePhase(ctx: TurnContext): void {
       durability.armorVest = Math.max(10, (durability.armorVest ?? 100) - rng.int(5, 10));
     }
 
-    c.fatigue = clamp(c.fatigue + (task.stance === 'aggressive' ? 28 : 22));
+    const route = planRoute(prevState, task.locationId);
+    c.fatigue = clamp(c.fatigue + (task.stance === 'aggressive' ? 28 : 22) + route.fatigue);
 
     const toolMatchBonus = locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool ? 2 : 0;
     const cap = carryCapacity(c, prevState) + toolMatchBonus;
@@ -94,10 +96,8 @@ export function scavengePhase(ctx: TurnContext): void {
     if (task.stance === 'aggressive') encounterRisk *= 1.35;
     if (task.stance === 'cautious') encounterRisk *= 0.75;
 
-    // Fraksiyon dostluğu riski azaltır
-    if (locDef.controllingFaction && (prevState.factions[locDef.controllingFaction]?.reputation ?? 0) >= 25) {
-      encounterRisk *= 0.5;
-    }
+    // Bölgeyi tutan fraksiyon, çekişme ve sis riski değiştirir
+    encounterRisk *= territoryRiskFactor(prevState, task.locationId);
 
     if (locDef.hostility === 'vulnerable' && carried > 0 && task.stance === 'aggressive') {
       moralRecord -= 2;
@@ -172,20 +172,79 @@ export function scavengePhase(ctx: TurnContext): void {
       }
     }
 
+    // Dönüş yolu: mesafe ve rota riski
+    if (route.hops > 0 && rng.chance(route.danger)) {
+      const edge = rng.pick(route.edges);
+      const foundIds = (Object.keys(found) as ItemId[]).filter((id) => (found[id] ?? 0) > 0);
+      if (foundIds.length > 0 && (task.stance === 'cautious' || rng.chance(0.5))) {
+        const dropCount = Math.max(1, Math.floor(carried / 3));
+        const dropped: Partial<Record<ItemId, number>> = {};
+        for (let i = 0; i < dropCount; i++) {
+          const pool = foundIds.filter((id) => (found[id] ?? 0) > 0 && count(inv, id) > 0);
+          if (pool.length === 0) break;
+          const item = rng.pick(pool);
+          removeItem(inv, item, 1);
+          found[item] = (found[item] ?? 1) - 1;
+          dropped[item] = (dropped[item] ?? 0) + 1;
+        }
+        const droppedText = (Object.entries(dropped) as [ItemId, number][])
+          .map(([id, q]) => `${q} ${ITEMS[id].name}`)
+          .join(', ');
+        entries.push({
+          tone: 'bad',
+          text: `${c.name} dönüşte ${edge.name} üzerinde takip edildi; kurtulmak için yükün bir kısmını bıraktı: ${droppedText}.`,
+        });
+      } else {
+        const armorMitigation = c.equipment.armor === 'armorVest' ? 0.55 : 1;
+        const dmg = Math.max(2, Math.round(rng.int(4, 10) * armorMitigation));
+        c.health = clamp(c.health - dmg);
+        entries.push({
+          tone: 'bad',
+          text: edge.boulevard
+            ? `${c.name}, ${edge.name} üzerinde keskin nişancı ateşine yakalandı ve sıyrık aldı.`
+            : `${c.name}, ${edge.name} üzerinde devriyeye yakalandı; hafif yaralı kurtuldu.`,
+        });
+      }
+    }
+
     if (carried > 0) {
       const lootSummary = (Object.entries(found) as [ItemId, number][])
+        .filter(([, q]) => q > 0)
         .map(([id, q]) => `${q} ${ITEMS[id].name}`)
         .join(', ');
-      entries.push({
-        tone: 'good',
-        text: `${c.name}, ${locDef.name} keşfinden şunlarla döndü: ${lootSummary}.`,
-      });
+      entries.push(
+        lootSummary
+          ? { tone: 'good', text: `${c.name}, ${locDef.name} keşfinden şunlarla döndü: ${lootSummary}.` }
+          : { tone: 'neutral', text: `${c.name}, ${locDef.name} dönüşünde elleri boş kaldı.` },
+      );
       xpGain(6);
     } else {
       entries.push({
         tone: 'neutral',
         text: `${c.name}, ${locDef.name} bölgesini aradı ancak kayda değer bir malzeme bulamadı.`,
       });
+    }
+
+    // Sis: ilk ziyaret bölgeyi ve komşu yolları haritaya işler
+    const districtId = locDef.district;
+    if (districts[districtId].fog !== 'scouted') {
+      const newly = revealDistrict(districts, districtId);
+      entries.push({
+        tone: 'event',
+        text:
+          newly.length > 0
+            ? `${c.name}, ${DISTRICTS[districtId].name} haritasını çıkardı. Yeni yollar açıldı: ${newly.map((d) => DISTRICTS[d].name).join(', ')}.`
+            : `${c.name}, ${DISTRICTS[districtId].name} haritasını çıkardı.`,
+      });
+      xpGain(4);
+    }
+
+    // Saldırgan yağma, bölgeyi tutan fraksiyonu kızdırır ve hakimiyetini sarsar
+    const controller = districts[districtId].controller;
+    if (controller && task.stance === 'aggressive') {
+      const f = factions[controller];
+      f.reputation = clamp(f.reputation - TERRITORY.aggressiveRepLoss, -100, 100);
+      districts[districtId].hold = Math.max(1, districts[districtId].hold - TERRITORY.aggressiveHoldLoss);
     }
   }
 

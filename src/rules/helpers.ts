@@ -1,3 +1,4 @@
+import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
 import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
@@ -127,6 +128,22 @@ export function isBridgeAccessible(state: GameState, locationId: LocationId): bo
   if (state.factions?.military?.reputation >= 25 || state.factions?.gang?.reputation >= 25) return true;
   if (count(state.inventory, 'shovel') > 0 && count(state.inventory, 'crowbar') > 0) return true;
   return false;
+}
+
+/** Bölge haritada mı (sis tamamen kalkmasa da yeri biliniyor mu)? */
+export function isLocationKnown(state: GameState, locationId: LocationId): boolean {
+  const fog = state.districts?.[LOCATIONS[locationId].district]?.fog;
+  return fog === undefined || fog !== 'hidden';
+}
+
+export function isLocationScouted(state: GameState, locationId: LocationId): boolean {
+  const fog = state.districts?.[LOCATIONS[locationId].district]?.fog;
+  return fog === undefined || fog === 'scouted';
+}
+
+/** Bu gece keşfe gönderilebilir mi: haritada biliniyor ve köprü engeli yok. */
+export function canTargetLocation(state: GameState, locationId: LocationId): boolean {
+  return isLocationKnown(state, locationId) && isBridgeAccessible(state, locationId);
 }
 
 export interface BackpackSlotBreakdown {
@@ -385,6 +402,7 @@ export function raidChance(state: GameState, nobodyHome: boolean): number {
   base -= barricades * 0.03 + alarms * 0.04;
   if (floodlightActive) base *= 0.75;
   if (state.factions?.gang?.reputation >= 20) base -= 0.06;
+  base += homeRaidModifier(state);
   if (nobodyHome) base += 0.25;
   return Math.max(0.05, Math.min(0.65, base));
 }
@@ -404,6 +422,8 @@ export interface ScavengeSimulationResult {
   injuryRiskPct: number;
   overallSuccessPct: number;
   hasRecommendedTool: boolean;
+  routeRiskPct: number;
+  route: RoutePlan;
 }
 
 export function simulateScavenge(
@@ -433,10 +453,9 @@ export function simulateScavenge(
   if (state.cityEvents?.some((e) => e.kind === 'sniperCurfew')) encounterRisk *= 1.25;
   if (stance === 'aggressive') encounterRisk *= 1.35;
   if (stance === 'cautious') encounterRisk *= 0.75;
-  if (locDef.controllingFaction && (state.factions[locDef.controllingFaction]?.reputation ?? 0) >= 25) {
-    encounterRisk *= 0.5;
-  }
+  encounterRisk *= territoryRiskFactor(state, locationId);
   encounterRisk = Math.max(0.04, Math.min(0.92, encounterRisk));
+  const route = planRoute(state, locationId);
 
   const encounterRiskPct = Math.round(encounterRisk * 100);
   const stealthSuccessPct = 100 - encounterRiskPct;
@@ -453,7 +472,8 @@ export function simulateScavenge(
         ? 1 - escapeChance
         : 1 - combatWinPct / 100 * 0.75;
   const injuryRiskPct = Math.round(Math.max(4, Math.min(88, encounterRisk * injuryGivenEncounter * 100)));
-  const overallSuccessPct = Math.round(Math.max(15, Math.min(98, 100 - injuryRiskPct * 0.85)));
+  const routeRiskPct = Math.round(route.danger * 100);
+  const overallSuccessPct = Math.round(Math.max(15, Math.min(98, 100 - injuryRiskPct * 0.85 - routeRiskPct * 0.5)));
 
   return {
     backpackSlots: slots.totalSlots,
@@ -470,6 +490,8 @@ export function simulateScavenge(
     injuryRiskPct,
     overallSuccessPct,
     hasRecommendedTool,
+    routeRiskPct,
+    route,
   };
 }
 
@@ -628,6 +650,7 @@ export function normalizeGameState(state: GameState): GameState {
     ...state,
     characters,
     pendingNewcomer,
+    districts: state.districts ?? initialDistricts(),
   };
 }
 

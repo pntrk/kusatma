@@ -4,6 +4,7 @@ import { App } from './App';
 import './styles.css';
 import './layout.css';
 import './night.css';
+import './map.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

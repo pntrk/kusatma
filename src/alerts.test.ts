@@ -49,3 +49,17 @@ describe('computeAlerts', () => {
     expect(computeAlerts({ ...newGame(1), inventory: {}, gameOver: { reason: 'allDead', score: 0 } })).toEqual([]);
   });
 });
+
+describe('bölge uyarıları', () => {
+  it('ev mahallesi düşman fraksiyonun elindeyse kırmızı uyarı verir', () => {
+    const s = newGame(3);
+    const taken = {
+      ...s,
+      districts: { ...s.districts, oldQuarter: { ...s.districts.oldQuarter, controller: 'gang' as const } },
+      factions: { ...s.factions, gang: { ...s.factions.gang, reputation: -40 } },
+    };
+    const a = computeAlerts(taken).find((x) => x.id === 'territory');
+    expect(a?.tone).toBe('bad');
+    expect(computeAlerts(s).some((x) => x.id === 'territory')).toBe(false);
+  });
+});

@@ -2,3 +2,4 @@ export * from './types';
 export * from './content';
 export * from './helpers';
 export * from './engine';
+export * from './territory';

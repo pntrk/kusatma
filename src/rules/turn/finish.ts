@@ -5,7 +5,7 @@ import type { TurnContext } from './context';
 
 /** 8. Yeni gelen, ateşkes / oyun sonu ve yeni durumun kurulması. */
 export function finishPhase(ctx: TurnContext): GameState {
-  const { rng, day, prevState, entries, inv, durability, structures, characters, locations, active } = ctx;
+  const { rng, day, prevState, entries, inv, durability, structures, characters, locations, districts, factions, active } = ctx;
   const { xp, moralRecord, helped, powerStorage, craftQueue, triggeredDilemma, relationships, nextEvents, nextDay, trader } = ctx;
 
   // 8. YENİ GELEN KONTROLÜ & ATEŞKES / OYUN SONU
@@ -41,6 +41,8 @@ export function finishPhase(ctx: TurnContext): GameState {
     pendingDilemma: triggeredDilemma,
     cityEvents: nextEvents,
     locations,
+    districts,
+    factions,
     trader,
     reports: [{ day, entries }, ...prevState.reports],
     gameOver: null,

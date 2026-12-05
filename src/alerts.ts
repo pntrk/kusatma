@@ -1,6 +1,11 @@
 // Üst bardaki "şu an en önemli şey" uyarıları. Saf fonksiyon: arayüzden bağımsız test edilir.
 import {
+  DISTRICTS,
+  HOME_DISTRICT,
+  INITIAL_FACTIONS,
   RAID_GRACE_DAYS,
+  factionAttitude,
+  neighbors,
   SURVIVAL,
   activeCharacters,
   count,
@@ -107,6 +112,30 @@ export function computeAlerts(state: GameState): Alert[] {
       text: `Baskın riski %${defense.raidChancePct}, savunma zayıf.`,
       screen: 'shelter',
     });
+  }
+
+  // Bölge kontrolü: ev mahallesi kimin elinde, sınırda tehlike var mı?
+  const home = state.districts?.[HOME_DISTRICT];
+  if (home?.controller) {
+    const att = factionAttitude(state, home.controller);
+    alerts.push({
+      id: 'territory',
+      tone: att === 'hostile' ? 'bad' : att === 'friendly' ? 'info' : 'warn',
+      text: `Mahallen ${INITIAL_FACTIONS[home.controller].name} elinde.`,
+      screen: 'city',
+    });
+  } else if (home) {
+    const threat = neighbors(HOME_DISTRICT)
+      .map((id) => state.districts[id])
+      .find((d) => d.controller === 'gang' && factionAttitude(state, 'gang') !== 'friendly');
+    if (threat && home.hold < 40) {
+      alerts.push({
+        id: 'territory',
+        tone: 'warn',
+        text: `Çete ${DISTRICTS[threat.id].name}'da; mahallen zayıf (${home.hold}).`,
+        screen: 'city',
+      });
+    }
   }
 
   return alerts.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
