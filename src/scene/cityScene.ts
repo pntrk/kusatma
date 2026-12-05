@@ -197,3 +197,15 @@ export function patrolEdges<E extends { a: DistrictId; b: DistrictId }>(
     })
     .slice(0, max);
 }
+
+/** Gece sahnesindeki harita: kuş yok, fişek ve projektör bol, bulut gölgesi koyu. */
+export function nightCitySpec(input: CitySceneInput): SceneSpec {
+  const spec = citySceneSpec(input);
+  return {
+    ...spec,
+    birds: 0,
+    flares: 1.4,
+    cloudTone: 8,
+    lights: spec.lights.map((l) => ({ ...l, power: Math.min(1, l.power * 1.35) })),
+  };
+}
