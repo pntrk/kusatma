@@ -2,7 +2,6 @@ import express from 'express';
 import { createServer } from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ITEMS } from './src/rules/content';
 import type {
@@ -13,7 +12,6 @@ import type {
   LocationId,
   MultiplayerCityState,
   OnlinePlayerShelter,
-  RadioMessage,
   RaidLogEntry,
 } from './src/rules/types';
 
@@ -491,6 +489,7 @@ async function startServer() {
 
   // Vite dev middleware veya production static servis
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
