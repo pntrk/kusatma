@@ -284,6 +284,8 @@ export function App() {
                 cityState={cityState}
                 dispatch={fxDispatch}
                 onJumpToMultiplayer={() => setCityView(OFFLINE ? 'market' : 'online')}
+                onOpenShelter={() => go('shelter')}
+                onOpenMarket={() => setCityView('market')}
               />
             ) : (
               <TradeTab

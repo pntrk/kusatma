@@ -22,11 +22,14 @@ import {
   type Recipe,
   type StructureId,
 } from '@kusatma/rules';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useLatest } from '../fx';
 import { STRUCTURE_IMAGES } from '../art';
 import { expectedWork } from '../plan';
 import type { Dispatch } from '../store';
 import { CategoryIcon } from './icons';
+import { Drawer } from './Drawer';
+import { SlotPanel } from './SlotPanel';
 import {
   ITEM_FLAVOR,
   ItemThumb,
@@ -113,6 +116,9 @@ export function StorageTab({
   const [slotA, setSlotA] = useState<ItemId>('cloth');
   const [slotB, setSlotB] = useState<ItemId>('parts');
   const [slotC, setSlotC] = useState<ItemId>('scrap');
+  const [inspectedStructure, setInspectedStructure] = useState<StructureId | null>(null);
+  const shownStructure = useLatest(inspectedStructure);
+  const closeStructure = useCallback(() => setInspectedStructure(null), []);
 
   const categories = Object.keys(CATEGORY_NAMES) as ItemCategory[];
   const work = expectedWork(state);
@@ -603,7 +609,16 @@ export function StorageTab({
                 data-guide={`build-${id}`}
                 className={`card facility-card-illustrated ${n > 0 ? 'built' : 'unbuilt'}`}
               >
-                <StructureThumb id={id} dimmed={n === 0} />
+                <button
+                  type="button"
+                  className="struct-open"
+                  data-struct-open={id}
+                  onClick={() => setInspectedStructure(id)}
+                  aria-label={`${def.name} panelini aç`}
+                >
+                  <StructureThumb id={id} dimmed={n === 0} />
+                  <span className="struct-open-hint">Ayrıntı ›</span>
+                </button>
                 <div className="facility-card-body">
                   <div className="facility-head">
                     <strong>{def.name}</strong>
@@ -726,7 +741,14 @@ export function StorageTab({
               <div key={r.id} className={`card recipe-card ${blocker ? 'blocked' : 'craftable'}`}>
                 <div className="recipe-top">
                   {r.output.kind === 'structure' ? (
-                    <img className="recipe-struct-art" src={STRUCTURE_IMAGES[r.output.structure]} alt={r.name} />
+                    <button
+                      type="button"
+                      className="struct-open recipe-struct-btn"
+                      onClick={() => r.output.kind === 'structure' && setInspectedStructure(r.output.structure)}
+                      aria-label={`${r.name}: yapı panelini aç`}
+                    >
+                      <img className="recipe-struct-art" src={STRUCTURE_IMAGES[r.output.structure]} alt={r.name} />
+                    </button>
                   ) : (
                     <ItemThumb item={r.output.item} size={58} qty={r.output.qty} />
                   )}
@@ -790,6 +812,11 @@ export function StorageTab({
         </div>
       </Section>
       )}
+      <Drawer open={!!inspectedStructure} onClose={closeStructure} label={shownStructure ? STRUCTURES[shownStructure].name : 'Yapı'}>
+        {shownStructure && (
+          <SlotPanel state={state} id={shownStructure} dispatch={dispatch} onOpenWorkshop={closeStructure} />
+        )}
+      </Drawer>
     </div>
   );
 }

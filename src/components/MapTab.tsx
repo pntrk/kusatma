@@ -36,6 +36,7 @@ import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, LOCATION_MAP_META } from '../art'
 import type { Dispatch } from '../store';
 import { CityMap3DScene } from './CityMap3DScene';
 import { Drawer } from './Drawer';
+import { CityPlacePanel, cityPlaceLabel, type CityPlace } from './HubPanels';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section, Segmented } from './ui';
@@ -47,12 +48,16 @@ export function MapTab({
   cityState,
   dispatch,
   onJumpToMultiplayer,
+  onOpenShelter,
+  onOpenMarket,
 }: {
   state: GameState;
   previous?: GameState | null;
   cityState: MultiplayerCityState | null;
   dispatch: Dispatch;
   onJumpToMultiplayer?: () => void;
+  onOpenShelter?: () => void;
+  onOpenMarket?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<LocationId>('apartment');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -60,9 +65,19 @@ export function MapTab({
   const shownHidden = useLatest(hiddenDistrict);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const closeHidden = useCallback(() => setHiddenDistrict(null), []);
+  const [place, setPlace] = useState<CityPlace | null>(null);
+  const shownPlace = useLatest(place);
+  const closePlace = useCallback(() => setPlace(null), []);
+  const openPlace = (p: CityPlace) => {
+    setDrawerOpen(false);
+    setHiddenDistrict(null);
+    setPlace(p);
+  };
   const openLocation = (id: LocationId) => {
     const district = LOCATIONS[id].district;
+    setPlace(null);
     if (state.districts[district].fog === 'hidden') {
+      setDrawerOpen(false);
       setHiddenDistrict(district);
       return;
     }
@@ -133,7 +148,12 @@ export function MapTab({
             cityState={cityState}
             selectedId={selectedId}
             onSelectLocation={openLocation}
-            onSelectHidden={(d) => setHiddenDistrict(d)}
+            onSelectHidden={(d) => {
+              setDrawerOpen(false);
+              setPlace(null);
+              setHiddenDistrict(d);
+            }}
+            onSelectPlace={openPlace}
             onSelectPlayerShelter={() => onJumpToMultiplayer?.()}
             onRepairBridge={() => dispatch({ type: 'clearBridge' })}
           />
@@ -365,6 +385,25 @@ export function MapTab({
           <Drawer open={!!hiddenDistrict} onClose={closeHidden} label="Bilinmeyen bölge" className="loc-drawer">
             {shownHidden && (
               <HiddenDistrictInfo state={state} district={shownHidden} onOpenLocation={openLocation} />
+            )}
+          </Drawer>
+
+          <Drawer
+            open={!!place}
+            onClose={closePlace}
+            label={shownPlace ? cityPlaceLabel(shownPlace) : 'Yer'}
+            className="loc-drawer place-drawer"
+          >
+            {shownPlace && (
+              <CityPlacePanel
+                state={state}
+                dispatch={dispatch}
+                place={shownPlace}
+                onOpenLocation={openLocation}
+                onOpenPlace={openPlace}
+                onOpenShelter={onOpenShelter}
+                onOpenMarket={onOpenMarket}
+              />
             )}
           </Drawer>
         </div>

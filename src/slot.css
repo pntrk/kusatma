@@ -676,3 +676,304 @@
 .memory-empty {
   margin: 0;
 }
+
+/* ==========================================================================
+   Şehir: sığınak, kara borsa, kilise ve bölge işaretleri tıklanabilir
+   ========================================================================== */
+button.city-2d-hub-node {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  padding: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button.city-2d-hub-node:hover:not(:disabled) {
+  background: transparent;
+  z-index: 8;
+}
+button.city-2d-hub-node * {
+  pointer-events: none;
+}
+button.city-2d-hub-node .hub-medallion {
+  transition: transform 0.14s ease, border-color 0.2s ease;
+}
+button.city-2d-hub-node:hover .hub-medallion {
+  transform: translateY(-2px) scale(1.08);
+}
+button.city-2d-hub-node:active .hub-medallion {
+  transform: scale(0.95);
+}
+button.city-2d-hub-node:focus-visible .hub-medallion {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+button.city-2d-hub-node:hover .hub-label {
+  text-decoration: underline;
+}
+
+button.city-ctl-flag {
+  border: none;
+  line-height: 1.4;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.city-ctl-flag:hover:not(:disabled) {
+  background: var(--ctl);
+  filter: brightness(1.15);
+  border: none;
+}
+button.city-ctl-flag.contested:hover:not(:disabled) {
+  background: repeating-linear-gradient(135deg, var(--ctl) 0 6px, #f2ede2 6px 9px);
+}
+button.city-ctl-flag:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+/* Yer paneli içeriği */
+.hub-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.3rem;
+}
+.hub-panel h3 {
+  margin: 0.2rem 0 0.1rem;
+}
+.hub-panel .hub-banner {
+  margin-bottom: 0.4rem;
+}
+.hub-banner.compact {
+  grid-template-columns: 1fr;
+  margin: -0.95rem -0.95rem 0.4rem;
+  border: none;
+  border-radius: 0;
+}
+.hub-banner.compact .hub-banner-art img {
+  min-height: 0;
+  height: 180px;
+}
+.hub-banner.compact .hub-banner-body {
+  padding: 0.8rem 0.95rem 0.2rem;
+}
+.hub-panel .trade-visual-list {
+  max-height: none;
+}
+.hp-art {
+  margin: -0.95rem -0.95rem 0.3rem;
+}
+.hp-art img {
+  width: 100%;
+  height: 170px;
+  object-fit: cover;
+  display: block;
+}
+.hp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+.hp-stats div {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.hp-stats span {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.hp-stats strong {
+  font-family: var(--mono);
+  font-size: 1rem;
+}
+.hp-crew {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.hp-crew li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.hp-crew img {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+}
+.hp-crew span {
+  display: flex;
+  flex-direction: column;
+}
+.hp-crew em {
+  font-style: normal;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.hp-faction {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+.hp-faction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.hp-faction .faction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.hp-open-full {
+  align-self: flex-start;
+  margin-top: 0.6rem;
+}
+.hp-district-badge {
+  align-self: center;
+  margin-top: 0.4rem;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-weight: 700;
+  color: #121317;
+  background: var(--ctl);
+}
+.hub-panel > h3:nth-child(2) {
+  text-align: center;
+}
+.chip-btn {
+  font-size: 0.78rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border-left: 4px solid var(--ctl);
+}
+
+/* Atölye: yapı görseli de paneli açar */
+.struct-open {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.struct-open:hover:not(:disabled) {
+  background: transparent;
+}
+.struct-open * {
+  pointer-events: none;
+}
+.struct-open-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: rgba(12, 13, 16, 0.78);
+  color: var(--text-bright);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.struct-open:hover .struct-open-hint,
+.struct-open:focus-visible .struct-open-hint {
+  opacity: 1;
+}
+.struct-open.recipe-struct-btn {
+  width: auto;
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+@media (hover: none) {
+  .struct-open-hint {
+    opacity: 1;
+  }
+}
+
+/* Dar ekranda şehir haritası: yuvalar küçülür, kilise/kara borsa/sığınak
+   mekân kartlarının altında kalmaz */
+@container (max-width: 560px) {
+  .city-2d-loc-pin {
+    padding: 2px;
+    gap: 1px;
+  }
+  .loc-pin-vignette {
+    width: 46px;
+    height: 32px;
+    border-radius: 6px;
+  }
+  .loc-pin-caption {
+    padding: 1px 4px;
+  }
+  .loc-pin-caption strong {
+    font-size: 0.52rem;
+    max-width: 22cqw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .loc-pin-caption span,
+  .loc-convoy-pip,
+  .loc-new-pip {
+    display: none;
+  }
+  .loc-risk-pip {
+    font-size: 0.46rem;
+    padding: 0 2px;
+  }
+  .loc-pin-scouts img {
+    width: 16px;
+    height: 16px;
+  }
+  .hub-medallion,
+  .hub-medallion.small {
+    width: 40px;
+    height: 29px;
+    border-radius: 6px;
+  }
+  .hub-label {
+    font-size: 0.5rem;
+    padding: 1px 4px;
+    max-width: 22cqw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hub-count-pip {
+    font-size: 0.5rem;
+  }
+  button.city-2d-hub-node {
+    padding: 2px;
+    gap: 1px;
+  }
+  .city-ctl-flag {
+    font-size: 0.5rem;
+    transform: translate(-50%, calc(-50% - 26px));
+  }
+  .city-2d-bridge-badge .bridge-meta {
+    display: none;
+  }
+  .city-2d-bridge-badge {
+    padding: 0.15rem 0.3rem;
+  }
+  .city-fog em {
+    display: none;
+  }
+}
