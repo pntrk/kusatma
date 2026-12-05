@@ -5,6 +5,7 @@ import { Rng } from '../rules/rng';
 import {
   HOME_DISTRICT,
   ITEMS,
+  LOCATIONS,
   ITEM_IDS,
   LOCATION_IDS,
   RECIPES,
@@ -18,6 +19,7 @@ import {
   planRoute,
   isBroken,
   maxCharacters,
+  offensiveAgainst,
   resolveTurn,
   type DilemmaChoice,
   type GameAction,
@@ -90,6 +92,28 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
   return best;
 }
 
+/** Henüz keşfedilmemiş mahallelerdeki, gidilebilen en güvenli mekân (gözetleme için). */
+function scoutTarget(state: GameState): LocationId | null {
+  let best: LocationId | null = null;
+  let bestDanger = Infinity;
+  for (const id of LOCATION_IDS) {
+    if (!canTargetLocation(state, id, 'scout') || isLocationScouted(state, id)) continue;
+    const danger = planRoute(state, id).danger;
+    if (danger < bestDanger) {
+      bestDanger = danger;
+      best = id;
+    }
+  }
+  return best;
+}
+
+/** Ev mahallesine süren bir saldırı varsa savunmaya destek için mekân. */
+function homeFrontLocation(state: GameState): LocationId | null {
+  const o = offensiveAgainst(state, HOME_DISTRICT);
+  if (!o || o.startDay > state.day) return null;
+  return LOCATION_IDS.find((id) => LOCATIONS[id].district === HOME_DISTRICT && canTargetLocation(state, id)) ?? null;
+}
+
 /** Bir günün emirlerini verir (turu çözmez). */
 export function planDay(input: GameState): GameState {
   let state = input;
@@ -140,6 +164,9 @@ export function planDay(input: GameState): GameState {
   const crew = [...activeCharacters(state)].sort((a, b) => a.fatigue - b.fatigue);
   const target = bestLocation(state, crew.length);
   const lowFood = foodUnits(state) < crew.length * 3 || waterUnits(state) < crew.length * 2;
+  // Erzak yetiyorsa arada bir ganimet yerine bilinmeyen bir mahalleyi gözetle.
+  const scout = !lowFood && state.day % 4 === 1 ? scoutTarget(state) : null;
+  const front = crew.length >= 3 ? homeFrontLocation(state) : null;
   let guardAssigned = false;
 
   crew.forEach((c, i) => {
@@ -151,13 +178,21 @@ export function planDay(input: GameState): GameState {
     const dayKind = tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
     state = act(state, { type: 'setDayTask', charId: c.id, task: { kind: dayKind } });
 
-    const canScavenge = !tired && !isBroken(c) && target !== null;
+    const canScavenge = !tired && !isBroken(c) && (target !== null || scout !== null);
     const isScout = i === 0 && canScavenge && (crew.length > 1 || lowFood);
     if (isScout) {
       state = act(state, {
         type: 'setNightTask',
         charId: c.id,
-        task: { kind: 'scavenge', locationId: target!, stance: 'cautious', weapon: c.equipment.weapon },
+        task: scout
+          ? { kind: 'scavenge', locationId: scout, stance: 'cautious', weapon: c.equipment.weapon, mission: 'scout' }
+          : { kind: 'scavenge', locationId: target!, stance: 'cautious', weapon: c.equipment.weapon },
+      });
+    } else if (i === 1 && front && !tired && !isBroken(c)) {
+      state = act(state, {
+        type: 'setNightTask',
+        charId: c.id,
+        task: { kind: 'scavenge', locationId: front, stance: 'cautious', weapon: c.equipment.weapon, mission: 'support' },
       });
     } else if (!guardAssigned && c.fatigue < 70) {
       state = act(state, { type: 'setNightTask', charId: c.id, task: { kind: 'guard' } });
@@ -208,6 +243,7 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
             locationId: rng.pick(LOCATION_IDS),
             stance: rng.chance(0.5) ? 'aggressive' : 'cautious',
             weapon: rng.pick(weapons),
+            mission: rng.pick(['search', 'search', 'scout', 'support'] as const),
           },
         };
         break;

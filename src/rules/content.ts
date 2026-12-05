@@ -1087,6 +1087,50 @@ export const TERRITORY = {
   homeRaid: { hostile: 0.06, gang: 0.03, friendly: -0.05 },
 } as const;
 
+/** Gece görev türleri, ikili çıkış, iz ve yol olayları ayarları. */
+export const NIGHT_MISSIONS = {
+  scout: {
+    /** Karşılaşma riski çarpanı (sessiz gözetleme). */
+    riskMult: 0.45,
+    fatigue: 16,
+    /** Gözcü notlarının geçerli olduğu gün sayısı. */
+    intelDays: 3,
+    dilemmaChance: 0.15,
+    /** Komşu, duyulmuş bir mahalleyi uzaktan haritaya işleme olasılığı. */
+    peekChance: 0.6,
+    routeDangerMult: 0.7,
+    xp: 6,
+  },
+  /** Gözcü notları varken yapılan arama. */
+  intel: { riskMult: 0.7, capBonus: 1 },
+  support: {
+    /** Cephede karşılaşma riski en az bu kadardır. */
+    minRisk: 0.32,
+    riskMult: 1.2,
+    fatigue: 26,
+    hold: 12,
+    defenderRep: 6,
+    attackerRep: 8,
+    rewardChance: 0.55,
+    xp: 10,
+  },
+  /** Aynı mekâna birlikte giden ekip. */
+  pair: { riskMult: 0.8, escapeBonus: 0.1, powerPerPartner: 0.6, maxPowerBonus: 1.2 },
+  trail: {
+    aggressive: 0.3,
+    /** Bu kadar ve fazla yük taşıyınca iz olasılığı artar. */
+    heavyAt: 5,
+    heavy: 0.15,
+    cautious: 0.08,
+    /** Dönüş yolunda takip edilmek. */
+    followed: 0.35,
+    /** Her iz bu gecenin baskın olasılığına eklenir. */
+    raidPerTrail: 0.12,
+    maxRaid: 0.65,
+  },
+  road: { base: 0.1, perHop: 0.05 },
+} as const;
+
 export const WOUND_LABELS: Record<0 | 1 | 2, string> = {
   0: 'Sağlam',
   1: 'Hafif yaralı',

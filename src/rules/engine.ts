@@ -6,6 +6,7 @@ import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
 import { rivalPenalties } from './factionWar';
+import { canSupportAt } from './nightMissions';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
@@ -183,11 +184,14 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           error: 'Bu bölge henüz sisin içinde. Önce komşu mahalleyi keşfet, telsizden dinle ya da fraksiyonlardan istihbarat al.',
         };
       }
-      if (action.task.kind === 'scavenge' && !isBridgeAccessible(state, action.task.locationId)) {
+      if (action.task.kind === 'scavenge' && action.task.mission !== 'scout' && !isBridgeAccessible(state, action.task.locationId)) {
         return {
           ok: false,
           error: `${LOCATIONS[action.task.locationId].name} Yıkık Köprü'nün öte yakasında. Köprüyü onarmalı, kürek+levye bulundurmalı veya Askerî/Çete geçiş izni almalısın.`,
         };
+      }
+      if (action.task.kind === 'scavenge' && action.task.mission === 'support' && !canSupportAt(state, action.task.locationId)) {
+        return { ok: false, error: 'Bu mahallede süren ya da hazırlanan bir saldırı yok; cepheye destek gönderilemez.' };
       }
       const characters = state.characters.map((c, i) =>
         i === idx ? { ...c, orders: { ...c.orders, night: action.task } } : c,

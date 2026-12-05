@@ -1,5 +1,5 @@
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
-import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, NIGHT_MISSIONS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -8,6 +8,7 @@ import type {
   Inventory,
   ItemId,
   LocationId,
+  NightMission,
   Stance,
   StructureId,
   WeaponAllocation,
@@ -141,9 +142,12 @@ export function isLocationScouted(state: GameState, locationId: LocationId): boo
   return fog === undefined || fog === 'scouted';
 }
 
-/** Bu gece keşfe gönderilebilir mi: haritada biliniyor ve köprü engeli yok. */
-export function canTargetLocation(state: GameState, locationId: LocationId): boolean {
-  return isLocationKnown(state, locationId) && isBridgeAccessible(state, locationId);
+/**
+ * Bu gece keşfe gönderilebilir mi: haritada biliniyor ve köprü engeli yok.
+ * Gözcü yük taşımadığı için yıkık köprünün molozları üzerinden tek başına geçebilir.
+ */
+export function canTargetLocation(state: GameState, locationId: LocationId, mission: NightMission = 'search'): boolean {
+  return isLocationKnown(state, locationId) && (mission === 'scout' || isBridgeAccessible(state, locationId));
 }
 
 export interface BackpackSlotBreakdown {
@@ -425,35 +429,57 @@ export interface ScavengeSimulationResult {
   hasRecommendedTool: boolean;
   routeRiskPct: number;
   route: RoutePlan;
+  mission: NightMission;
+  /** Gözcü notları geçerli mi (yalnızca arama için). */
+  intel: boolean;
+  /** Aynı mekâna aynı görevle giden ekip arkadaşı sayısı. */
+  partners: number;
 }
 
 export function simulateScavenge(
   state: GameState,
   c: Character,
   locationId: LocationId,
-  stance: Stance,
+  stanceIn: Stance,
   weapon: WeaponChoice,
+  mission: NightMission = 'search',
 ): ScavengeSimulationResult {
   const locDef = LOCATIONS[locationId];
+  const stance: Stance = mission === 'scout' ? 'cautious' : stanceIn;
   const hasAmmo = count(state.inventory, 'ammo') > 0;
   const slots = backpackSlotBreakdown(c, state);
   const hasRecommendedTool = Boolean(locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool);
+  const loc = state.locations.find((l) => l.id === locationId);
+  const intel = mission === 'search' && (loc?.intelUntil ?? -1) >= state.day;
   const toolBonusSlots = hasRecommendedTool ? 2 : 0;
-  const effectiveSlots = slots.totalSlots + toolBonusSlots;
+  const effectiveSlots = slots.totalSlots + toolBonusSlots + (intel ? NIGHT_MISSIONS.intel.capBonus : 0);
+  const partners = state.characters.filter(
+    (o) =>
+      o.id !== c.id &&
+      o.status === 'active' &&
+      o.orders.night.kind === 'scavenge' &&
+      o.orders.night.locationId === locationId &&
+      (o.orders.night.mission ?? 'search') === mission,
+  ).length;
 
-  const expectedLootMin = stance === 'aggressive' ? Math.min(effectiveSlots, 5) : Math.min(effectiveSlots, 3);
-  const expectedLootMax = stance === 'aggressive' ? effectiveSlots : Math.max(4, effectiveSlots - 1);
+  const looting = mission === 'search';
+  const expectedLootMin = !looting ? 0 : stance === 'aggressive' ? Math.min(effectiveSlots, 5) : Math.min(effectiveSlots, 3);
+  const expectedLootMax = !looting ? 0 : stance === 'aggressive' ? effectiveSlots : Math.max(4, effectiveSlots - 1);
 
   const pwr = characterPowerBreakdown(c, weapon, hasAmmo, state);
-  const enemyThreatScore = Number((2.2 + locDef.risk * 5).toFixed(1));
+  const frontRisk = Math.max(locDef.risk, NIGHT_MISSIONS.support.minRisk);
+  const enemyThreatScore = Number((mission === 'support' ? 2.7 + frontRisk * 5 : 2.2 + locDef.risk * 5).toFixed(1));
 
-  let encounterRisk = locDef.risk;
+  let encounterRisk = mission === 'support' ? frontRisk * NIGHT_MISSIONS.support.riskMult : locDef.risk;
   if (c.traits.includes('silentStep') || c.archetype === 'student') encounterRisk *= 0.7;
   if (c.equipment.tool === 'flashlight') encounterRisk *= 0.85;
   if (c.archetype === 'journalist') encounterRisk *= 1.15;
   if (state.cityEvents?.some((e) => e.kind === 'sniperCurfew')) encounterRisk *= 1.25;
   if (stance === 'aggressive') encounterRisk *= 1.35;
   if (stance === 'cautious') encounterRisk *= 0.75;
+  if (mission === 'scout') encounterRisk *= NIGHT_MISSIONS.scout.riskMult;
+  if (intel) encounterRisk *= NIGHT_MISSIONS.intel.riskMult;
+  if (partners > 0) encounterRisk *= NIGHT_MISSIONS.pair.riskMult;
   encounterRisk *= territoryRiskFactor(state, locationId);
   encounterRisk = Math.max(0.04, Math.min(0.92, encounterRisk));
   const route = planRoute(state, locationId);
@@ -461,19 +487,22 @@ export function simulateScavenge(
   const encounterRiskPct = Math.round(encounterRisk * 100);
   const stealthSuccessPct = 100 - encounterRiskPct;
 
-  const powerDiff = pwr.combatScore + 0.7 - enemyThreatScore;
+  const partnerPower = Math.min(NIGHT_MISSIONS.pair.maxPowerBonus, partners * NIGHT_MISSIONS.pair.powerPerPartner);
+  const powerDiff = pwr.combatScore + partnerPower + 0.7 - enemyThreatScore;
   const rawWin = 0.55 + powerDiff * 0.14;
   const combatWinPct = Math.round(Math.max(0.12, Math.min(0.96, rawWin)) * 100);
 
-  const escapeChance = c.archetype === 'athlete' ? 0.85 : 0.68;
+  const escapeChance = (c.archetype === 'athlete' ? 0.85 : 0.68) + (partners > 0 ? NIGHT_MISSIONS.pair.escapeBonus : 0);
   const injuryGivenEncounter =
-    locDef.hostility === 'safe' || locDef.hostility === 'vulnerable'
-      ? 0.45
-      : stance === 'cautious'
-        ? 1 - escapeChance
-        : 1 - combatWinPct / 100 * 0.75;
+    mission === 'support'
+      ? 1 - (combatWinPct / 100) * 0.75
+      : locDef.hostility === 'safe' || locDef.hostility === 'vulnerable'
+        ? 0.45
+        : stance === 'cautious'
+          ? 1 - escapeChance
+          : 1 - (combatWinPct / 100) * 0.75;
   const injuryRiskPct = Math.round(Math.max(4, Math.min(88, encounterRisk * injuryGivenEncounter * 100)));
-  const routeRiskPct = Math.round(route.danger * 100);
+  const routeRiskPct = Math.round(route.danger * (mission === 'scout' ? NIGHT_MISSIONS.scout.routeDangerMult : 1) * 100);
   const overallSuccessPct = Math.round(Math.max(15, Math.min(98, 100 - injuryRiskPct * 0.85 - routeRiskPct * 0.5)));
 
   return {
@@ -493,6 +522,9 @@ export function simulateScavenge(
     hasRecommendedTool,
     routeRiskPct,
     route,
+    mission,
+    intel,
+    partners,
   };
 }
 

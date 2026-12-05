@@ -1,18 +1,25 @@
 import {
   ARCHETYPES,
   LOCATIONS,
+  LOCATION_IDS,
+  MISSION_HINTS,
+  MISSION_LABELS,
   RAID_GRACE_DAYS,
   activeCharacters,
+  canAssignMission,
   isBroken,
+  missionOf,
   simulateNightDefense,
   type Character,
   type GameState,
+  type NightMission,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES } from '../art';
 import { usePresence, useLatest } from '../fx';
-import { defaultWeapon, rankTargets, suggestTarget } from '../plan';
+import { defaultWeapon, rankTargets, retargetForMission, suggestTarget } from '../plan';
+import { MISSION_ICONS } from './MissionPicker';
 import type { Dispatch } from '../store';
 import { CharacterCard } from './CharacterCard';
 import { StatIcon } from './icons';
@@ -201,10 +208,33 @@ function TargetPicker({
   }, [open]);
 
   if (night.kind !== 'scavenge') return null;
-  const options = open ? rankTargets(state, c) : [];
+  const mission = missionOf(night);
+  const options = open ? rankTargets(state, c, mission) : [];
+  const supportAny = open && LOCATION_IDS.some((l) => canAssignMission(state, l, 'support'));
   const best = options[0]?.id;
+  const switchMission = (m: NightMission) => {
+    const next = retargetForMission(state, c, night, m);
+    if (next) dispatch({ type: 'setNightTask', charId: c.id, task: next });
+  };
   const pop = (
-        <div className="tp-pop" ref={popRef} role="listbox" aria-label={`${c.name} keşif hedefi`}>
+        <div className="tp-pop" ref={popRef}>
+          <div className="tp-missions" role="radiogroup" aria-label="Gece görevi türü">
+            {(['search', 'scout', 'support'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={m === mission}
+                className={m === mission ? 'on' : ''}
+                disabled={m === 'support' && !supportAny}
+                title={m === 'support' && !supportAny ? 'Şu an saldırı altında bir mahalle yok.' : MISSION_HINTS[m]}
+                onClick={() => switchMission(m)}
+              >
+                {MISSION_ICONS[m]} {MISSION_LABELS[m]}
+              </button>
+            ))}
+          </div>
+          <div role="listbox" aria-label={`${c.name} keşif hedefi`}>
           {options.map((o) => (
             <button
               key={o.id}
@@ -227,6 +257,7 @@ function TargetPicker({
               {o.id === best && <em className="tp-best">Önerilen</em>}
             </button>
           ))}
+          </div>
           <button
             type="button"
             className="tp-map"
@@ -250,7 +281,13 @@ function TargetPicker({
         onClick={() => setOpen((v) => !v)}
         title="Keşif hedefini seç"
       >
-        → {LOCATIONS[night.locationId].name} <span aria-hidden="true">▾</span>
+        → {LOCATIONS[night.locationId].name}
+        {mission !== 'search' && (
+          <em className="tp-mission-tag">
+            {MISSION_ICONS[mission]} {MISSION_LABELS[mission]}
+          </em>
+        )}{' '}
+        <span aria-hidden="true">▾</span>
       </button>
       {open &&
         (narrow
@@ -307,7 +344,13 @@ export function CrewBoard({
           <StatIcon kind="night" size={14} />
           {scouts.length > 0
             ? scouts
-                .map((c) => (c.orders.night.kind === 'scavenge' ? `${c.name.split(' ')[0]} → ${LOCATIONS[c.orders.night.locationId].name}` : ''))
+                .map((c) =>
+                  c.orders.night.kind === 'scavenge'
+                    ? `${c.name.split(' ')[0]} → ${LOCATIONS[c.orders.night.locationId].name}${
+                        missionOf(c.orders.night) !== 'search' ? ` (${MISSION_LABELS[missionOf(c.orders.night)]})` : ''
+                      }`
+                    : '',
+                )
                 .join(' · ')
             : 'Bu gece keşfe çıkan yok'}
           <span className="sep">·</span>

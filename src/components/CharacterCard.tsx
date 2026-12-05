@@ -6,6 +6,9 @@ import {
   ITEMS,
   LOCATIONS,
   LOCATION_IDS,
+  canAssignMission,
+  missionOf,
+  type NightMission,
   SPECIAL_CONDITION_LABELS,
   TRAITS,
   WOUND_LABELS,
@@ -16,7 +19,6 @@ import {
   healthLabel,
   hungerLabel,
   thirstLabel,
-  isBridgeAccessible,
   isBroken,
   itemDurability,
   moraleLabel,
@@ -35,6 +37,8 @@ import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, LOCATION_IMAGES } from '../art';
 import type { Dispatch } from '../store';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
+import { MissionPicker } from './MissionPicker';
+import { retargetForMission } from '../plan';
 import { Chip, Meter, Segmented } from './ui';
 
 type DayKind = Character['orders']['day']['kind'];
@@ -114,13 +118,20 @@ export function CharacterCard({
     if (night.kind !== 'scavenge') return;
     dispatch({ type: 'setNightTask', charId: c.id, task: { ...night, ...patch } });
   };
+  const mission: NightMission = missionOf(night);
+  const switchMission = (m: NightMission) => {
+    if (night.kind !== 'scavenge') return;
+    const next = retargetForMission(state, c, night, m);
+    if (next) dispatch({ type: 'setNightTask', charId: c.id, task: next });
+  };
+  const supportAny = LOCATION_IDS.some((l) => canAssignMission(state, l, 'support'));
 
   const targetLocState =
     night.kind === 'scavenge' ? state.locations.find((l) => l.id === night.locationId) ?? null : null;
   const targetLocDef = night.kind === 'scavenge' ? LOCATIONS[night.locationId] : null;
   const scavengeSim =
     night.kind === 'scavenge'
-      ? simulateScavenge(state, c, night.locationId, night.stance, night.weapon)
+      ? simulateScavenge(state, c, night.locationId, night.stance, night.weapon, missionOf(night))
       : null;
 
   const isSmoker = c.traits.includes('smoker');
@@ -376,6 +387,13 @@ export function CharacterCard({
           />
         </div>
 
+        {night.kind === 'scavenge' && (
+          <div className="order">
+            <span className="order-label">Görev</span>
+            <MissionPicker value={mission} onChange={switchMission} supportEnabled={supportAny} />
+          </div>
+        )}
+
         {night.kind === 'scavenge' && targetLocDef && scavengeSim && (
           <div className="scavenge-box">
             <div className="scavenge-preview">
@@ -386,7 +404,7 @@ export function CharacterCard({
                   onChange={(e) => patchScavenge({ locationId: e.target.value as LocationId })}
                 >
                   {LOCATION_IDS.map((id) => {
-                    const bridgeOk = isBridgeAccessible(state, id);
+                    const bridgeOk = canAssignMission(state, id, mission);
                     const fog = state.districts?.[LOCATIONS[id].district]?.fog ?? 'scouted';
                     if (fog === 'hidden') {
                       return (
@@ -398,7 +416,7 @@ export function CharacterCard({
                     return (
                       <option key={id} value={id} disabled={!bridgeOk}>
                         {LOCATIONS[id].name} · {fog === 'rumored' ? 'Keşfedilmedi' : `Risk: ${riskLabel(LOCATIONS[id].risk)}`}
-                        {!bridgeOk ? ' [Köprü Kapalı]' : ''}
+                        {!bridgeOk ? (mission === 'support' ? ' [Cephe yok]' : ' [Köprü Kapalı]') : ''}
                       </option>
                     );
                   })}
@@ -418,18 +436,22 @@ export function CharacterCard({
                   {targetLocState?.lastSeenAbundance && (
                     <Chip tone="neutral">Stok: {ABUNDANCE_LABELS[targetLocState.lastSeenAbundance]}</Chip>
                   )}
+                  {scavengeSim.intel && <Chip tone="good">👁 Gözcü notları</Chip>}
+                  {scavengeSim.partners > 0 && <Chip tone="good">Ekip: {scavengeSim.partners + 1} kişi</Chip>}
                 </div>
               </div>
             </div>
 
-            <Segmented<Stance>
-              value={night.stance}
-              options={[
-                { value: 'cautious', label: 'Temkinli duruş' },
-                { value: 'aggressive', label: 'Agresif duruş' },
-              ]}
-              onChange={(stance) => patchScavenge({ stance })}
-            />
+            {mission !== 'scout' && (
+              <Segmented<Stance>
+                value={night.stance}
+                options={[
+                  { value: 'cautious', label: 'Temkinli duruş' },
+                  { value: 'aggressive', label: 'Agresif duruş' },
+                ]}
+                onChange={(stance) => patchScavenge({ stance })}
+              />
+            )}
 
             <div className="loadout-row">
               <Segmented<WeaponChoice>
@@ -482,9 +504,13 @@ export function CharacterCard({
                   </strong>
                 </div>
                 <div className="sim-stat">
-                  <span className="muted small">Beklenen Ganimet</span>
+                  <span className="muted small">{mission === 'search' ? 'Beklenen Ganimet' : 'Kazanç'}</span>
                   <strong className="mono good-text">
-                    {scavengeSim.expectedLootMin}–{scavengeSim.expectedLootMax} birim ({scavengeSim.effectiveSlots} slot)
+                    {mission === 'search'
+                      ? `${scavengeSim.expectedLootMin}–${scavengeSim.expectedLootMax} birim (${scavengeSim.effectiveSlots} slot)${scavengeSim.intel ? ' · notlu' : ''}`
+                      : mission === 'scout'
+                        ? 'Ganimet yok · gözcü notları'
+                        : 'Hakimiyet ve itibar'}
                   </strong>
                 </div>
               </div>

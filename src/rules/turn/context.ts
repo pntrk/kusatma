@@ -64,6 +64,8 @@ export interface TurnContext {
   activeEvents: CityEvent[];
   hasSniperEvent: boolean;
   hasEpidemicEvent: boolean;
+  /** Bu gece sığınağa taşınan iz sayısı (baskın olasılığını artırır). */
+  trail: number;
 
   /** Kararların izleri (geri dönen sonuçlar burada işaretlenir). */
   memories: Memory[];
@@ -133,6 +135,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     activeEvents,
     hasSniperEvent: activeEvents.some((e) => e.kind === 'sniperCurfew'),
     hasEpidemicEvent: activeEvents.some((e) => e.kind === 'epidemic'),
+    trail: 0,
 
     relationships: prevState.relationships ?? [],
     nextEvents: [],

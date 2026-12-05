@@ -14,6 +14,13 @@ import {
   LOCATIONS,
   LOCATION_IDS,
   STANCE_LABELS,
+  MISSION_LABELS,
+  NIGHT_MISSIONS,
+  canAssignMission,
+  canSupportAt,
+  hasIntel,
+  missionOf,
+  offensiveAgainst,
   neighbors,
   activeCharacters,
   backpackSlotBreakdown,
@@ -30,6 +37,7 @@ import {
   type ItemId,
   type LocationId,
   type MultiplayerCityState,
+  type NightMission,
   type Stance,
   type WeaponChoice,
 } from '@kusatma/rules';
@@ -41,6 +49,7 @@ import { CityMap3DScene } from './CityMap3DScene';
 import { Drawer } from './Drawer';
 import { CityPlacePanel, cityPlaceLabel, type CityPlace } from './HubPanels';
 import { FactionRequestList } from './FactionRequests';
+import { MISSION_ICONS, MissionPicker } from './MissionPicker';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section, Segmented } from './ui';
@@ -69,6 +78,7 @@ export function MapTab({
   const shownHidden = useLatest(hiddenDistrict);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const closeHidden = useCallback(() => setHiddenDistrict(null), []);
+  const [missionDraft, setMissionDraft] = useState<NightMission>('search');
   const [place, setPlace] = useState<CityPlace | null>(null);
   const shownPlace = useLatest(place);
   const closePlace = useCallback(() => setPlace(null), []);
@@ -77,8 +87,9 @@ export function MapTab({
     setHiddenDistrict(null);
     setPlace(p);
   };
-  const openLocation = (id: LocationId) => {
+  const openLocation = (id: LocationId, mission?: NightMission) => {
     const district = LOCATIONS[id].district;
+    if (mission) setMissionDraft(mission);
     setPlace(null);
     if (state.districts[district].fog === 'hidden') {
       setDrawerOpen(false);
@@ -103,8 +114,13 @@ export function MapTab({
   const selDistrict = state.districts[selectedDef.district];
   const selRumored = selDistrict.fog === 'rumored';
   const selAttitude = factionAttitude(state, selDistrict.controller);
+  const supportOk = canSupportAt(state, selectedId);
+  const draft: NightMission = missionDraft === 'support' && !supportOk ? 'search' : missionDraft;
+  const draftOk = canAssignMission(state, selectedId, draft);
+  const selIntel = hasIntel(selectedState, state.day);
+  const selOffensive = offensiveAgainst(state, selectedDef.district);
 
-  const assignToLocation = (charId: string, locationId: LocationId) => {
+  const assignToLocation = (charId: string, locationId: LocationId, mission: NightMission) => {
     const c = active.find((x) => x.id === charId);
     if (!c) return;
     const prev = c.orders.night.kind === 'scavenge' ? c.orders.night : null;
@@ -120,8 +136,9 @@ export function MapTab({
       task: {
         kind: 'scavenge',
         locationId,
-        stance: prev?.stance ?? 'cautious',
+        stance: mission === 'scout' ? 'cautious' : (prev?.stance ?? 'cautious'),
         weapon: prev?.weapon ?? defaultWeapon,
+        mission,
       },
     });
   };
@@ -130,7 +147,10 @@ export function MapTab({
     dispatch({ type: 'setNightTask', charId, task: { kind: 'sleep' } });
   };
 
-  const patchScavenger = (charId: string, patch: Partial<{ stance: Stance; weapon: WeaponChoice }>) => {
+  const patchScavenger = (
+    charId: string,
+    patch: Partial<{ stance: Stance; weapon: WeaponChoice; mission: NightMission }>,
+  ) => {
     const c = active.find((x) => x.id === charId);
     if (!c || c.orders.night.kind !== 'scavenge') return;
     dispatch({ type: 'setNightTask', charId, task: { ...c.orders.night, ...patch } });
@@ -193,7 +213,19 @@ export function MapTab({
                 </Chip>
                 {selectedDef.acrossBridge && (
                   <Chip tone={bridgeAccessible ? 'good' : 'bad'}>
-                    {bridgeAccessible ? 'Köprü Geçişi Açık' : 'Köprü Kapalı (Onarım / Kürek+Levye Gerekli)'}
+                    {bridgeAccessible ? 'Köprü Geçişi Açık' : 'Köprü Kapalı (Onarım / Kürek+Levye Gerekli) · gözcü geçebilir'}
+                  </Chip>
+                )}
+                {selIntel && (
+                  <Chip tone="good" title="Gözetleme notları: karşılaşma riski düşer, çantaya 1 birim fazla sığar.">
+                    👁 Gözcü notları · {(selectedState.intelUntil ?? state.day) - state.day + 1} gün (risk −%
+                    {Math.round((1 - NIGHT_MISSIONS.intel.riskMult) * 100)}, +{NIGHT_MISSIONS.intel.capBonus} slot)
+                  </Chip>
+                )}
+                {selOffensive && (
+                  <Chip tone="bad" title="Bu mahalleye Cepheye destek görevi gönderebilirsin.">
+                    ⚔ {INITIAL_FACTIONS[selOffensive.attacker].name}{' '}
+                    {isOffensiveActive(selOffensive, state.day) ? 'saldırıyor' : 'saldırı hazırlığında'} · destek gönderilebilir
                   </Chip>
                 )}
                 {selectedDef.recommendedTool && selectedDef.recommendedTool !== 'none' && (
@@ -229,6 +261,7 @@ export function MapTab({
 
               <div className="inspector-assign">
                 <div className="small muted mono">BU GECE GÖREVLENDİR (GÜÇ &amp; ÇANTA SLOTU ANALİZİ):</div>
+                <MissionPicker value={draft} onChange={setMissionDraft} supportEnabled={supportOk} />
                 {active.map((c) => {
                   const goingHere = c.orders.night.kind === 'scavenge' && c.orders.night.locationId === selectedId;
                   const goingElsewhere =
@@ -241,7 +274,8 @@ export function MapTab({
                     c.orders.night.kind === 'scavenge' ? c.orders.night.weapon : c.equipment.weapon;
                   const pwrInfo = characterPowerBreakdown(c, activeWeapon, hasAmmo, state);
                   const stance = c.orders.night.kind === 'scavenge' ? c.orders.night.stance : 'cautious';
-                  const sim = simulateScavenge(state, c, selectedId, stance, activeWeapon);
+                  const rowMission: NightMission = goingHere ? missionOf(c.orders.night) : draft;
+                  const sim = simulateScavenge(state, c, selectedId, stance, activeWeapon, rowMission);
 
                   return (
                     <div key={c.id} className={`assign-row ${goingHere ? 'assigned' : ''}`}>
@@ -258,7 +292,7 @@ export function MapTab({
                             {broken
                               ? 'Morali Çökmüş'
                               : goingHere
-                                ? `Seçili Bölgede · Başarı %${sim.overallSuccessPct}`
+                                ? `${MISSION_ICONS[rowMission]} ${MISSION_LABELS[rowMission]} · Başarı %${sim.overallSuccessPct}`
                                 : goingElsewhere
                                   ? `Hedef: ${goingElsewhere}`
                                   : c.orders.night.kind === 'guard'
@@ -277,23 +311,38 @@ export function MapTab({
                           type="button"
                           className="small primary"
                           data-guide="scout-send"
-                          disabled={broken || !bridgeAccessible}
-                          onClick={() => assignToLocation(c.id, selectedId)}
+                          disabled={broken || !draftOk}
+                          onClick={() => assignToLocation(c.id, selectedId, draft)}
                         >
-                          {bridgeAccessible ? `Gönder (${sim.effectiveSlots} Slot)` : 'Köprü kapalı'}
+                          {draftOk
+                            ? `${MISSION_ICONS[draft]} ${draft === 'search' ? `Gönder (${sim.effectiveSlots} Slot)` : MISSION_LABELS[draft]}`
+                            : !bridgeAccessible
+                              ? 'Köprü kapalı'
+                              : 'Uygun değil'}
                         </button>
                       )}
 
                       {goingHere && c.orders.night.kind === 'scavenge' && (
                         <div className="assign-controls">
-                          <Segmented<Stance>
-                            value={c.orders.night.stance}
-                            options={[
-                              { value: 'cautious', label: STANCE_LABELS.cautious },
-                              { value: 'aggressive', label: STANCE_LABELS.aggressive },
-                            ]}
-                            onChange={(nextStance) => patchScavenger(c.id, { stance: nextStance })}
+                          <MissionPicker
+                            value={rowMission}
+                            hint={false}
+                            searchEnabled={canAssignMission(state, selectedId, 'search')}
+                            supportEnabled={supportOk}
+                            onChange={(m) =>
+                              patchScavenger(c.id, m === 'scout' ? { mission: m, stance: 'cautious' } : { mission: m })
+                            }
                           />
+                          {rowMission !== 'scout' && (
+                            <Segmented<Stance>
+                              value={c.orders.night.stance}
+                              options={[
+                                { value: 'cautious', label: STANCE_LABELS.cautious },
+                                { value: 'aggressive', label: STANCE_LABELS.aggressive },
+                              ]}
+                              onChange={(nextStance) => patchScavenger(c.id, { stance: nextStance })}
+                            />
+                          )}
                           <Segmented<WeaponChoice>
                             value={c.orders.night.weapon}
                             options={[
@@ -369,12 +418,40 @@ export function MapTab({
                                   {sim.route.fatigue ? ` · +${sim.route.fatigue} yorgunluk` : ''}
                                 </strong>
                               </div>
-                              <div className="sim-stat">
-                                <span className="muted small">Çanta Kapasitesi</span>
-                                <strong className="mono good-text">
-                                  {sim.expectedLootMin}–{sim.expectedLootMax} birim ({sim.effectiveSlots} Slot)
-                                </strong>
-                              </div>
+                              {rowMission === 'search' ? (
+                                <div className="sim-stat">
+                                  <span className="muted small">Çanta Kapasitesi</span>
+                                  <strong className="mono good-text">
+                                    {sim.expectedLootMin}–{sim.expectedLootMax} birim ({sim.effectiveSlots} Slot)
+                                    {sim.intel ? ' · notlu' : ''}
+                                  </strong>
+                                </div>
+                              ) : rowMission === 'scout' ? (
+                                <div className="sim-stat">
+                                  <span className="muted small">Kazanç</span>
+                                  <strong className="mono good-text">
+                                    Ganimet yok · {NIGHT_MISSIONS.scout.intelDays} gün gözcü notu
+                                  </strong>
+                                </div>
+                              ) : (
+                                <div className="sim-stat">
+                                  <span className="muted small">Kazanç</span>
+                                  <strong className="mono good-text">
+                                    Hakimiyet +{NIGHT_MISSIONS.support.hold} ·{' '}
+                                    {selDistrict.controller
+                                      ? `savunana +${NIGHT_MISSIONS.support.defenderRep} itibar`
+                                      : 'sivillere yardım, ahlak +1'}
+                                  </strong>
+                                </div>
+                              )}
+                              {sim.partners > 0 && (
+                                <div className="sim-stat">
+                                  <span className="muted small">Ekip</span>
+                                  <strong className="mono good-text">
+                                    {sim.partners + 1} kişi · risk −%{Math.round((1 - NIGHT_MISSIONS.pair.riskMult) * 100)}
+                                  </strong>
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -441,6 +518,14 @@ export function MapTab({
                     </span>
                     <span className="front-go">Ayrıntı ›</span>
                   </button>
+                  {(() => {
+                    const loc = LOCATION_IDS.find((l) => LOCATIONS[l].district === o.target && canAssignMission(state, l, 'support'));
+                    return loc ? (
+                      <button type="button" className="small front-support" onClick={() => openLocation(loc, 'support')}>
+                        ⚔ Destek gönder
+                      </button>
+                    ) : null;
+                  })()}
                 </li>
               );
             })}

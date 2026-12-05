@@ -6,13 +6,16 @@ import {
   RECIPES,
   RECIPES_BY_ID,
   STRUCTURES,
+  HOME_DISTRICT,
+  LOCATIONS,
   activeCharacters,
   craftBlocker,
-  canTargetLocation,
+  canAssignMission,
   carryCapacity,
   combatPower,
   count,
   isBroken,
+  hasIntel,
   isLocationScouted,
   planRoute,
   simulateScavenge,
@@ -23,6 +26,8 @@ import {
   type GameState,
   type ItemId,
   type LocationId,
+  type NightMission,
+  type NightTask,
   type Recipe,
   type StructureId,
   type WeaponChoice,
@@ -44,20 +49,48 @@ export interface TargetOption {
 }
 
 /** Bir karakter için gidilebilecek hedefler, en iyiden kötüye. */
-export function rankTargets(state: GameState, c: Character): TargetOption[] {
+export function rankTargets(state: GameState, c: Character, mission: NightMission = 'search'): TargetOption[] {
   const weapon = defaultWeapon(state, c);
   const out: TargetOption[] = [];
   for (const id of LOCATION_IDS) {
-    if (!canTargetLocation(state, id)) continue;
+    if (!canAssignMission(state, id, mission)) continue;
     const scouted = isLocationScouted(state, id);
-    const seen = state.locations.find((l) => l.id === id)?.lastSeenAbundance ?? null;
-    const sim = simulateScavenge(state, c, id, 'cautious', weapon);
+    const loc = state.locations.find((l) => l.id === id);
+    const seen = loc?.lastSeenAbundance ?? null;
+    const sim = simulateScavenge(state, c, id, 'cautious', weapon, mission);
     const route = planRoute(state, id);
-    const value = !scouted ? 2.2 : seen ? ABUNDANCE_SCORE[seen] : 1.8;
+    const value =
+      mission === 'scout'
+        ? !scouted
+          ? 3
+          : hasIntel(loc, state.day + 1)
+            ? 0.3
+            : 0.6 + (seen ? ABUNDANCE_SCORE[seen] * 0.4 : 0.6)
+        : mission === 'support'
+          ? 2 + (LOCATIONS[id].district === HOME_DISTRICT ? 1 : 0)
+          : !scouted
+            ? 2.2
+            : seen
+              ? ABUNDANCE_SCORE[seen]
+              : 1.8;
     const score = value * (sim.overallSuccessPct / 100) - route.danger * 3 - route.fatigue * 0.03;
     out.push({ id, score, successPct: sim.overallSuccessPct, routeRiskPct: sim.routeRiskPct, scouted });
   }
   return out.sort((a, b) => b.score - a.score);
+}
+
+/** Görev türü değişince hedefi koru; geçersizse o görev için en iyi hedefe geç. */
+export function retargetForMission(
+  state: GameState,
+  c: Character,
+  night: Extract<NightTask, { kind: 'scavenge' }>,
+  mission: NightMission,
+): Extract<NightTask, { kind: 'scavenge' }> | null {
+  const locationId = canAssignMission(state, night.locationId, mission)
+    ? night.locationId
+    : rankTargets(state, c, mission)[0]?.id;
+  if (!locationId) return null;
+  return { ...night, locationId, mission, stance: mission === 'scout' ? 'cautious' : night.stance };
 }
 
 export function suggestTarget(state: GameState, c: Character, avoid: LocationId[] = []): LocationId | null {
@@ -113,6 +146,17 @@ export function suggestPlan(state: GameState): GameAction[] {
           type: 'setNightTask',
           charId: c.id,
           task: { kind: 'scavenge', locationId: target, stance: 'cautious', weapon: defaultWeapon(state, c) },
+        });
+        continue;
+      }
+      // Aranacak yer kalmadıysa köprünün ötesini gözetle
+      const scoutTarget = rankTargets(state, c, 'scout').find((t) => !usedTargets.includes(t.id))?.id;
+      if (scoutTarget) {
+        usedTargets.push(scoutTarget);
+        actions.push({
+          type: 'setNightTask',
+          charId: c.id,
+          task: { kind: 'scavenge', locationId: scoutTarget, stance: 'cautious', weapon: defaultWeapon(state, c), mission: 'scout' },
         });
         continue;
       }
