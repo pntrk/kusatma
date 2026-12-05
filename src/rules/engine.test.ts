@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import { planDay, playSeason } from '../sim/bot';
+import {
+  ITEM_IDS,
+  RECIPES,
+  activeCharacters,
+  applyAction,
+  craftBlocker,
+  newGame,
+  resolveTurn,
+  type GameState,
+} from './index';
+
+function deepFreeze<T>(obj: T): T {
+  if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
+    Object.freeze(obj);
+    for (const v of Object.values(obj)) deepFreeze(v);
+  }
+  return obj;
+}
+
+function expectSaneState(s: GameState) {
+  for (const [id, qty] of Object.entries(s.inventory)) {
+    expect(qty, `envanter ${id}`).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(qty), `envanter ${id} sayı olmalı`).toBe(true);
+  }
+  for (const c of s.characters) {
+    for (const key of ['hunger', 'fatigue', 'health', 'morale'] as const) {
+      expect(c[key], `${c.name}.${key}`).toBeGreaterThanOrEqual(0);
+      expect(c[key], `${c.name}.${key}`).toBeLessThanOrEqual(100);
+    }
+  }
+  for (const loc of s.locations) {
+    for (const [id, qty] of Object.entries(loc.stock)) {
+      expect(qty, `${loc.id} stoğu ${id}`).toBeGreaterThanOrEqual(0);
+    }
+  }
+  expect(s.powerStorage).toBeGreaterThanOrEqual(0);
+  expect(s.powerStorage).toBeLessThanOrEqual(s.maxPowerStorage);
+}
+
+describe('newGame', () => {
+  it('aynı tohumla aynı oyunu üretir', () => {
+    expect(newGame(42)).toEqual(newGame(42));
+  });
+
+  it('farklı tohumlarla farklı oyunlar üretir', () => {
+    const states = [1, 2, 3, 4, 5].map((s) => JSON.stringify(newGame(s).characters));
+    expect(new Set(states).size).toBeGreaterThan(1);
+  });
+
+  it('iki aktif karakterle ve geçerli bir durumla başlar', () => {
+    const s = newGame(7);
+    expect(activeCharacters(s)).toHaveLength(2);
+    expect(s.day).toBe(1);
+    expect(s.gameOver).toBeNull();
+    expectSaneState(s);
+  });
+});
+
+describe('resolveTurn', () => {
+  it('önceki durumu değiştirmez', () => {
+    const s = deepFreeze(planDay(newGame(11)));
+    expect(() => resolveTurn(s)).not.toThrow();
+  });
+
+  it('deterministiktir', () => {
+    const s = planDay(newGame(99));
+    expect(resolveTurn(s)).toEqual(resolveTurn(s));
+  });
+
+  it('günü bir artırır ve bir rapor ekler', () => {
+    const s = newGame(5);
+    const next = resolveTurn(s);
+    expect(next.day).toBe(2);
+    expect(next.reports[0]!.day).toBe(1);
+    expect(next.reports.length).toBe(s.reports.length + 1);
+  });
+
+  it('bitmiş oyunu değiştirmez', () => {
+    const s: GameState = { ...newGame(5), gameOver: { reason: 'ceasefire', score: 10 } };
+    expect(resolveTurn(s)).toBe(s);
+  });
+
+  it('kimse ölmediyse sezon sonunda ateşkes ilan edilir', () => {
+    let s: GameState = { ...newGame(3), day: 45, seasonLength: 45 };
+    s = resolveTurn(s);
+    if (activeCharacters(s).length > 0) {
+      expect(s.gameOver?.reason).toBe('ceasefire');
+    } else {
+      expect(s.gameOver?.reason).toBe('allDead');
+    }
+  });
+
+  it('hayatta kimse kalmayınca oyun biter', () => {
+    const base = newGame(8);
+    const s: GameState = {
+      ...base,
+      characters: base.characters.map((c) => ({ ...c, status: 'dead' as const, endedDay: 1 })),
+    };
+    const next = resolveTurn(s);
+    expect(activeCharacters(next)).toHaveLength(0);
+    expect(next.gameOver?.reason).toBe('allDead');
+  });
+});
+
+describe('bütün sezon boyunca değişmezler', () => {
+  const seeds = Array.from({ length: 25 }, (_, i) => 1000 + i * 37);
+
+  it.each(seeds)('tohum %i: durum her gün geçerli kalır ve sezon biter', (seed) => {
+    let s = newGame(seed);
+    for (let i = 0; i < 200 && !s.gameOver; i++) {
+      s = resolveTurn(planDay(s));
+      expectSaneState(s);
+    }
+    expect(s.gameOver).not.toBeNull();
+    expect(s.day).toBeLessThanOrEqual(s.seasonLength + 1);
+  });
+
+  it('aynı tohumla aynı sezon sonucunu verir', () => {
+    expect(playSeason(newGame(1234))).toEqual(playSeason(newGame(1234)));
+  });
+});
+
+describe('applyAction', () => {
+  it('bitmiş oyunda eylemi reddeder', () => {
+    const s: GameState = { ...newGame(1), gameOver: { reason: 'allDead', score: 0 } };
+    expect(applyAction(s, { type: 'buy', item: 'canned' }).ok).toBe(false);
+  });
+
+  it('olmayan karakter için görev vermeyi reddeder', () => {
+    const r = applyAction(newGame(1), { type: 'setDayTask', charId: 'yok', task: { kind: 'rest' } });
+    expect(r.ok).toBe(false);
+  });
+
+  it('bahçe kurulmadan bahçe görevini reddeder', () => {
+    const s = newGame(1);
+    const c = activeCharacters(s)[0]!;
+    const r = applyAction(s, { type: 'setDayTask', charId: c.id, task: { kind: 'garden' } });
+    expect(r.ok).toBe(false);
+  });
+
+  it('köprünün öte yakasına keşfi reddeder', () => {
+    const s = newGame(1);
+    const c = activeCharacters(s)[0]!;
+    const r = applyAction(s, {
+      type: 'setNightTask',
+      charId: c.id,
+      task: { kind: 'scavenge', locationId: 'checkpoint', stance: 'cautious', weapon: 'none' },
+    });
+    expect(r.ok).toBe(false);
+  });
+
+  it('bekleyen ikilem yokken ikilem çözmeyi reddeder', () => {
+    expect(applyAction(newGame(1), { type: 'resolveDilemma', choiceId: 'x' }).ok).toBe(false);
+  });
+
+  it('kapıda kimse yokken yeni geleni kabul etmeyi reddeder', () => {
+    expect(applyAction(newGame(1), { type: 'acceptNewcomer' }).ok).toBe(false);
+  });
+
+  it('hiçbir alım-satım eylemi envanteri eksiye düşürmez', () => {
+    let s = newGame(21);
+    for (const item of ITEM_IDS) {
+      for (let i = 0; i < 20; i++) {
+        for (const type of ['buy', 'sell', 'donate'] as const) {
+          const r = applyAction(s, { type, item });
+          if (r.ok) s = r.state;
+        }
+      }
+    }
+    expectSaneState(s);
+    expect(s.tradeCredit).toBeGreaterThanOrEqual(0);
+  });
+
+  it('engeli olmayan her tarif kuyruğa eklenebilir, engelli olan eklenemez', () => {
+    const s = newGame(2);
+    for (const recipe of RECIPES) {
+      const r = applyAction(s, { type: 'enqueueCraft', recipeId: recipe.id });
+      expect(r.ok, recipe.id).toBe(craftBlocker(s, recipe.id) === null);
+    }
+  });
+
+  it('girdisi olmayan tarifi reddeder', () => {
+    const s: GameState = { ...newGame(2), inventory: {} };
+    const r = applyAction(s, { type: 'enqueueCraft', recipeId: 'cook_meal' });
+    expect(r.ok).toBe(false);
+  });
+});

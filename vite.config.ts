@@ -6,8 +6,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@kusatma/rules': path.resolve(__dirname, 'src/rules/index.ts'),
-      '@': path.resolve(__dirname, '.'),
+      '@kusatma/rules': path.resolve(import.meta.dirname, 'src/rules/index.ts'),
+      '@': path.resolve(import.meta.dirname, '.'),
     },
   },
   server: {
