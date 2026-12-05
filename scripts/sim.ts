@@ -41,6 +41,11 @@ interface SeasonResult {
   requestsPosted: number;
   requestsDone: number;
   offensives: number;
+  roadEvents: number;
+  trails: number;
+  trailRaids: number;
+  scoutMissions: number;
+  supportMissions: number;
 }
 
 function playOne(seed: number): SeasonResult {
@@ -56,6 +61,11 @@ function playOne(seed: number): SeasonResult {
   let requestsPosted = 0;
   let requestsDone = 0;
   let offensives = 0;
+  let roadEvents = 0;
+  let trails = 0;
+  let trailRaids = 0;
+  let scoutMissions = 0;
+  let supportMissions = 0;
   for (let i = 0; i < 200 && !s.gameOver; i++) {
     const planned = planDay(s);
     requestsDone += (s.factionRequests ?? []).filter((r) => !planned.factionRequests.some((p) => p.id === r.id)).length;
@@ -72,10 +82,20 @@ function playOne(seed: number): SeasonResult {
     dirtyDrinks += next.reports[0]!.entries.filter((e) => e.text.includes('kirli su içti')).length;
     for (const id of DISTRICT_IDS) if (next.districts[id].controller !== planned.districts[id].controller) captures++;
     routeIncidents += next.reports[0]!.entries.filter(
-      (e) => e.text.includes('dönüşte') || e.text.includes('keskin nişancı ateşine') || e.text.includes('devriyeye yakalandı'),
+      (e) => (!e.tag && e.text.includes('dönüşte')) || e.text.includes('keskin nişancı ateşine') || e.text.includes('devriyeye yakalandı'),
     ).length;
     requestsPosted += next.factionRequests.filter((r) => !planned.factionRequests.some((p) => p.id === r.id)).length;
     offensives += next.offensives.filter((o) => !planned.offensives.some((p) => p.id === o.id)).length;
+    const todays = next.reports[0]!.entries;
+    roadEvents += todays.filter((e) => e.tag === 'road').length;
+    trails += todays.filter((e) => e.tag === 'trail').length;
+    trailRaids += todays.filter((e) => e.text.startsWith('İzleri sürüp gelen')).length;
+    for (const c of activeCharacters(planned)) {
+      const n = c.orders.night;
+      if (n.kind !== 'scavenge') continue;
+      if (n.mission === 'scout') scoutMissions++;
+      if (n.mission === 'support') supportMissions++;
+    }
     s = next;
     peakCrew = Math.max(peakCrew, activeCharacters(s).length);
   }
@@ -101,6 +121,11 @@ function playOne(seed: number): SeasonResult {
     requestsPosted,
     requestsDone,
     offensives,
+    roadEvents,
+    trails,
+    trailRaids,
+    scoutMissions,
+    supportMissions,
   };
 }
 
@@ -162,7 +187,10 @@ if (asJson) {
   console.log(`El değiştiren bölge       : ${summary.avgCaptures} / sezon`);
   console.log(`Fraksiyon saldırısı       : ${avg((r) => r.offensives)} / sezon`);
   console.log(`Fraksiyon isteği          : ${avg((r) => r.requestsPosted)} / sezon, teslim edilen ${avg((r) => r.requestsDone)}`);
-  console.log(`Yol olayı                 : ${summary.avgRouteIncidents} / sezon`);
+  console.log(`Rota kazası (takip/ateş)  : ${summary.avgRouteIncidents} / sezon`);
+  console.log(`Yol olayı                 : ${avg((r) => r.roadEvents)} / sezon`);
+  console.log(`İz bırakma / izden baskın : ${avg((r) => r.trails)} / ${avg((r) => r.trailRaids)} sezon başına`);
+  console.log(`Gözetleme / cephe desteği : ${avg((r) => r.scoutMissions)} / ${avg((r) => r.supportMissions)} gece`);
   console.log(`Ev mahallesi düştü        : ${pct(results.filter((r) => r.homeTaken).length)}`);
   console.log('\nÖlüm nedenleri (tahmini):');
   for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {

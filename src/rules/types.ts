@@ -111,10 +111,18 @@ export type MedicineChoice = 'auto' | 'none';
 
 export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' };
 
+/**
+ * Gece görevinin türü:
+ * - search: mekânı ara, ganimetle dön (varsayılan).
+ * - scout: ganimet yok; sessizce gözetle, mekânın istihbaratını ve komşu sokakları çıkar.
+ * - support: saldırı altındaki mahallenin savunmasına destek ol.
+ */
+export type NightMission = 'search' | 'scout' | 'support';
+
 export type NightTask =
   | { kind: 'sleep' }
   | { kind: 'guard' }
-  | { kind: 'scavenge'; locationId: LocationId; stance: Stance; weapon: WeaponChoice }
+  | { kind: 'scavenge'; locationId: LocationId; stance: Stance; weapon: WeaponChoice; mission?: NightMission }
   | { kind: 'raidPlayer'; targetPlayerId: string; weapon: WeaponChoice };
 
 export interface CharacterEquipment {
@@ -295,6 +303,8 @@ export interface LocationState {
   lastSeenAbundance: Abundance | null;
   lastVisitDay: number | null;
   bridgeCleared?: boolean;
+  /** Gözcü notları bu güne kadar (dahil) geçerli: aramalar daha güvenli ve verimli. */
+  intelUntil?: number;
 }
 
 export interface CraftJob {
@@ -305,6 +315,8 @@ export interface CraftJob {
 export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
+  /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
+  tag?: 'road' | 'trail' | 'scout' | 'support';
 }
 
 export interface TurnReport {

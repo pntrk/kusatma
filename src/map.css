@@ -381,6 +381,62 @@
   font-size: 0.78rem;
   color: var(--accent-2);
 }
+.front-list li {
+  display: flex;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+.front-list li .front-row {
+  flex: 1;
+  min-width: 0;
+}
+.front-support {
+  flex: none;
+  border-color: rgba(229, 83, 61, 0.55);
+  color: #ffb4a6;
+}
+
+/* Gece görev türü seçici */
+.mission-picker {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.35rem 0 0.5rem;
+}
+.mission-picker .segmented button {
+  white-space: nowrap;
+}
+.mission-hint {
+  margin: 0;
+  line-height: 1.35;
+}
+.tp-missions {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.35rem 0.35rem 0.25rem;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+.tp-missions button {
+  flex: 1;
+  font-size: 0.74rem;
+  padding: 0.3rem 0.35rem;
+}
+.tp-missions button.on {
+  border-color: var(--accent, #e5a03d);
+  color: var(--accent, #e5a03d);
+}
+.tp-mission-tag {
+  font-style: normal;
+  font-size: 0.7rem;
+  margin-left: 0.25rem;
+  opacity: 0.85;
+}
+
+/* Rapor satırlarında gece olayı işaretleri */
+.entry-tag {
+  display: inline-block;
+  margin-right: 0.3rem;
+  font-size: 0.9em;
+}
 .freq-item-text {
   display: flex;
   flex-direction: column;

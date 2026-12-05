@@ -8,6 +8,7 @@ import {
   ITEM_IDS,
   LOCATIONS,
   LOCATION_IDS,
+  canAssignMission,
   activeCharacters,
   allocateWeapons,
   buyPrice,
@@ -28,6 +29,7 @@ import {
   type FactionId,
   type GameState,
   type LocationId,
+  type NightMission,
 } from '@kusatma/rules';
 import { ARCHETYPE_PORTRAITS, HUB_IMAGES, LOCATION_IMAGES } from '../art';
 import type { Dispatch } from '../store';
@@ -279,9 +281,20 @@ export function ChurchShelter({ state, dispatch, compact = false }: { state: Gam
   );
 }
 
-function OffensiveStatus({ state, district }: { state: GameState; district: DistrictId }) {
+function OffensiveStatus({
+  state,
+  district,
+  onOpenLocation,
+}: {
+  state: GameState;
+  district: DistrictId;
+  onOpenLocation?: (id: LocationId, mission?: NightMission) => void;
+}) {
   const offs = state.offensives.filter((o) => o.target === district);
   if (offs.length === 0) return null;
+  const supportLoc = onOpenLocation
+    ? LOCATION_IDS.find((l) => LOCATIONS[l].district === district && canAssignMission(state, l, 'support'))
+    : undefined;
   return (
     <>
       {offs.map((o) => {
@@ -295,6 +308,11 @@ function OffensiveStatus({ state, district }: { state: GameState; district: Dist
               {active ? `${o.endDay - state.day + 1} gün daha yüklenecek.` : `${wait === 1 ? 'yarın' : `${wait} gün sonra`} saldıracak.`} Hakimiyet{' '}
               {state.districts[district].hold}; sıfıra düşerse mahalle el değiştirir.
             </span>
+            {supportLoc && onOpenLocation && (
+              <button type="button" className="small front-support" onClick={() => onOpenLocation(supportLoc, 'support')}>
+                ⚔ Cepheye destek gönder
+              </button>
+            )}
           </div>
         );
       })}
@@ -311,7 +329,17 @@ function OpenFullButton({ label, onClick }: { label: string; onClick?: () => voi
   );
 }
 
-function HomePanel({ state, dispatch, onOpenShelter }: { state: GameState; dispatch: Dispatch; onOpenShelter?: () => void }) {
+function HomePanel({
+  state,
+  dispatch,
+  onOpenShelter,
+  onOpenLocation,
+}: {
+  state: GameState;
+  dispatch: Dispatch;
+  onOpenShelter?: () => void;
+  onOpenLocation?: (id: LocationId, mission?: NightMission) => void;
+}) {
   const crew = activeCharacters(state);
   const food = count(state.inventory, 'canned') + count(state.inventory, 'meal') + count(state.inventory, 'vegetables') + count(state.inventory, 'rawFood');
   const water = count(state.inventory, 'cleanWater');
@@ -326,7 +354,7 @@ function HomePanel({ state, dispatch, onOpenShelter }: { state: GameState; dispa
         <img src={winter ? HUB_IMAGES.shelterWinter : HUB_IMAGES.shelter} alt="Sığınağın" />
       </div>
       <h3>Sığınağın</h3>
-      <OffensiveStatus state={state} district={HOME_DISTRICT} />
+      <OffensiveStatus state={state} district={HOME_DISTRICT} onOpenLocation={onOpenLocation} />
       {(state.raidShieldUntil ?? 0) >= state.day && (
         <div className="hp-front shield">
           <strong>🛡 Çete koruması</strong>
@@ -375,7 +403,7 @@ function DistrictPanel({
   state: GameState;
   dispatch: Dispatch;
   id: DistrictId;
-  onOpenLocation: (id: LocationId) => void;
+  onOpenLocation: (id: LocationId, mission?: NightMission) => void;
   onOpenPlace: (p: CityPlace) => void;
 }) {
   const def = DISTRICTS[id];
@@ -400,7 +428,7 @@ function DistrictPanel({
         </Chip>
         {d.fog === 'rumored' && <Chip tone="warn">Yalnızca söylenti, keşfedilmedi</Chip>}
       </div>
-      <OffensiveStatus state={state} district={id} />
+      <OffensiveStatus state={state} district={id} onOpenLocation={onOpenLocation} />
       <FactionRequestList
         state={state}
         dispatch={dispatch}
@@ -488,12 +516,13 @@ export function CityPlacePanel({
   state: GameState;
   dispatch: Dispatch;
   place: CityPlace;
-  onOpenLocation: (id: LocationId) => void;
+  onOpenLocation: (id: LocationId, mission?: NightMission) => void;
   onOpenPlace: (p: CityPlace) => void;
   onOpenShelter?: () => void;
   onOpenMarket?: () => void;
 }) {
-  if (place.kind === 'home') return <HomePanel state={state} dispatch={dispatch} onOpenShelter={onOpenShelter} />;
+  if (place.kind === 'home')
+    return <HomePanel state={state} dispatch={dispatch} onOpenShelter={onOpenShelter} onOpenLocation={onOpenLocation} />;
   if (place.kind === 'district')
     return (
       <DistrictPanel

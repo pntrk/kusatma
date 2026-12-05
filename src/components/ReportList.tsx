@@ -1,5 +1,6 @@
 import type { TurnReport } from '@kusatma/rules';
 import { StatIcon } from './icons';
+import { EntryTag } from './MissionPicker';
 import { Section } from './ui';
 
 export function ReportView({ report, compact }: { report: TurnReport; compact?: boolean }) {
@@ -18,6 +19,7 @@ export function ReportView({ report, compact }: { report: TurnReport; compact?: 
         ) : (
           report.entries.map((e, i) => (
             <p key={i} className={`entry ${e.tone}`}>
+              <EntryTag tag={e.tag} />
               {e.text}
             </p>
           ))

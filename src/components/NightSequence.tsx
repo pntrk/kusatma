@@ -1,8 +1,9 @@
 // "Geceyi başlat"tan sonra oynayan kısa gece sahnesi ve ardından gelen sabah raporu.
 // Kurallar turu anında çözer; bu bileşen yalnızca önceki ve sonraki durumu canlandırır.
-import { ARCHETYPES, LOCATIONS, count, type Character, type GameState, type Inventory } from '@kusatma/rules';
+import { ARCHETYPES, LOCATIONS, count, missionOf, type Character, type GameState, type Inventory } from '@kusatma/rules';
 import { useEffect, useRef, useState } from 'react';
 import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, LOCATION_IMAGES } from '../art';
+import { EntryTag } from './MissionPicker';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
 const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'sterileKit'] as const;
@@ -81,7 +82,15 @@ function NightScene({ before, onDone }: { before: GameState; onDone: () => void 
                     <img src={LOCATION_IMAGES[n.locationId]} alt="" />
                     <span>
                       <strong>{firstName(c)}</strong> {LOCATIONS[n.locationId].name}
-                      <em>{n.stance === 'aggressive' ? 'agresif' : 'temkinli'}</em>
+                      <em>
+                        {missionOf(n) === 'scout'
+                          ? 'gözetleme'
+                          : missionOf(n) === 'support'
+                            ? 'cephe desteği'
+                            : n.stance === 'aggressive'
+                              ? 'agresif'
+                              : 'temkinli'}
+                      </em>
                     </span>
                   </span>
                 </li>
@@ -191,6 +200,7 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
         <ol className="ns-entries">
           {(report?.entries.length ? report.entries : [{ tone: 'neutral' as const, text: 'Sessiz bir gece geçti.' }]).map((e, i) => (
             <li key={i} className={`ns-entry ${e.tone}`} style={{ animationDelay: `${600 + i * 140}ms` }}>
+              <EntryTag tag={'tag' in e ? e.tag : undefined} />
               {e.text}
             </li>
           ))}
