@@ -61,6 +61,45 @@ export const SURVIVAL = {
   },
 } as const;
 
+/** Çok katmanlı kıtlık: hava, bozulma, ısınma, kuşatmanın sıkılaşması ve kirlenen su. */
+export const SCARCITY = {
+  weather: {
+    /** Kış dışı günlerde yağmur ve kapalı hava olasılıkları (kalanı kuru). */
+    rain: 0.45,
+    overcast: 0.33,
+    /** Üç günlük bir dönemin tamamen kuru geçme olasılığı. */
+    droughtChance: 0.2,
+    /** Kıştan önceki ayazlı günler. */
+    frostLeadDays: 2,
+    /** Kış günlerinde kar olasılığı (kalanı ayaz). */
+    snowChance: 0.5,
+  },
+  rainYield: {
+    rain: [2, 3] as const,
+    /** Kapalı havada toplayıcı başına 1 birim gelme olasılığı. */
+    overcastChance: 0.5,
+    /** Karlı gecede soba yanıyorsa toplayıcı başına eriyen kar. */
+    snowmelt: 1,
+  },
+  /** Bir birimin bir gecede bozulma olasılığı. */
+  spoil: { meal: 0.15, rawFood: 0.12, vegetables: 0.08 } as Partial<Record<ItemId, number>>,
+  /** Çalışan erzak dolabı ve kış soğuğu bozulmayı yavaşlatır. */
+  coolerSpoilMult: 0.25,
+  winterSpoilMult: 0.5,
+  heat: {
+    /** Gecelik odun ihtiyacı: taban + her N kişi için 1. */
+    base: 1,
+    perPeople: 3,
+    partialHealthLoss: 2,
+    partialMoraleLoss: 3,
+    partialColdRiskMult: 0.4,
+    frostMoraleLoss: 2,
+  },
+  /** Kuşatma uzadıkça şehirde yiyecek daha zor yenilenir. */
+  siege: { foodRegenDecayPerDay: 0.012, minFoodRegenMult: 0.4 },
+  taint: { days: 3, illnessMult: 2 },
+} as const;
+
 export const LEVEL_XP = [0, 35, 90, 170, 270, 400, 560, 760];
 
 export const CATEGORY_NAMES: Record<ItemCategory, string> = {
@@ -164,7 +203,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   heater: {
     id: 'heater',
     name: 'Soba',
-    description: 'Kış günlerinde gece 2 odun yakarak sığınağı sıcak tutar ve hipotermiyi önler.',
+    description: 'Kış gecelerinde kalabalığa göre 2–3 odun yakarak sığınağı sıcak tutar ve hipotermiyi önler. Odun azsa yarım güçte yanar.',
     max: 1,
     room: 'dorm',
   },
@@ -235,7 +274,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   cooler: {
     id: 'cooler',
     name: 'Yalıtımlı Erzak Dolabı',
-    description: 'Tasarım Ev Aleti: Gıdaların bozulmasını önler; pişirilen tüm yemeklerin doyuruculuk değerini +%25 artırır.',
+    description: 'Tasarım Ev Aleti: Enerji varken pişmiş yemek, çiğ yiyecek ve sebzenin bozulmasını dörtte bire indirir; yemeklerin doyuruculuğunu +%25 artırır.',
     max: 1,
     room: 'kitchen',
     powerDelta: -4,

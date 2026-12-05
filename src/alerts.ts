@@ -9,7 +9,13 @@ import {
   SURVIVAL,
   activeCharacters,
   count,
+  coolerRunning,
+  expectedSpoilage,
+  heatNeed,
   isWinter,
+  waterTainted,
+  weatherOn,
+  WEATHER_LABELS,
   simulateNightDefense,
   strategicResourceRates,
   type GameState,
@@ -61,8 +67,16 @@ export function computeAlerts(state: GameState): Alert[] {
   const water = count(state.inventory, 'cleanWater');
   const dirty = count(state.inventory, 'dirtyWater');
   const thirsty = crew.filter((c) => c.thirst >= SURVIVAL.thirst.moderate).length;
+  const tainted = waterTainted(state);
   if (water === 0 && dirty === 0) {
     alerts.push({ id: 'water', tone: 'bad', text: 'Hiç su kalmadı.', screen: 'city' });
+  } else if (water === 0 && tainted) {
+    alerts.push({
+      id: 'water',
+      tone: 'bad',
+      text: 'Su kaynakları kirlendi ve temiz su yok; kirli su iki kat hastalık yapar.',
+      screen: 'workshop',
+    });
   } else if (water === 0) {
     alerts.push({
       id: 'water',
@@ -74,14 +88,42 @@ export function computeAlerts(state: GameState): Alert[] {
     alerts.push({ id: 'water', tone: 'warn', text: 'Temiz su azalıyor.', screen: 'workshop' });
   }
 
+  // Yarın kuru ya da ayazsa ve su azsa önceden haber ver
+  const collectors = state.structures.rainCollector ?? 0;
+  const tomorrow = weatherOn(state, state.day + 1);
+  if (collectors > 0 && water + dirty < crew.length * 2 && (tomorrow === 'dry' || tomorrow === 'frost')) {
+    alerts.push({
+      id: 'weather',
+      tone: 'info',
+      text: `Yarın ${WEATHER_LABELS[tomorrow].toLocaleLowerCase('tr')}: yağmur toplayıcı su getirmeyecek.`,
+      screen: 'city',
+    });
+  }
+
+  const spoil = expectedSpoilage(state);
+  if (spoil >= 1 && !coolerRunning(state)) {
+    alerts.push({
+      id: 'spoil',
+      tone: 'info',
+      text: `Bu gece yaklaşık ${Math.round(spoil)} yiyecek bozulabilir; erzak dolabı bozulmayı yavaşlatır.`,
+      screen: 'workshop',
+    });
+  }
+
   const daysToWinter = state.winterStart - state.day;
   const hasHeater = (state.structures.heater ?? 0) > 0;
   const wood = count(state.inventory, 'wood');
-  if (winter && (!hasHeater || wood < 2)) {
+  const need = heatNeed(crew.length);
+  if (winter && (!hasHeater || wood < need)) {
+    const half = hasHeater && wood > 0 && wood * 2 >= need;
     alerts.push({
       id: 'cold',
-      tone: 'bad',
-      text: hasHeater ? 'Soba için odun yok; bu gece donacaksınız.' : 'Soba yok; kış herkesi hasta ediyor.',
+      tone: half ? 'warn' : 'bad',
+      text: !hasHeater
+        ? 'Soba yok; kış herkesi hasta ediyor.'
+        : half
+          ? `Odun az (${wood}/${need}); soba bu gece yarım güçte yanacak.`
+          : `Soba için ${need} odun gerekiyor, ${wood} var; bu gece donacaksınız.`,
       screen: 'workshop',
     });
   } else if (!winter && daysToWinter > 0 && daysToWinter <= 5 && !hasHeater) {

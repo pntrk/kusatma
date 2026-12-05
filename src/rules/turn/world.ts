@@ -1,4 +1,4 @@
-import { ITEMS, LOCATIONS, SURVIVAL } from '../content';
+import { ITEMS, LOCATIONS, SCARCITY, SURVIVAL } from '../content';
 import { computeAbundance, hasActiveArchetype } from '../helpers';
 import { clamp, generateTraderStock } from '../internal';
 import type { CityEvent, ItemId } from '../types';
@@ -11,11 +11,16 @@ export function worldPhase(ctx: TurnContext): void {
   let { powerStorage } = ctx;
 
   // 7. BÖLGE YENİLENMESİ, DİNAMİK ŞEHİR OLAYLARI VE TÜCCAR
+  // Kuşatma uzadıkça yiyecek daha zor yenilenir
+  const siegeFoodMult = Math.max(
+    SCARCITY.siege.minFoodRegenMult,
+    1 - SCARCITY.siege.foodRegenDecayPerDay * day,
+  );
   for (const loc of locations) {
     const def = LOCATIONS[loc.id];
     for (const [k, maxQty] of Object.entries(def.stock) as [ItemId, number][]) {
       const cur = loc.stock[k] ?? 0;
-      const regenChance = ITEMS[k].category === 'food' ? SURVIVAL.regen.food : SURVIVAL.regen.other;
+      const regenChance = ITEMS[k].category === 'food' ? SURVIVAL.regen.food * siegeFoodMult : SURVIVAL.regen.other;
       if (cur < maxQty && rng.chance(regenChance)) {
         loc.stock[k] = cur + 1;
       }
@@ -31,7 +36,7 @@ export function worldPhase(ctx: TurnContext): void {
     .filter((e) => e.daysRemaining > 0);
 
   if (nextEvents.length === 0 && rng.chance(0.45)) {
-    const eventRoll = rng.int(1, 4);
+    const eventRoll = rng.int(1, 5);
     if (eventRoll === 1) {
       const targetLoc = rng.pick(['supermarket', 'checkpoint', 'hospital'] as const);
       const locObj = locations.find((l) => l.id === targetLoc);
@@ -75,6 +80,19 @@ export function worldPhase(ctx: TurnContext): void {
       entries.push({
         tone: 'bad',
         text: 'Şehir Haberi: Mahallelerde ateşli salgın hastalık başladı. Önümüzdeki 2 gün enfeksiyon riski yüksek.',
+      });
+    } else if (eventRoll === 5) {
+      nextEvents.push({
+        id: `ev_taint_${day}`,
+        kind: 'waterTaint',
+        title: 'Kirlenen Su Kaynakları',
+        description:
+          'Bombardımanın külü ve sızan yakıt yağmur sularına ve kuyulara karıştı. Kirli su içmek iki kat tehlikeli; filtre ya da kazan şart.',
+        daysRemaining: SCARCITY.taint.days,
+      });
+      entries.push({
+        tone: 'bad',
+        text: `Şehir Haberi: Kuyular ve yağmur suyu kül ve yakıtla kirlendi. ${SCARCITY.taint.days} gün boyunca kirli su iki kat hastalık yapar.`,
       });
     } else {
       nextEvents.push({

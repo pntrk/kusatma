@@ -1,18 +1,48 @@
+import { SCARCITY } from '../content';
 import { count } from '../helpers';
+import { heatNeed, weatherOn } from '../scarcity';
 import { addItem, removeItem } from '../internal';
 import type { TurnContext } from './context';
 
 /** 3. Pasif üretim: yağmur toplayıcı, damıtma kazanı, bahçe. */
 export function passiveProductionPhase(ctx: TurnContext): void {
-  const { rng, entries, inv, structures } = ctx;
+  const { rng, day, prevState, entries, inv, structures } = ctx;
   const { powerStorage, gardenersWorking } = ctx;
 
   // 3. PASİF ÜRETİM (Yağmur Toplayıcı, Buharlı Damıtma Kazanı & Sebze Bahçesi)
   const collectors = structures.rainCollector ?? 0;
   if (collectors > 0) {
-    const collected = collectors * rng.int(1, 2);
-    addItem(inv, 'dirtyWater', collected);
-    entries.push({ tone: 'neutral', text: `Yağmur toplayıcı gece boyunca ${collected} birim kirli su biriktirdi.` });
+    const weather = weatherOn(prevState, day);
+    const crew = ctx.active().length;
+    const heaterLit = (structures.heater ?? 0) > 0 && count(inv, 'wood') >= heatNeed(crew);
+    let collected = 0;
+    if (weather === 'rain') {
+      for (let i = 0; i < collectors; i++) collected += rng.int(SCARCITY.rainYield.rain[0], SCARCITY.rainYield.rain[1]);
+    } else if (weather === 'overcast') {
+      for (let i = 0; i < collectors; i++) if (rng.chance(SCARCITY.rainYield.overcastChance)) collected += 1;
+    } else if (weather === 'snow' && heaterLit) {
+      collected = collectors * SCARCITY.rainYield.snowmelt;
+    }
+    if (collected > 0) {
+      addItem(inv, 'dirtyWater', collected);
+      entries.push({
+        tone: 'neutral',
+        text:
+          weather === 'snow'
+            ? `Sobanın yanında eritilen kar ${collected} birim kirli su verdi.`
+            : `Yağmur toplayıcı gece boyunca ${collected} birim kirli su biriktirdi.`,
+      });
+    } else {
+      entries.push({
+        tone: 'neutral',
+        text:
+          weather === 'frost'
+            ? 'Ayazda yağmur toplayıcının ağzı buz tuttu; bu gece su gelmedi.'
+            : weather === 'snow'
+              ? 'Toplayıcıya kar birikti ama eritecek ateş yoktu.'
+              : 'Kuru bir gece: yağmur toplayıcı boş kaldı.',
+      });
+    }
   }
   if ((structures.distiller ?? 0) > 0) {
     const dirtyHave = count(inv, 'dirtyWater');

@@ -1,5 +1,5 @@
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
-import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, NIGHT_MISSIONS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, NIGHT_MISSIONS, RECIPES_BY_ID, SCARCITY, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -596,7 +596,10 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
 
   const winter = isWinter(state);
   const wood = count(state.inventory, 'wood');
-  const woodNightlyUse = winter && (state.structures.heater ?? 0) > 0 ? 2 : 0;
+  const woodNightlyUse =
+    winter && (state.structures.heater ?? 0) > 0
+      ? SCARCITY.heat.base + Math.ceil(Math.max(1, active.length) / SCARCITY.heat.perPeople)
+      : 0;
 
   const pBal = dailyPowerBalance(state);
   const daysUntilWinter = Math.max(0, state.winterStart - state.day);

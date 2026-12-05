@@ -1,4 +1,6 @@
+import { SCARCITY } from '../content';
 import { count, isWinter } from '../helpers';
+import { heatNeed, weatherOn } from '../scarcity';
 import { clamp, removeItem } from '../internal';
 import type { TurnContext } from './context';
 
@@ -8,13 +10,30 @@ export function winterPhase(ctx: TurnContext): void {
   const { hasEpidemicEvent } = ctx;
 
   // 5. KIŞ SOĞUĞU VE SALGIN ETKİSİ
-  if (isWinter(prevState)) {
-    const hasHeater = (structures.heater ?? 0) > 0;
-    if (hasHeater && count(inv, 'wood') >= 2) {
-      removeItem(inv, 'wood', 2);
-      entries.push({ tone: 'neutral', text: 'Kış gecesinde soba 2 odun yakarak bodrumu ısıttı.' });
+  const crew = active();
+  const hasHeater = (structures.heater ?? 0) > 0;
+  if (isWinter(prevState) && crew.length > 0) {
+    const need = heatNeed(crew.length);
+    const wood = count(inv, 'wood');
+    if (hasHeater && wood >= need) {
+      removeItem(inv, 'wood', need);
+      entries.push({ tone: 'neutral', text: `Kış gecesinde soba ${need} odun yakarak bodrumu ısıttı.` });
+    } else if (hasHeater && wood > 0 && wood * 2 >= need) {
+      // Yarım güç: odun yetmedi ama soba tamamen sönmedi
+      removeItem(inv, 'wood', wood);
+      const H = SCARCITY.heat;
+      for (const c of crew) {
+        const coldRisk = (c.traits.includes('asthma') || c.archetype === 'retiree' ? 0.45 : 0.26) * H.partialColdRiskMult;
+        c.morale = clamp(c.morale - H.partialMoraleLoss);
+        c.health = clamp(c.health - H.partialHealthLoss);
+        if (rng.chance(coldRisk)) c.illness = Math.max(c.illness, 1) as 0 | 1 | 2;
+      }
+      entries.push({
+        tone: 'bad',
+        text: `Odun yetmedi (${wood}/${need}); soba yarım güçte yandı ve herkes titreyerek uyudu.`,
+      });
     } else {
-      for (const c of active()) {
+      for (const c of crew) {
         const coldRisk = c.traits.includes('asthma') || c.archetype === 'retiree' ? 0.45 : 0.26;
         c.morale = clamp(c.morale - 6);
         c.health = clamp(c.health - 5);
@@ -29,6 +48,15 @@ export function winterPhase(ctx: TurnContext): void {
           ? 'Odun yetmediği için soba söndü; dondurucu soğuk sığınaktakileri sarstı.'
           : 'Soba olmadığı için bodrum buz kesti; soğuk herkesi hasta ediyor.',
       });
+    }
+  } else if (weatherOn(prevState, prevState.day) === 'frost' && crew.length > 0) {
+    // Kış öncesi ayaz: soba varsa 1 odunla geçiştirilir
+    if (hasHeater && count(inv, 'wood') >= 1) {
+      removeItem(inv, 'wood', 1);
+      entries.push({ tone: 'neutral', text: 'Ayaz bastırdı; soba 1 odunla geceyi ılık tuttu.' });
+    } else {
+      for (const c of crew) c.morale = clamp(c.morale - SCARCITY.heat.frostMoraleLoss);
+      entries.push({ tone: 'bad', text: 'Kış öncesi ayaz bastırdı; ısınamayan sığınakta kimse gözünü kırpmadı.' });
     }
   }
 
