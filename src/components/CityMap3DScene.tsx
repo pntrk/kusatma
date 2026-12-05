@@ -31,7 +31,10 @@ import {
   controllerColor,
   controllerShort,
 } from '../territoryUi';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { SceneCanvas } from '../scene/SceneCanvas';
+import { cityInput, citySceneSpec, patrolEdges } from '../scene/cityScene';
+import { useMotion } from '../scene/motion';
 import {
   ARCHETYPE_PORTRAITS,
   HUB_IMAGES,
@@ -128,8 +131,11 @@ export function CityMap3DScene({
   const [showHubs, setShowHubs] = useState(true);
 
   const winter = isWinter(state);
-  const reduceMotion =
-    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const motion = useMotion();
+  const reduceMotion = motion === 'off';
+  const sceneKey = JSON.stringify(cityInput(state, previous));
+  const sceneSpec = useMemo(() => citySceneSpec(JSON.parse(sceneKey)), [sceneKey]);
+  const patrols = motion === 'full' ? patrolEdges(state, ROUTES) : [];
   const active = activeCharacters(state);
   const scouts = active.filter((c) => c.orders.night.kind === 'scavenge' && !isBroken(c));
   const convoyLoc = state.cityEvents.find((e) => e.kind === 'convoy')?.targetLocation;
@@ -200,15 +206,18 @@ export function CityMap3DScene({
             transform: MAP_ZOOM_PRESETS[camMode].transform,
           }}
         >
-          {/* Real Hand-Drawn Isometric City Map Artwork */}
-          <img
-            className="city-2d-map-img"
-            src={SCENE_ILLUSTRATIONS.cityTacticalMap}
-            alt="Kuşatma altındaki şehir el çizimi haritası"
-            draggable={false}
-          />
+          {/* Arka plan katmanı: harita çizimi ve canlı sahne (yangın, duman, nehir, projektör, çatışma) */}
+          <div className="city-2d-art">
+            <img
+              className="city-2d-map-img"
+              src={SCENE_ILLUSTRATIONS.cityTacticalMap}
+              alt="Kuşatma altındaki şehir el çizimi haritası"
+              draggable={false}
+            />
 
-          {winter && <div className="city-2d-winter-tint" />}
+            {winter && <div className="city-2d-winter-tint" />}
+            <SceneCanvas spec={sceneSpec} />
+          </div>
 
           {/* SVG Tactical Cartography Overlay: Hand-Drawn Ink Routes & River Crossing Lines */}
           <svg
@@ -245,6 +254,27 @@ export function CityMap3DScene({
                   strokeDasharray={known ? '6 6' : '2 7'}
                   filter="url(#inkGlow)"
                 />
+              );
+            })}
+
+            {/* Devriyeler: aynı fraksiyonun tuttuğu komşu mahalleler arasında gidip gelen noktalar */}
+            {patrols.map((edge, i) => {
+              const d = edgePath(edge, edge.a);
+              const color = controllerColor(state.districts[edge.a].controller);
+              return (
+                <g key={`patrol_${edge.a}_${edge.b}`} className="city-patrol" aria-hidden="true">
+                  <circle r="4.2" fill={color} stroke="#14161a" strokeWidth="1.6">
+                    <animateMotion
+                      dur={`${11 + i * 1.7}s`}
+                      begin={`${-i * 2.3}s`}
+                      repeatCount="indefinite"
+                      path={d}
+                      keyPoints="0;1;0"
+                      keyTimes="0;0.5;1"
+                      calcMode="linear"
+                    />
+                  </circle>
+                </g>
               );
             })}
 

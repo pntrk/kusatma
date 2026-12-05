@@ -63,14 +63,21 @@ export function SceneCanvas({
       dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1) * (motion === 'reduced' ? 0.8 : 1);
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
+      sim.setViewport(width, height);
     };
     resize();
 
     let raf = 0;
     let last = 0;
     let visible = true;
+    // Azaltılmış harekette yaklaşık 30 kare/sn: pil ve işlemci dostu
+    const minFrameMs = motion === 'reduced' ? 30 : 0;
     const frame = (now: number) => {
       raf = 0;
+      if (minFrameMs && last && now - last < minFrameMs) {
+        schedule();
+        return;
+      }
       const dt = last ? (now - last) / 1000 : 0;
       last = now;
       sim.step(dt);

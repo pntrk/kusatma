@@ -12,9 +12,17 @@ export interface Rect {
 
 export type Rgb = readonly [number, number, number];
 
-export interface LightSpec {
+/**
+ * stage: true ise x ve y, görselin değil sahnenin (görünen kutunun) 0..1 oranıdır.
+ * Arayüz öğeleriyle (harita çapaları) hizalı efektler için; çözümleme görüntü boyutuna göre yapılır.
+ */
+export interface Anchor {
   x: number;
   y: number;
+  stage?: boolean;
+}
+
+export interface LightSpec extends Anchor {
   /** Işık havuzunun yarıçapı (görsel pikseli). */
   radius: number;
   color: Rgb;
@@ -26,9 +34,7 @@ export interface LightSpec {
   swing?: boolean;
 }
 
-export interface SmokeSpec {
-  x: number;
-  y: number;
+export interface SmokeSpec extends Anchor {
   /** Saniyede çıkan duman topağı. */
   rate: number;
   size: number;
@@ -40,9 +46,7 @@ export interface SmokeSpec {
   alpha: number;
 }
 
-export interface EmberSpec {
-  x: number;
-  y: number;
+export interface EmberSpec extends Anchor {
   rate: number;
   spread: number;
   rise: number;
@@ -52,6 +56,32 @@ export interface EmberSpec {
 export interface DustSpec {
   rect: Rect;
   count: number;
+  /** Varsayılan sıcak toz rengi; nehir parıltısı için soğuk renk. */
+  color?: Rgb;
+  /** Parıltı boyutu (görsel pikseli, varsayılan 3.2). */
+  size?: number;
+}
+
+/** Dönen projektör ışığı. */
+export interface BeamSpec extends Anchor {
+  length: number;
+  /** Işık konisinin açısı (radyan). */
+  spread: number;
+  /** Ortadaki yön (radyan, 0 = sağ, -π/2 = yukarı). */
+  angle: number;
+  /** Sağa sola tarama genliği (radyan). */
+  sweep: number;
+  /** Tarama hızı (radyan/sn). */
+  speed: number;
+  color: Rgb;
+  alpha: number;
+}
+
+/** Çatışma: kısa patlamalar, iz mermileri ve duman. */
+export interface BattleSpec extends Anchor {
+  radius: number;
+  /** 0..1 */
+  intensity: number;
 }
 
 export type Precipitation = 'rain' | 'snow' | 'none';
@@ -98,6 +128,10 @@ export interface SceneSpec {
   sky: Rect;
   /** 0..1 gökte sürüklenen bulut ve is örtüsü. */
   clouds: number;
+  /** Bulut tonu: gökte açık gri (varsayılan), haritada koyu bulut gölgesi. */
+  cloudTone?: number;
+  beams?: BeamSpec[];
+  battles?: BattleSpec[];
 }
 
 export type SceneLevel = 'full' | 'reduced';
@@ -194,6 +228,15 @@ export interface Flare {
   sway: number;
 }
 
+export interface Tracer {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  age: number;
+  life: number;
+}
+
 export interface LightState {
   dip: number;
   phase: [number, number, number];
@@ -237,6 +280,28 @@ export function coverTransform(
   };
 }
 
+function resolveAnchor<T extends Anchor>(a: T, w: number, h: number, base: number, aspect: number): T {
+  if (!a.stage) return a;
+  const m = coverTransform(w, h, base, aspect);
+  return { ...a, x: (a.x * w - m.offX) / m.scale, y: (a.y * h - m.offY) / m.scale, stage: false };
+}
+
+/** Sahne oranıyla verilen çapaları, verilen görüntü boyutu için görsel pikseline çevirir. */
+export function resolveSpec(spec: SceneSpec, width?: number, height?: number): SceneSpec {
+  const base = spec.baseWidth;
+  const w = width && width > 0 ? width : base;
+  const h = height && height > 0 ? height : base / spec.aspect;
+  const r = <T extends Anchor>(a: T) => resolveAnchor(a, w, h, base, spec.aspect);
+  return {
+    ...spec,
+    lights: spec.lights.map(r),
+    smoke: spec.smoke.map(r),
+    embers: spec.embers.map(r),
+    beams: spec.beams?.map(r),
+    battles: spec.battles?.map(r),
+  };
+}
+
 /** Lambanın o anki parlaklık çarpanı (yaklaşık 0.5..1.15). */
 export function flickerValue(light: Pick<LightSpec, 'flicker'>, st: LightState, t: number): number {
   const [a, b, c] = st.phase;
@@ -259,6 +324,7 @@ export class SceneSim {
   birds: Bird[] = [];
   flares: Flare[] = [];
   clouds: Cloud[] = [];
+  tracers: Tracer[] = [];
   lightStates: LightState[] = [];
   /** Sarsıntıdan sonra lambaların sallanma genliği (0..1). */
   swing = 0;
@@ -267,6 +333,9 @@ export class SceneSim {
   onShake: ((strength: number) => void) | null = null;
   private smokeAcc: number[] = [];
   private emberAcc: number[] = [];
+  private battleAcc: number[] = [];
+  private raw: SceneSpec;
+  private viewport: { w: number; h: number } | null = null;
   private ashAcc = 0;
   private nextShell = 0;
   private nextFlash = 0;
@@ -275,7 +344,8 @@ export class SceneSim {
   private pending: PendingImpact[] = [];
 
   constructor(spec: SceneSpec, level: SceneLevel = 'full', rng: () => number = Math.random) {
-    this.spec = spec;
+    this.raw = spec;
+    this.spec = resolveSpec(spec);
     this.level = level;
     this.rng = rng;
     this.nextShell = this.shellDelay() * 0.5;
@@ -293,7 +363,16 @@ export class SceneSim {
     return a + (b - a) * this.rng();
   }
 
-  setSpec(spec: SceneSpec, level: SceneLevel = this.level): void {
+  /** Görünen kutu boyutu: sahne oranlı çapalar buna göre görsel pikseline çevrilir. */
+  setViewport(w: number, h: number): void {
+    if (this.viewport && this.viewport.w === w && this.viewport.h === h) return;
+    this.viewport = { w, h };
+    this.spec = resolveSpec(this.raw, w, h);
+  }
+
+  setSpec(rawSpec: SceneSpec, level: SceneLevel = this.level): void {
+    this.raw = rawSpec;
+    const spec = resolveSpec(rawSpec, this.viewport?.w, this.viewport?.h);
     this.spec = spec;
     this.level = level;
     const d = LEVEL_DENSITY[level];
@@ -319,6 +398,7 @@ export class SceneSim {
     this.lightStates.length = spec.lights.length;
     this.smokeAcc.length = spec.smoke.length;
     this.emberAcc.length = spec.embers.length;
+    this.battleAcc.length = spec.battles?.length ?? 0;
   }
 
   private resize<T>(arr: T[], n: number, make: () => T): void {
@@ -363,7 +443,7 @@ export class SceneSim {
       r,
       v: dir * this.rand(5, 13) * (0.6 + Math.abs(this.spec.weather.wind)),
       alpha: this.rand(0.1, 0.2),
-      tone: this.rand(54, 92),
+      tone: (this.spec.cloudTone ?? 72) + this.rand(-18, 18),
     };
   }
 
@@ -635,6 +715,48 @@ export class SceneSim {
     this.swing = Math.max(0, this.swing - dt * 0.45);
     this.glare = Math.max(0, this.glare - dt * 0.5);
 
+    // Çatışmalar: kısa patlamalar, iz mermileri, duman
+    (spec.battles ?? []).forEach((b, i) => {
+      const acc = (this.battleAcc[i] ?? this.rng()) + b.intensity * 2.2 * dt * (full ? 1 : 0.5);
+      let n = Math.floor(acc);
+      this.battleAcc[i] = acc - n;
+      while (n-- > 0) {
+        const ang = this.rand(0, Math.PI * 2);
+        const dist = this.rand(0, b.radius);
+        const x = b.x + Math.cos(ang) * dist;
+        const y = b.y + Math.sin(ang) * dist * 0.6;
+        if (this.rng() < 0.55) {
+          // iz mermisi
+          const a2 = this.rand(0, Math.PI * 2);
+          const len = this.rand(b.radius * 0.4, b.radius * 1.1);
+          this.tracers.push({
+            x0: x,
+            y0: y,
+            x1: x + Math.cos(a2) * len,
+            y1: y + Math.sin(a2) * len * 0.6,
+            age: 0,
+            life: this.rand(0.18, 0.32),
+          });
+        } else {
+          this.flashes.push({ x, y, age: 0, life: 0.45, size: this.rand(26, 48), strength: 0.7 });
+          this.puffs.push({
+            x,
+            y,
+            vx: this.rand(-5, 5) + w.wind * 8,
+            vy: -this.rand(8, 18),
+            r0: this.rand(6, 10),
+            growth: this.rand(5, 9),
+            age: 0,
+            life: this.rand(3, 5),
+            tone: this.rand(30, 50),
+            alpha: 0.4,
+          });
+        }
+      }
+    });
+    for (const tr of this.tracers) tr.age += dt;
+    this.tracers = this.tracers.filter((tr) => tr.age < tr.life);
+
     // Bombardıman
     if (spec.shelling) {
       if (t >= this.nextShell) {
@@ -724,6 +846,8 @@ export class SceneSim {
 // ----- Çizim -----
 
 type Sprite = HTMLCanvasElement;
+
+const WARM_DUST: Rgb = [255, 222, 170];
 
 const spriteCache = new Map<string, Sprite>();
 
@@ -894,6 +1018,43 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: SceneSim): void {
 
   // Işıklar, korlar ve toz zerreleri (eklemeli)
   ctx.globalCompositeOperation = 'lighter';
+  for (const b of spec.beams ?? []) {
+    const ang = b.angle + Math.sin(t * b.speed) * b.sweep;
+    const half = b.spread / 2;
+    const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.length);
+    grad.addColorStop(0, `rgba(${b.color[0]}, ${b.color[1]}, ${b.color[2]}, ${b.alpha})`);
+    grad.addColorStop(0.6, `rgba(${b.color[0]}, ${b.color[1]}, ${b.color[2]}, ${(b.alpha * 0.35).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${b.color[0]}, ${b.color[1]}, ${b.color[2]}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.arc(b.x, b.y, b.length, ang - half, ang + half);
+    ctx.closePath();
+    ctx.fill();
+    // Işığın yere düştüğü yer ve lamba
+    const ex = b.x + Math.cos(ang) * b.length * 0.82;
+    const ey = b.y + Math.sin(ang) * b.length * 0.82;
+    ctx.globalAlpha = Math.min(1, b.alpha * 1.5);
+    ctx.drawImage(glowSprite(b.color[0], b.color[1], b.color[2]), ex - 34, ey - 20, 68, 40);
+    ctx.globalAlpha = Math.min(1, b.alpha * 3);
+    ctx.drawImage(glowSprite(255, 255, 255), b.x - 7, b.y - 7, 14, 14);
+    ctx.globalAlpha = 1;
+  }
+  if (sim.tracers.length) {
+    ctx.strokeStyle = 'rgba(255, 214, 140, 0.9)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (const tr of sim.tracers) {
+      const k = tr.age / tr.life;
+      const hx = tr.x0 + (tr.x1 - tr.x0) * k;
+      const hy = tr.y0 + (tr.y1 - tr.y0) * k;
+      const tx = tr.x0 + (tr.x1 - tr.x0) * Math.max(0, k - 0.35);
+      const ty = tr.y0 + (tr.y1 - tr.y0) * Math.max(0, k - 0.35);
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(hx, hy);
+    }
+    ctx.stroke();
+  }
   spec.lights.forEach((l, i) => {
     const st = sim.lightStates[i];
     if (!st || l.power <= 0) return;
@@ -917,8 +1078,11 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: SceneSim): void {
   for (const m of sim.motes) {
     const a = 0.18 + 0.22 * Math.sin(t * 1.3 + m.phase);
     if (a <= 0.02) continue;
+    const ds = spec.dust[m.rect];
+    const c = ds?.color ?? WARM_DUST;
+    const size = ds?.size ?? 3.2;
     ctx.globalAlpha = a;
-    ctx.drawImage(glowSprite(255, 222, 170), m.x - 1.6, m.y - 1.6, 3.2, 3.2);
+    ctx.drawImage(glowSprite(c[0], c[1], c[2]), m.x - size / 2, m.y - size / 2, size, size);
   }
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
