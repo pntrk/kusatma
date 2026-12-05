@@ -1,0 +1,119 @@
+import { allocateWeapons } from '../helpers';
+import { Rng } from '../rng';
+import type {
+  Character,
+  CharacterRelationship,
+  CityEvent,
+  CraftJob,
+  EquipmentDurability,
+  GameState,
+  Inventory,
+  LocationState,
+  PendingDilemma,
+  ReportEntry,
+  StructureId,
+  TraderState,
+  WeaponAllocation,
+} from '../types';
+
+/**
+ * Bir turun çözümü sırasında aşamalar arasında paylaşılan değişebilir durum.
+ * resolveTurn bunu önceki durumun kopyalarıyla kurar; prevState hiçbir zaman değiştirilmez.
+ */
+export interface TurnContext {
+  readonly prevState: GameState;
+  readonly rng: Rng;
+  readonly day: number;
+  readonly entries: ReportEntry[];
+  readonly inv: Inventory;
+  readonly durability: EquipmentDurability;
+  readonly structures: Partial<Record<StructureId, number>>;
+  readonly characters: Character[];
+  readonly locations: LocationState[];
+  /** Şu an aktif (ölmemiş, ayrılmamış) karakterler. */
+  readonly active: () => Character[];
+  /** XP ekler; grupta öğrenci varsa %25 bonus uygular. */
+  readonly xpGain: (base: number) => void;
+
+  xp: number;
+  moralRecord: number;
+  helped: number;
+  moralDeltaToday: number;
+  powerStorage: number;
+  craftQueue: CraftJob[];
+
+  // Gündüz aşamasında hesaplanıp sonraki aşamalarda kullanılanlar
+  workPoints: number;
+  doctorsTreating: number;
+  gardenersWorking: number;
+  radioOperators: number;
+
+  // Gece aşaması
+  alloc: WeaponAllocation;
+  triggeredDilemma: PendingDilemma | null;
+  activeEvents: CityEvent[];
+  hasSniperEvent: boolean;
+  hasEpidemicEvent: boolean;
+
+  // İhtiyaçlar ve dünya aşamaları
+  relationships: CharacterRelationship[];
+  nextEvents: CityEvent[];
+  nextDay: number;
+  trader: TraderState;
+}
+
+export function createTurnContext(prevState: GameState): TurnContext {
+  const characters: Character[] = prevState.characters.map((c) => ({
+    ...c,
+    traits: [...c.traits],
+    equipment: { ...c.equipment },
+    orders: {
+      ...c.orders,
+      day: { ...c.orders.day },
+      night: { ...c.orders.night },
+    },
+  }));
+
+  const activeEvents = prevState.cityEvents ?? [];
+
+  const ctx: TurnContext = {
+    prevState,
+    rng: new Rng(prevState.rngState),
+    day: prevState.day,
+    entries: [],
+    inv: { ...prevState.inventory },
+    durability: { ...prevState.durability },
+    structures: { ...prevState.structures },
+    characters,
+    locations: prevState.locations.map((l) => ({ ...l, stock: { ...l.stock } })),
+    active: () => characters.filter((c) => c.status === 'active'),
+    xpGain: (base: number) => {
+      const hasStudent = ctx.active().some((c) => c.archetype === 'student');
+      ctx.xp += hasStudent ? Math.ceil(base * 1.25) : base;
+    },
+
+    xp: prevState.xp,
+    moralRecord: prevState.moralRecord,
+    helped: prevState.helped,
+    moralDeltaToday: 0,
+    powerStorage: prevState.powerStorage,
+    craftQueue: prevState.craftQueue.map((j) => ({ ...j })),
+
+    workPoints: 0,
+    doctorsTreating: 0,
+    gardenersWorking: 0,
+    radioOperators: 0,
+
+    alloc: allocateWeapons(prevState),
+    triggeredDilemma: prevState.pendingDilemma,
+    activeEvents,
+    hasSniperEvent: activeEvents.some((e) => e.kind === 'sniperCurfew'),
+    hasEpidemicEvent: activeEvents.some((e) => e.kind === 'epidemic'),
+
+    relationships: prevState.relationships ?? [],
+    nextEvents: [],
+    nextDay: prevState.day + 1,
+    trader: prevState.trader,
+  };
+  return ctx;
+}

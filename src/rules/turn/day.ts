@@ -1,0 +1,108 @@
+import { ITEMS, RECIPES_BY_ID, STRUCTURES } from '../content';
+import { computeAbundance, isBroken } from '../helpers';
+import { clamp, addItem } from '../internal';
+import type { TurnContext } from './context';
+
+/** 1a. Gündüz işleri: üretim, tedavi, bahçe, telsiz, dinlenme. */
+export function dayTasksPhase(ctx: TurnContext): void {
+  const { entries, inv, structures, locations, active, xpGain } = ctx;
+  const { powerStorage } = ctx;
+
+  // 1. GÜNDÜZ İŞLERİ (Üretim, Tedavi, Bahçe, Telsiz, Dinlenme)
+  let workPoints = 0;
+  let doctorsTreating = 0;
+  let gardenersWorking = 0;
+  let radioOperators = 0;
+
+  for (const c of active()) {
+    if (isBroken(c)) continue;
+    if (c.orders.day.kind === 'craft') {
+      const pts = 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0);
+      workPoints += Math.max(1, pts);
+      c.fatigue = clamp(c.fatigue + 10);
+    } else if (c.orders.day.kind === 'treat') {
+      doctorsTreating += c.archetype === 'doctor' ? 2 : 1;
+      c.fatigue = clamp(c.fatigue + 6);
+    } else if (c.orders.day.kind === 'garden') {
+      gardenersWorking += c.archetype === 'retiree' || c.archetype === 'cook' ? 2 : 1;
+      c.fatigue = clamp(c.fatigue + 8);
+    } else if (c.orders.day.kind === 'radio') {
+      radioOperators += c.archetype === 'journalist' || c.archetype === 'engineer' ? 2 : 1;
+      c.fatigue = clamp(c.fatigue + 5);
+    } else {
+      c.fatigue = clamp(c.fatigue - 16);
+      c.health = clamp(c.health + 3);
+    }
+  }
+
+  if (gardenersWorking > 0 && (structures.garden ?? 0) > 0) {
+    const harvest = Math.min(3, gardenersWorking + (structures.garden ?? 1));
+    addItem(inv, 'vegetables', harvest);
+    entries.push({ tone: 'good', text: `Sebze bahçesinde yapılan bakımla ${harvest} adet Taze Sebze hasat edildi.` });
+    xpGain(4);
+  }
+
+  if (radioOperators > 0 && (structures.radio ?? 0) > 0 && powerStorage >= 4) {
+    for (const loc of locations) {
+      loc.lastSeenAbundance = computeAbundance(loc.id, loc.stock);
+    }
+    entries.push({
+      tone: 'event',
+      text: 'Telsiz nöbetinde şehir frekansları tarandı; tüm bölgelerin güncel stok yoğunluğu haritaya işlendi.',
+    });
+    xpGain(4);
+  }
+
+  ctx.workPoints = workPoints;
+  ctx.doctorsTreating = doctorsTreating;
+  ctx.gardenersWorking = gardenersWorking;
+  ctx.radioOperators = radioOperators;
+}
+
+/** 1b. Üretim kuyruğunun ilerlemesi. */
+export function craftingPhase(ctx: TurnContext): void {
+  const { entries, inv, durability, structures, xpGain } = ctx;
+  const { workPoints } = ctx;
+  let { craftQueue } = ctx;
+
+  // Üretim kuyruğu ilerlemesi
+  if (workPoints > 0 && craftQueue.length > 0) {
+    let remainingWork = workPoints;
+    const nextQueue = [];
+    for (const job of craftQueue) {
+      const recipe = RECIPES_BY_ID[job.recipeId];
+      if (!recipe) continue;
+      if (remainingWork <= 0) {
+        nextQueue.push(job);
+        continue;
+      }
+      const needed = recipe.work - job.progress;
+      if (remainingWork >= needed) {
+        remainingWork -= needed;
+        if (recipe.output.kind === 'structure') {
+          const sid = recipe.output.structure;
+          structures[sid] = Math.min(STRUCTURES[sid].max, (structures[sid] ?? 0) + 1);
+          entries.push({ tone: 'good', text: `Atölyede "${STRUCTURES[sid].name}" tamamlandı.` });
+          xpGain(8);
+        } else {
+          addItem(inv, recipe.output.item, recipe.output.qty);
+          if (ITEMS[recipe.output.item].equippable) {
+            durability[recipe.output.item] = 100;
+          }
+          entries.push({
+            tone: 'good',
+            text: `Atölyede ${recipe.output.qty} adet ${ITEMS[recipe.output.item].name} üretildi.`,
+          });
+          xpGain(4);
+        }
+      } else {
+        job.progress += remainingWork;
+        remainingWork = 0;
+        nextQueue.push(job);
+      }
+    }
+    craftQueue = nextQueue;
+  }
+
+  ctx.craftQueue = craftQueue;
+}

@@ -1,0 +1,107 @@
+import { LOCATIONS } from '../content';
+import { computeAbundance, hasActiveArchetype } from '../helpers';
+import { clamp, generateTraderStock } from '../internal';
+import type { CityEvent, ItemId } from '../types';
+import type { TurnContext } from './context';
+
+/** 7. Bölge yenilenmesi, şehir olayları ve tüccar. */
+export function worldPhase(ctx: TurnContext): void {
+  const { rng, day, prevState, entries, characters, locations } = ctx;
+  const { activeEvents } = ctx;
+  let { powerStorage } = ctx;
+
+  // 7. BÖLGE YENİLENMESİ, DİNAMİK ŞEHİR OLAYLARI VE TÜCCAR
+  for (const loc of locations) {
+    const def = LOCATIONS[loc.id];
+    for (const [k, maxQty] of Object.entries(def.stock) as [ItemId, number][]) {
+      const cur = loc.stock[k] ?? 0;
+      if (cur < maxQty && rng.chance(0.18)) {
+        loc.stock[k] = cur + 1;
+      }
+    }
+    if (hasActiveArchetype({ ...prevState, characters }, 'journalist')) {
+      loc.lastSeenAbundance = computeAbundance(loc.id, loc.stock);
+    }
+  }
+
+  // Dinamik şehir olayları süresi ve yeni olay üretimi
+  const nextEvents: CityEvent[] = activeEvents
+    .map((e) => ({ ...e, daysRemaining: e.daysRemaining - 1 }))
+    .filter((e) => e.daysRemaining > 0);
+
+  if (nextEvents.length === 0 && rng.chance(0.45)) {
+    const eventRoll = rng.int(1, 4);
+    if (eventRoll === 1) {
+      const targetLoc = rng.pick(['supermarket', 'checkpoint', 'hospital'] as const);
+      const locObj = locations.find((l) => l.id === targetLoc);
+      if (locObj) {
+        locObj.stock.canned = (locObj.stock.canned ?? 0) + 4;
+        locObj.stock.antibiotics = (locObj.stock.antibiotics ?? 0) + 2;
+      }
+      nextEvents.push({
+        id: `ev_convoy_${day}`,
+        kind: 'convoy',
+        title: 'İnsani Yardım Konvoyu Paketi',
+        description: `${LOCATIONS[targetLoc].name} yakınlarına havadan yardım sandıkları bırakıldı; erzak ve antibiyotik stoğu yükseldi!`,
+        targetLocation: targetLoc,
+        daysRemaining: 2,
+      });
+      entries.push({
+        tone: 'event',
+        text: `Şehir Haberi: ${LOCATIONS[targetLoc].name} bölgesine yardım sandıkları düştü! Tüm sığınaklar oraya yöneliyor.`,
+      });
+    } else if (eventRoll === 2) {
+      powerStorage = clamp(powerStorage + 35, 0, prevState.maxPowerStorage);
+      nextEvents.push({
+        id: `ev_grid_${day}`,
+        kind: 'gridSpark',
+        title: 'Şehir Şebekesi Kısa Süreliğine Geldi',
+        description: 'Yüksek gerilim hattına birkaç saatliğine akım verildi; sığınak bataryaları doldu ve telsiz sinyalleri güçlendi.',
+        daysRemaining: 1,
+      });
+      entries.push({
+        tone: 'good',
+        text: 'Şehir şebekesine kısa süreliğine elektrik geldi! Sığınak bataryaları +35 kWh şarj oldu.',
+      });
+    } else if (eventRoll === 3) {
+      nextEvents.push({
+        id: `ev_epidemic_${day}`,
+        kind: 'epidemic',
+        title: 'Kirli Su ve Ateşli Salgın Dalgası',
+        description: 'Şehir genelinde salgın hastalık yayılıyor. Antibiyotik ve temiz su ihtiyacı kritik seviyede.',
+        daysRemaining: 2,
+      });
+      entries.push({
+        tone: 'bad',
+        text: 'Şehir Haberi: Mahallelerde ateşli salgın hastalık başladı. Önümüzdeki 2 gün enfeksiyon riski yüksek.',
+      });
+    } else {
+      nextEvents.push({
+        id: `ev_sniper_${day}`,
+        kind: 'sniperCurfew',
+        title: 'Keskin Nişancı Ablukası',
+        description: 'Ana bulvarlarda keskin nişancı ateşi yoğunlaştı. Gece keşiflerinde temkinli duruş hayati önem taşıyor.',
+        daysRemaining: 2,
+      });
+      entries.push({
+        tone: 'event',
+        text: 'Şehir Haberi: Bulvarlarda keskin nişancı aktivitesi arttı; gece keşiflerinde risk yükseldi.',
+      });
+    }
+  }
+
+  const nextDay = day + 1;
+  let trader = prevState.trader;
+  if (nextDay >= trader.restockDay) {
+    trader = {
+      stock: generateTraderStock(rng, nextDay),
+      restockDay: nextDay + 4,
+    };
+    entries.push({ tone: 'event', text: 'Kara borsa tüccarı şehre sızan yeni mallarla tezgâhını yeniledi.' });
+  }
+
+  ctx.powerStorage = powerStorage;
+  ctx.nextEvents = nextEvents;
+  ctx.nextDay = nextDay;
+  ctx.trader = trader;
+}
