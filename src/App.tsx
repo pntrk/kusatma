@@ -1,7 +1,10 @@
-import { ARCHETYPES, activeCharacters, isWinter, type GameState } from '@kusatma/rules';
-import { useEffect, useMemo, useState } from 'react';
+import { ARCHETYPES, RECIPES_BY_ID, activeCharacters, applyAction, isWinter, type GameState } from '@kusatma/rules';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeAlerts, type Screen } from './alerts';
-import { ARCHETYPE_PORTRAITS, HUB_IMAGES } from './art';
+import { ARCHETYPE_PORTRAITS, HUB_IMAGES, ITEM_IMAGES, STRUCTURE_IMAGES } from './art';
+import { ShortcutHelp } from './components/ShortcutHelp';
+import { flyTo, useLatest, usePresence } from './fx';
+import { suggestPlan } from './plan';
 import { DilemmaModal } from './components/DilemmaModal';
 import { GuideCard, GuideSpotlight, WelcomeModal, useGuide } from './components/Guide';
 import type { GuideStep, GuideView } from './guide';
@@ -13,7 +16,7 @@ import { StorageTab, type WorkshopView } from './components/StorageTab';
 import { TopBar } from './components/TopBar';
 import { TradeTab, type MarketView } from './components/TradeTab';
 import { SubTabs } from './components/ui';
-import { OFFLINE, useGame } from './store';
+import { OFFLINE, useGame, type Dispatch } from './store';
 
 type CityView = 'map' | MarketView;
 
@@ -45,6 +48,10 @@ export function App() {
     error,
     notice,
     dispatch,
+    dispatchMany,
+    undo,
+    canUndo,
+    notify,
     endTurn,
     restart,
     clearError,
@@ -66,6 +73,58 @@ export function App() {
   const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const lastClicked = useRef<HTMLElement | null>(null);
+
+  // Görsel geri bildirim için son tıklanan düğmeyi hatırla
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      lastClicked.current = (e.target as HTMLElement | null)?.closest('button') ?? null;
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+
+  /** Eylemi uygular; başarılıysa ilgili görseli hedefine uçurur. */
+  const fxDispatch: Dispatch = (action) => {
+    const ok = applyAction(state, action).ok;
+    dispatch(action);
+    if (!ok) return;
+    const from = lastClicked.current;
+    if (action.type === 'enqueueCraft') {
+      const r = RECIPES_BY_ID[action.recipeId];
+      if (!r) return;
+      const img = r.output.kind === 'structure' ? STRUCTURE_IMAGES[r.output.structure] : ITEM_IMAGES[r.output.item];
+      if (img) flyTo(from, img, '[data-screen="workshop"]');
+    } else if (action.type === 'buy') {
+      const img = ITEM_IMAGES[action.item];
+      if (img) flyTo(from, img, '[data-screen="workshop"]');
+    } else if (action.type === 'setNightTask' && action.task.kind === 'scavenge') {
+      const c = state.characters.find((x) => x.id === action.charId);
+      const prevNight = c?.orders.night;
+      if (!c || (prevNight?.kind === 'scavenge' && prevNight.locationId === action.task.locationId)) return;
+      const pin = `[data-loc-pin="${action.task.locationId}"]`;
+      flyTo(from, ARCHETYPE_PORTRAITS[c.archetype], document.querySelector(pin) ? pin : '[data-screen="city"]');
+    }
+  };
+
+  const onAutoPlan = () => {
+    const actions = suggestPlan(state);
+    if (actions.length === 0) {
+      notify('Ekip zaten önerilen planda.');
+      return;
+    }
+    dispatchMany(actions);
+    notify('Önerilen plan uygulandı. Beğenmezsen "Geri al".');
+  };
+
+  const night = usePresence(!!nightRun, 380);
+  const shownNight = useLatest(nightRun);
+  const dilemmaOpen = !nightRun && !!state.pendingDilemma;
+  const dilemma = usePresence(dilemmaOpen, 260);
+  const shownDilemma = useLatest(state.pendingDilemma);
+  const journal = usePresence(journalOpen, 240);
+  const welcome = usePresence(!guide.welcomed && !state.gameOver, 300);
 
   const active = activeCharacters(state);
   const winter = isWinter(state);
@@ -103,6 +162,44 @@ export function App() {
     go('shelter');
   };
 
+  // Klavye kısayolları
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyRef.current = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (canUndo && !modalOpen) {
+        e.preventDefault();
+        undo();
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') {
+      if (helpOpen) setHelpOpen(false);
+      else if (journalOpen) setJournalOpen(false);
+      return;
+    }
+    if (e.key === '?') {
+      setHelpOpen((v) => !v);
+      return;
+    }
+    if (modalOpen || helpOpen) return;
+    const k = e.key.toLowerCase();
+    if (k === '1') go('shelter');
+    else if (k === '2') go('city');
+    else if (k === '3') go('workshop');
+    else if (k === 'g') setJournalOpen((v) => !v);
+    else if (k === 'p') onAutoPlan();
+    else if (k === 'u') canUndo && undo();
+    else if (k === 'n' && !journalOpen) onEndTurn();
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
   return (
     <div className={`app ${winter ? 'is-winter' : ''}`}>
       {winter && (
@@ -111,11 +208,26 @@ export function App() {
           <div className="snow" aria-hidden="true" />
         </>
       )}
-      <TopBar state={state} previous={previous} alerts={alerts} onEndTurn={onEndTurn} onGo={go} />
+      <TopBar
+        state={state}
+        previous={previous}
+        alerts={alerts}
+        onEndTurn={onEndTurn}
+        onGo={go}
+        canUndo={canUndo}
+        onUndo={undo}
+      />
 
       <nav className="nav" aria-label="Oyun bölümleri">
         {SCREENS.map((s) => (
-          <button key={s.id} type="button" className={screen === s.id ? 'on' : ''} onClick={() => go(s.id)}>
+          <button
+            key={s.id}
+            type="button"
+            data-screen={s.id}
+            className={screen === s.id ? 'on' : ''}
+            onClick={() => go(s.id)}
+            title={`Kısayol: ${SCREENS.indexOf(s) + 1}`}
+          >
             {s.label}
             {s.id === 'shelter' && state.pendingNewcomer && <em className="nav-badge alert">kapıda biri var</em>}
             {s.id === 'city' && scouts > 0 && <em className="nav-badge">{scouts} keşif</em>}
@@ -127,8 +239,11 @@ export function App() {
             Rehber
           </button>
         )}
-        <button type="button" className="nav-journal" onClick={() => setJournalOpen(true)}>
+        <button type="button" className="nav-journal" onClick={() => setJournalOpen(true)} title="Kısayol: G">
           Günlük
+        </button>
+        <button type="button" className="nav-help" onClick={() => setHelpOpen(true)} aria-label="Kısayollar" title="Kısayollar (?)">
+          ⌨
         </button>
       </nav>
 
@@ -148,7 +263,14 @@ export function App() {
 
       <main className="main-content screen-enter" key={`${screen}-${currentView ?? ''}`}>
         {screen === 'shelter' && (
-          <ShelterTab state={state} dispatch={dispatch} onOpenWorkshop={() => go('workshop')} onOpenMap={() => go('city')} />
+          <ShelterTab
+            state={state}
+            dispatch={fxDispatch}
+            onOpenWorkshop={() => go('workshop')}
+            onOpenMap={() => go('city')}
+            onAutoPlan={onAutoPlan}
+            previous={previous}
+          />
         )}
 
         {screen === 'city' && (
@@ -159,14 +281,14 @@ export function App() {
                 state={state}
                 previous={previous}
                 cityState={cityState}
-                dispatch={dispatch}
+                dispatch={fxDispatch}
                 onJumpToMultiplayer={() => setCityView(OFFLINE ? 'market' : 'online')}
               />
             ) : (
               <TradeTab
                 view={cityView}
                 state={state}
-                dispatch={dispatch}
+                dispatch={fxDispatch}
                 playerId={playerId}
                 playerName={playerName}
                 setPlayerName={setPlayerName}
@@ -184,13 +306,13 @@ export function App() {
         {screen === 'workshop' && (
           <>
             <SubTabs value={workshopView} options={WORKSHOP_VIEWS} onChange={setWorkshopView} />
-            <StorageTab state={state} dispatch={dispatch} view={workshopView} onJumpToMap={() => go('city')} />
+            <StorageTab state={state} dispatch={fxDispatch} view={workshopView} onJumpToMap={() => go('city')} />
           </>
         )}
       </main>
 
-      {journalOpen && (
-        <div className="drawer-backdrop" onClick={() => setJournalOpen(false)}>
+      {journal.mounted && (
+        <div className={`drawer-backdrop ${journal.closing ? 'is-closing' : ''}`} onClick={() => setJournalOpen(false)}>
           <aside className="drawer" role="dialog" aria-modal="true" aria-label="Günlük" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="drawer-close" onClick={() => setJournalOpen(false)} aria-label="Kapat">
               ✕
@@ -207,11 +329,26 @@ export function App() {
       {guideActive && !modalOpen && !journalOpen && (
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
-      {!guide.welcomed && !state.gameOver && <WelcomeModal onStart={guide.welcome} />}
+      {welcome.mounted && <WelcomeModal onStart={guide.welcome} closing={welcome.closing} />}
 
-      {nightRun && <NightSequence before={nightRun.before} after={nightRun.after} onClose={() => setNightRun(null)} />}
+      {night.mounted && shownNight && (
+        <NightSequence
+          before={shownNight.before}
+          after={shownNight.after}
+          closing={night.closing}
+          onClose={() => setNightRun(null)}
+        />
+      )}
 
-      {!nightRun && state.pendingDilemma && <DilemmaModal state={state} dispatch={dispatch} />}
+      {dilemma.mounted && shownDilemma && (
+        <DilemmaModal
+          state={{ ...state, pendingDilemma: shownDilemma }}
+          dispatch={dispatch}
+          closing={dilemma.closing}
+        />
+      )}
+
+      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
 
       {!nightRun && state.gameOver && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">

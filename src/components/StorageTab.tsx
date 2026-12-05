@@ -655,7 +655,7 @@ export function StorageTab({
             Üretim kuyruğu boş. Yukarıdaki Parça Birleştirme Tezgahından veya aşağıdaki tariflerden iş ekleyebilirsin.
           </div>
         ) : (
-          <ol className="queue-cards">
+          <ol className="queue-cards" data-fly="queue">
             {state.craftQueue.map((job, i) => {
               const r = RECIPES_BY_ID[job.recipeId]!;
               const pct = Math.min(100, Math.round((job.progress / r.work) * 100));

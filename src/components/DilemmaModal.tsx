@@ -3,14 +3,27 @@ import { LOCATION_IMAGES } from '../art';
 import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
 
-export function DilemmaModal({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+export function DilemmaModal({
+  state,
+  dispatch,
+  closing,
+}: {
+  state: GameState;
+  dispatch: Dispatch;
+  closing?: boolean;
+}) {
   const dilemma = state.pendingDilemma;
   if (!dilemma) return null;
 
   const locDef = LOCATIONS[dilemma.locationId];
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="dilemma-title">
+    <div
+      className={`overlay dilemma-overlay ${closing ? 'is-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dilemma-title"
+    >
       <div className="card gameover dilemma-modal">
         <div className="gameover-banner">
           <img src={LOCATION_IMAGES[dilemma.locationId]} alt={locDef.name} />
@@ -27,7 +40,7 @@ export function DilemmaModal({ state, dispatch }: { state: GameState; dispatch: 
           <p className="dilemma-desc">{dilemma.description}</p>
 
           <div className="dilemma-choices">
-            {dilemma.choices.map((ch) => {
+            {dilemma.choices.map((ch, i) => {
               const costEntries = Object.entries(ch.costItems ?? {}) as [ItemId, number][];
               const rewardEntries = Object.entries(ch.rewardItems ?? {}) as [ItemId, number][];
               const missingCost = costEntries.some(([id, need]) => count(state.inventory, id) < need);
@@ -37,7 +50,8 @@ export function DilemmaModal({ state, dispatch }: { state: GameState; dispatch: 
                   key={ch.id}
                   type="button"
                   className="dilemma-choice-btn"
-                  disabled={missingCost}
+                  style={{ ['--i' as string]: i }}
+                  disabled={missingCost || closing}
                   onClick={() => dispatch({ type: 'resolveDilemma', choiceId: ch.id })}
                 >
                   <div className="dilemma-choice-head">

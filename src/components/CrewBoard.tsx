@@ -3,14 +3,16 @@ import {
   LOCATIONS,
   RAID_GRACE_DAYS,
   activeCharacters,
-  count,
   isBroken,
   simulateNightDefense,
   type Character,
   type GameState,
 } from '@kusatma/rules';
-import { useEffect, useState } from 'react';
-import { ARCHETYPE_PORTRAITS } from '../art';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES } from '../art';
+import { usePresence, useLatest } from '../fx';
+import { defaultWeapon, rankTargets, suggestTarget } from '../plan';
 import type { Dispatch } from '../store';
 import { CharacterCard } from './CharacterCard';
 import { StatIcon } from './icons';
@@ -72,21 +74,31 @@ function CrewRow({
 
   const setNight = (kind: NightKind) => {
     if (kind === 'scavenge') {
-      const weapon = c.equipment.weapon !== 'none' ? c.equipment.weapon : count(state.inventory, 'knife') > 0 ? 'knife' : 'none';
+      // İlk kez keşfe çıkarken en uygun bilinen hedef otomatik seçilir
       dispatch({
         type: 'setNightTask',
         charId: c.id,
         task: {
           kind: 'scavenge',
-          locationId: night.kind === 'scavenge' ? night.locationId : 'apartment',
+          locationId: night.kind === 'scavenge' ? night.locationId : (suggestTarget(state, c) ?? 'apartment'),
           stance: night.kind === 'scavenge' ? night.stance : 'cautious',
-          weapon: night.kind === 'scavenge' ? night.weapon : weapon,
+          weapon: night.kind === 'scavenge' ? night.weapon : defaultWeapon(state, c),
         },
       });
     } else {
       dispatch({ type: 'setNightTask', charId: c.id, task: { kind } });
     }
   };
+
+  const mood = [
+    c.wound > 0 && 'is-hurt',
+    c.illness > 0 && 'is-sick',
+    c.fatigue >= 75 && 'is-tired',
+    (c.hunger >= 75 || c.thirst >= 75) && 'is-starving',
+    broken && 'is-broken',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const conditions = [
     c.wound > 0 && (c.wound === 2 ? 'Ağır yaralı' : 'Yaralı'),
@@ -96,8 +108,10 @@ function CrewRow({
 
   return (
     <li className="crew-row">
-      <button type="button" className="crew-id" onClick={onOpen} title="Ayrıntılar, ekipman ve tayın">
-        <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
+      <button type="button" className={`crew-id ${mood}`} onClick={onOpen} title="Ayrıntılar, ekipman ve tayın">
+        <span className="crew-portrait">
+          <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
+        </span>
         <span className="crew-name">
           <strong>{c.name}</strong>
           <span>{ARCHETYPES[c.archetype].name}</span>
@@ -144,13 +158,105 @@ function CrewRow({
             </button>
           ))}
           {night.kind === 'scavenge' && (
-            <button type="button" className="seg-target" onClick={onPickTarget} title="Hedefi şehir haritasında seç">
-              → {LOCATIONS[night.locationId].name}
-            </button>
+            <TargetPicker state={state} c={c} dispatch={dispatch} onOpenMap={onPickTarget} />
           )}
         </div>
       </div>
     </li>
+  );
+}
+
+/** Keşif hedefini haritaya gitmeden seçmek için açılır liste. */
+function TargetPicker({
+  state,
+  c,
+  dispatch,
+  onOpenMap,
+}: {
+  state: GameState;
+  c: Character;
+  dispatch: Dispatch;
+  onOpenMap: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const night = c.orders.night;
+  const narrow = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 760px)').matches;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || popRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  if (night.kind !== 'scavenge') return null;
+  const options = open ? rankTargets(state, c) : [];
+  const best = options[0]?.id;
+  const pop = (
+        <div className="tp-pop" ref={popRef} role="listbox" aria-label={`${c.name} keşif hedefi`}>
+          {options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="option"
+              aria-selected={o.id === night.locationId}
+              className={`tp-opt ${o.id === night.locationId ? 'on' : ''}`}
+              onClick={() => {
+                dispatch({ type: 'setNightTask', charId: c.id, task: { ...night, locationId: o.id } });
+                setOpen(false);
+              }}
+            >
+              <img src={LOCATION_IMAGES[o.id]} alt="" className={o.scouted ? '' : 'fogged'} />
+              <span className="tp-name">
+                <strong>{LOCATIONS[o.id].name}</strong>
+                <span>
+                  {o.scouted ? `Başarı %${o.successPct}` : 'Keşfedilmedi'} · yol %{o.routeRiskPct}
+                </span>
+              </span>
+              {o.id === best && <em className="tp-best">Önerilen</em>}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="tp-map"
+            onClick={() => {
+              setOpen(false);
+              onOpenMap();
+            }}
+          >
+            Haritada aç →
+          </button>
+        </div>
+  );
+
+  return (
+    <div className="tp" ref={ref}>
+      <button
+        type="button"
+        className="seg-target"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        title="Keşif hedefini seç"
+      >
+        → {LOCATIONS[night.locationId].name} <span aria-hidden="true">▾</span>
+      </button>
+      {open &&
+        (narrow
+          ? createPortal(<div className="tp-sheet-backdrop">{pop}</div>, document.body)
+          : pop)}
+    </div>
   );
 }
 
@@ -159,16 +265,21 @@ export function CrewBoard({
   dispatch,
   openRequest,
   onPickTarget,
+  onAutoPlan,
 }: {
   state: GameState;
   dispatch: Dispatch;
+  /** Ekibe önerilen görevleri tek tıkla dağıtır. */
+  onAutoPlan?: () => void;
   /** Sahnede bir karaktere tıklanınca ayrıntı panelini açar. */
   openRequest?: { id: string; at: number } | null;
   onPickTarget: () => void;
 }) {
   const crew = activeCharacters(state);
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = crew.find((c) => c.id === openId) ?? null;
+  const found = crew.find((c) => c.id === openId) ?? null;
+  const drawer = usePresence(!!found, 240);
+  const open = useLatest(found);
   const defense = simulateNightDefense(state);
   const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge');
 
@@ -187,6 +298,11 @@ export function CrewBoard({
     <section className="crew">
       <div className="crew-head">
         <h2>Ekip</h2>
+        {onAutoPlan && (
+          <button type="button" className="small crew-autoplan" onClick={onAutoPlan} title="Kısayol: P">
+            ✦ Önerilen plan
+          </button>
+        )}
         <p className="crew-night">
           <StatIcon kind="night" size={14} />
           {scouts.length > 0
@@ -220,13 +336,18 @@ export function CrewBoard({
         ))}
       </ul>
 
-      {open && (
-        <div className="drawer-backdrop" onClick={() => setOpenId(null)}>
+      {drawer.mounted && open && (
+        <div className={`drawer-backdrop ${drawer.closing ? 'is-closing' : ''}`} onClick={() => setOpenId(null)}>
           <aside className="drawer" role="dialog" aria-modal="true" aria-label={open.name} onClick={(e) => e.stopPropagation()}>
             <button type="button" className="drawer-close" onClick={() => setOpenId(null)} aria-label="Kapat">
               ✕
             </button>
-            <CharacterCard state={state} c={open} dispatch={dispatch} highlighted={false} />
+            <CharacterCard
+              state={state}
+              c={state.characters.find((x) => x.id === open.id) ?? open}
+              dispatch={dispatch}
+              highlighted={false}
+            />
           </aside>
         </div>
       )}
