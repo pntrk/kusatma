@@ -1,8 +1,11 @@
 // Denge simülasyonu ve testler için basit, deterministik bir oyuncu botu.
 // Bilinçli olarak "makul ama sıradan" bir oyuncu gibi davranır: amaç en iyi stratejiyi
 // bulmak değil, kural değişikliklerinin dengeyi nasıl etkilediğini karşılaştırmaktır.
+import { Rng } from '../rules/rng';
 import {
+  ITEM_IDS,
   LOCATION_IDS,
+  RECIPES,
   activeCharacters,
   applyAction,
   computeAbundance,
@@ -129,6 +132,91 @@ export function playSeason(start: GameState, maxDays = 200): GameState {
   let state = start;
   for (let i = 0; i < maxDays && !state.gameOver; i++) {
     state = resolveTurn(planDay(state));
+  }
+  return state;
+}
+
+const RANDOM_ACTIONS_PER_DAY = 12;
+
+/**
+ * Rastgele ama geçerli eylemler deneyen "kaotik" oyuncu. Kural motorunun nadir dallarını
+ * (agresif keşif, ticaret, fraksiyonlar, tamir, köprü, eşya kuşanma...) testlerde çalıştırmak için.
+ */
+export function randomPlanDay(input: GameState, rng: Rng): GameState {
+  let state = planDay(input);
+  const crew = activeCharacters(state);
+  if (crew.length === 0) return state;
+  const factions = ['trader', 'church', 'gang', 'military'] as const;
+  const kinds = ['bribe', 'aid', 'intel', 'pass'] as const;
+  const weapons = ['none', 'knife', 'pistol', 'rifle'] as const;
+  const dayKinds = ['rest', 'craft', 'treat', 'garden', 'radio'] as const;
+
+  for (let i = 0; i < RANDOM_ACTIONS_PER_DAY; i++) {
+    const c = rng.pick(crew);
+    const roll = rng.int(0, 11);
+    let action: GameAction;
+    switch (roll) {
+      case 0:
+        action = {
+          type: 'setNightTask',
+          charId: c.id,
+          task: {
+            kind: 'scavenge',
+            locationId: rng.pick(LOCATION_IDS),
+            stance: rng.chance(0.5) ? 'aggressive' : 'cautious',
+            weapon: rng.pick(weapons),
+          },
+        };
+        break;
+      case 1:
+        action = { type: 'setDayTask', charId: c.id, task: { kind: rng.pick(dayKinds) } };
+        break;
+      case 2:
+        action = { type: rng.chance(0.5) ? 'buy' : 'sell', item: rng.pick(ITEM_IDS) };
+        break;
+      case 3:
+        action = { type: 'donate', item: rng.pick(ITEM_IDS) };
+        break;
+      case 4:
+        action = { type: 'factionAction', factionId: rng.pick(factions), actionKind: rng.pick(kinds) };
+        break;
+      case 5:
+        action = { type: 'enqueueCraft', recipeId: rng.pick(RECIPES).id };
+        break;
+      case 6:
+        action = { type: 'clearBridge' };
+        break;
+      case 7:
+        action = { type: 'repairEquipment', item: rng.pick(ITEM_IDS) };
+        break;
+      case 8:
+        action = { type: 'upgradeWeapon', weapon: rng.pick(['knife', 'pistol', 'rifle'] as const) };
+        break;
+      case 9:
+        action = {
+          type: 'setEquipment',
+          charId: c.id,
+          slot: rng.pick(['weapon', 'armor', 'tool', 'pack'] as const),
+          value: rng.pick(['none', 'knife', 'pistol', 'rifle', 'armorVest', 'crowbar', 'lockpick', 'flashlight', 'shovel', 'tacticalPack']),
+        };
+        break;
+      case 10:
+        action = { type: 'setEat', charId: c.id, eat: rng.pick(['auto', 'none', 'meal', 'canned', 'rawFood', 'vegetables'] as const) };
+        break;
+      default:
+        action = { type: 'setNightTask', charId: c.id, task: { kind: rng.chance(0.5) ? 'guard' : 'sleep' } };
+    }
+    state = act(state, action);
+  }
+  return state;
+}
+
+/** Kaotik oyuncuyla bir sezon oynar. */
+export function playChaosSeason(start: GameState, botSeed: number, maxDays = 200): GameState {
+  const rng = new Rng(botSeed);
+  let state = start;
+  for (let i = 0; i < maxDays && !state.gameOver; i++) {
+    state = resolveTurn(randomPlanDay(state, rng));
   }
   return state;
 }

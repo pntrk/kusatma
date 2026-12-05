@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { planDay, playSeason } from '../sim/bot';
+import { Rng } from './rng';
+import { planDay, playSeason, randomPlanDay } from '../sim/bot';
 import {
   ITEM_IDS,
   RECIPES,
@@ -115,6 +116,16 @@ describe('bütün sezon boyunca değişmezler', () => {
     }
     expect(s.gameOver).not.toBeNull();
     expect(s.day).toBeLessThanOrEqual(s.seasonLength + 1);
+  });
+
+  it.each(seeds.slice(0, 10))('tohum %i: kaotik oyuncuyla da durum geçerli kalır', (seed) => {
+    const rng = new Rng(seed * 7);
+    let s = newGame(seed);
+    for (let i = 0; i < 200 && !s.gameOver; i++) {
+      s = resolveTurn(randomPlanDay(s, rng));
+      expectSaneState(s);
+    }
+    expect(s.gameOver).not.toBeNull();
   });
 
   it('aynı tohumla aynı sezon sonucunu verir', () => {
