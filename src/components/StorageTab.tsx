@@ -602,7 +602,11 @@ export function StorageTab({
             const buildRecipe = RECIPES.find((r) => r.output.kind === 'structure' && r.output.structure === id);
             const blocker = buildRecipe ? craftBlocker(state, buildRecipe.id) : null;
             return (
-              <article key={id} className={`card facility-card-illustrated ${n > 0 ? 'built' : 'unbuilt'}`}>
+              <article
+                key={id}
+                data-guide={`build-${id}`}
+                className={`card facility-card-illustrated ${n > 0 ? 'built' : 'unbuilt'}`}
+              >
                 <StructureThumb id={id} dimmed={n === 0} />
                 <div className="facility-card-body">
                   <div className="facility-head">
@@ -777,6 +781,7 @@ export function StorageTab({
 
                 <button
                   className={blocker ? 'small' : 'small primary'}
+                  data-guide={blocker ? undefined : 'craft-ready'}
                   disabled={!!blocker}
                   title={blocker ?? ''}
                   onClick={() => dispatch({ type: 'enqueueCraft', recipeId: r.id })}

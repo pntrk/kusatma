@@ -100,6 +100,16 @@ const DAY_TASK_LABELS: Record<Character['orders']['day']['kind'], string> = {
   radio: 'Telsizde',
 };
 
+const ACTIVITY_ICONS: Record<string, string> = {
+  guard: '🛡',
+  scavenge: '🎒',
+  craft: '🔨',
+  treat: '✚',
+  garden: '🌱',
+  radio: '📻',
+  rest: '💤',
+};
+
 function getCharacter2DPosition(c: Character, index: number, totalInGroup: number): { xPct: number; yPct: number } {
   const spread = (index - (totalInGroup - 1) / 2) * 5.2;
   if (c.orders.night.kind === 'guard') {
@@ -296,6 +306,12 @@ export function Shelter3DScene({
               count(state.inventory, 'ammo') > 0,
               state,
             );
+            const activity =
+              c.orders.night.kind === 'guard'
+                ? 'guard'
+                : c.orders.night.kind === 'scavenge'
+                  ? 'scavenge'
+                  : c.orders.day.kind;
             const taskBadge =
               c.orders.night.kind === 'guard'
                 ? 'Nöbetçi'
@@ -307,7 +323,7 @@ export function Shelter3DScene({
               <button
                 key={c.id}
                 type="button"
-                className={`shelter-2d-char-token ${isSel ? 'selected' : ''}`}
+                className={`shelter-2d-char-token act-${activity} ${isSel ? 'selected' : ''}`}
                 style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
                 onClick={() => {
                   setInspectedStructure(null);
@@ -320,6 +336,9 @@ export function Shelter3DScene({
                   <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} draggable={false} />
                   <span className="char-token-hp" style={{ width: `${Math.max(12, c.health)}%`, background: hpColor }} />
                 </div>
+                <span className="char-token-act" aria-hidden="true">
+                  {ACTIVITY_ICONS[activity] ?? ''}
+                </span>
                 <div className="char-token-meta">
                   <strong>{c.name}</strong>
                   <span>

@@ -352,7 +352,7 @@ export function TradeTab({
                   </Chip>
                 </div>
                 <p className="muted small">{standing.description}</p>
-                <div className="faction-actions">
+                <div className="faction-actions" data-guide="faction-actions">
                   {fId === 'trader' && (
                     <button
                       type="button"
