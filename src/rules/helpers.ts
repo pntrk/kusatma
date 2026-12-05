@@ -1,4 +1,4 @@
-import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, RECIPES_BY_ID, STRUCTURES, TRAITS } from './content';
+import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -61,6 +61,13 @@ export function hungerLabel(v: number): string {
   if (v < 50) return 'Aç';
   if (v < 75) return 'Çok aç';
   return 'Açlıktan bitkin';
+}
+
+export function thirstLabel(v: number): string {
+  if (v < 25) return 'Susuz değil';
+  if (v < 50) return 'Susamış';
+  if (v < 75) return 'Çok susamış';
+  return 'Susuzluktan bitkin';
 }
 
 export function fatigueLabel(v: number): string {
@@ -150,6 +157,7 @@ export function backpackSlotBreakdown(c: Character, state?: GameState): Backpack
   let penaltySlots = 0;
   if (c.fatigue >= 70) penaltySlots += 1;
   if (c.hunger >= 75) penaltySlots += 1;
+  if (c.thirst >= 75) penaltySlots += 1;
   if (c.wound >= 2) penaltySlots += 2;
   else if (c.wound === 1) penaltySlots += 1;
 
@@ -214,6 +222,7 @@ export function characterPowerBreakdown(
   if (c.wound >= 2) penalty += 1.6;
   if (c.fatigue >= 75) penalty += 0.7;
   if (c.hunger >= 75) penalty += 0.6;
+  if (c.thirst >= 75) penalty += 0.8;
 
   const equippedPower10 = Math.max(1.0, Number((basePower10 + traitBonus + weaponBonus + armorBonus - penalty).toFixed(1)));
   const combatScore = Math.max(
@@ -527,7 +536,8 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
 
   const cleanWater = count(state.inventory, 'cleanWater');
   const distillerPassive = (state.structures.distiller ?? 0) * 2;
-  const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * 0.5));
+  const waterPerPerson = SURVIVAL.thirst.dailyGain / SURVIVAL.thirst.cleanWaterRelief;
+  const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * waterPerPerson));
 
   const winter = isWinter(state);
   const wood = count(state.inventory, 'wood');
@@ -594,7 +604,7 @@ export function normalizeGameState(state: GameState): GameState {
       if (replacement) arch = replacement;
     }
     seenArchetypes.add(arch);
-    return normalizeCharacterIdentity({ ...c, archetype: arch });
+    return normalizeCharacterIdentity({ ...c, archetype: arch, thirst: c.thirst ?? 20 });
   });
 
   let pendingNewcomer = state.pendingNewcomer;

@@ -1,4 +1,4 @@
-import { ITEMS } from '../content';
+import { ITEMS, SURVIVAL } from '../content';
 import { count, isBroken } from '../helpers';
 import { clamp, removeItem } from '../internal';
 import type { TurnContext } from './context';
@@ -12,7 +12,7 @@ export function carePhase(ctx: TurnContext): void {
   for (const c of active()) {
     let ateItem: 'meal' | 'canned' | 'vegetables' | 'rawFood' | null = null;
     if (c.orders.eat === 'auto') {
-      if (c.hunger >= 20) {
+      if (c.hunger >= SURVIVAL.hunger.eatThreshold) {
         if (count(inv, 'meal') > 0) ateItem = 'meal';
         else if (count(inv, 'canned') > 0) ateItem = 'canned';
         else if (count(inv, 'vegetables') > 0) ateItem = 'vegetables';
@@ -38,6 +38,21 @@ export function carePhase(ctx: TurnContext): void {
       } else if (ateItem === 'rawFood' && !coolerActive && rng.chance(0.18)) {
         c.illness = Math.max(c.illness, 1) as 0 | 1 | 2;
         entries.push({ tone: 'bad', text: `${c.name} çiğ yiyecekten midesini bozdu.` });
+      }
+    }
+
+    // Su: önce temiz su, yoksa kirli su (hastalık riski)
+    if (c.thirst >= SURVIVAL.thirst.drinkThreshold) {
+      if (count(inv, 'cleanWater') > 0) {
+        removeItem(inv, 'cleanWater', 1);
+        c.thirst = clamp(c.thirst - SURVIVAL.thirst.cleanWaterRelief);
+      } else if (count(inv, 'dirtyWater') > 0) {
+        removeItem(inv, 'dirtyWater', 1);
+        c.thirst = clamp(c.thirst - SURVIVAL.thirst.dirtyWaterRelief);
+        if (rng.chance(SURVIVAL.thirst.dirtyWaterIllnessChance)) {
+          c.illness = Math.max(c.illness, 1) as 0 | 1 | 2;
+          entries.push({ tone: 'bad', text: `${c.name} temiz su kalmadığı için kirli su içti ve hastalandı.` });
+        }
       }
     }
 

@@ -1,3 +1,4 @@
+import { SURVIVAL } from '../content';
 import { isBroken } from '../helpers';
 import { clamp, syncRelationships } from '../internal';
 import type { TurnContext } from './context';
@@ -12,16 +13,28 @@ export function needsPhase(ctx: TurnContext): void {
   const hasOptimist = active().some((c) => c.traits.includes('optimist') && !isBroken(c));
 
   for (const c of active()) {
-    const hungerGain = c.archetype === 'athlete' ? 24 : c.archetype === 'retiree' ? 14 : 18;
+    const H = SURVIVAL.hunger;
+    const hungerGain = c.archetype === 'athlete' ? H.athleteGain : c.archetype === 'retiree' ? H.retireeGain : H.dailyGain;
     c.hunger = clamp(c.hunger + hungerGain);
 
-    if (c.hunger >= 90) {
-      c.health = clamp(c.health - 15);
-      c.morale = clamp(c.morale - 10);
+    if (c.hunger >= H.severe) {
+      c.health = clamp(c.health - H.severeHealthLoss);
+      c.morale = clamp(c.morale - H.severeMoraleLoss);
       entries.push({ tone: 'bad', text: `${c.name} açlıktan tükenmek üzere!` });
-    } else if (c.hunger >= 65) {
-      c.health = clamp(c.health - 4);
+    } else if (c.hunger >= H.moderate) {
+      c.health = clamp(c.health - H.moderateHealthLoss);
       c.morale = clamp(c.morale - (c.traits.includes('selfish') ? 8 : 4));
+    }
+
+    const T = SURVIVAL.thirst;
+    c.thirst = clamp(c.thirst + (c.archetype === 'athlete' ? T.athleteGain : T.dailyGain));
+    if (c.thirst >= T.severe) {
+      c.health = clamp(c.health - T.severeHealthLoss);
+      c.morale = clamp(c.morale - T.severeMoraleLoss);
+      entries.push({ tone: 'bad', text: `${c.name} susuzluktan bitap düştü!` });
+    } else if (c.thirst >= T.moderate) {
+      c.health = clamp(c.health - T.moderateHealthLoss);
+      c.fatigue = clamp(c.fatigue + T.moderateFatigueGain);
     }
 
     if (c.wound >= 2) c.health = clamp(c.health - 9);
@@ -47,7 +60,13 @@ export function needsPhase(ctx: TurnContext): void {
     if (c.health <= 0) {
       c.status = 'dead';
       c.endedDay = day;
-      entries.push({ tone: 'bad', text: `${c.name} aldığı yaralara ve hastalığa daha fazla dayanamayarak hayatını kaybetti.` });
+      const cause =
+        c.thirst >= SURVIVAL.thirst.severe
+          ? 'susuzluğa'
+          : c.hunger >= SURVIVAL.hunger.severe
+            ? 'açlığa'
+            : 'aldığı yaralara ve hastalığa';
+      entries.push({ tone: 'bad', text: `${c.name} ${cause} daha fazla dayanamayarak hayatını kaybetti.` });
       for (const other of active()) {
         other.morale = clamp(other.morale - 16);
       }

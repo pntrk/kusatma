@@ -22,12 +22,13 @@ import {
 
 /** Botun her gün kuyruğa eklemeyi denediği tarifler, öncelik sırasıyla. */
 const CRAFT_PRIORITY = [
-  'build_stove',
-  'build_waterFilter',
   'build_rainCollector',
-  'cook_meal',
+  'build_waterFilter',
   'filter_water',
+  'build_stove',
+  'cook_meal',
   'build_heater',
+  'grow_vegetables',
   'build_bed',
   'build_garden',
   'build_barricade',
@@ -36,6 +37,8 @@ const CRAFT_PRIORITY = [
 ];
 
 const ABUNDANCE_RANK = { rich: 3, medium: 2, scarce: 1, empty: 0 } as const;
+const FOOD_ITEMS = ['meal', 'canned', 'rawFood', 'vegetables'] as const;
+const WATER_ITEMS = ['cleanWater', 'dirtyWater'] as const;
 
 function act(state: GameState, action: GameAction): GameState {
   const res = applyAction(state, action);
@@ -51,20 +54,32 @@ function foodUnits(state: GameState): number {
   );
 }
 
-function bestLocation(state: GameState): LocationId | null {
+function waterUnits(state: GameState): number {
+  return count(state.inventory, 'cleanWater') + count(state.inventory, 'dirtyWater');
+}
+
+/** En çok ihtiyaç duyulan malzemeyi (su, yiyecek) bulunduran, en riskli olmayan bölgeyi seçer. */
+function bestLocation(state: GameState, crewSize: number): LocationId | null {
+  const needWater = waterUnits(state) < crewSize * 2;
+  const needFood = foodUnits(state) < crewSize * 3;
   let best: LocationId | null = null;
   let bestScore = -Infinity;
   for (const id of LOCATION_IDS) {
     if (!isBridgeAccessible(state, id)) continue;
     const loc = state.locations.find((l) => l.id === id);
     if (!loc) continue;
-    const score = ABUNDANCE_RANK[computeAbundance(id, loc.stock)];
+    const stockOf = (items: readonly string[]) =>
+      items.reduce((sum, item) => sum + (loc.stock[item as keyof typeof loc.stock] ?? 0), 0);
+    let score = ABUNDANCE_RANK[computeAbundance(id, loc.stock)];
+    if (score === 0) continue;
+    if (needWater) score += stockOf(WATER_ITEMS) * 0.6;
+    if (needFood) score += stockOf(FOOD_ITEMS) * 0.4;
     if (score > bestScore) {
       bestScore = score;
       best = id;
     }
   }
-  return bestScore > 0 ? best : null;
+  return best;
 }
 
 /** Bir günün emirlerini verir (turu çözmez). */
@@ -82,7 +97,9 @@ export function planDay(input: GameState): GameState {
   }
 
   if (state.pendingNewcomer) {
-    const canTake = activeCharacters(state).length < maxCharacters(state.xp);
+    const crewSize = activeCharacters(state).length;
+    const suppliesOk = foodUnits(state) >= (crewSize + 1) * 3 && waterUnits(state) >= (crewSize + 1) * 2;
+    const canTake = crewSize < maxCharacters(state.xp) && (crewSize < 2 || suppliesOk);
     state = act(state, { type: canTake ? 'acceptNewcomer' : 'rejectNewcomer' });
   }
 
@@ -96,8 +113,8 @@ export function planDay(input: GameState): GameState {
   }
 
   const crew = [...activeCharacters(state)].sort((a, b) => a.fatigue - b.fatigue);
-  const target = bestLocation(state);
-  const lowFood = foodUnits(state) < crew.length * 3;
+  const target = bestLocation(state, crew.length);
+  const lowFood = foodUnits(state) < crew.length * 3 || waterUnits(state) < crew.length * 2;
   let guardAssigned = false;
 
   crew.forEach((c, i) => {
@@ -105,7 +122,8 @@ export function planDay(input: GameState): GameState {
     state = act(state, { type: 'setMedicine', charId: c.id, medicine: 'auto' });
 
     const tired = c.fatigue >= 60 || c.health < 50;
-    const dayKind = tired || state.craftQueue.length === 0 ? 'rest' : 'craft';
+    const hasGarden = (state.structures.garden ?? 0) > 0;
+    const dayKind = tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
     state = act(state, { type: 'setDayTask', charId: c.id, task: { kind: dayKind } });
 
     const canScavenge = !tired && !isBroken(c) && target !== null;

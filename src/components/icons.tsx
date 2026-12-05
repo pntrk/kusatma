@@ -276,6 +276,7 @@ export function StatIcon({
 }: {
   kind:
     | 'hunger'
+    | 'thirst'
     | 'fatigue'
     | 'health'
     | 'morale'
@@ -297,6 +298,13 @@ export function StatIcon({
         <BaseSvg size={size} className={className}>
           <path d="M4 12h16a8 8 0 0 1-16 0z" />
           <path d="M9 8l2-4M15 8l-1-4" />
+        </BaseSvg>
+      );
+    case 'thirst':
+      return (
+        <BaseSvg size={size} className={className}>
+          <path d="M12 3.5c-3 4-5.5 7.2-5.5 10.2a5.5 5.5 0 0 0 11 0c0-3-2.5-6.2-5.5-10.2z" />
+          <path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5" />
         </BaseSvg>
       );
     case 'fatigue':

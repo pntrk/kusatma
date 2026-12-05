@@ -8,9 +8,10 @@ const asJson = process.argv.includes('--json');
 const seasons = Number(args[0] ?? 200);
 const firstSeed = Number(args[1] ?? 1);
 
-type Cause = 'açlık' | 'yara' | 'hastalık' | 'soğuk' | 'diğer';
+type Cause = 'susuzluk' | 'açlık' | 'yara' | 'hastalık' | 'soğuk' | 'diğer';
 
 function deathCause(c: Character): Cause {
+  if (c.thirst >= 85) return 'susuzluk';
   if (c.hunger >= 85) return 'açlık';
   if (c.specialCondition === 'hypothermia') return 'soğuk';
   if (c.wound >= c.illness && c.wound > 0) return 'yara';
@@ -29,12 +30,20 @@ interface SeasonResult {
   peakCrew: number;
   structures: number;
   moralRecord: number;
+  charDays: number;
+  hungryDays: number;
+  thirstyDays: number;
+  dirtyDrinks: number;
 }
 
 function playOne(seed: number): SeasonResult {
   let s: GameState = newGame(seed);
   let peakCrew = activeCharacters(s).length;
   const deaths: Cause[] = [];
+  let charDays = 0;
+  let hungryDays = 0;
+  let thirstyDays = 0;
+  let dirtyDrinks = 0;
   for (let i = 0; i < 200 && !s.gameOver; i++) {
     const planned = planDay(s);
     const next = resolveTurn(planned);
@@ -42,6 +51,12 @@ function playOne(seed: number): SeasonResult {
       const before = planned.characters.find((p) => p.id === c.id);
       if (before?.status === 'active' && c.status === 'dead') deaths.push(deathCause(c));
     }
+    for (const c of activeCharacters(next)) {
+      charDays++;
+      if (c.hunger >= 65) hungryDays++;
+      if (c.thirst >= 65) thirstyDays++;
+    }
+    dirtyDrinks += next.reports[0]!.entries.filter((e) => e.text.includes('kirli su içti')).length;
     s = next;
     peakCrew = Math.max(peakCrew, activeCharacters(s).length);
   }
@@ -56,6 +71,10 @@ function playOne(seed: number): SeasonResult {
     peakCrew,
     structures: Object.values(s.structures).reduce((a, b) => a + (b ?? 0), 0),
     moralRecord: s.moralRecord,
+    charDays,
+    hungryDays,
+    thirstyDays,
+    dirtyDrinks,
   };
 }
 
@@ -89,6 +108,9 @@ const summary = {
   avgStructures: Number(avg((r) => r.structures)),
   avgMoralRecord: Number(avg((r) => r.moralRecord)),
   deathCauses: Object.fromEntries(causeCounts),
+  hungryDayShare: results.reduce((a, r) => a + r.hungryDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
+  thirstyDayShare: results.reduce((a, r) => a + r.thirstyDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
+  avgDirtyDrinkIllness: Number(avg((r) => r.dirtyDrinks)),
 };
 
 if (asJson) {
@@ -103,6 +125,9 @@ if (asJson) {
   console.log(`Sezon başına ölüm / ayrılma: ${summary.avgDeathsPerSeason.toFixed(2)} / ${summary.avgLeftPerSeason}`);
   console.log(`Kurulan yapı (ort.)       : ${summary.avgStructures}`);
   console.log(`Ahlaki sicil (ort.)       : ${summary.avgMoralRecord}`);
+  console.log(`Çok aç geçen gün oranı    : %${(100 * summary.hungryDayShare).toFixed(1)} (karakter-gün)`);
+  console.log(`Çok susuz geçen gün oranı : %${(100 * summary.thirstyDayShare).toFixed(1)} (karakter-gün)`);
+  console.log(`Kirli sudan hastalanma    : ${summary.avgDirtyDrinkIllness} kez / sezon`);
   console.log('\nÖlüm nedenleri (tahmini):');
   for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {
     console.log(`  ${cause.padEnd(10)} ${String(n).padStart(4)}  (%${((100 * n) / Math.max(1, totalDeaths)).toFixed(0)})`);

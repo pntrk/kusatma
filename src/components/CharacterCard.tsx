@@ -15,6 +15,7 @@ import {
   fatigueLabel,
   healthLabel,
   hungerLabel,
+  thirstLabel,
   isBridgeAccessible,
   isBroken,
   itemDurability,
@@ -254,6 +255,7 @@ export function CharacterCard({
 
       <div className="meters">
         <Meter label="Açlık" value={c.hunger} invert text={hungerLabel(c.hunger)} icon={<StatIcon kind="hunger" size={13} />} />
+        <Meter label="Susuzluk" value={c.thirst} invert text={thirstLabel(c.thirst)} icon={<StatIcon kind="thirst" size={13} />} />
         <Meter
           label="Yorgunluk"
           value={c.fatigue}

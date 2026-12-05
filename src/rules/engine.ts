@@ -580,6 +580,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         traits: newcomer.traits,
         backstory: newcomer.backstory,
         hunger: 35,
+        thirst: 40,
         fatigue: 30,
         health: 85,
         morale: 62,

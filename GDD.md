@@ -108,6 +108,7 @@ Kısa, rastgele hikaye kancaları. Örnekler: "Kız kardeşi şehrin öbür yaka
 | Gösterge | Kademeler | Not |
 | --- | --- | --- |
 | Açlık | Tok → Aç → Çok aç → Açlıktan bitkin | Uzun süreli açlık sağlığı düşürür |
+| Susuzluk | Susuz değil → Susamış → Çok susamış → Susuzluktan bitkin | Önce temiz su içilir. Yoksa kirli su içilir, hastalık riski taşır |
 | Yorgunluk | Dinç → Yorgun → Bitkin | Gece keşfi ve nöbet yorar. Yatak ihtiyacı |
 | Sağlık | Yara ve hastalık ayrı takip edilir | Tedavi için bandaj, ilaç ve dinlenme gerekir |
 | Moral | İyi → Üzgün → Depresif → Çökmüş | Çökmüş karakter gruptan ayrılabilir |
