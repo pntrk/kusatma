@@ -9,11 +9,70 @@
   outline: 2px solid var(--accent-2);
   outline-offset: 2px;
 }
-.shelter-2d-hotspot:active .hotspot-art-frame {
-  transform: scale(0.94);
-}
 .hotspot-art-frame {
   transition: transform 0.12s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+/* Tıklama alanı: tüm yuva (görsel + yazı) tek bir sabit hedef.
+   Düğmenin kendisi hover'da yer değiştirmez (aksi hâlde imleç kenardayken
+   titreşip tıklamayı kaçırıyordu); büyüme yalnızca içteki görselde. */
+.shelter-2d-hotspot,
+.city-2d-loc-pin {
+  padding: 4px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.shelter-2d-hotspot *,
+.city-2d-loc-pin * {
+  pointer-events: none;
+}
+.shelter-2d-hotspot img,
+.city-2d-loc-pin img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.shelter-2d-hotspot:hover,
+.city-2d-loc-pin:hover {
+  transform: translate(-50%, -50%);
+}
+.shelter-2d-hotspot:hover .hotspot-art-frame,
+.city-2d-loc-pin:hover .loc-pin-vignette {
+  transform: translateY(-2px) scale(1.07);
+}
+.loc-pin-vignette {
+  transition: transform 0.14s ease, border-color 0.2s ease;
+}
+.city-2d-loc-pin:active .loc-pin-vignette,
+.shelter-2d-hotspot:active .hotspot-art-frame {
+  transform: scale(0.95);
+}
+
+/* Dar ekranda yuvalar küçülür, birbirinin üstüne binmez */
+.shelter-2d-viewport,
+.city-2d-viewport {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .shelter-2d-hotspot {
+    padding: 1px;
+  }
+  .hotspot-art-frame {
+    width: clamp(36px, 8.6cqw, 68px);
+    height: auto;
+    aspect-ratio: 68 / 50;
+  }
+  .hotspot-caption {
+    font-size: 0.58rem;
+    max-width: 12cqw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hotspot-count-badge,
+  .hotspot-unbuilt-tag,
+  .hotspot-queued-tag {
+    font-size: 0.5rem;
+  }
 }
 
 /* Seçim olunca diğer yuvalar geri çekilir */
@@ -398,9 +457,6 @@
 }
 .city-2d-loc-pin {
   cursor: pointer;
-}
-.city-2d-loc-pin:active .loc-pin-vignette {
-  transform: scale(0.94);
 }
 .location-card {
   cursor: pointer;
