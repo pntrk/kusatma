@@ -1,9 +1,10 @@
-import { ARCHETYPES, activeCharacters, isWinter } from '@kusatma/rules';
+import { ARCHETYPES, activeCharacters, isWinter, type GameState } from '@kusatma/rules';
 import { useEffect, useMemo, useState } from 'react';
 import { computeAlerts, type Screen } from './alerts';
 import { ARCHETYPE_PORTRAITS, HUB_IMAGES } from './art';
 import { DilemmaModal } from './components/DilemmaModal';
 import { MapTab } from './components/MapTab';
+import { NightSequence } from './components/NightSequence';
 import { ReportList } from './components/ReportList';
 import { ShelterTab } from './components/ShelterTab';
 import { StorageTab, type WorkshopView } from './components/StorageTab';
@@ -60,6 +61,7 @@ export function App() {
   const [cityView, setCityView] = useState<CityView>('map');
   const [workshopView, setWorkshopView] = useState<WorkshopView>('craft');
   const [journalOpen, setJournalOpen] = useState(false);
+  const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
 
   const active = activeCharacters(state);
   const winter = isWinter(state);
@@ -76,7 +78,7 @@ export function App() {
   };
 
   const onEndTurn = () => {
-    endTurn();
+    setNightRun(endTurn());
     go('shelter');
   };
 
@@ -87,6 +89,12 @@ export function App() {
 
   return (
     <div className={`app ${winter ? 'is-winter' : ''}`}>
+      {winter && (
+        <>
+          <div className="snow far" aria-hidden="true" />
+          <div className="snow" aria-hidden="true" />
+        </>
+      )}
       <TopBar state={state} previous={previous} alerts={alerts} onEndTurn={onEndTurn} onGo={go} />
 
       <nav className="nav" aria-label="Oyun bölümleri">
@@ -171,9 +179,11 @@ export function App() {
         </div>
       )}
 
-      {state.pendingDilemma && <DilemmaModal state={state} dispatch={dispatch} />}
+      {nightRun && <NightSequence before={nightRun.before} after={nightRun.after} onClose={() => setNightRun(null)} />}
 
-      {state.gameOver && (
+      {!nightRun && state.pendingDilemma && <DilemmaModal state={state} dispatch={dispatch} />}
+
+      {!nightRun && state.gameOver && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal">
             <img

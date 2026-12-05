@@ -380,6 +380,7 @@ export function useGame() {
         }),
       );
     }
+    return { before: state, after: next };
   };
 
   const restart = () => {
