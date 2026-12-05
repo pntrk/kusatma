@@ -11,6 +11,8 @@ import type {
   FactionId,
   FactionStanding,
   EquipmentDurability,
+  FactionOffensive,
+  FactionRequest,
   GameState,
   Inventory,
   LocationState,
@@ -65,6 +67,10 @@ export interface TurnContext {
 
   /** Kararların izleri (geri dönen sonuçlar burada işaretlenir). */
   memories: Memory[];
+
+  /** Fraksiyon saldırıları ve istekleri (bölge aşamasında güncellenir). */
+  offensives: FactionOffensive[];
+  factionRequests: FactionRequest[];
 
   // İhtiyaçlar ve dünya aşamaları
   relationships: CharacterRelationship[];
@@ -122,6 +128,8 @@ export function createTurnContext(prevState: GameState): TurnContext {
     alloc: allocateWeapons(prevState),
     triggeredDilemma: prevState.pendingDilemma,
     memories: (prevState.memories ?? []).map((m) => ({ ...m })),
+    offensives: (prevState.offensives ?? []).map((o) => ({ ...o })),
+    factionRequests: (prevState.factionRequests ?? []).map((r) => ({ ...r })),
     activeEvents,
     hasSniperEvent: activeEvents.some((e) => e.kind === 'sniperCurfew'),
     hasEpidemicEvent: activeEvents.some((e) => e.kind === 'epidemic'),

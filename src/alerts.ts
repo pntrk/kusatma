@@ -114,6 +114,31 @@ export function computeAlerts(state: GameState): Alert[] {
     });
   }
 
+  // Yaşayan şehir: mahalleye saldırı ve süresi dolan istekler
+  const homeOff = (state.offensives ?? []).find((o) => o.target === HOME_DISTRICT);
+  if (homeOff) {
+    const wait = homeOff.startDay - state.day;
+    alerts.push({
+      id: 'front',
+      tone: wait <= 0 ? 'bad' : 'warn',
+      text:
+        wait <= 0
+          ? `${INITIAL_FACTIONS[homeOff.attacker].name} mahallene saldırıyor (hakimiyet ${state.districts[HOME_DISTRICT].hold}).`
+          : `${INITIAL_FACTIONS[homeOff.attacker].name} mahallene saldırmaya hazırlanıyor.`,
+      screen: 'city',
+    });
+  }
+  const urgent = (state.factionRequests ?? []).filter((r) => r.dueDay - state.day <= 1);
+  if (urgent.length > 0) {
+    const r = urgent[0]!;
+    alerts.push({
+      id: 'request',
+      tone: 'info',
+      text: `${INITIAL_FACTIONS[r.faction].name} yanıt bekliyor: ${r.title}${urgent.length > 1 ? ` (+${urgent.length - 1})` : ''}.`,
+      screen: 'city',
+    });
+  }
+
   // Bölge kontrolü: ev mahallesi kimin elinde, sınırda tehlike var mı?
   const home = state.districts?.[HOME_DISTRICT];
   if (home?.controller) {

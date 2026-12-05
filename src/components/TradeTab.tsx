@@ -19,6 +19,7 @@ import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section } from './ui';
 import { ChurchShelter, FactionActions, TraderStall } from './HubPanels';
+import { FactionRequestList } from './FactionRequests';
 
 
 export type MarketView = 'market' | 'diplomacy' | 'online';
@@ -316,6 +317,15 @@ export function TradeTab({
       )}
 
       {/* REGIONAL FACTIONS & DIPLOMACY */}
+      {view === 'diplomacy' && (
+        <Section
+          title="Açık istekler"
+          subtitle="Fraksiyonlar senden malzeme ya da savunma desteği istiyor. Teslim edersen ödül alırsın ama rakipleri bundan hoşlanmaz; süresi geçen istek itibar kaybettirir."
+        >
+          <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests ?? []} empty="Şu an kimse senden bir şey istemiyor." />
+        </Section>
+      )}
+
       {(view === 'diplomacy') && (
       <Section
         title="Fraksiyonlar"

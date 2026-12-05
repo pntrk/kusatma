@@ -38,6 +38,9 @@ interface SeasonResult {
   captures: number;
   routeIncidents: number;
   homeTaken: boolean;
+  requestsPosted: number;
+  requestsDone: number;
+  offensives: number;
 }
 
 function playOne(seed: number): SeasonResult {
@@ -50,8 +53,12 @@ function playOne(seed: number): SeasonResult {
   let dirtyDrinks = 0;
   let captures = 0;
   let routeIncidents = 0;
+  let requestsPosted = 0;
+  let requestsDone = 0;
+  let offensives = 0;
   for (let i = 0; i < 200 && !s.gameOver; i++) {
     const planned = planDay(s);
+    requestsDone += (s.factionRequests ?? []).filter((r) => !planned.factionRequests.some((p) => p.id === r.id)).length;
     const next = resolveTurn(planned);
     for (const c of next.characters) {
       const before = planned.characters.find((p) => p.id === c.id);
@@ -67,6 +74,8 @@ function playOne(seed: number): SeasonResult {
     routeIncidents += next.reports[0]!.entries.filter(
       (e) => e.text.includes('dönüşte') || e.text.includes('keskin nişancı ateşine') || e.text.includes('devriyeye yakalandı'),
     ).length;
+    requestsPosted += next.factionRequests.filter((r) => !planned.factionRequests.some((p) => p.id === r.id)).length;
+    offensives += next.offensives.filter((o) => !planned.offensives.some((p) => p.id === o.id)).length;
     s = next;
     peakCrew = Math.max(peakCrew, activeCharacters(s).length);
   }
@@ -89,6 +98,9 @@ function playOne(seed: number): SeasonResult {
     captures,
     routeIncidents,
     homeTaken: s.districts[HOME_DISTRICT].controller !== null,
+    requestsPosted,
+    requestsDone,
+    offensives,
   };
 }
 
@@ -148,6 +160,8 @@ if (asJson) {
   console.log(`Kirli sudan hastalanma    : ${summary.avgDirtyDrinkIllness} kez / sezon`);
   console.log(`Keşfedilen mahalle (ort.) : ${summary.avgScoutedDistricts} / ${DISTRICT_IDS.length}`);
   console.log(`El değiştiren bölge       : ${summary.avgCaptures} / sezon`);
+  console.log(`Fraksiyon saldırısı       : ${avg((r) => r.offensives)} / sezon`);
+  console.log(`Fraksiyon isteği          : ${avg((r) => r.requestsPosted)} / sezon, teslim edilen ${avg((r) => r.requestsDone)}`);
   console.log(`Yol olayı                 : ${summary.avgRouteIncidents} / sezon`);
   console.log(`Ev mahallesi düştü        : ${pct(results.filter((r) => r.homeTaken).length)}`);
   console.log('\nÖlüm nedenleri (tahmini):');

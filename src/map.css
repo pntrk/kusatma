@@ -215,3 +215,187 @@
   margin-right: 5px;
   vertical-align: middle;
 }
+
+/* ==========================================================================
+   Yaşayan şehir: cephe okları, saldırı altındaki bayraklar, fraksiyon istekleri
+   ========================================================================== */
+.front-arrow.active {
+  animation: front-flow 1.1s linear infinite;
+  stroke-dasharray: 14 6;
+}
+@keyframes front-flow {
+  to { stroke-dashoffset: -20; }
+}
+.city-ctl-flag.under-attack {
+  outline: 2px solid #e5533d;
+  outline-offset: 1px;
+  animation: ctl-pulse 1s ease-in-out infinite;
+}
+.city-ctl-flag.threatened {
+  outline: 1.5px dashed #e5a03d;
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .front-arrow.active,
+  .city-ctl-flag.under-attack {
+    animation: none;
+  }
+}
+
+.hp-front {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #e5533d 55%, var(--line));
+  background: color-mix(in srgb, #e5533d 12%, var(--panel-2));
+  font-size: 0.84rem;
+}
+.hp-front.planned {
+  border-color: color-mix(in srgb, #e5a03d 55%, var(--line));
+  background: color-mix(in srgb, #e5a03d 10%, var(--panel-2));
+}
+.hp-front.shield {
+  border-color: color-mix(in srgb, var(--good) 55%, var(--line));
+  background: color-mix(in srgb, var(--good) 10%, var(--panel-2));
+}
+
+.freq-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+.ss-panel .freq-list {
+  grid-template-columns: 1fr;
+}
+.freq {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--fc);
+  background: var(--panel-2);
+}
+.freq.ready {
+  border-color: color-mix(in srgb, var(--good) 45%, var(--line));
+  border-left-color: var(--fc);
+}
+.freq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.freq-faction {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fc);
+}
+.freq-title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.freq-front {
+  margin: 0;
+  color: #f0a08f;
+}
+.freq-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.freq-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 2px 6px 2px 2px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+.freq-item.ok {
+  border-color: color-mix(in srgb, var(--good) 50%, var(--line));
+}
+.freq-item.short > span:first-child {
+  color: var(--bad, #e5533d);
+}
+.freq-rewards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.freq-reward {
+  font-size: 0.74rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+  color: var(--text-bright);
+}
+.freq-rivals {
+  margin: 0;
+  color: var(--warn);
+}
+.freq button {
+  align-self: flex-start;
+}
+
+.front-list {
+  list-style: none;
+  margin: 0 0 0.4rem;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.front-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  text-align: left;
+  border-left: 4px solid #e5a03d;
+}
+.front-row.active {
+  border-left-color: #e5533d;
+}
+.front-icon {
+  font-size: 1.2rem;
+}
+.front-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.front-text em {
+  font-style: normal;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.front-go {
+  font-size: 0.78rem;
+  color: var(--accent-2);
+}
+.freq-item-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.freq-item-text b {
+  font-family: var(--sans, inherit);
+  font-weight: 600;
+  font-size: 0.76rem;
+}
+.freq-item-text em {
+  font-style: normal;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.freq-item.short .freq-item-text em {
+  color: var(--bad, #e5533d);
+}

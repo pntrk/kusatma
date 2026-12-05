@@ -1,74 +1,129 @@
 import { DISTRICTS, DISTRICT_IDS, HOME_DISTRICT, TERRITORY } from '../content';
-import { factionName, neighbors } from '../territory';
-import type { DistrictId, FactionId } from '../types';
+import {
+  FACTION_WAR,
+  defendRequestFor,
+  isOffensiveActive,
+  planOffensive,
+  planSupplyRequest,
+} from '../factionWar';
+import { clamp } from '../internal';
+import { districtsOf, factionName } from '../territory';
 import type { TurnContext } from './context';
 
-/** 7b. Fraksiyonların bölge mücadelesi: hakimiyet yenilenir, saldırgan fraksiyonlar sınır mahallelere yüklenir. */
+/**
+ * 7b. Yaşayan şehir: hakimiyet yenilenir, fraksiyonlar birkaç gün süren saldırılar planlar ve yürütür,
+ * sığınaktan malzeme ve savunma desteği ister; süresi geçen istekler itibar kaybettirir.
+ */
 export function territoryPhase(ctx: TurnContext): void {
-  const { rng, day, entries, districts } = ctx;
+  const { rng, day, entries, districts, factions } = ctx;
 
   for (const id of DISTRICT_IDS) {
     const d = districts[id];
     if (d.hold < TERRITORY.maxHold) d.hold = Math.min(TERRITORY.maxHold, d.hold + TERRITORY.holdRegen);
   }
 
-  if (day < TERRITORY.pushStartDay || !rng.chance(TERRITORY.pushChance)) return;
+  // Süren saldırılar
+  const keep = [];
+  for (const o of ctx.offensives) {
+    if (day > o.endDay) continue;
+    if (!isOffensiveActive(o, day)) {
+      keep.push(o);
+      continue;
+    }
+    const target = districts[o.target];
+    const visible = target.fog !== 'hidden';
+    const name = DISTRICTS[o.target].name;
+    const defender = target.controller;
+    if (day === o.startDay && visible) {
+      entries.push({
+        tone: o.target === HOME_DISTRICT ? 'bad' : 'event',
+        text: `Çatışma başladı: ${factionName(o.attacker)}, ${name} mahallesine yüklendi.`,
+      });
+    }
+    const owned = districtsOf({ districts }, o.attacker).length;
+    const dmg = rng.int(FACTION_WAR.dailyDamage[0], FACTION_WAR.dailyDamage[1]) + Math.round(owned * FACTION_WAR.damagePerOwned);
+    target.hold -= dmg;
+    if (target.hold <= 0) {
+      target.controller = o.attacker;
+      target.hold = TERRITORY.captureHold;
+      ctx.factionRequests = ctx.factionRequests.filter((r) => r.id !== `req_def_${o.id}`);
+      if (o.target === HOME_DISTRICT) {
+        entries.push({
+          tone: 'bad',
+          text: `${factionName(o.attacker)} ${name} mahallesini ele geçirdi. Sığınağın artık onların bölgesinde.`,
+        });
+      } else if (visible) {
+        entries.push({
+          tone: 'event',
+          text: `Şehir Haberi: ${factionName(o.attacker)}, ${name} bölgesini ${factionName(defender)} elinden aldı.`,
+        });
+      } else {
+        entries.push({ tone: 'event', text: 'Sisli mahallelerden bütün gece silah sesleri geldi; birileri el değiştirdi.' });
+      }
+      continue;
+    }
+    if (day === o.endDay) {
+      if (visible) {
+        entries.push({
+          tone: 'good',
+          text: `${name} dayandı: ${factionName(o.attacker)} saldırısı püskürtüldü (hakimiyet ${target.hold}).`,
+        });
+      }
+      continue;
+    }
+    if (visible) {
+      entries.push({
+        tone: 'neutral',
+        text: `${name} cephesinde çatışma sürüyor. ${factionName(defender)} hakimiyeti ${target.hold}'e düştü.`,
+      });
+    }
+    keep.push(o);
+  }
+  ctx.offensives = keep;
 
-  const factionIds = Object.keys(TERRITORY.aggression) as FactionId[];
-  const attackers = factionIds.filter(
-    (f) => TERRITORY.aggression[f] > 0 && DISTRICT_IDS.some((id) => districts[id].controller === f),
-  );
-  if (attackers.length === 0) return;
-  const total = attackers.reduce((s, f) => s + TERRITORY.aggression[f], 0);
-  let roll = rng.next() * total;
-  let attacker = attackers[attackers.length - 1]!;
-  for (const f of attackers) {
-    roll -= TERRITORY.aggression[f];
-    if (roll < 0) {
-      attacker = f;
-      break;
+  // Süresi geçen istekler
+  const open = [];
+  for (const r of ctx.factionRequests) {
+    if (day < r.dueDay) {
+      open.push(r);
+      continue;
+    }
+    const f = factions[r.faction];
+    if (f) f.reputation = clamp(f.reputation - FACTION_WAR.expiredRepLoss, -100, 100);
+    entries.push({ tone: 'bad', text: `${factionName(r.faction)} isteğine yanıt vermedin: "${r.title}" (-${FACTION_WAR.expiredRepLoss} itibar).` });
+  }
+  ctx.factionRequests = open;
+
+  // Yeni saldırı hazırlığı
+  if (day >= FACTION_WAR.planStartDay && ctx.offensives.length < FACTION_WAR.maxOffensives && rng.chance(FACTION_WAR.planChance)) {
+    const o = planOffensive(rng, day, districts, ctx.offensives);
+    if (o) {
+      ctx.offensives.push(o);
+      const target = districts[o.target];
+      if (target.fog !== 'hidden') {
+        const lead = o.startDay - day;
+        entries.push({
+          tone: o.target === HOME_DISTRICT ? 'bad' : 'event',
+          text: `Söylenti: ${factionName(o.attacker)}, ${DISTRICTS[o.target].name} mahallesine saldırı hazırlığında. ${lead === 1 ? 'Yarın' : `${lead} gün içinde`} başlaması bekleniyor.`,
+        });
+        if (ctx.factionRequests.length < FACTION_WAR.maxRequests + 1 && rng.chance(FACTION_WAR.defendChance)) {
+          const req = defendRequestFor(o, districts, day);
+          if (req) ctx.factionRequests.push(req);
+        }
+      }
     }
   }
 
-  const targets = new Set<DistrictId>();
-  for (const id of DISTRICT_IDS) {
-    if (districts[id].controller !== attacker) continue;
-    for (const n of neighbors(id)) {
-      if (districts[n].controller !== attacker) targets.add(n);
+  // Yeni malzeme isteği
+  if (
+    day >= FACTION_WAR.supplyStartDay &&
+    ctx.factionRequests.filter((r) => r.kind === 'supply').length < FACTION_WAR.maxRequests - 1 &&
+    rng.chance(FACTION_WAR.supplyChance)
+  ) {
+    const req = planSupplyRequest(rng, day, ctx.factionRequests, (f) => factions[f]?.reputation ?? 0);
+    if (req) {
+      ctx.factionRequests.push(req);
+      entries.push({ tone: 'event', text: `${factionName(req.faction)} haber gönderdi: ${req.title}.` });
     }
-  }
-  if (targets.size === 0) return;
-
-  // En zayıf sınır mahalleye yüklenir
-  const sorted = [...targets].sort((a, b) => districts[a].hold - districts[b].hold);
-  const weakest = sorted.filter((id) => districts[id].hold === districts[sorted[0]!].hold);
-  const targetId = rng.pick(weakest);
-  const target = districts[targetId];
-  const dmg = rng.int(TERRITORY.pushDamage[0], TERRITORY.pushDamage[1]);
-  const defender = target.controller;
-  target.hold -= dmg;
-
-  const name = DISTRICTS[targetId].name;
-  if (target.hold <= 0) {
-    target.controller = attacker;
-    target.hold = TERRITORY.captureHold;
-    if (targetId === HOME_DISTRICT) {
-      entries.push({
-        tone: 'bad',
-        text: `${factionName(attacker)} ${name} mahallesini ele geçirdi. Sığınağın artık onların bölgesinde.`,
-      });
-    } else if (target.fog !== 'hidden') {
-      entries.push({
-        tone: 'event',
-        text: `Şehir Haberi: ${factionName(attacker)}, ${name} bölgesini ${factionName(defender)} elinden aldı.`,
-      });
-    } else {
-      entries.push({ tone: 'event', text: 'Sisli doğu mahallelerinden bütün gece silah sesleri geldi; birileri el değiştirdi.' });
-    }
-  } else if (target.fog !== 'hidden') {
-    entries.push({
-      tone: 'neutral',
-      text: `${factionName(attacker)}, ${name} sınırında çatıştı. ${factionName(defender)} hakimiyeti zayıfladı (${target.hold}).`,
-    });
   }
 }

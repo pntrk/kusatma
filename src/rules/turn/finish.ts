@@ -90,6 +90,8 @@ export function finishPhase(ctx: TurnContext): GameState {
     locations,
     districts,
     factions,
+    offensives: ctx.offensives,
+    factionRequests: ctx.factionRequests,
     trader,
     reports: [{ day, entries }, ...prevState.reports],
     gameOver: null,

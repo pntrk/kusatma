@@ -10,7 +10,9 @@ import {
   isBridgeAccessible,
   isBroken,
   isContested,
+  isOffensiveActive,
   isWinter,
+  offensiveOrigin,
   planRoute,
   riskLabel,
   type DistrictId,
@@ -219,6 +221,9 @@ export function CityMap3DScene({
               <filter id="inkGlow" x="-20%" y="-20%" width="140%" height="140%">
                 <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000000" floodOpacity="0.85" />
               </filter>
+              <marker id="frontHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M0 0L10 5L0 10z" fill="#e5533d" />
+              </marker>
               <clipPath id="walkerClip">
                 <circle r="11" cx="0" cy="0" />
               </clipPath>
@@ -238,6 +243,35 @@ export function CityMap3DScene({
                   stroke={known ? 'rgba(222, 216, 204, 0.42)' : 'rgba(222, 216, 204, 0.2)'}
                   strokeWidth={known ? 2 : 1.5}
                   strokeDasharray={known ? '6 6' : '2 7'}
+                  filter="url(#inkGlow)"
+                />
+              );
+            })}
+
+            {/* Fraksiyon saldırıları: hazırlık kesikli, süren saldırı kalın kırmızı */}
+            {(state.offensives ?? []).map((o) => {
+              if (state.districts[o.target].fog === 'hidden') return null;
+              const from = offensiveOrigin(state.districts, o);
+              if (!from) return null;
+              const a = DISTRICT_ANCHORS[from];
+              const b = DISTRICT_ANCHORS[o.target];
+              const active = isOffensiveActive(o, state.day);
+              const mx = (sx(a) + sx(b)) / 2;
+              const my = (sy(a) + sy(b)) / 2 - 34;
+              // ok ucu hedefin biraz önünde biter
+              const ex = sx(b) + (mx - sx(b)) * 0.18;
+              const ey = sy(b) + (my - sy(b)) * 0.18;
+              return (
+                <path
+                  key={`front_${o.id}`}
+                  className={`front-arrow ${active ? 'active' : 'planned'}`}
+                  d={`M ${sx(a)} ${sy(a)} Q ${mx} ${my} ${ex} ${ey}`}
+                  fill="none"
+                  stroke="#e5533d"
+                  strokeWidth={active ? 5 : 3}
+                  strokeDasharray={active ? undefined : '8 7'}
+                  strokeLinecap="round"
+                  markerEnd="url(#frontHead)"
                   filter="url(#inkGlow)"
                 />
               );
@@ -431,17 +465,20 @@ export function CityMap3DScene({
           {DISTRICT_IDS.filter((id) => state.districts[id].fog !== 'hidden' && !DISTRICTS[id].home).map((id) => {
             const d = state.districts[id];
             const p = DISTRICT_ANCHORS[id];
+            const off = (state.offensives ?? []).find((o) => o.target === id);
+            const attacked = !!off && isOffensiveActive(off, state.day);
+            const threatened = !!off && !attacked;
             return (
               <button
                 type="button"
                 key={`ctl_${id}`}
                 data-place={`district-${id}`}
                 onClick={() => onSelectPlace?.({ kind: 'district', id })}
-                className={`city-ctl-flag ${isContested(d) ? 'contested' : ''} ${d.fog === 'rumored' ? 'rumored' : ''} ${captured.includes(id) ? 'captured' : ''}`}
+                className={`city-ctl-flag ${attacked ? 'under-attack' : ''} ${threatened ? 'threatened' : ''} ${isContested(d) ? 'contested' : ''} ${d.fog === 'rumored' ? 'rumored' : ''} ${captured.includes(id) ? 'captured' : ''}`}
                 style={{ left: `${p.xPct}%`, top: `${p.yPct}%`, ['--ctl' as string]: controllerColor(d.controller) }}
                 title={`${DISTRICTS[id].name}: ${controllerShort(d.controller)}${d.controller ? ` (${ATTITUDE_LABELS[factionAttitude(state, d.controller)]})` : ''} · hakimiyet ${d.hold}${isContested(d) ? ' · çekişmeli' : ''}`}
               >
-                {isContested(d) ? '⚔ ' : ''}
+                {attacked ? '🔥 ' : threatened ? '⚠ ' : isContested(d) ? '⚔ ' : ''}
                 {controllerShort(d.controller)}
               </button>
             );

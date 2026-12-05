@@ -1,10 +1,11 @@
-import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, LOCATION_IDS, RECIPES_BY_ID } from './content';
+import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
-import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
+import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
+import { rivalPenalties } from './factionWar';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
@@ -105,6 +106,9 @@ export function newGame(seed: number): GameState {
     pendingDilemma: null,
     memories: [],
     seenDilemmas: [],
+    offensives: [],
+    factionRequests: [],
+    raidShieldUntil: 0,
     cityEvents: [
       {
         id: 'ev_init_convoy',
@@ -440,6 +444,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           reputation: Math.max(25, faction.reputation + 10),
           bridgePassGranted: true,
         };
+        applyRivalPenalties(factions, action.factionId, 0.5);
         return {
           ok: true,
           state: {
@@ -450,6 +455,8 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           },
         };
       }
+
+      applyRivalPenalties(factions, action.factionId, 0.5);
 
       // Fraksiyonu desteklemek en zayıf bölgesini güçlendirir; istihbarat bölgelerini haritaya ekler.
       const districts = cloneDistricts(state.districts);
@@ -474,6 +481,59 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           moralRecord,
           helped,
           xp: state.xp + 5,
+        },
+      };
+    }
+
+    case 'fulfillRequest': {
+      const req = (state.factionRequests ?? []).find((r) => r.id === action.requestId);
+      if (!req) return { ok: false, error: 'Bu istek artık geçerli değil.' };
+      for (const [id, need] of Object.entries(req.items) as [ItemId, number][]) {
+        if (count(state.inventory, id) < need) return { ok: false, error: `Yeterli ${ITEMS[id].name} yok (${count(state.inventory, id)}/${need}).` };
+      }
+      const inv: Inventory = { ...state.inventory };
+      for (const [id, need] of Object.entries(req.items) as [ItemId, number][]) removeItem(inv, id, need);
+      for (const [id, qty] of Object.entries(req.reward.items ?? {}) as [ItemId, number][]) addItem(inv, id, qty);
+
+      const factions = { ...state.factions };
+      const f = factions[req.faction] ?? INITIAL_FACTIONS[req.faction];
+      factions[req.faction] = { ...f, reputation: clamp(f.reputation + req.reward.rep, -100, 100) };
+      applyRivalPenalties(factions, req.faction, 1);
+      if (req.kind === 'defend') {
+        const off = (state.offensives ?? []).find((o) => req.id === `req_def_${o.id}`);
+        if (off) applyRepLoss(factions, off.attacker, 6);
+      }
+
+      const districts = cloneDistricts(state.districts);
+      if (req.reward.hold && req.district) {
+        districts[req.district].hold = Math.min(TERRITORY.maxHold, districts[req.district].hold + req.reward.hold);
+      }
+      if (req.reward.intel) {
+        for (const id of districtsOf({ districts }, req.faction)) {
+          if (districts[id].fog === 'hidden') districts[id].fog = 'rumored';
+        }
+      }
+
+      const characters = req.reward.morale
+        ? state.characters.map((c) => (c.status === 'active' ? { ...c, morale: clamp(c.morale + req.reward.morale!) } : c))
+        : state.characters;
+      const charitable = req.faction === 'church' || req.kind === 'defend';
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: inv,
+          factions,
+          districts,
+          characters,
+          tradeCredit: state.tradeCredit + (req.reward.credit ?? 0),
+          raidShieldUntil: req.reward.raidShieldDays
+            ? Math.max(state.raidShieldUntil ?? 0, state.day + req.reward.raidShieldDays - 1)
+            : (state.raidShieldUntil ?? 0),
+          factionRequests: state.factionRequests.filter((r) => r.id !== req.id),
+          moralRecord: state.moralRecord + (charitable ? 1 : 0),
+          helped: state.helped + (charitable ? 1 : 0),
+          xp: state.xp + 6,
         },
       };
     }
@@ -775,4 +835,14 @@ function rememberChoice(
     ];
   }
   return { memories, seenDilemmas };
+}
+
+function applyRepLoss(factions: Record<FactionId, FactionStanding>, f: FactionId, loss: number): void {
+  const cur = factions[f] ?? INITIAL_FACTIONS[f];
+  factions[f] = { ...cur, reputation: clamp(cur.reputation - loss, -100, 100) };
+}
+
+/** Bir fraksiyona yardım, rakiplerinin itibarını düşürür (factions yerinde güncellenir). */
+function applyRivalPenalties(factions: Record<FactionId, FactionStanding>, helped: FactionId, scale: number): void {
+  for (const { faction, loss } of rivalPenalties(helped, scale)) applyRepLoss(factions, faction, loss);
 }

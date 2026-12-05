@@ -3,6 +3,7 @@
 // bulmak değil, kural değişikliklerinin dengeyi nasıl etkilediğini karşılaştırmaktır.
 import { Rng } from '../rules/rng';
 import {
+  HOME_DISTRICT,
   ITEMS,
   ITEM_IDS,
   LOCATION_IDS,
@@ -112,6 +113,21 @@ export function planDay(input: GameState): GameState {
     state = act(state, { type: canTake ? 'acceptNewcomer' : 'rejectNewcomer' });
   }
 
+  // Fraksiyon istekleri: istenen malın değeri ödülden düşükse ve kıt kaynağı tüketmiyorsa teslim et.
+  for (const req of [...(state.factionRequests ?? [])]) {
+    const items = Object.entries(req.items) as [ItemId, number][];
+    if (items.some(([id, n]) => count(state.inventory, id) < n)) continue;
+    const cost = items.reduce((s, [id, n]) => s + itemWorth(state, id) * n, 0);
+    const gain =
+      req.reward.rep * 0.8 +
+      (req.reward.credit ?? 0) +
+      Object.entries(req.reward.items ?? {}).reduce((s, [id, n]) => s + itemWorth(state, id as ItemId) * (n ?? 0), 0) +
+      (req.reward.raidShieldDays ?? 0) * 3 +
+      (req.reward.hold ?? 0) * (req.district === HOME_DISTRICT ? 0.8 : 0.2) +
+      (req.reward.morale ?? 0) * activeCharacters(state).length * 0.5;
+    if (gain >= cost) state = act(state, { type: 'fulfillRequest', requestId: req.id });
+  }
+
   if (state.craftQueue.length < 2) {
     for (const recipeId of CRAFT_PRIORITY) {
       if (craftBlocker(state, recipeId) === null) {
@@ -205,7 +221,10 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
         action = { type: 'donate', item: rng.pick(ITEM_IDS) };
         break;
       case 4:
-        action = { type: 'factionAction', factionId: rng.pick(factions), actionKind: rng.pick(kinds) };
+        action =
+          (state.factionRequests ?? []).length > 0 && rng.chance(0.5)
+            ? { type: 'fulfillRequest', requestId: rng.pick(state.factionRequests).id }
+            : { type: 'factionAction', factionId: rng.pick(factions), actionKind: rng.pick(kinds) };
         break;
       case 5:
         action = { type: 'enqueueCraft', recipeId: rng.pick(RECIPES).id };
