@@ -129,7 +129,7 @@ body.no-scroll {
   border-radius: 50%;
   background: var(--accent-2);
   box-shadow: 0 0 14px var(--accent-2);
-  animation: walk 2.6s ease-in-out forwards;
+  animation: walk 3.4s ease-in-out forwards;
 }
 .ns-dest {
   display: flex;

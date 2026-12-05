@@ -1,8 +1,12 @@
 // "Geceyi başlat"tan sonra oynayan kısa gece sahnesi ve ardından gelen sabah raporu.
 // Kurallar turu anında çözer; bu bileşen yalnızca önceki ve sonraki durumu canlandırır.
 import { ARCHETYPES, LOCATIONS, count, missionOf, type Character, type GameState, type Inventory } from '@kusatma/rules';
-import { useEffect, useRef, useState } from 'react';
-import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, LOCATION_IMAGES } from '../art';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
+import { SHELTER_2D_COORD, scoutPath, sx, sy } from '../mapGeometry';
+import { cityInput, nightCitySpec } from '../scene/cityScene';
+import { getMotion } from '../scene/motion';
+import { SceneCanvas } from '../scene/SceneCanvas';
 import { EntryTag } from './MissionPicker';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
@@ -10,10 +14,92 @@ const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'steri
 const sum = (inv: Inventory, ids: readonly string[]) => ids.reduce((s, id) => s + count(inv, id as never), 0);
 
 const HOURS = [22, 23, 0, 1, 2, 3, 4, 5, 6];
-const HOUR_MS = 330;
+const HOUR_MS = 420;
+/** Gece sahnesinin toplam süresi (son saatten sonraki bekleme dahil). */
+const NIGHT_MS = (HOURS.length - 1) * HOUR_MS + 650;
 
 const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  getMotion() === 'off' ||
+  (typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+const MISSION_STROKE = { search: '#ff8a47', scout: '#9cc7e8', support: '#e5533d' } as const;
+
+/** Gece haritası: ekip, gerçek yollarından hedefe yürür ve döner; yaralananın hedefinde kırmızı iz. */
+function NightMap({ before, after }: { before: GameState; after: GameState }) {
+  const spec = useMemo(() => nightCitySpec(cityInput(before, null)), [before]);
+  const scouts = before.characters.filter((c) => c.status === 'active' && c.orders.night.kind === 'scavenge');
+  // Satır içi SVG'nin animasyon saati sayfa açılınca başlar: yürüyüş, gece başladığı anda sıfırdan oynasın.
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  useEffect(() => {
+    svgRef.current?.setCurrentTime?.(0);
+  }, []);
+  return (
+    <div className="ns-map" aria-hidden="true">
+      <div className="ns-map-layer" style={{ animationDuration: `${NIGHT_MS + 1500}ms` }}>
+        <img className="ns-map-img" src={SCENE_ILLUSTRATIONS.cityTacticalMap} alt="" draggable={false} />
+        <div className="ns-map-tint" />
+        <SceneCanvas spec={spec} />
+        <svg ref={svgRef} className="ns-map-svg" viewBox="0 0 1000 560" preserveAspectRatio="none">
+          <defs>
+            <clipPath id="nsFaceClip">
+              <circle r="12" cx="0" cy="0" />
+            </clipPath>
+          </defs>
+          <g className="ns-home-pin" transform={`translate(${sx(SHELTER_2D_COORD)} ${sy(SHELTER_2D_COORD)})`}>
+            <circle className="ns-home-ring" r="16" />
+            <circle r="6" />
+          </g>
+          {scouts.map((c, i) => {
+            const n = c.orders.night;
+            if (n.kind !== 'scavenge') return null;
+            const { d, end } = scoutPath(before, n.locationId);
+            const stroke = MISSION_STROKE[missionOf(n)];
+            const now = after.characters.find((x) => x.id === c.id);
+            const hurt = !now || now.status !== 'active' || now.health < c.health - 4;
+            const lag = i * 0.04;
+            return (
+              <g key={c.id}>
+                <path className="ns-route" d={d} stroke={stroke} style={{ animationDelay: `${i * 120}ms` }} />
+                <circle className="ns-target" cx={sx(end)} cy={sy(end)} r="7" fill={stroke} />
+                {hurt && (
+                  <circle
+                    className="ns-hit"
+                    cx={sx(end)}
+                    cy={sy(end)}
+                    r="10"
+                    style={{ animationDelay: `${Math.round(NIGHT_MS * (0.42 + lag))}ms` }}
+                  />
+                )}
+                <g className="ns-map-walker">
+                  <g className="ns-walker-body">
+                    <circle r="14" fill="#14161b" stroke={stroke} strokeWidth="2.5" />
+                    <image
+                      href={ARCHETYPE_PORTRAITS[c.archetype]}
+                      x={-12}
+                      y={-12}
+                      width={24}
+                      height={24}
+                      clipPath="url(#nsFaceClip)"
+                      preserveAspectRatio="xMidYMid slice"
+                    />
+                  </g>
+                  <animateMotion
+                    dur={`${NIGHT_MS}ms`}
+                    fill="freeze"
+                    path={d}
+                    keyPoints="0;1;1;0"
+                    keyTimes={`0;${(0.4 + lag).toFixed(2)};${(0.58 + lag).toFixed(2)};1`}
+                    calcMode="linear"
+                  />
+                </g>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 function CountUp({ from, to, ms = 900 }: { from: number; to: number; ms?: number }) {
   const [v, setV] = useState(from);
@@ -38,7 +124,7 @@ function CountUp({ from, to, ms = 900 }: { from: number; to: number; ms?: number
 
 const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0];
 
-function NightScene({ before, onDone }: { before: GameState; onDone: () => void }) {
+function NightScene({ before, after, onDone }: { before: GameState; after: GameState; onDone: () => void }) {
   const [hourIdx, setHourIdx] = useState(0);
   const crew = before.characters.filter((c) => c.status === 'active');
   const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge');
@@ -59,6 +145,7 @@ function NightScene({ before, onDone }: { before: GameState; onDone: () => void 
 
   return (
     <div className="ns-night" style={{ ['--dawn' as string]: progress }}>
+      <div className="ns-dusk" aria-hidden="true" />
       <div className="ns-stars" aria-hidden="true" />
       <div className="ns-moon" aria-hidden="true" style={{ transform: `translate(${progress * 60}vw, ${Math.sin(progress * Math.PI) * -40}px)` }} />
       <div className="ns-night-inner">
@@ -66,6 +153,8 @@ function NightScene({ before, onDone }: { before: GameState; onDone: () => void 
         <p className="ns-clock" aria-live="off">
           {hour}:00
         </p>
+
+        <NightMap before={before} after={after} />
 
         {scouts.length > 0 ? (
           <ul className="ns-lanes">
@@ -254,9 +343,10 @@ export function NightSequence({
       aria-label="Gece ve sabah raporu"
     >
       {phase === 'night' ? (
-        <NightScene before={before} onDone={() => setPhase('morning')} />
+        <NightScene before={before} after={after} onDone={() => setPhase('morning')} />
       ) : (
         <div className="ns-dawn-in">
+          <div className="ns-sunrise" aria-hidden="true" />
           <MorningReport before={before} after={after} onClose={onClose} />
         </div>
       )}

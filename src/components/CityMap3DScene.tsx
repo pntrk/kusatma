@@ -19,11 +19,9 @@ import {
   type GameState,
   type LocationId,
   type MultiplayerCityState,
-  type RouteDef,
 } from '@kusatma/rules';
 import {
   ATTITUDE_LABELS,
-  BRIDGE_ANCHOR,
   DISTRICT_ANCHORS,
   FACTION_COLORS,
   FACTION_SHORT,
@@ -32,6 +30,7 @@ import {
   controllerShort,
 } from '../territoryUi';
 import { useMemo, useState } from 'react';
+import { LOCATION_2D_COORDS, SHELTER_2D_COORD, edgePath, routePath, scoutPath, sx, sy } from '../mapGeometry';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { cityInput, citySceneSpec, patrolEdges } from '../scene/cityScene';
 import { useMotion } from '../scene/motion';
@@ -53,44 +52,9 @@ const MAP_ZOOM_PRESETS: Record<MapRegionFocus, { label: string; transform: strin
   east: { label: 'Doğu Yakası', transform: 'scale(1.38) translate(-21%, 2%)' },
 };
 
-/**
- * 2D percentage coordinates (0..100%) aligned directly with the hand-drawn buildings,
- * cathedral, river, and iron bridge on `city_tactical_map_illustration`.
- */
-const LOCATION_2D_COORDS: Record<LocationId, { xPct: number; yPct: number }> = {
-  elderly: { xPct: 14, yPct: 72 },
-  apartment: { xPct: 23, yPct: 39 },
-  school: { xPct: 38, yPct: 26 },
-  supermarket: { xPct: 45, yPct: 68 },
-  hospital: { xPct: 58, yPct: 22 },
-  mall: { xPct: 78, yPct: 48 },
-  factory: { xPct: 84, yPct: 77 },
-  checkpoint: { xPct: 87, yPct: 21 },
-};
-
-const SHELTER_2D_COORD = { xPct: 31, yPct: 53 };
 const TRADER_2D_COORD = { xPct: 22, yPct: 82 };
 const CHURCH_2D_COORD = { xPct: 49, yPct: 37 };
 const BRIDGE_2D_COORD = { xPct: 63.5, yPct: 51 };
-
-const sx = (p: { xPct: number }) => p.xPct * 10;
-const sy = (p: { yPct: number }) => p.yPct * 5.6;
-
-/** Bir yol kesimini harita üzerinde hafif kavisli çizer; köprü yolları köprü noktasından geçer. */
-function edgePath(edge: RouteDef, from: DistrictId): string {
-  const to = edge.a === from ? edge.b : edge.a;
-  const a = DISTRICT_ANCHORS[from];
-  const b = DISTRICT_ANCHORS[to];
-  const viaBridge = edge.bridge && edge.boulevard;
-  if (viaBridge) {
-    return `M ${sx(a)} ${sy(a)} Q ${(sx(a) + sx(BRIDGE_ANCHOR)) / 2} ${(sy(a) + sy(BRIDGE_ANCHOR)) / 2 - 16} ${sx(BRIDGE_ANCHOR)} ${sy(BRIDGE_ANCHOR)} Q ${(sx(BRIDGE_ANCHOR) + sx(b)) / 2} ${(sy(BRIDGE_ANCHOR) + sy(b)) / 2 - 14} ${sx(b)} ${sy(b)}`;
-  }
-  return `M ${sx(a)} ${sy(a)} Q ${(sx(a) + sx(b)) / 2} ${(sy(a) + sy(b)) / 2 - 22} ${sx(b)} ${sy(b)}`;
-}
-
-function routePath(districts: DistrictId[], edges: RouteDef[]): string {
-  return edges.map((e, i) => edgePath(e, districts[i]!)).join(' ');
-}
 
 function onlineShelterTo2D(mapX: number, mapZ: number, index: number): { xPct: number; yPct: number } {
   const presets = [
@@ -323,14 +287,7 @@ export function CityMap3DScene({
             {/* Active Night Scavenge Routes with Bright Amber Ink */}
             {scouts.map((c, idx) => {
               if (c.orders.night.kind !== 'scavenge') return null;
-              const route = planRoute(state, c.orders.night.locationId);
-              const dest = LOCATION_2D_COORDS[c.orders.night.locationId];
-              const home = SHELTER_2D_COORD;
-              const d =
-                route.hops > 0
-                  ? routePath(route.districts, route.edges)
-                  : `M ${sx(home)} ${sy(home)} Q ${(sx(home) + sx(dest)) / 2} ${(sy(home) + sy(dest)) / 2 - 26} ${sx(dest)} ${sy(dest)}`;
-              const end = route.hops > 0 ? DISTRICT_ANCHORS[route.districts[route.districts.length - 1]!] : dest;
+              const { d, end, hops } = scoutPath(state, c.orders.night.locationId);
               return (
                 <g key={`route_${c.id}`} filter="url(#inkGlow)">
                   <path className="city-route-active" d={d} fill="none" stroke="#ff8a47" strokeWidth="3.8" strokeDasharray="10 6" />
@@ -348,7 +305,7 @@ export function CityMap3DScene({
                         preserveAspectRatio="xMidYMid slice"
                       />
                       <animateMotion
-                        dur={`${4 + route.hops * 1.5 + idx * 0.7}s`}
+                        dur={`${4 + hops * 1.5 + idx * 0.7}s`}
                         repeatCount="indefinite"
                         path={d}
                         keyPoints="0;1;1;0;0"

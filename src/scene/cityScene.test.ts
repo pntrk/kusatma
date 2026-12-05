@@ -102,3 +102,24 @@ describe('canlı şehir haritası', () => {
     expect(patrolEdges(s, ROUTES)).toHaveLength(0);
   });
 });
+
+describe('gece sahnesi', () => {
+  it('gece haritasında kuş yok, fişek bol, yangınlar daha parlak', async () => {
+    const { nightCitySpec } = await import('./cityScene');
+    const day = citySceneSpec(BASE);
+    const night = nightCitySpec(BASE);
+    expect(night.birds).toBe(0);
+    expect(night.flares).toBeGreaterThan(day.flares);
+    expect(night.lights[0]!.power).toBeGreaterThan(day.lights[0]!.power);
+  });
+
+  it('gece yolu sığınaktan başlar, hedefte biter', async () => {
+    const { scoutPath, SHELTER_2D_COORD, sx, sy } = await import('../mapGeometry');
+    const s = reveal(newGame(6));
+    const near = scoutPath(s, 'apartment');
+    expect(near.d.startsWith(`M ${sx(SHELTER_2D_COORD)} ${sy(SHELTER_2D_COORD)}`)).toBe(true);
+    const far = scoutPath(s, 'factory');
+    expect(far.hops).toBeGreaterThan(0);
+    expect(far.d).toContain('Q');
+  });
+});
