@@ -5,9 +5,33 @@
 export type SoundCue = 'tick' | 'confirm' | 'toggle' | 'error' | 'night' | 'dawn' | 'open';
 
 const KEY = 'kusatma/sound';
+const VOLUME_KEY = 'kusatma/sound-volume';
 let ctx: AudioContext | null = null;
+let sfxBus: GainNode | null = null;
 let enabled = readEnabled();
+let volume = readVolume(VOLUME_KEY, 0.8);
 const listeners = new Set<(on: boolean) => void>();
+const unlockListeners = new Set<(ac: AudioContext) => void>();
+
+/** 0..1 arası ses düzeyini okur; bozuk değerde varsayılana döner. */
+export function readVolume(key: string, fallback: number): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null) return fallback;
+    const v = Number(raw);
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeSetting(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* gizli sekme: ayar yalnızca bu oturumda kalır */
+  }
+}
 
 function readEnabled(): boolean {
   try {
@@ -23,13 +47,20 @@ export function soundEnabled(): boolean {
 
 export function setSoundEnabled(on: boolean): void {
   enabled = on;
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    /* gizli sekme: ayar yalnızca bu oturumda kalır */
-  }
+  writeSetting(KEY, on ? 'on' : 'off');
   listeners.forEach((l) => l(on));
   if (on) play('toggle');
+}
+
+export function soundVolume(): number {
+  return volume;
+}
+
+export function setSoundVolume(v: number): void {
+  volume = Math.min(1, Math.max(0, v));
+  writeSetting(VOLUME_KEY, String(Math.round(volume * 100) / 100));
+  if (sfxBus && ctx) sfxBus.gain.setTargetAtTime(volume, ctx.currentTime, 0.03);
+  listeners.forEach((l) => l(enabled));
 }
 
 export function onSoundChange(l: (on: boolean) => void): () => void {
@@ -37,13 +68,64 @@ export function onSoundChange(l: (on: boolean) => void): () => void {
   return () => listeners.delete(l);
 }
 
-function audio(): AudioContext | null {
+/**
+ * Ortak ses bağlamı (efektler ve müzik). Tarayıcılar otomatik oynatmayı
+ * engellediği için yalnızca bir kullanıcı etkileşiminden sonra oluşturulur.
+ */
+export function audioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
-  if (!ctx) ctx = new Ctor();
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (!ctx) {
+    ctx = new Ctor();
+    sfxBus = ctx.createGain();
+    sfxBus.gain.value = volume;
+    sfxBus.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
   return ctx;
+}
+
+/** Bağlam hazır olduğunda (ilk etkileşim) çağrılır; hazırsa hemen çağrılır. */
+export function onAudioUnlock(l: (ac: AudioContext) => void): () => void {
+  if (ctx) l(ctx);
+  unlockListeners.add(l);
+  return () => unlockListeners.delete(l);
+}
+
+let unlocked = false;
+/** İlk dokunuş/tuşta ses bağlamını açar; sekme gizlenince sesi askıya alır. */
+export function installAudioUnlock(): () => void {
+  const unlock = () => {
+    const ac = audioContext();
+    if (!ac) return;
+    if (!unlocked) {
+      unlocked = true;
+      unlockListeners.forEach((l) => l(ac));
+    }
+  };
+  const onVisibility = () => {
+    if (!ctx) return;
+    if (document.hidden) void ctx.suspend();
+    else void ctx.resume();
+  };
+  const opts = { capture: true } as const;
+  window.addEventListener('pointerdown', unlock, opts);
+  window.addEventListener('keydown', unlock, opts);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('pointerdown', unlock, opts);
+    window.removeEventListener('keydown', unlock, opts);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
+function audio(): AudioContext | null {
+  return audioContext();
+}
+
+function out(ac: AudioContext): AudioNode {
+  return sfxBus ?? ac.destination;
 }
 
 /** Kısa gürültü patlaması: kâğıt / ahşap tıkı */
@@ -60,7 +142,7 @@ function noiseBurst(ac: AudioContext, at: number, dur: number, freq: number, gai
   bp.Q.value = 1.4;
   const g = ac.createGain();
   g.gain.value = gain;
-  src.connect(bp).connect(g).connect(ac.destination);
+  src.connect(bp).connect(g).connect(out(ac));
   src.start(at);
 }
 
@@ -74,13 +156,13 @@ function tone(ac: AudioContext, at: number, freq: number, dur: number, gain: num
   g.gain.setValueAtTime(0.0001, at);
   g.gain.exponentialRampToValueAtTime(gain, at + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  osc.connect(g).connect(ac.destination);
+  osc.connect(g).connect(out(ac));
   osc.start(at);
   osc.stop(at + dur + 0.05);
 }
 
 export function play(cue: SoundCue): void {
-  if (!enabled) return;
+  if (!enabled || volume <= 0) return;
   const ac = audio();
   if (!ac) return;
   const t = ac.currentTime + 0.005;
