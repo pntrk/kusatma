@@ -223,6 +223,9 @@ export const ARMORS: Record<Exclude<ArmorChoice, 'none'>, { name: string; power:
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 
+/** Envanterden elle aküye bağlanabilen güç eşyaları (yakıt jeneratörde kendiliğinden yanar). */
+export const MANUAL_POWER_ITEMS: ItemId[] = ['battery', 'powerbank'];
+
 export const STRUCTURES: Record<StructureId, StructureDef> = {
   workbench: {
     id: 'workbench',

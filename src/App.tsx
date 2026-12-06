@@ -7,6 +7,7 @@ import { ShortcutHelp } from './components/ShortcutHelp';
 import { flyTo, useLatest, usePresence } from './fx';
 import { suggestPlan } from './plan';
 import { DilemmaModal } from './components/DilemmaModal';
+import { InventoryMenu } from './components/InventoryMenu';
 import { GuideCard, GuideSpotlight, WelcomeModal, useGuide } from './components/Guide';
 import type { GuideStep, GuideView } from './guide';
 import { MapTab } from './components/MapTab';
@@ -75,6 +76,7 @@ export function App() {
   const [cityView, setCityView] = useState<CityView>('map');
   const [workshopView, setWorkshopView] = useState<WorkshopView>('craft');
   const [journalOpen, setJournalOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
@@ -185,6 +187,11 @@ export function App() {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (inventoryOpen) {
+      // Envanter kendi Esc'ini yönetir; açıkken yalnızca E/I kapatır.
+      if (e.key.toLowerCase() === 'e' || e.key.toLowerCase() === 'i') setInventoryOpen(false);
+      return;
+    }
     if (e.key === 'Escape') {
       if (helpOpen) setHelpOpen(false);
       else if (journalOpen) setJournalOpen(false);
@@ -201,6 +208,7 @@ export function App() {
     else if (k === '2') go('city');
     else if (k === '3') go('workshop');
     else if (k === 'g') setJournalOpen((v) => !v);
+    else if ((k === 'e' || k === 'i') && !journalOpen) setInventoryOpen(true);
     else if (k === 'p') onAutoPlan();
     else if (k === 'u') canUndo && undo();
     else if (k === 'n' && !journalOpen) onEndTurn();
@@ -250,6 +258,24 @@ export function App() {
             Rehber
           </button>
         )}
+        <button
+          type="button"
+          className="nav-inventory"
+          onClick={() => setInventoryOpen(true)}
+          title="Envanter (Kısayol: E)"
+        >
+          <svg className="nav-inventory-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M8 7V5.5a4 4 0 0 1 8 0V7M5 7h14l-1 13H6L5 7Zm4 4.5h6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Envanter
+        </button>
         <button type="button" className="nav-journal" onClick={() => setJournalOpen(true)} title="Kısayol: G">
           Günlük
         </button>
@@ -355,6 +381,13 @@ export function App() {
           </aside>
         </div>
       )}
+
+      <InventoryMenu
+        open={inventoryOpen && !modalOpen}
+        state={state}
+        dispatch={fxDispatch}
+        onClose={() => setInventoryOpen(false)}
+      />
 
       {guideActive && !nightRun && (
         <GuideCard progress={guide.progress} onShow={showGuideStep} onHide={guide.hide} />

@@ -626,6 +626,8 @@ export type GameAction =
   | { type: 'buy'; item: ItemId }
   | { type: 'sell'; item: ItemId }
   | { type: 'donate'; item: ItemId }
+  /** Envanterden doğrudan kullanılan eşya (şimdilik pil ve powerbank: aküyü hemen doldurur). */
+  | { type: 'useItem'; item: ItemId }
   | { type: 'acceptNewcomer' }
   | { type: 'rejectNewcomer' };
 

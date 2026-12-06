@@ -4,6 +4,7 @@ const KEYS: [string, string][] = [
   ['N', 'Geceyi başlat'],
   ['U  ya da  Ctrl+Z', 'Son işlemi geri al'],
   ['G', 'Günlüğü aç / kapat'],
+  ['E', 'Envanteri aç / kapat'],
   ['Esc', 'Açık pencereyi kapat, geceyi atla'],
   ['?', 'Bu listeyi aç / kapat'],
 ];

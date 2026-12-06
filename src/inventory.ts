@@ -1,0 +1,222 @@
+/**
+ * Envanter menüsünün saf yardımcıları: filtreler, "ne işe yarar" açıklaması ve
+ * bir eşyayla yapılabilecek eylemler. Arayüz (components/InventoryMenu.tsx)
+ * yalnızca bunları gösterir; kurallar değişirse burası güncellenir.
+ */
+import {
+  ARMORS,
+  ITEMS,
+  ITEM_IDS,
+  MANUAL_POWER_ITEMS,
+  RECIPES,
+  SURVIVAL,
+  WEAPONS,
+  activeCharacters,
+  count,
+  type Character,
+  type EatChoice,
+  type GameAction,
+  type GameState,
+  type ItemCategory,
+  type ItemId,
+} from '@kusatma/rules';
+
+export type InventoryFilter = 'all' | 'usable' | 'food' | 'medical' | 'weapon' | 'gear' | 'raw' | 'luxury';
+
+export const INVENTORY_FILTERS: { id: InventoryFilter; label: string; categories?: ItemCategory[] }[] = [
+  { id: 'all', label: 'Tümü' },
+  { id: 'usable', label: 'Kullanılabilir' },
+  { id: 'food', label: 'Yiyecek', categories: ['food'] },
+  { id: 'medical', label: 'Tıbbi', categories: ['medical'] },
+  { id: 'weapon', label: 'Silah', categories: ['weapon'] },
+  { id: 'gear', label: 'Alet ve zırh', categories: ['tool'] },
+  { id: 'raw', label: 'Ham madde', categories: ['raw'] },
+  { id: 'luxury', label: 'Değerli', categories: ['luxury'] },
+];
+
+export type EquipSlot = 'weapon' | 'armor' | 'tool' | 'pack';
+export const EQUIP_SLOT_NAMES: Record<EquipSlot, string> = {
+  weapon: 'Silah',
+  armor: 'Zırh',
+  tool: 'Alet',
+  pack: 'Çanta',
+};
+
+const EAT_ITEMS: ItemId[] = ['meal', 'canned', 'rawFood', 'vegetables'];
+
+/** Tıbbi eşyanın kimin işine yarayacağı (turn/care.ts'teki koşulların aynısı). */
+const MEDICAL_NEED: Partial<Record<ItemId, (c: Character) => string | null>> = {
+  bandage: (c) => (c.wound > 0 ? 'yaralı' : null),
+  meds: (c) => (c.illness > 0 ? 'hasta' : null),
+  antibiotics: (c) =>
+    c.specialCondition === 'infection' ? 'enfeksiyon' : c.illness >= 2 ? 'ağır hasta' : null,
+  sterileKit: (c) =>
+    c.specialCondition === 'infection' ? 'enfeksiyon' : c.wound > 0 ? 'yaralı' : c.illness >= 2 ? 'ağır hasta' : null,
+  insulin: (c) =>
+    c.specialCondition === 'diabeticCrisis' ? 'diyabet krizi' : c.traits.includes('diabetic') ? 'diyabetli' : null,
+  painkillers: (c) => (c.specialCondition === 'trauma' ? 'travma' : c.morale < 35 ? 'morali çökük' : null),
+};
+
+/** Eşyanın oyundaki işlevi, kısa maddeler halinde. */
+export function itemUses(item: ItemId): string[] {
+  const def = ITEMS[item];
+  const out: string[] = [];
+  if (def.nutrition) out.push(`Yenir: açlığı ${def.nutrition} puan giderir. Kimin yiyeceğini aşağıdan seçebilirsin.`);
+  if (item === 'cleanWater') out.push('Her akşam ekibin susuzluğunu giderir; yemek ve ilaç yapımında da kullanılır.');
+  if (item === 'dirtyWater') out.push('İçilirse hastalık yapar. Su filtresinde temiz suya çevrilir.');
+  if (MEDICAL_NEED[item]) out.push('Tedavi listesindeki kişilere gece kendiliğinden uygulanır.');
+  if (def.equippable === 'weapon') {
+    const w = WEAPONS[item as keyof typeof WEAPONS];
+    if (w) {
+      out.push(`Silah yuvasına takılır: +${w.power} savaş gücü${w.ammo ? `, ${ITEMS[w.ammo].name} ister (yoksa +${w.dryPower})` : ', cephane istemez'}.`);
+      if (w.homeMult > 1) out.push(`Sığınak savunmasında ×${w.homeMult} etkili.`);
+    }
+  }
+  if (def.equippable === 'armor') {
+    const a = ARMORS[item as keyof typeof ARMORS];
+    if (a) out.push(`Zırh yuvasına takılır: +${a.power} güç, alınan hasar ×${a.mitigation}.`);
+  }
+  if (def.equippable === 'tool') out.push('Alet yuvasına takılır; gece keşfinde taşıyan kişiye yarar.');
+  if (def.equippable === 'pack') out.push('Çanta yuvasına takılır; keşifte daha çok ganimet taşınır.');
+  if (def.slotBonus) out.push(`+${def.slotBonus} çanta slotu.`);
+  const ammoFor = Object.values(WEAPONS).filter((w) => w.ammo === item).map((w) => w.name);
+  if (ammoFor.length) out.push(`Cephane: ${ammoFor.join(', ')}.`);
+  if (MANUAL_POWER_ITEMS.includes(item)) out.push(`Aküye bağlanabilir: +${def.powerCharge} kWh.`);
+  if (item === 'fuel') out.push('Jeneratör varsa her gün 1 bidon yakar ve aküyü doldurur.');
+  if (item === 'molotov' || item === 'breachCharge') out.push('Baskın ekibine kit olarak verilir (Şehir › Baskın).');
+  if (item === 'bearTrap' || item === 'barbedWire' || item === 'shockTrapMod')
+    out.push('Depoda durdukça gece baskınlarında sığınağı korur.');
+  if (item === 'cigarettes') out.push('Sigara tiryakileri her akşam 1 tane içer; bulamazsa morali düşer. Takasta çok geçer.');
+  if (item === 'coffee') out.push('Kahve tiryakileri her akşam 1 fincan içer: yorgunluk azalır; bulamazsa moral düşer.');
+  if (item === 'seeds') out.push('Sebze bahçesinde ekilir.');
+  if (item === 'weaponParts') out.push('Atölye › Ekipman bölümünde silahı kalıcı güçlendirir.');
+  const usedIn = RECIPES.filter((r) => Object.keys(r.inputs).includes(item));
+  if (usedIn.length) out.push(`Üretimde kullanılır: ${usedIn.slice(0, 4).map((r) => r.name).join(', ')}${usedIn.length > 4 ? ` ve ${usedIn.length - 4} tarif daha` : ''}.`);
+  return out;
+}
+
+/** Bu eşyayı şu an kimler takıyor. */
+export function equippedBy(state: GameState, item: ItemId): Character[] {
+  const slot = ITEMS[item].equippable;
+  if (!slot) return [];
+  return activeCharacters(state).filter((c) => (c.equipment[slot] ?? 'none') === item);
+}
+
+export interface PersonAction {
+  charId: string;
+  name: string;
+  /** Kişinin durumu: "aç 62", "yaralı", "şu an: Bıçak". */
+  note: string;
+  /** Bu eşya bu kişide zaten seçili/takılı mı? */
+  active: boolean;
+  label: string;
+  action: GameAction | null;
+  disabledReason?: string;
+}
+
+export interface ItemActions {
+  kind: 'eat' | 'medicine' | 'equip' | 'power' | 'none';
+  title: string;
+  people: PersonAction[];
+  /** Kişiye bağlı olmayan tek eylem (aküye bağla). */
+  direct?: { label: string; action: GameAction; disabledReason?: string };
+}
+
+export function itemActions(state: GameState, item: ItemId): ItemActions {
+  const def = ITEMS[item];
+  const crew = activeCharacters(state);
+  const qty = count(state.inventory, item);
+
+  if (EAT_ITEMS.includes(item)) {
+    return {
+      kind: 'eat',
+      title: 'Bu akşam kim yesin?',
+      people: crew.map((c) => {
+        const active = c.orders.eat === item;
+        const hungry = c.hunger >= SURVIVAL.hunger.eatThreshold;
+        return {
+          charId: c.id,
+          name: c.name,
+          note: `açlık ${Math.round(c.hunger)}${hungry ? '' : ' · tok'}`,
+          active,
+          label: active ? 'Seçili' : 'Bunu yesin',
+          action: { type: 'setEat', charId: c.id, eat: (active ? 'auto' : item) as EatChoice },
+          disabledReason: !active && qty === 0 ? 'Stokta yok' : undefined,
+        };
+      }),
+    };
+  }
+
+  const need = MEDICAL_NEED[item];
+  if (need) {
+    return {
+      kind: 'medicine',
+      title: 'Kimin tedavisi açık?',
+      people: crew.map((c) => {
+        const why = need(c);
+        const active = c.orders.medicine === 'auto';
+        return {
+          charId: c.id,
+          name: c.name,
+          note: why ?? 'ihtiyacı yok',
+          active,
+          label: active ? 'Tedavi açık' : 'Tedaviyi aç',
+          action: { type: 'setMedicine', charId: c.id, medicine: active ? 'none' : 'auto' },
+        };
+      }),
+    };
+  }
+
+  if (def.equippable) {
+    const slot = def.equippable;
+    const wearing = equippedBy(state, item).length;
+    return {
+      kind: 'equip',
+      title: `Kime verilsin? (${EQUIP_SLOT_NAMES[slot]} yuvası)`,
+      people: crew.map((c) => {
+        const cur = (c.equipment[slot] ?? 'none') as string;
+        const active = cur === item;
+        const free = qty - wearing;
+        return {
+          charId: c.id,
+          name: c.name,
+          note: cur === 'none' ? `${EQUIP_SLOT_NAMES[slot].toLowerCase()} yok` : `şu an: ${ITEMS[cur as ItemId]?.name ?? cur}`,
+          active,
+          label: active ? 'Çıkar' : 'Donat',
+          action: { type: 'setEquipment', charId: c.id, slot, value: active ? 'none' : item },
+          disabledReason: !active && free <= 0 ? (qty === 0 ? 'Stokta yok' : 'Hepsi kullanımda') : undefined,
+        };
+      }),
+    };
+  }
+
+  if (MANUAL_POWER_ITEMS.includes(item)) {
+    const full = state.powerStorage >= state.maxPowerStorage;
+    return {
+      kind: 'power',
+      title: `Akü: ${Math.round(state.powerStorage)}/${state.maxPowerStorage} kWh`,
+      people: [],
+      direct: {
+        label: `Aküye bağla (+${def.powerCharge} kWh)`,
+        action: { type: 'useItem', item },
+        disabledReason: qty === 0 ? 'Stokta yok' : full ? 'Akü dolu' : undefined,
+      },
+    };
+  }
+
+  return { kind: 'none', title: '', people: [] };
+}
+
+export function isUsable(item: ItemId): boolean {
+  return EAT_ITEMS.includes(item) || !!MEDICAL_NEED[item] || !!ITEMS[item].equippable || MANUAL_POWER_ITEMS.includes(item);
+}
+
+/** Filtreye uyan, stokta olan (ya da takılı olan) eşyalar; önce kullanılabilirler değil, kategori sırası korunur. */
+export function filterItems(state: GameState, filter: InventoryFilter): ItemId[] {
+  const f = INVENTORY_FILTERS.find((x) => x.id === filter)!;
+  return ITEM_IDS.filter((id) => {
+    if (count(state.inventory, id) <= 0) return false;
+    if (filter === 'usable') return isUsable(id);
+    return !f.categories || f.categories.includes(ITEMS[id].category);
+  });
+}

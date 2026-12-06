@@ -1,4 +1,4 @@
-import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
+import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
@@ -647,6 +647,29 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           tradeCredit: state.tradeCredit + price,
           inventory: inv,
           xp: state.xp + 1,
+        },
+      };
+    }
+
+    case 'useItem': {
+      const def = ITEMS[action.item];
+      if (!def || !def.powerCharge || !MANUAL_POWER_ITEMS.includes(action.item)) {
+        return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
+      }
+      if (count(state.inventory, action.item) <= 0) {
+        return { ok: false, error: `Depoda ${def.name} kalmadı.` };
+      }
+      if (state.powerStorage >= state.maxPowerStorage) {
+        return { ok: false, error: 'Akü zaten dolu.' };
+      }
+      const inv: Inventory = { ...state.inventory };
+      removeItem(inv, action.item, 1);
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: inv,
+          powerStorage: Math.min(state.maxPowerStorage, state.powerStorage + def.powerCharge),
         },
       };
     }
