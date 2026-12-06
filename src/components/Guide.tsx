@@ -205,6 +205,9 @@ export function GuideSpotlight({
   }, [pulse, step]);
 
   if (!step || !rect || rect.width === 0) return null;
+  // Hedef ekranın dışındaysa balon kenarda asılı kalıp rehber kartının üstüne binmesin
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  if (rect.top > vh - 70 || rect.top + rect.height < 0) return null;
   const below = rect.top < 140;
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
   const left = Math.max(12, Math.min(vw - 252, rect.left + rect.width / 2 - 120));
