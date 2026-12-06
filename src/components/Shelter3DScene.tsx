@@ -107,6 +107,13 @@ const DAY_TASK_LABELS: Record<Character['orders']['day']['kind'], string> = {
   radio: 'Telsizde',
 };
 
+const NIGHT_TASK_LABELS: Record<Character['orders']['night']['kind'], string> = {
+  sleep: 'Uyuyor',
+  guard: 'Nöbette',
+  scavenge: 'Keşifte',
+  raidPlayer: 'Baskında',
+};
+
 const ACTIVITY_ICONS: Record<string, string> = {
   guard: '🛡',
   scavenge: '🎒',
@@ -207,17 +214,23 @@ export function Shelter3DScene({
           </span>
           <button
             type="button"
-            className={`small ${showUnbuilt ? 'primary' : ''}`}
+            className="toggle small"
+            aria-pressed={showUnbuilt}
             onClick={() => setShowUnbuilt((v) => !v)}
+            title="Henüz kurulmamış yapıların yerlerini göster ya da gizle"
           >
-            {showUnbuilt ? 'Tasarım Yuvaları Açık' : 'Sadece Kurulular'}
+            <span className="toggle-switch" aria-hidden="true" />
+            Boş yuvalar
           </button>
           <button
             type="button"
-            className={`small ${nightPreview ? 'primary' : ''}`}
+            className="toggle small"
+            aria-pressed={nightPreview}
             onClick={() => setNightPreview((v) => !v)}
+            title="Sığınağı gece ışıklarıyla göster"
           >
-            {nightPreview ? '🌙 Gece Işıkları' : '☀ Gündüz Kesiti'}
+            <span className="toggle-switch" aria-hidden="true" />
+            Gece ışıkları
           </button>
         </div>
       </div>
@@ -414,7 +427,7 @@ export function Shelter3DScene({
           className="dock-collapse-toggle"
           onClick={() => setDockCollapsed((c) => !c)}
         >
-          {dockCollapsed ? '▲ Sığınak Detay Panelini Göster' : '▼ Paneli Küçült'}
+          {dockCollapsed ? '▲ Ayrıntıları göster' : '▼ Ayrıntıları gizle'}
         </button>
 
         {!dockCollapsed && (
@@ -482,7 +495,7 @@ export function Shelter3DScene({
                           </div>
                           <p className="small muted no-margin">
                             Gündüz: <strong>{DAY_TASK_LABELS[selectedChar.orders.day.kind]}</strong> · Gece:{' '}
-                            <strong>{selectedChar.orders.night.kind.toUpperCase()}</strong> · Uzmanlık:{' '}
+                            <strong>{NIGHT_TASK_LABELS[selectedChar.orders.night.kind]}</strong> · Uzmanlık:{' '}
                             <span>{ARCHETYPES[selectedChar.archetype].scavengeSpecialty}</span>
                           </p>
                         </>

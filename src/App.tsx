@@ -22,6 +22,7 @@ import { TradeTab, type MarketView } from './components/TradeTab';
 import { SubTabs } from './components/ui';
 import { OFFLINE, useGame, type Dispatch } from './store';
 import { MOTION_LABELS, nextMotion, setMotion, useMotion } from './scene/motion';
+import { installUiSounds, onSoundChange, play, setSoundEnabled, soundEnabled } from './sound';
 
 type CityView = 'map' | 'raids' | MarketView;
 
@@ -81,6 +82,18 @@ export function App() {
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(soundEnabled);
+  useEffect(() => {
+    if (error) play('error');
+  }, [error]);
+  useEffect(() => {
+    const off = installUiSounds();
+    const unsub = onSoundChange(setSoundOn);
+    return () => {
+      off();
+      unsub();
+    };
+  }, []);
   // Önsöz: tarayıcıda ilk kez yeni bir oyuna başlanırken kendiliğinden, sonra alt bilgiden isteğe bağlı.
   const [prologueOpen, setPrologueOpen] = useState(() => !prologueSeen() && state.day === 1 && !state.gameOver);
   const motion = useMotion();
@@ -254,13 +267,13 @@ export function App() {
           </button>
         ))}
         {guide.hidden && guide.progress.current && (
-          <button type="button" className="nav-guide" onClick={guide.show}>
+          <button type="button" className="nav-guide nav-tool" onClick={guide.show}>
             Rehber
           </button>
         )}
         <button
           type="button"
-          className="nav-inventory"
+          className="nav-inventory nav-tool"
           onClick={() => setInventoryOpen(true)}
           title="Envanter (Kısayol: E)"
         >
@@ -276,12 +289,22 @@ export function App() {
           </svg>
           Envanter
         </button>
-        <button type="button" className="nav-journal" onClick={() => setJournalOpen(true)} title="Kısayol: G">
+        <button type="button" className="nav-journal nav-tool" onClick={() => setJournalOpen(true)} title="Günlük (Kısayol: G)">
+          <svg className="nav-tool-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Zm0 12.5a3 3 0 0 1 3-3h9.5M9 8.5h5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
           Günlük
         </button>
         <button
           type="button"
-          className="nav-motion"
+          className="nav-motion nav-tool"
           data-level={motion}
           onClick={() => setMotion(nextMotion(motion))}
           title="Canlı sahneler: yağmur, duman, ışık ve bombardıman hareketi. Tıkla: Tam → Azaltılmış → Kapalı"
@@ -290,13 +313,42 @@ export function App() {
           <span className="motion-dot" aria-hidden="true" />
           <span className="motion-text">Hareket: {MOTION_LABELS[motion]}</span>
         </button>
-        <button type="button" className="nav-help" onClick={() => setHelpOpen(true)} aria-label="Kısayollar" title="Kısayollar (?)">
-          ⌨
+        <button
+          type="button"
+          className="nav-sound nav-tool"
+          aria-pressed={soundOn}
+          onClick={() => setSoundEnabled(!soundOn)}
+          title={soundOn ? 'Arayüz seslerini kapat' : 'Arayüz seslerini aç'}
+          aria-label={soundOn ? 'Ses açık' : 'Ses kapalı'}
+        >
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+            <path
+              d={soundOn ? 'M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Zm11 0a4 4 0 0 1 0 5m2.5-8a7.5 7.5 0 0 1 0 11' : 'M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Zm11.5 0 5 5m0-5-5 5'}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <button type="button" className="nav-help nav-tool" onClick={() => setHelpOpen(true)} aria-label="Kısayollar" title="Kısayollar (?)">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+            <path
+              d="M3.5 7.5A1.5 1.5 0 0 1 5 6h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5v-9ZM7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
       </nav>
 
       {error && (
         <div className="toast" role="alert" onClick={clearError}>
+          <span className="toast-icon" aria-hidden="true">!</span>
           <span>{error}</span>
           <span className="small muted">✕</span>
         </div>
@@ -304,6 +356,7 @@ export function App() {
 
       {notice && !error && (
         <div className="toast notice-toast" role="status" onClick={clearNotice}>
+          <span className="toast-icon" aria-hidden="true">✓</span>
           <span>{notice}</span>
           <span className="small muted">✕</span>
         </div>

@@ -184,7 +184,7 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
                       </div>
                     </div>
                     <button
-                      className={canAfford ? 'small primary' : 'small'}
+                      className={canAfford ? 'small soft' : 'small'}
                       disabled={!canAfford}
                       onClick={() => dispatch({ type: 'buy', item: id })}
                     >

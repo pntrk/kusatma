@@ -15,8 +15,7 @@ import {
 } from '@kusatma/rules';
 import type { ReactNode } from 'react';
 import type { Alert, Screen } from '../alerts';
-import { ITEM_IMAGES } from '../art';
-import { StatIcon } from './icons';
+import { ItemIcon, StatIcon } from './icons';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
 const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'sterileKit'] as const;
@@ -50,7 +49,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
     {
       id: 'food',
       label: 'Gıda',
-      icon: <img src={ITEM_IMAGES.canned} alt="" />,
+      icon: <StatIcon kind="hunger" size={15} />,
       value: food,
       prev: pInv ? sum(pInv, FOOD) : null,
       tone: food === 0 ? 'bad' : food <= crew ? 'warn' : undefined,
@@ -59,7 +58,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
     {
       id: 'water',
       label: 'Su',
-      icon: <img src={ITEM_IMAGES.cleanWater} alt="" />,
+      icon: <StatIcon kind="thirst" size={15} />,
       value: water,
       prev: pInv ? count(pInv, 'cleanWater') : null,
       tone: water === 0 ? 'bad' : water < crew ? 'warn' : undefined,
@@ -70,7 +69,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
     {
       id: 'meds',
       label: 'İlaç',
-      icon: <img src={ITEM_IMAGES.meds} alt="" />,
+      icon: <ItemIcon item="meds" size={15} />,
       value: sum(inv, MEDS),
       prev: pInv ? sum(pInv, MEDS) : null,
       title: 'Bandaj, ilaç, antibiyotik, insülin, ağrı kesici ve steril kit',
@@ -78,7 +77,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
     {
       id: 'wood',
       label: 'Odun',
-      icon: <img src={ITEM_IMAGES.wood} alt="" />,
+      icon: <ItemIcon item="wood" size={15} />,
       value: wood,
       prev: pInv ? count(pInv, 'wood') : null,
       tone: winter && wood < need ? 'bad' : undefined,
@@ -167,7 +166,7 @@ export function TopBar({
           {resources(state, previous).map((r) => {
             const delta = r.prev === null ? 0 : r.value - r.prev;
             return (
-              <li key={r.id} className={`tb-pill ${r.tone ?? ''}`} title={r.title}>
+              <li key={r.id} className={`tb-pill ${r.tone ?? ''}`} data-res={r.id} title={r.title} aria-label={`${r.label}: ${r.value}${r.unit ? ` ${r.unit}` : ''}`}>
                 <span className="tb-pill-icon">{r.icon}</span>
                 <span className="tb-pill-label">{r.label}</span>
                 <strong key={`${r.id}-${r.value}`} className="tb-pill-value">

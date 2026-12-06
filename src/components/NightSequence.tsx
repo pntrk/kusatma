@@ -1,13 +1,15 @@
 // "Geceyi başlat"tan sonra oynayan kısa gece sahnesi ve ardından gelen sabah raporu.
 // Kurallar turu anında çözer; bu bileşen yalnızca önceki ve sonraki durumu canlandırır.
+import { play } from '../sound';
 import { ARCHETYPES, LOCATIONS, count, missionOf, type Character, type GameState, type Inventory } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
+import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
 import { SHELTER_2D_COORD, scoutPath, sx, sy } from '../mapGeometry';
 import { cityInput, nightCitySpec } from '../scene/cityScene';
 import { getMotion } from '../scene/motion';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { EntryTag } from './MissionPicker';
+import { ItemIcon, StatIcon } from './icons';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
 const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'sterileKit'] as const;
@@ -244,10 +246,10 @@ function NightScene({ before, after, onDone }: { before: GameState; after: GameS
 function MorningReport({ before, after, onClose }: { before: GameState; after: GameState; onClose: () => void }) {
   const report = after.reports[0];
   const resources = [
-    { id: 'food', label: 'Gıda', img: ITEM_IMAGES.canned, a: sum(before.inventory, FOOD), b: sum(after.inventory, FOOD) },
-    { id: 'water', label: 'Su', img: ITEM_IMAGES.cleanWater, a: count(before.inventory, 'cleanWater'), b: count(after.inventory, 'cleanWater') },
-    { id: 'meds', label: 'İlaç', img: ITEM_IMAGES.meds, a: sum(before.inventory, MEDS), b: sum(after.inventory, MEDS) },
-    { id: 'wood', label: 'Odun', img: ITEM_IMAGES.wood, a: count(before.inventory, 'wood'), b: count(after.inventory, 'wood') },
+    { id: 'food', label: 'Gıda', icon: <StatIcon kind="hunger" size={18} />, a: sum(before.inventory, FOOD), b: sum(after.inventory, FOOD) },
+    { id: 'water', label: 'Su', icon: <StatIcon kind="thirst" size={18} />, a: count(before.inventory, 'cleanWater'), b: count(after.inventory, 'cleanWater') },
+    { id: 'meds', label: 'İlaç', icon: <ItemIcon item="meds" size={18} />, a: sum(before.inventory, MEDS), b: sum(after.inventory, MEDS) },
+    { id: 'wood', label: 'Odun', icon: <ItemIcon item="wood" size={18} />, a: count(before.inventory, 'wood'), b: count(after.inventory, 'wood') },
   ];
   const people = before.characters
     .filter((c) => c.status === 'active')
@@ -265,8 +267,8 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
           {resources.map((r, i) => {
             const d = r.b - r.a;
             return (
-              <li key={r.id} style={{ animationDelay: `${150 + i * 90}ms` }}>
-                <img src={r.img} alt="" />
+              <li key={r.id} data-res={r.id} style={{ animationDelay: `${150 + i * 90}ms` }}>
+                <span className="ns-res-icon">{r.icon}</span>
                 <span className="ns-res-label">{r.label}</span>
                 <strong>
                   <CountUp from={r.a} to={r.b} />
@@ -335,6 +337,10 @@ export function NightSequence({
   const [phase, setPhase] = useState<'night' | 'morning'>(() => (prefersReducedMotion() ? 'morning' : 'night'));
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+
+  useEffect(() => {
+    play(phase === 'night' ? 'night' : 'dawn');
+  }, [phase]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
