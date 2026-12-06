@@ -15,6 +15,7 @@ import {
 } from '@kusatma/rules';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLatest } from '../fx';
+import { ScenePan } from './ScenePan';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { shelterInput, shelterSceneSpec } from '../scene/shelterScene';
 import { Drawer } from './Drawer';
@@ -223,6 +224,7 @@ export function Shelter3DScene({
 
       {/* 2D Hand-Drawn Cutaway Viewport */}
       <div className={`shelter-2d-viewport ${inspectedStructure ? 'has-inspect' : ''}`}>
+        <ScenePan>
         <div
           className="shelter-2d-stage"
           style={{
@@ -385,6 +387,7 @@ export function Shelter3DScene({
             );
           })}
         </div>
+        </ScenePan>
 
         <Drawer open={!!inspectedStructure} onClose={closeSlot} label={shownSlot ? STRUCTURES[shownSlot].name : 'Yuva'}>
           {shownSlot && (

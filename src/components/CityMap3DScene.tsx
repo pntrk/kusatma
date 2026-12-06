@@ -31,6 +31,7 @@ import {
 } from '../territoryUi';
 import { useMemo, useState } from 'react';
 import { LOCATION_2D_COORDS, SHELTER_2D_COORD, edgePath, routePath, scoutPath, sx, sy } from '../mapGeometry';
+import { ScenePan } from './ScenePan';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { cityInput, citySceneSpec, patrolEdges } from '../scene/cityScene';
 import { useMotion } from '../scene/motion';
@@ -164,6 +165,7 @@ export function CityMap3DScene({
 
       {/* 2D Hand-Drawn Besieged City Map Board */}
       <div className="city-2d-viewport" data-guide="city-map">
+        <ScenePan focusX={0.35}>
         <div
           className="city-2d-stage"
           style={{
@@ -539,6 +541,7 @@ export function CityMap3DScene({
             );
           })}
         </div>
+        </ScenePan>
         <div className="city-legend" aria-label="Bölge kontrolü renkleri">
           {(Object.keys(FACTION_COLORS) as (keyof typeof FACTION_COLORS)[]).map((f) => (
             <span key={f}>
