@@ -150,15 +150,18 @@ export function CityMap3DScene({
               onClick={onRepairBridge}
               title="4 Odun + 4 Hurda + 2 Mekanik Parça ile Yıkık Köprü'yü kalıcı olarak onar"
             >
-              Köprüyü Onar (4 Odun, 4 Hurda, 2 Parça)
+              Köprüyü onar · 4 odun, 4 hurda, 2 parça
             </button>
           )}
           <button
             type="button"
-            className={`small ${showHubs ? 'primary' : ''}`}
+            className="toggle small"
+            aria-pressed={showHubs}
             onClick={() => setShowHubs((v) => !v)}
+            title="Tüccar, kilise ve diğer sığınakların işaretlerini göster ya da gizle"
           >
-            {showHubs ? 'Tüccar & Online Sığınaklar Açık' : 'Sadece Keşif Bölgeleri'}
+            <span className="toggle-switch" aria-hidden="true" />
+            Tüccar ve sığınaklar
           </button>
         </div>
       </div>
@@ -564,7 +567,7 @@ export function CityMap3DScene({
           className="dock-collapse-toggle"
           onClick={() => setDockCollapsed((c) => !c)}
         >
-          {dockCollapsed ? '▲ Harita Kontrollerini Göster' : '▼ Paneli Küçült'}
+          {dockCollapsed ? '▲ Harita ayrıntılarını göster' : '▼ Ayrıntıları gizle'}
         </button>
 
         {!dockCollapsed && (

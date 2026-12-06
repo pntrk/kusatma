@@ -302,7 +302,7 @@ export function StorageTab({
                       </span>
                       <button
                         type="button"
-                        className={blocker ? 'small' : 'small primary'}
+                        className={blocker ? 'small' : 'small soft'}
                         disabled={!!blocker}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -642,7 +642,7 @@ export function StorageTab({
                   {buildRecipe && n < def.max && (
                     <button
                       type="button"
-                      className={blocker ? 'small' : 'small primary'}
+                      className={blocker ? 'small' : 'small soft'}
                       disabled={!!blocker}
                       title={blocker ?? ''}
                       onClick={() => dispatch({ type: 'enqueueCraft', recipeId: buildRecipe.id })}
@@ -807,7 +807,7 @@ export function StorageTab({
                 </div>
 
                 <button
-                  className={blocker ? 'small' : 'small primary'}
+                  className={blocker ? 'small' : 'small soft'}
                   data-guide={blocker ? undefined : 'craft-ready'}
                   disabled={!!blocker}
                   title={blocker ?? ''}

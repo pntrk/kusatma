@@ -145,6 +145,7 @@
   .nav .nav-guide,
   .nav .nav-journal,
   .nav .nav-motion,
+  .nav .nav-sound,
   .nav .nav-help {
     order: -1;
     min-height: 34px;
