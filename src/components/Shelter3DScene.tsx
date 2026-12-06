@@ -347,13 +347,15 @@ export function Shelter3DScene({
             const activity =
               c.orders.night.kind === 'guard'
                 ? 'guard'
-                : c.orders.night.kind === 'scavenge'
+                : c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer'
                   ? 'scavenge'
                   : c.orders.day.kind;
             const taskBadge =
               c.orders.night.kind === 'guard'
                 ? 'Nöbetçi'
-                : c.orders.night.kind === 'scavenge'
+                : c.orders.night.kind === 'raidPlayer'
+                  ? 'Gece Baskını'
+                  : c.orders.night.kind === 'scavenge'
                   ? 'Gece Keşif'
                   : DAY_TASK_LABELS[c.orders.day.kind];
 

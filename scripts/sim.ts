@@ -51,6 +51,12 @@ interface SeasonResult {
   halfHeatNights: number;
   blueprints: number;
   upgradeLevels: number;
+  homeRaids: number;
+  homeRaidsLost: number;
+  retaliations: number;
+  outRaids: number;
+  outRaidWins: number;
+  defenseBuilt: number;
 }
 
 function playOne(seed: number): SeasonResult {
@@ -74,6 +80,11 @@ function playOne(seed: number): SeasonResult {
   let spoilNights = 0;
   let dryCollectorNights = 0;
   let halfHeatNights = 0;
+  let homeRaids = 0;
+  let homeRaidsLost = 0;
+  let retaliations = 0;
+  let outRaids = 0;
+  let outRaidWins = 0;
   for (let i = 0; i < 200 && !s.gameOver; i++) {
     const planned = planDay(s);
     requestsDone += (s.factionRequests ?? []).filter((r) => !planned.factionRequests.some((p) => p.id === r.id)).length;
@@ -101,6 +112,14 @@ function playOne(seed: number): SeasonResult {
     spoilNights += todays.some((e) => e.text.includes('yiyecekler bozuldu') || e.text.includes('bozulan yiyecekler')) ? 1 : 0;
     dryCollectorNights += todays.some((e) => e.text.includes('toplayıcı boş kaldı') || e.text.includes('buz tuttu') || e.text.includes('eritecek ateş')) ? 1 : 0;
     halfHeatNights += todays.some((e) => e.text.includes('yarım güçte')) ? 1 : 0;
+    const defenseEntry = todays.find((e) => e.tag === 'defense' && e.tone !== 'event');
+    if (defenseEntry) {
+      homeRaids++;
+      if (defenseEntry.tone === 'bad') homeRaidsLost++;
+      if ((next.rivals ?? []).some((r) => defenseEntry.text.startsWith(r.name))) retaliations++;
+    }
+    outRaids += todays.filter((e) => e.tag === 'raid' && (e.text.includes('baskınını kazandı') || e.text.includes('püskürtüldü') || e.text.includes('geri çekildi'))).length;
+    outRaidWins += todays.filter((e) => e.tag === 'raid' && e.text.includes('baskınını kazandı')).length;
     for (const c of activeCharacters(planned)) {
       const n = c.orders.night;
       if (n.kind !== 'scavenge') continue;
@@ -142,6 +161,12 @@ function playOne(seed: number): SeasonResult {
     halfHeatNights,
     blueprints: (s.blueprints ?? []).length,
     upgradeLevels: Object.values(s.structureLevels ?? {}).reduce((a, b) => a + Math.max(0, (b ?? 1) - 1), 0),
+    homeRaids,
+    homeRaidsLost,
+    retaliations,
+    outRaids,
+    outRaidWins,
+    defenseBuilt: (s.structures.steelDoor ?? 0) + (s.structures.hiddenStash ?? 0) + (s.structures.barricade ?? 0),
   };
 }
 
@@ -182,6 +207,12 @@ const summary = {
   avgCaptures: Number(avg((r) => r.captures)),
   avgRouteIncidents: Number(avg((r) => r.routeIncidents)),
   homeTakenRate: results.filter((r) => r.homeTaken).length / results.length,
+  avgHomeRaids: Number(avg((r) => r.homeRaids)),
+  avgHomeRaidsLost: Number(avg((r) => r.homeRaidsLost)),
+  avgRetaliations: Number(avg((r) => r.retaliations)),
+  avgOutRaids: Number(avg((r) => r.outRaids)),
+  avgOutRaidWins: Number(avg((r) => r.outRaidWins)),
+  avgDefenseBuilt: Number(avg((r) => r.defenseBuilt)),
 };
 
 if (asJson) {
@@ -212,6 +243,9 @@ if (asJson) {
   console.log(`Susuz toplayıcı gecesi    : ${avg((r) => r.dryCollectorNights)} / sezon`);
   console.log(`Yarım ısınan kış gecesi   : ${avg((r) => r.halfHeatNights)} / sezon`);
   console.log(`Bulunan şema / yükseltme  : ${avg((r) => r.blueprints)} / ${avg((r) => r.upgradeLevels)} sezon sonunda`);
+  console.log(`Eve baskın / kaybedilen   : ${summary.avgHomeRaids} / ${summary.avgHomeRaidsLost} sezon başına (misilleme ${summary.avgRetaliations})`);
+  console.log(`Yapılan baskın / kazanılan: ${summary.avgOutRaids} / ${summary.avgOutRaidWins} sezon başına`);
+  console.log(`Savunma yapısı (kapı+zula+barikat): ${summary.avgDefenseBuilt} sezon sonunda`);
   console.log('\nÖlüm nedenleri (tahmini):');
   for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {
     console.log(`  ${cause.padEnd(10)} ${String(n).padStart(4)}  (%${((100 * n) / Math.max(1, totalDeaths)).toFixed(0)})`);

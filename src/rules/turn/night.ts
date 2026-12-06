@@ -3,16 +3,15 @@ import {
   BLUEPRINT_FIND,
   DISTRICTS,
   ITEMS,
-  ITEM_IDS,
   LOCATIONS,
   NIGHT_MISSIONS,
-  RAID_GRACE_DAYS,
   STRUCTURES,
   TERRITORY,
+  WEAPONS,
 } from '../content';
 import { blueprintsAt } from '../upgrades';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
-import { allocateWeapons, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, homeDefense, isBroken, raidChance } from '../helpers';
+import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isBroken } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
 import { DILEMMA_TEMPLATES, fillChar } from '../dilemmas';
 import {
@@ -25,7 +24,7 @@ import {
   supportSides,
   trailChance,
 } from '../nightMissions';
-import type { Abundance, ItemId, NightMission, PendingDilemma } from '../types';
+import type { Abundance, ItemId, NightMission, PendingDilemma, WeaponChoice } from '../types';
 import type { TurnContext } from './context';
 
 /** 4a. Gece görevleri: arama, gözetleme, cepheye destek; ikilemler, çatışmalar, yol olayları ve iz. */
@@ -57,9 +56,7 @@ export function scavengePhase(ctx: TurnContext): void {
     const stance = mission === 'scout' ? 'cautious' : task.stance;
     const partners = partnersAt(characters, c, task.locationId).filter((p) => !isBroken(p));
 
-    if ((weaponInfo.weapon === 'pistol' || weaponInfo.weapon === 'rifle') && weaponInfo.hasAmmo) {
-      removeItem(inv, 'ammo', 1);
-    }
+    spendAmmo(ctx, weaponInfo.weapon, weaponInfo.hasAmmo);
 
     // Ekipman dayanıklılığı aşınması
     if (weaponInfo.weapon !== 'none') {
@@ -68,8 +65,9 @@ export function scavengePhase(ctx: TurnContext): void {
     if (c.equipment.tool !== 'none') {
       durability[c.equipment.tool] = Math.max(10, (durability[c.equipment.tool] ?? 100) - rng.int(8, 15));
     }
-    if (c.equipment.armor === 'armorVest') {
-      durability.armorVest = Math.max(10, (durability.armorVest ?? 100) - rng.int(5, 10));
+    if (c.equipment.armor !== 'none') {
+      const a = c.equipment.armor;
+      durability[a] = Math.max(10, (durability[a] ?? 100) - rng.int(5, 10));
     }
 
     const route = planRoute(prevState, task.locationId);
@@ -192,7 +190,7 @@ export function scavengePhase(ctx: TurnContext): void {
     let frontLost = false;
 
     if (rng.chance(encounterRisk)) {
-      const armorMitigation = c.equipment.armor === 'armorVest' ? 0.55 : 1;
+      const armorMitigation = armorMitigationOf(c);
       if (mission === 'support') {
         const myPower = combatPower(c, weaponInfo.weapon, weaponInfo.hasAmmo, prevState) + partnerPower;
         const enemyPower = 2.7 + frontRisk * 5;
@@ -325,7 +323,7 @@ export function scavengePhase(ctx: TurnContext): void {
         });
         if (rng.chance(NIGHT_MISSIONS.trail.followed)) ctx.trail += 1;
       } else {
-        const armorMitigation = c.equipment.armor === 'armorVest' ? 0.55 : 1;
+        const armorMitigation = armorMitigationOf(c);
         const dmg = Math.max(2, Math.round(rng.int(4, 10) * armorMitigation));
         c.health = clamp(c.health - dmg);
         entries.push({
@@ -502,65 +500,11 @@ export function sleepPhase(ctx: TurnContext): void {
   }
 }
 
-/** 4c. NPC yağmacıların sığınağa baskını. */
-export function homeRaidPhase(ctx: TurnContext): void {
-  const { rng, day, prevState, entries, inv, structures, characters, xpGain } = ctx;
-  const { powerStorage, alloc } = ctx;
-
-  // Ev baskını kontrolü
-  const defense = homeDefense({ ...prevState, characters, structures, powerStorage }, alloc);
-  const nobodyHome = defense.guards.length + defense.sleepers.length === 0;
-  const baseChance = raidChance(prevState, nobodyHome);
-  // İz bırakan dönüşler bu gecenin baskın olasılığını artırır (koruma varsa etkisiz).
-  const trailBonus = baseChance > 0 ? ctx.trail * NIGHT_MISSIONS.trail.raidPerTrail : 0;
-  const rChance = trailBonus > 0 ? Math.min(NIGHT_MISSIONS.trail.maxRaid, baseChance + trailBonus) : baseChance;
-  const followed = trailBonus > 0;
-
-  if (day > RAID_GRACE_DAYS && rng.chance(rChance)) {
-    const raiderMax = 5 + Math.floor(day / 8);
-    const raiderPower = rng.int(2, raiderMax) + rng.next();
-
-    for (const g of defense.guards) {
-      const d = alloc.defenders[g.id];
-      if ((d?.weapon === 'pistol' || d?.weapon === 'rifle') && d.hasAmmo) {
-        removeItem(inv, 'ammo', 1);
-      }
-    }
-
-    if (defense.total >= raiderPower) {
-      const alarmBonusText =
-        (structures.trapAlarm ?? 0) > 0 ? ' Erken uyarı alarmı saldırganların kimliğini ve izini açığa çıkardı!' : '';
-      entries.push({
-        tone: 'good',
-        text: `${followed ? 'İzleri sürüp gelen' : 'Gece sığınağa yaklaşan'} yağmacılar (${raiderPower.toFixed(1)} güç) ev savunmasıyla (${defense.total.toFixed(1)}) püskürtüldü!${alarmBonusText}`,
-      });
-      xpGain(8);
-    } else {
-      const stealable = ITEM_IDS.filter(
-        (id) => count(inv, id) > 0 && id !== 'knife' && id !== 'pistol' && id !== 'rifle' && id !== 'armorVest',
-      );
-      const stolenSummary: string[] = [];
-      for (let i = 0; i < 3 && stealable.length > 0; i++) {
-        const picked = rng.pick(stealable);
-        const qty = Math.max(1, Math.floor(count(inv, picked) * 0.25));
-        if (removeItem(inv, picked, qty)) {
-          stolenSummary.push(`${qty} ${ITEMS[picked].name}`);
-        }
-      }
-      for (const m of [...defense.guards, ...defense.sleepers]) {
-        m.morale = clamp(m.morale - (m.traits.includes('coward') ? 14 : 8));
-        if (rng.chance(0.35)) {
-          m.health = clamp(m.health - rng.int(6, 14));
-          m.wound = Math.max(m.wound, 1) as 0 | 1 | 2;
-        }
-      }
-      entries.push({
-        tone: 'bad',
-        text:
-          stolenSummary.length > 0
-            ? `${followed ? 'İzleri sürüp gelen yağmacılar' : 'Yağmacılar gece'} savunmayı aştı! Depodan çalınanlar: ${stolenSummary.join(', ')}.`
-            : 'Yağmacılar gece bodruma sızdı ancak depoda kayda değer bir şey bulamadan kaçtı.',
-      });
-    }
-  }
+/** Gece görevinde ateşlenen silahın cephanesi harcanır; cıvatalar çoğu zaman geri toplanır. */
+export function spendAmmo(ctx: TurnContext, weapon: WeaponChoice, hasAmmo: boolean): void {
+  const ammo = ammoOf(weapon);
+  if (!ammo || !hasAmmo || weapon === 'none') return;
+  const recover = WEAPONS[weapon].recover ?? 0;
+  if (recover > 0 && ctx.rng.chance(recover)) return;
+  removeItem(ctx.inv, ammo, 1);
 }

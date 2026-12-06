@@ -10,6 +10,7 @@ import { DilemmaModal } from './components/DilemmaModal';
 import { GuideCard, GuideSpotlight, WelcomeModal, useGuide } from './components/Guide';
 import type { GuideStep, GuideView } from './guide';
 import { MapTab } from './components/MapTab';
+import { RaidTab } from './components/RaidPanels';
 import { NightSequence } from './components/NightSequence';
 import { Prologue, prologueSeen } from './components/Prologue';
 import { ReportList } from './components/ReportList';
@@ -21,7 +22,7 @@ import { SubTabs } from './components/ui';
 import { OFFLINE, useGame, type Dispatch } from './store';
 import { MOTION_LABELS, nextMotion, setMotion, useMotion } from './scene/motion';
 
-type CityView = 'map' | MarketView;
+type CityView = 'map' | 'raids' | MarketView;
 
 const SCREENS: { id: Screen; label: string }[] = [
   { id: 'shelter', label: 'Sığınak' },
@@ -31,6 +32,7 @@ const SCREENS: { id: Screen; label: string }[] = [
 
 const CITY_VIEWS: { id: CityView; label: string }[] = [
   { id: 'map', label: 'Harita' },
+  { id: 'raids', label: 'Baskın' },
   { id: 'market', label: 'Pazar' },
   { id: 'diplomacy', label: 'Fraksiyonlar' },
   ...(OFFLINE ? [] : [{ id: 'online' as const, label: 'Telsiz' }]),
@@ -288,6 +290,10 @@ export function App() {
             dispatch={fxDispatch}
             onOpenWorkshop={() => go('workshop')}
             onOpenMap={() => go('city')}
+            onOpenRaids={() => {
+              setCityView('raids');
+              go('city');
+            }}
             onAutoPlan={onAutoPlan}
             previous={previous}
           />
@@ -296,7 +302,9 @@ export function App() {
         {screen === 'city' && (
           <>
             <SubTabs value={cityView} options={CITY_VIEWS} onChange={setCityView} />
-            {cityView === 'map' ? (
+            {cityView === 'raids' ? (
+              <RaidTab state={state} dispatchMany={dispatchMany} />
+            ) : cityView === 'map' ? (
               <MapTab
                 state={state}
                 previous={previous}

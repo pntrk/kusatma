@@ -3,7 +3,9 @@ import { createServer } from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ITEMS } from './src/rules/content';
+import { ITEMS, RAID } from './src/rules/content';
+import { Rng } from './src/rules/rng';
+import { resolveRaid, sanitizeSquad, syntheticSnapshot, type ShelterSnapshot } from './src/rules/raid';
 import type {
   Abundance,
   CityEvent,
@@ -19,6 +21,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
+
+/**
+ * Oyuncuların son bildirdiği sığınak anlık görüntüleri (depo, savunma, nöbetçiler).
+ * Herkese yayınlanan cityState'ten ayrı tutulur: başka oyuncular depoyu göremez.
+ */
+const shelterSnapshots = new Map<string, ShelterSnapshot>();
 
 // Sunucu yetkili (server-authoritative) ortak şehir durumu
 const cityState: MultiplayerCityState = {
@@ -221,10 +229,13 @@ async function startServer() {
 
   // REST API: Oyuncu sığınağını kaydet / güncelle
   app.post('/api/city/register', (req, res) => {
-    const body = req.body as Partial<OnlinePlayerShelter>;
+    const body = req.body as Partial<OnlinePlayerShelter> & { snapshot?: ShelterSnapshot };
     if (!body.playerId) {
       res.status(400).json({ error: 'playerId gerekli' });
       return;
+    }
+    if (body.snapshot && typeof body.snapshot === 'object' && Array.isArray(body.snapshot.defenders)) {
+      shelterSnapshots.set(body.playerId, { ...body.snapshot, id: body.playerId });
     }
 
     const existingIdx = cityState.shelters.findIndex((s) => s.playerId === body.playerId);
@@ -246,6 +257,7 @@ async function startServer() {
       readyForNextTurn: body.readyForNextTurn ?? false,
       stashPreview: body.stashPreview ?? { canned: 3, wood: 5, cleanWater: 3 },
     };
+    delete (shelter as { snapshot?: unknown }).snapshot;
 
     if (existingIdx >= 0) {
       cityState.shelters[existingIdx] = {
@@ -361,14 +373,15 @@ async function startServer() {
     res.json({ ok: true, offer, state: cityState });
   });
 
-  // REST API: Oyuncular arası gece baskını çözümle (GDD Bölüm 9 kuralları)
+  // REST API: Oyuncular arası gece baskını. Çözümleme kural katmanındaki resolveRaid ile sunucuda yapılır:
+  // hedefin savunması sunucudaki anlık görüntüden gelir, zar sunucuda atılır; istemcinin "güç" iddiasına güvenilmez.
   app.post('/api/city/raid', (req, res) => {
-    const { attackerId, attackerName, targetPlayerId, attackerPower, currentDay } = req.body as {
+    const { attackerId, attackerName, targetPlayerId, currentDay, squad: rawSquad } = req.body as {
       attackerId: string;
       attackerName: string;
       targetPlayerId: string;
-      attackerPower: number;
       currentDay: number;
+      squad?: unknown;
     };
 
     const target = cityState.shelters.find((s) => s.playerId === targetPlayerId);
@@ -376,8 +389,12 @@ async function startServer() {
       res.status(404).json({ error: 'Hedef sığınak bulunamadı.' });
       return;
     }
+    if (attackerId === targetPlayerId) {
+      res.status(400).json({ error: 'Kendi sığınağına baskın yapamazsın.' });
+      return;
+    }
 
-    // 1. Yeni oyuncu koruması (İlk 5 tur) ve baskın sonrası 2 tur koruma kontrolü
+    // 1. Yeni oyuncu koruması (İlk 5 tur) ve baskın sonrası koruma kontrolü
     if (target.day <= 5 || currentDay <= target.protectedUntilDay) {
       res.status(400).json({
         error: `${target.shelterName} koruma kalkanı altında (${target.protectedUntilDay}. güne kadar baskın yapılamaz).`,
@@ -385,24 +402,31 @@ async function startServer() {
       return;
     }
 
-    const success = attackerPower + 0.6 >= target.defenseScore;
-    const witnessIdentified = target.hasTrapAlarm || !success || Math.random() < 0.45;
-    const loot: Partial<Record<ItemId, number>> = {};
+    const squad = sanitizeSquad(rawSquad);
+    if (!squad) {
+      res.status(400).json({ error: 'Baskın ekibi geçersiz.' });
+      return;
+    }
+    const snapshot =
+      shelterSnapshots.get(target.playerId) ??
+      syntheticSnapshot(target.playerId, target.shelterName, target.survivorCount, target.defenseScore, target.stashPreview, target.hasTrapAlarm);
+    const rng = new Rng((Date.now() ^ (Math.random() * 0xffffffff)) >>> 0);
+    const outcome = resolveRaid(squad, snapshot, rng);
+    const success = outcome.success;
+    const witnessIdentified = outcome.identified;
+    const loot = outcome.loot;
 
     if (success) {
-      // Depodaki her kaynağın en fazla %25'i çalınabilir
-      const stashKeys = Object.keys(target.stashPreview) as ItemId[];
-      for (const k of stashKeys.slice(0, 3)) {
-        const have = target.stashPreview[k] ?? 0;
-        if (have > 0) {
-          const take = Math.max(1, Math.floor(have * 0.25));
-          loot[k] = take;
-          target.stashPreview[k] = Math.max(0, have - take);
-        }
+      for (const [k, q] of Object.entries(loot) as [ItemId, number][]) {
+        snapshot.stash[k] = Math.max(0, (snapshot.stash[k] ?? 0) - q);
+        if (target.stashPreview[k] !== undefined) target.stashPreview[k] = Math.max(0, (target.stashPreview[k] ?? 0) - q);
       }
-      // Soyulan eve baskından sonra 2 tur koruma tanınır
-      target.protectedUntilDay = currentDay + 2;
+      // Soyulan eve baskından sonra koruma tanınır
+      target.protectedUntilDay = currentDay + RAID.shieldDays;
     }
+    snapshot.bearTrap = Math.max(0, snapshot.bearTrap - outcome.spent.defender.bearTrap);
+    snapshot.molotov = Math.max(0, snapshot.molotov - outcome.spent.defender.molotov);
+    shelterSnapshots.set(target.playerId, snapshot);
 
     const lootText =
       Object.entries(loot)
@@ -436,7 +460,7 @@ async function startServer() {
     });
 
     broadcastCityState(wss);
-    res.json({ ok: true, raid: logEntry, state: cityState });
+    res.json({ ok: true, raid: logEntry, outcome, state: cityState });
   });
 
   // WebSocket bağlantıları

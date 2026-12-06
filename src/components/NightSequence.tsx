@@ -127,7 +127,7 @@ const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0];
 function NightScene({ before, after, onDone }: { before: GameState; after: GameState; onDone: () => void }) {
   const [hourIdx, setHourIdx] = useState(0);
   const crew = before.characters.filter((c) => c.status === 'active');
-  const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge');
+  const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer');
   const guards = crew.filter((c) => c.orders.night.kind === 'guard');
   const sleepers = crew.filter((c) => c.orders.night.kind === 'sleep');
 
@@ -160,6 +160,24 @@ function NightScene({ before, after, onDone }: { before: GameState; after: GameS
           <ul className="ns-lanes">
             {scouts.map((c, i) => {
               const n = c.orders.night;
+              if (n.kind === 'raidPlayer') {
+                const r = (before.rivals ?? []).find((x) => x.id === n.targetPlayerId);
+                return (
+                  <li key={c.id} className="ns-lane ns-raid" style={{ animationDelay: `${i * 120}ms` }}>
+                    <img className="ns-face" src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
+                    <span className="ns-path" aria-hidden="true">
+                      <span className="ns-walker" style={{ animationDelay: `${i * 180}ms` }} />
+                    </span>
+                    <span className="ns-dest">
+                      <img src={LOCATION_IMAGES.apartment} alt="" />
+                      <span>
+                        <strong>{firstName(c)}</strong> {r?.name ?? 'Sığınak'}
+                        <em>{n.mode === 'scout' ? 'gözetleme' : 'baskın'}</em>
+                      </span>
+                    </span>
+                  </li>
+                );
+              }
               if (n.kind !== 'scavenge') return null;
               return (
                 <li key={c.id} className="ns-lane" style={{ animationDelay: `${i * 120}ms` }}>

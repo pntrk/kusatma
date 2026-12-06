@@ -22,6 +22,14 @@ import {
   offensiveAgainst,
   upgradeBlocker,
   resolveTurn,
+  RAID_GRACE_DAYS,
+  WEAPONS,
+  WEAPON_IDS,
+  combatPower,
+  previewRivalRaid,
+  rivalRaidBlocker,
+  type Character,
+  type WeaponChoice,
   type DilemmaChoice,
   type GameAction,
   type GameState,
@@ -41,11 +49,21 @@ const CRAFT_PRIORITY = [
   'build_bed',
   'build_garden',
   'build_barricade',
+  'build_steelDoor',
   'craft_bandage',
   'craft_meds',
+  'build_hiddenStash',
+  'craft_barbedWire',
+  'craft_bearTrap',
 ];
 
-const UPGRADE_PRIORITY = ['heater', 'rainCollector', 'waterFilter', 'stove', 'workbench'] as const;
+/** Bu tariflerin çıktısı depoda bu kadar varsa yenisi yapılmaz. */
+const CRAFT_STOCK_CAP: Record<string, [ItemId, number]> = {
+  craft_barbedWire: ['barbedWire', 2],
+  craft_bearTrap: ['bearTrap', 2],
+};
+
+const UPGRADE_PRIORITY = ['heater', 'rainCollector', 'waterFilter', 'stove', 'workbench', 'steelDoor', 'hiddenStash'] as const;
 
 const ABUNDANCE_RANK = { rich: 3, medium: 2, scarce: 1, empty: 0 } as const;
 const FOOD_ITEMS = ['meal', 'canned', 'rawFood', 'vegetables'] as const;
@@ -117,6 +135,44 @@ function homeFrontLocation(state: GameState): LocationId | null {
   return LOCATION_IDS.find((id) => LOCATIONS[id].district === HOME_DISTRICT && canTargetLocation(state, id)) ?? null;
 }
 
+/** Depodaki en güçlü (cephanesi olan) silah. */
+function bestWeapon(state: GameState): WeaponChoice {
+  for (const w of WEAPON_IDS) {
+    if (count(state.inventory, w) === 0) continue;
+    const ammo = WEAPONS[w].ammo;
+    if (!ammo || count(state.inventory, ammo) > 0) return w;
+  }
+  return 'none';
+}
+
+/**
+ * Baskın kararı: kalabalık bir grup erzak sıkıntısındaysa (ya da beş günde bir fırsat kollarken)
+ * en dinç iki kişiyi kazanma şansı yüksek en iyi bot sığınağa gönderir.
+ */
+function raidPlan(state: GameState, crew: Character[]): { target: string; ids: string[] } | null {
+  if (crew.length < 3 || state.day <= RAID_GRACE_DAYS) return null;
+  const needy = foodUnits(state) < crew.length * 3 || waterUnits(state) < crew.length * 2;
+  if (!needy && state.day % 5 !== 0) return null;
+  const fit = crew.filter((c) => c.fatigue < 55 && c.health >= 60 && !isBroken(c));
+  if (fit.length < 2) return null;
+  const ids = [...fit]
+    .sort((a, b) => combatPower(b, 'none', false, state) - combatPower(a, 'none', false, state))
+    .slice(0, 2)
+    .map((c) => c.id);
+  let best: { target: string; win: number } | null = null;
+  for (const r of state.rivals ?? []) {
+    if (rivalRaidBlocker(r, state.day)) continue;
+    // Silahlı gönderilirse şansı ne olur?
+    let armed = state;
+    for (const id of ids) {
+      armed = act(armed, { type: 'setNightTask', charId: id, task: { kind: 'raidPlayer', targetPlayerId: r.id, weapon: bestWeapon(armed) } });
+    }
+    const p = previewRivalRaid(armed, r.id, ids, { molotov: 1 });
+    if (p && !p.blocked && p.winPct >= 50 && (!best || p.winPct > best.win)) best = { target: r.id, win: p.winPct };
+  }
+  return best ? { target: best.target, ids } : null;
+}
+
 /** Bir günün emirlerini verir (turu çözmez). */
 export function planDay(input: GameState): GameState {
   let state = input;
@@ -157,6 +213,8 @@ export function planDay(input: GameState): GameState {
 
   if (state.craftQueue.length < 2) {
     for (const recipeId of CRAFT_PRIORITY) {
+      const cap = CRAFT_STOCK_CAP[recipeId];
+      if (cap && count(state.inventory, cap[0]) >= cap[1]) continue;
       if (craftBlocker(state, recipeId) === null) {
         state = act(state, { type: 'enqueueCraft', recipeId });
         break;
@@ -178,6 +236,7 @@ export function planDay(input: GameState): GameState {
   // Erzak yetiyorsa arada bir ganimet yerine bilinmeyen bir mahalleyi gözetle.
   const scout = !lowFood && state.day % 4 === 1 ? scoutTarget(state) : null;
   const front = crew.length >= 3 ? homeFrontLocation(state) : null;
+  const raid = raidPlan(state, crew);
   let guardAssigned = false;
 
   crew.forEach((c, i) => {
@@ -191,7 +250,13 @@ export function planDay(input: GameState): GameState {
 
     const canScavenge = !tired && !isBroken(c) && (target !== null || scout !== null);
     const isScout = i === 0 && canScavenge && (crew.length > 1 || lowFood);
-    if (isScout) {
+    if (raid && raid.ids.includes(c.id)) {
+      state = act(state, {
+        type: 'setNightTask',
+        charId: c.id,
+        task: { kind: 'raidPlayer', targetPlayerId: raid.target, weapon: bestWeapon(state), kit: { molotov: 1 } },
+      });
+    } else if (isScout) {
       state = act(state, {
         type: 'setNightTask',
         charId: c.id,
@@ -237,7 +302,7 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
   if (crew.length === 0) return state;
   const factions = ['trader', 'church', 'gang', 'military'] as const;
   const kinds = ['bribe', 'aid', 'intel', 'pass'] as const;
-  const weapons = ['none', 'knife', 'pistol', 'rifle'] as const;
+  const weapons = ['none', ...WEAPON_IDS] as const;
   const dayKinds = ['rest', 'craft', 'treat', 'garden', 'radio'] as const;
 
   for (let i = 0; i < RANDOM_ACTIONS_PER_DAY; i++) {
@@ -246,7 +311,17 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
     let action: GameAction;
     switch (roll) {
       case 0:
-        action = {
+        action = rng.chance(0.25) && (state.rivals ?? []).length > 0 ? {
+          type: 'setNightTask',
+          charId: c.id,
+          task: {
+            kind: 'raidPlayer',
+            targetPlayerId: rng.pick(state.rivals).id,
+            weapon: rng.pick(weapons),
+            kit: { molotov: rng.int(0, 2), breachCharge: rng.int(0, 1) },
+            mode: rng.chance(0.3) ? 'scout' : 'raid',
+          },
+        } : {
           type: 'setNightTask',
           charId: c.id,
           task: {
@@ -290,7 +365,7 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
           type: 'setEquipment',
           charId: c.id,
           slot: rng.pick(['weapon', 'armor', 'tool', 'pack'] as const),
-          value: rng.pick(['none', 'knife', 'pistol', 'rifle', 'armorVest', 'crowbar', 'lockpick', 'flashlight', 'shovel', 'tacticalPack']),
+          value: rng.pick(['none', ...WEAPON_IDS, 'armorVest', 'riotGear', 'crowbar', 'lockpick', 'flashlight', 'shovel', 'nightScope', 'tacticalPack']),
         };
         break;
       case 10:

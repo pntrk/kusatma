@@ -36,7 +36,18 @@ export type ItemId =
   | 'weaponParts'
   | 'tacticalPack'
   | 'sterileKit'
-  | 'shockTrapMod';
+  | 'shockTrapMod'
+  | 'machete'
+  | 'crossbow'
+  | 'bolts'
+  | 'shotgun'
+  | 'shells'
+  | 'molotov'
+  | 'riotGear'
+  | 'nightScope'
+  | 'breachCharge'
+  | 'bearTrap'
+  | 'barbedWire';
 
 export type StructureId =
   | 'workbench'
@@ -55,7 +66,9 @@ export type StructureId =
   | 'dynamo'
   | 'cooler'
   | 'airPurifier'
-  | 'floodlight';
+  | 'floodlight'
+  | 'steelDoor'
+  | 'hiddenStash';
 
 export type ArchetypeId =
   | 'doctor'
@@ -102,9 +115,11 @@ export type FactionId = 'trader' | 'church' | 'gang' | 'military';
 export type Hostility = 'safe' | 'vulnerable' | 'cautious' | 'hostile';
 export type Abundance = 'rich' | 'medium' | 'scarce' | 'empty';
 export type Stance = 'cautious' | 'aggressive';
-export type WeaponChoice = 'none' | 'knife' | 'pistol' | 'rifle';
-export type ArmorChoice = 'none' | 'armorVest';
-export type ToolChoice = 'none' | 'crowbar' | 'lockpick' | 'flashlight' | 'shovel';
+export type WeaponChoice = 'none' | 'knife' | 'machete' | 'crossbow' | 'pistol' | 'shotgun' | 'rifle';
+/** Mermi isteyen silahların cephanesi. */
+export type AmmoId = 'ammo' | 'bolts' | 'shells';
+export type ArmorChoice = 'none' | 'armorVest' | 'riotGear';
+export type ToolChoice = 'none' | 'crowbar' | 'lockpick' | 'flashlight' | 'shovel' | 'nightScope';
 export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
 export type MedicineChoice = 'auto' | 'none';
@@ -123,7 +138,20 @@ export type NightTask =
   | { kind: 'sleep' }
   | { kind: 'guard' }
   | { kind: 'scavenge'; locationId: LocationId; stance: Stance; weapon: WeaponChoice; mission?: NightMission }
-  | { kind: 'raidPlayer'; targetPlayerId: string; weapon: WeaponChoice };
+  | {
+      kind: 'raidPlayer';
+      targetPlayerId: string;
+      weapon: WeaponChoice;
+      kit?: RaidKit;
+      /** scout: sessizce gözetle, savunmasını çıkar (ganimet yok). Varsayılan raid. */
+      mode?: 'raid' | 'scout';
+    };
+
+/** Baskına giden kişinin yanına aldığı tek kullanımlık malzeme. */
+export interface RaidKit {
+  molotov?: number;
+  breachCharge?: number;
+}
 
 export interface CharacterEquipment {
   weapon: WeaponChoice;
@@ -216,7 +244,14 @@ export interface Recipe {
   output: { kind: 'item'; item: ItemId; qty: number } | { kind: 'structure'; structure: StructureId };
 }
 
-export type BlueprintId = 'bp_machineShop' | 'bp_castStove' | 'bp_fieldKitchen' | 'bp_waterWorks' | 'bp_dewTrap';
+export type BlueprintId =
+  | 'bp_machineShop'
+  | 'bp_castStove'
+  | 'bp_fieldKitchen'
+  | 'bp_waterWorks'
+  | 'bp_dewTrap'
+  | 'bp_vaultDoor'
+  | 'bp_falseWall';
 
 /** Şehirde bulunan bir şema: bir yapının 3. seviyesini açar. */
 export interface BlueprintDef {
@@ -337,7 +372,7 @@ export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
-  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint';
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense';
 }
 
 export interface TurnReport {
@@ -479,6 +514,44 @@ export interface FactionRequest {
   dueDay: number;
 }
 
+/** Bot ya da başka bir oyuncunun sığınağı: baskın hedefi ve olası misilleme kaynağı. */
+export interface RivalShelter {
+  id: string;
+  name: string;
+  /** Lider adı (raporlarda). */
+  leader: string;
+  district: DistrictId;
+  /** Kısa tanıtım. */
+  blurb: string;
+  /** 1 zayıf sivil grup … 3 silahlı ve tahkimatlı. */
+  tier: 1 | 2 | 3;
+  crew: number;
+  stash: Inventory;
+  /** Savunma kurulumu (kendi sığınağındaki karşılıklarıyla aynı ölçek). */
+  defense: {
+    steelDoor: number;
+    barricade: number;
+    trapAlarm: number;
+    floodlight: boolean;
+    hiddenStash: number;
+    bearTrap: number;
+    barbedWire: number;
+    molotov: number;
+    /** Nöbetçi/uyuyanların silahları, güçlüden zayıfa. */
+    arms: WeaponChoice[];
+    armor: number;
+  };
+  /** Bu güne kadar (dahil) yeniden baskın yapılamaz. */
+  shieldUntil: number;
+  /** 0..100: sana olan kini; yüksekse misilleme gelir. */
+  grudge: number;
+  /** Seni tanıyorlar mı (alarm ya da tanık). */
+  knowsYou: boolean;
+  lastRaidedDay: number | null;
+  /** Gözcüyle izlendiyse savunması bu güne kadar görünür. */
+  intelUntil?: number;
+}
+
 export interface GameOverState {
   reason: 'ceasefire' | 'allDead';
   score: number;
@@ -525,6 +598,8 @@ export interface GameState {
   factionRequests: FactionRequest[];
   /** Bu güne kadar (dahil) sığınağa baskın olmaz. */
   raidShieldUntil: number;
+  /** Şehirdeki diğer sığınaklar (şimdilik botlar; çok oyunculuda gerçek oyuncular). */
+  rivals: RivalShelter[];
   locations: LocationState[];
   districts: Record<DistrictId, DistrictState>;
   trader: TraderState;

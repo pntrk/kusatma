@@ -4,6 +4,8 @@ import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncR
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
+import { initialRivals } from './rivals';
+import { rivalRaidBlocker } from './raid';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
 import { rivalPenalties } from './factionWar';
 import { canSupportAt } from './nightMissions';
@@ -15,7 +17,8 @@ import { dayTasksPhase, craftingPhase } from './turn/day';
 import { carePhase } from './turn/care';
 import { passiveProductionPhase } from './turn/passive';
 import { spoilagePhase } from './turn/spoilage';
-import { scavengePhase, sleepPhase, homeRaidPhase } from './turn/night';
+import { scavengePhase, sleepPhase } from './turn/night';
+import { homeRaidPhase, raidOutPhase } from './turn/raid';
 import { winterPhase } from './turn/winter';
 import { needsPhase } from './turn/needs';
 import { worldPhase } from './turn/world';
@@ -114,6 +117,7 @@ export function newGame(seed: number): GameState {
     raidShieldUntil: 0,
     structureLevels: {},
     blueprints: [],
+    rivals: initialRivals(),
     cityEvents: [
       {
         id: 'ev_init_convoy',
@@ -194,6 +198,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           error: `${LOCATIONS[action.task.locationId].name} Yıkık Köprü'nün öte yakasında. Köprüyü onarmalı, kürek+levye bulundurmalı veya Askerî/Çete geçiş izni almalısın.`,
         };
       }
+      if (action.task.kind === 'raidPlayer') {
+        const rival = (state.rivals ?? []).find((r) => r.id === (action.task as { targetPlayerId: string }).targetPlayerId);
+        const blocker = rivalRaidBlocker(rival, state.day);
+        if (blocker && action.task.mode !== 'scout') return { ok: false, error: `Baskın yapılamaz: ${blocker}.` };
+        if (!rival) return { ok: false, error: 'Hedef sığınak bulunamadı.' };
+      }
       if (action.task.kind === 'scavenge' && action.task.mission === 'support' && !canSupportAt(state, action.task.locationId)) {
         return { ok: false, error: 'Bu mahallede süren ya da hazırlanan bir saldırı yok; cepheye destek gönderilemez.' };
       }
@@ -224,6 +234,9 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     case 'setEquipment': {
       const idx = state.characters.findIndex((c) => c.id === action.charId && c.status === 'active');
       if (idx === -1) return { ok: false, error: 'Karakter bulunamadı.' };
+      if (action.value !== 'none' && ITEMS[action.value as ItemId]?.equippable !== action.slot) {
+        return { ok: false, error: 'Bu eşya o yuvaya takılamaz.' };
+      }
       if (action.value !== 'none' && count(state.inventory, action.value as ItemId) <= 0) {
         return { ok: false, error: `Depoda ${ITEMS[action.value as ItemId]?.name ?? action.value} yok.` };
       }
@@ -232,7 +245,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         const equipment = { ...c.equipment };
         if (action.slot === 'weapon') {
           equipment.weapon = action.value as WeaponChoice;
-          if (c.orders.night.kind === 'scavenge') {
+          if (c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') {
             return {
               ...c,
               equipment,
@@ -803,6 +816,7 @@ export function resolveTurn(prevState: GameState): GameState {
   passiveProductionPhase(ctx);
   spoilagePhase(ctx);
   scavengePhase(ctx);
+  raidOutPhase(ctx);
   sleepPhase(ctx);
   homeRaidPhase(ctx);
   winterPhase(ctx);

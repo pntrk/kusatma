@@ -32,8 +32,11 @@ import {
   type Stance,
   type ToolChoice,
   type WeaponChoice,
+  ammoOf,
+  type ItemId,
 } from '@kusatma/rules';
 import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, LOCATION_IMAGES } from '../art';
+import { ARMOR_IDS, weaponHint, weaponOptions } from '../weaponsUi';
 import type { Dispatch } from '../store';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
@@ -74,20 +77,21 @@ export function CharacterCard({
   const story = useStory();
   const inv = state.inventory;
   const broken = isBroken(c);
-  const hasAmmo = count(inv, 'ammo') > 0;
   const activeWeapon: WeaponChoice =
-    night.kind === 'scavenge'
+    night.kind === 'scavenge' || night.kind === 'raidPlayer'
       ? night.weapon
       : c.equipment?.weapon && c.equipment.weapon !== 'none'
         ? c.equipment.weapon
-        : count(inv, 'rifle') > 0 && hasAmmo
+        : count(inv, 'rifle') > 0 && count(inv, 'ammo') > 0
           ? 'rifle'
-          : count(inv, 'pistol') > 0 && hasAmmo
+          : count(inv, 'pistol') > 0 && count(inv, 'ammo') > 0
             ? 'pistol'
             : count(inv, 'knife') > 0
               ? 'knife'
               : 'none';
 
+  const activeAmmo = ammoOf(activeWeapon);
+  const hasAmmo = activeAmmo ? count(inv, activeAmmo) > 0 : count(inv, 'ammo') > 0;
   const archDef = ARCHETYPES[c.archetype];
   const powerInfo = characterPowerBreakdown(c, activeWeapon, hasAmmo, state);
   const slotInfo = backpackSlotBreakdown(c, state);
@@ -302,15 +306,13 @@ export function CharacterCard({
             onChange={(e) => dispatch({ type: 'setEquipment', charId: c.id, slot: 'weapon', value: e.target.value })}
           >
             <option value="none">Silahsız</option>
-            {count(inv, 'knife') > 0 && (
-              <option value="knife">Bıçak (%{itemDurability(state, 'knife')})</option>
-            )}
-            {count(inv, 'pistol') > 0 && (
-              <option value="pistol">Tabanca (%{itemDurability(state, 'pistol')})</option>
-            )}
-            {count(inv, 'rifle') > 0 && (
-              <option value="rifle">Tüfek (%{itemDurability(state, 'rifle')})</option>
-            )}
+            {weaponOptions(state, { onlyOwned: true })
+              .filter((o) => o.value !== 'none')
+              .map((o) => (
+                <option key={o.value} value={o.value} title={weaponHint(o.value)}>
+                  {ITEMS[o.value as ItemId].name} (%{itemDurability(state, o.value as ItemId)})
+                </option>
+              ))}
           </select>
         </div>
 
@@ -321,9 +323,11 @@ export function CharacterCard({
             onChange={(e) => dispatch({ type: 'setEquipment', charId: c.id, slot: 'armor', value: e.target.value })}
           >
             <option value="none">Zırhsız</option>
-            {count(inv, 'armorVest') > 0 && (
-              <option value="armorVest">Çelik Yelek (%{itemDurability(state, 'armorVest')})</option>
-            )}
+            {ARMOR_IDS.filter((a) => count(inv, a) > 0).map((a) => (
+              <option key={a} value={a}>
+                {ITEMS[a].name} (%{itemDurability(state, a)})
+              </option>
+            ))}
           </select>
         </div>
 
@@ -340,6 +344,9 @@ export function CharacterCard({
               <option value="flashlight">El Feneri (+1 Slot · %{itemDurability(state, 'flashlight')})</option>
             )}
             {count(inv, 'shovel') > 0 && <option value="shovel">Kürek (+1 Slot · %{itemDurability(state, 'shovel')})</option>}
+            {count(inv, 'nightScope') > 0 && (
+              <option value="nightScope">Gece Dürbünü (baskında gizlilik · %{itemDurability(state, 'nightScope')})</option>
+            )}
           </select>
         </div>
 
@@ -464,24 +471,7 @@ export function CharacterCard({
             <div className="loadout-row">
               <Segmented<WeaponChoice>
                 value={night.weapon}
-                options={[
-                  { value: 'none', label: 'Silahsız' },
-                  {
-                    value: 'knife',
-                    label: `Bıçak (${count(inv, 'knife')})`,
-                    disabled: count(inv, 'knife') === 0,
-                  },
-                  {
-                    value: 'pistol',
-                    label: `Tabanca (${count(inv, 'pistol')})`,
-                    disabled: count(inv, 'pistol') === 0,
-                  },
-                  {
-                    value: 'rifle',
-                    label: `Tüfek (${count(inv, 'rifle')})`,
-                    disabled: count(inv, 'rifle') === 0,
-                  },
-                ]}
+                options={weaponOptions(state)}
                 onChange={(weapon) => patchScavenge({ weapon })}
               />
             </div>
@@ -525,12 +515,17 @@ export function CharacterCard({
             </div>
 
             <div className="loadout-extras">
-              {(night.weapon === 'pistol' || night.weapon === 'rifle') && (
-                <span className={`small ${hasAmmo ? 'good-text' : 'warn-text'}`}>
-                  <img className="mini-item-icon" src={ITEM_IMAGES.ammo} alt="" />{' '}
-                  {hasAmmo ? `Mermi hazır (${count(inv, 'ammo')})` : 'Mermi yok (silah tam güç vermez)'}
-                </span>
-              )}
+              {(() => {
+                const ammo = ammoOf(night.weapon);
+                if (!ammo) return null;
+                const n = count(inv, ammo);
+                return (
+                  <span className={`small ${n > 0 ? 'good-text' : 'warn-text'}`}>
+                    <img className="mini-item-icon" src={ITEM_IMAGES[ammo]} alt="" />{' '}
+                    {n > 0 ? `${ITEMS[ammo].name} hazır (${n})` : `${ITEMS[ammo].name} yok (silah tam güç vermez)`}
+                  </span>
+                );
+              })()}
               {c.equipment.tool !== 'none' && (
                 <span className="small good-text">
                   Kuşanılan Alet: {ITEMS[c.equipment.tool].name}

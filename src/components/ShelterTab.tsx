@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { ARCHETYPE_PORTRAITS } from '../art';
 import type { Dispatch } from '../store';
 import { CrewBoard } from './CrewBoard';
+import { DefensePanel } from './RaidPanels';
 import { ReportView } from './ReportList';
 import { Shelter3DScene } from './Shelter3DScene';
 import { Chip, Section } from './ui';
@@ -21,6 +22,7 @@ export function ShelterTab({
   dispatch,
   onOpenWorkshop,
   onOpenMap,
+  onOpenRaids,
   onAutoPlan,
   previous,
 }: {
@@ -30,6 +32,7 @@ export function ShelterTab({
   onAutoPlan?: () => void;
   onOpenWorkshop: () => void;
   onOpenMap: () => void;
+  onOpenRaids?: () => void;
 }) {
   const active = activeCharacters(state);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
@@ -130,8 +133,11 @@ export function ShelterTab({
         dispatch={dispatch}
         openRequest={openRequest}
         onPickTarget={onOpenMap}
+        onOpenRaids={onOpenRaids}
         onAutoPlan={onAutoPlan}
       />
+
+      <DefensePanel state={state} dispatch={dispatch} />
 
       {latest && (
         <details className="lastnight" open={latest.day > 0}>

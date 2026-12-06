@@ -1,5 +1,9 @@
 import type {
   Abundance,
+  AmmoId,
+  ArmorChoice,
+  RivalShelter,
+  WeaponChoice,
   ArchetypeDef,
   ArchetypeId,
   BlueprintDef,
@@ -158,11 +162,63 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   shovel: { id: 'shovel', name: 'Kürek', category: 'tool', baseValue: 13, equippable: 'tool', slotBonus: 1 },
   armorVest: { id: 'armorVest', name: 'Çelik Yelek', category: 'tool', baseValue: 26, equippable: 'armor' },
   shockTrapMod: { id: 'shockTrapMod', name: 'Şok Tuzak Modülü', category: 'tool', baseValue: 18 },
+  riotGear: { id: 'riotGear', name: 'Çevik Kuvvet Zırhı', category: 'tool', baseValue: 34, equippable: 'armor' },
+  nightScope: { id: 'nightScope', name: 'Gece Dürbünü', category: 'tool', baseValue: 22, equippable: 'tool' },
+  breachCharge: { id: 'breachCharge', name: 'Kapı Patlayıcısı', category: 'tool', baseValue: 16 },
+  bearTrap: { id: 'bearTrap', name: 'Ayı Kapanı', category: 'tool', baseValue: 12 },
+  barbedWire: { id: 'barbedWire', name: 'Dikenli Tel', category: 'tool', baseValue: 9 },
 
   knife: { id: 'knife', name: 'Bıçak', category: 'weapon', baseValue: 10, equippable: 'weapon' },
   pistol: { id: 'pistol', name: 'Tabanca', category: 'weapon', baseValue: 24, equippable: 'weapon' },
   rifle: { id: 'rifle', name: 'Taarruz Tüfeği', category: 'weapon', baseValue: 38, equippable: 'weapon' },
   ammo: { id: 'ammo', name: 'Mermi', category: 'weapon', baseValue: 5 },
+  machete: { id: 'machete', name: 'Pala', category: 'weapon', baseValue: 16, equippable: 'weapon' },
+  crossbow: { id: 'crossbow', name: 'Tatar Yayı', category: 'weapon', baseValue: 28, equippable: 'weapon' },
+  bolts: { id: 'bolts', name: 'Cıvata Ok', category: 'weapon', baseValue: 3 },
+  shotgun: { id: 'shotgun', name: 'Pompalı Tüfek', category: 'weapon', baseValue: 32, equippable: 'weapon' },
+  shells: { id: 'shells', name: 'Saçma Fişeği', category: 'weapon', baseValue: 5 },
+  molotov: { id: 'molotov', name: 'Molotof', category: 'weapon', baseValue: 8 },
+};
+
+/**
+ * Silahların savaş değerleri. Tek kaynak: güç hesabı, silah dağıtımı, baskın ve arayüz buradan okur.
+ * - power: cephaneyle (ya da cephane istemiyorsa her zaman) savaş gücüne eklenen.
+ * - dryPower: cephanesi bitmişse (dipçik, sopa gibi kullanılır).
+ * - homeMult: sığınak savunmasında çarpan (dar koridorda pompalı daha etkili).
+ * - noise: baskında fark edilme riskine katkı (0 sessiz).
+ * - recover: atıştan sonra cephanenin geri toplanma olasılığı (cıvata).
+ * - upgrade: atölye modifikasyonunun eklediği güç.
+ */
+export interface WeaponStats {
+  name: string;
+  power: number;
+  dryPower: number;
+  ammo?: AmmoId;
+  homeMult: number;
+  noise: number;
+  recover?: number;
+  upgrade?: number;
+  /** Silah dağıtımında öncelik (büyük önce). */
+  rank: number;
+}
+
+export const WEAPONS: Record<Exclude<WeaponChoice, 'none'>, WeaponStats> = {
+  knife: { name: 'Bıçak', power: 1.6, dryPower: 1.6, homeMult: 1, noise: 0, upgrade: 0.7, rank: 1 },
+  machete: { name: 'Pala', power: 2.4, dryPower: 2.4, homeMult: 1.1, noise: 0, rank: 2 },
+  crossbow: { name: 'Tatar Yayı', power: 3.0, dryPower: 0.6, ammo: 'bolts', homeMult: 1, noise: 0, recover: 0.6, rank: 3 },
+  pistol: { name: 'Tabanca', power: 3.5, dryPower: 0.8, ammo: 'ammo', homeMult: 1, noise: 1, upgrade: 1.0, rank: 4 },
+  shotgun: { name: 'Pompalı Tüfek', power: 4.2, dryPower: 1.0, ammo: 'shells', homeMult: 1.35, noise: 2, rank: 5 },
+  rifle: { name: 'Taarruz Tüfeği', power: 5.2, dryPower: 1.0, ammo: 'ammo', homeMult: 1, noise: 2, upgrade: 1.5, rank: 6 },
+};
+
+export const WEAPON_IDS = (Object.keys(WEAPONS) as Exclude<WeaponChoice, 'none'>[]).sort(
+  (a, b) => WEAPONS[b].rank - WEAPONS[a].rank,
+);
+
+/** Zırhlar: güç katkısı, hasar çarpanı ve baskında gürültü. */
+export const ARMORS: Record<Exclude<ArmorChoice, 'none'>, { name: string; power: number; mitigation: number; noise: number }> = {
+  armorVest: { name: 'Çelik Yelek', power: 1.5, mitigation: 0.55, noise: 0 },
+  riotGear: { name: 'Çevik Kuvvet Zırhı', power: 2.2, mitigation: 0.4, noise: 1 },
 };
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
@@ -292,6 +348,20 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
     powerDelta: -3,
     isAppliance: true,
   },
+  steelDoor: {
+    id: 'steelDoor',
+    name: 'Çelik Kapı',
+    description: 'Bodrum girişine kaynaklı çelik kapı. Baskıncıların kırması gereken giriş dayanıklılığını yükseltir; yükseltildikçe sağlamlaşır.',
+    max: 1,
+    room: 'entry',
+  },
+  hiddenStash: {
+    id: 'hiddenStash',
+    name: 'Gizli Zula',
+    description: 'Duvar arkasına kazılmış saklama bölmesi. Baskın başarılı olsa bile her yığının bir kısmı bulunamaz.',
+    max: 1,
+    room: 'utility',
+  },
   floodlight: {
     id: 'floodlight',
     name: 'Çevre Projektörü & Siren',
@@ -304,6 +374,110 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
 };
 
 export const RECIPES: Recipe[] = [
+  // Sığınak güvenliği
+  {
+    id: 'build_steelDoor',
+    name: 'Çelik Kapı Tak',
+    work: 4,
+    requires: 'workbench',
+    inputs: { scrap: 6, parts: 2 },
+    output: { kind: 'structure', structure: 'steelDoor' },
+  },
+  {
+    id: 'build_hiddenStash',
+    name: 'Gizli Zula Kaz',
+    work: 3,
+    inputs: { wood: 3, cloth: 2 },
+    output: { kind: 'structure', structure: 'hiddenStash' },
+  },
+  {
+    id: 'craft_bearTrap',
+    name: 'Ayı Kapanı Yap',
+    work: 2,
+    requires: 'workbench',
+    inputs: { scrap: 3, parts: 1 },
+    output: { kind: 'item', item: 'bearTrap', qty: 1 },
+  },
+  {
+    id: 'craft_barbedWire',
+    name: 'Dikenli Tel Ör',
+    work: 1,
+    requires: 'workbench',
+    inputs: { scrap: 2 },
+    output: { kind: 'item', item: 'barbedWire', qty: 1 },
+  },
+  {
+    id: 'craft_molotov',
+    name: 'Molotof Hazırla',
+    work: 1,
+    inputs: { fuel: 1, cloth: 1 },
+    output: { kind: 'item', item: 'molotov', qty: 2 },
+  },
+  {
+    id: 'craft_breachCharge',
+    name: 'Kapı Patlayıcısı Kur',
+    work: 2,
+    requires: 'workbench',
+    inputs: { chemicals: 2, electronics: 1, scrap: 1 },
+    output: { kind: 'item', item: 'breachCharge', qty: 1 },
+  },
+  // Silahlar
+  {
+    id: 'craft_machete',
+    name: 'Pala Döv',
+    work: 2,
+    requires: 'workbench',
+    inputs: { scrap: 3, wood: 1 },
+    output: { kind: 'item', item: 'machete', qty: 1 },
+  },
+  {
+    id: 'craft_crossbow',
+    name: 'Tatar Yayı Kur',
+    work: 4,
+    requires: 'workbench',
+    inputs: { wood: 2, parts: 2, scrap: 2, cloth: 1 },
+    output: { kind: 'item', item: 'crossbow', qty: 1 },
+  },
+  {
+    id: 'craft_bolts',
+    name: 'Cıvata Ok Yap',
+    work: 1,
+    requires: 'workbench',
+    inputs: { scrap: 1, wood: 1 },
+    output: { kind: 'item', item: 'bolts', qty: 4 },
+  },
+  {
+    id: 'craft_shotgun',
+    name: 'Pompalı Tüfek Topla',
+    work: 4,
+    requires: 'workbench',
+    inputs: { weaponParts: 2, parts: 2, scrap: 2 },
+    output: { kind: 'item', item: 'shotgun', qty: 1 },
+  },
+  {
+    id: 'craft_shells',
+    name: 'Fişek Doldur',
+    work: 1,
+    requires: 'workbench',
+    inputs: { chemicals: 1, scrap: 1 },
+    output: { kind: 'item', item: 'shells', qty: 3 },
+  },
+  {
+    id: 'craft_riotGear',
+    name: 'Çevik Kuvvet Zırhı Diz',
+    work: 5,
+    requires: 'workbench',
+    inputs: { armorVest: 1, scrap: 3, cloth: 2 },
+    output: { kind: 'item', item: 'riotGear', qty: 1 },
+  },
+  {
+    id: 'craft_nightScope',
+    name: 'Gece Dürbünü Monte Et',
+    work: 3,
+    requires: 'workbench',
+    inputs: { electronics: 2, battery: 1, parts: 1 },
+    output: { kind: 'item', item: 'nightScope', qty: 1 },
+  },
   // Yapı tarifleri
   {
     id: 'build_stove',
@@ -999,7 +1173,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'gang',
-    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2 },
+    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, breachCharge: 1 },
   },
   mall: {
     id: 'mall',
@@ -1011,7 +1185,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'flashlight',
     controllingFaction: 'gang',
-    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, armorVest: 2, canned: 5 },
+    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, armorVest: 2, canned: 5, nightScope: 1 },
   },
   checkpoint: {
     id: 'checkpoint',
@@ -1023,7 +1197,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'military',
-    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4 },
+    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1 },
   },
 };
 
@@ -1215,6 +1389,26 @@ export const STRUCTURE_UPGRADES: Partial<Record<StructureId, StructureUpgradeLev
       blueprint: 'bp_waterWorks',
     },
   ],
+  steelDoor: [
+    { level: 2, name: 'Takviyeli kasa', effect: 'Giriş dayanıklılığı 4 → 7.', cost: { scrap: 5, parts: 2 } },
+    {
+      level: 3,
+      name: 'Kasa kapısı',
+      effect: 'Giriş dayanıklılığı 7 → 10; patlayıcı etkisi yarıya iner.',
+      cost: { scrap: 4, parts: 3, electronics: 1 },
+      blueprint: 'bp_vaultDoor',
+    },
+  ],
+  hiddenStash: [
+    { level: 2, name: 'Çift bölme', effect: 'Her yığının %35’i bulunamaz (önce %20).', cost: { wood: 3, scrap: 2 } },
+    {
+      level: 3,
+      name: 'Sahte duvar',
+      effect: 'Her yığının %50’si bulunamaz.',
+      cost: { wood: 2, scrap: 3, cloth: 2 },
+      blueprint: 'bp_falseWall',
+    },
+  ],
   rainCollector: [
     {
       level: 2,
@@ -1233,6 +1427,20 @@ export const STRUCTURE_UPGRADES: Partial<Record<StructureId, StructureUpgradeLev
 };
 
 export const BLUEPRINTS: Record<BlueprintId, BlueprintDef> = {
+  bp_vaultDoor: {
+    id: 'bp_vaultDoor',
+    name: 'Banka kasa kapısı çizimi',
+    description: 'Sürgülü pimleri ve menteşe yuvalarıyla bir kasa dairesi kapısının teknik çizimi.',
+    unlocks: 'steelDoor',
+    foundAt: ['mall', 'checkpoint'],
+  },
+  bp_falseWall: {
+    id: 'bp_falseWall',
+    name: 'Sahte duvar krokisi',
+    description: 'Savaş zamanı bir apartman sakininin çizdiği, sıvayla gizlenen çift duvar planı.',
+    unlocks: 'hiddenStash',
+    foundAt: ['apartment', 'elderly'],
+  },
   bp_machineShop: {
     id: 'bp_machineShop',
     name: 'Makine atölyesi şeması',
@@ -1309,3 +1517,104 @@ export const STANCE_LABELS: Record<'cautious' | 'aggressive', string> = {
 export const CHARACTER_NAMES = Object.values(ARCHETYPES).map((a) => a.canonicalName);
 
 export const BACKSTORIES = Object.values(ARCHETYPES).map((a) => a.canonicalBackstory);
+
+/**
+ * Gece baskını denge sayıları. Çözümleme src/rules/raid.ts; değiştirince `npm run sim` ile bak.
+ */
+export const RAID = {
+  /** Kapı seviyesine göre giriş dayanıklılığı (0 = çelik kapı yok, ahşap kapı). */
+  doorByLevel: [1.5, 4, 7, 10],
+  barricadePerLevel: 2.5,
+  /** Kasa kapısında patlayıcının etkisi. */
+  vaultChargeMult: 0.5,
+  breach: { base: 0.6, crowbar: 2, shovel: 1, lockpick: 1.5, charge: 6, molotov: 1.5 },
+  /** Kapı aşılamazsa: açık kalan her puan saldırı gücünden bu kadar düşer; bu farkın üstündeyse geri çekilirler. */
+  breachShortfallPenalty: 0.45,
+  breachGiveUp: 6,
+  detect: { base: 0.12, perGuard: 0.14, perAlarm: 0.16, floodlight: 0.12, perNoise: 0.05, scope: 0.12, silentStep: 0.08 },
+  /** Fark edilmeden girilirse uyuyanların katkısı; fark edilirse. */
+  sleeperShare: { surprised: 0.4, alerted: 0.8 },
+  surpriseBonus: 1.1,
+  /** Tuzaklar. */
+  bearTrap: { chance: 0.55, damage: [12, 20] as const, power: 1.4 },
+  barbedWire: { power: 0.7, damage: [3, 7] as const, max: 4 },
+  shock: { chance: 0.6, power: 1.8 },
+  molotov: { attack: 1.4, defense: 1.8 },
+  floodlightPower: 3,
+  alarmPower: 1.5,
+  /** Kazanma olasılığı: a^k / (a^k + d^k). */
+  sharpness: 1.8,
+  winClamp: [0.04, 0.96] as const,
+  injury: { winner: 0.18, loser: 0.42, damage: [6, 16] as const },
+  /** Başarıda her yığının en fazla bu kadarı alınır; zula payı bunun dışında kalır. */
+  maxStackShare: 0.4,
+  hiddenShare: [0, 0.2, 0.35, 0.5],
+  /** Soyulan sığınağa tanınan koruma (gün). */
+  shieldDays: 2,
+  /** Baskın gecesi yorgunluğu. */
+  fatigue: 26,
+  scoutFatigue: 16,
+  /** Gözetlenen sığınağın savunması bu kadar gün görünür. */
+  intelDays: 3,
+  /** Kin: tanınan baskın, tanınmayan; günlük sönme. */
+  grudge: { identified: 45, anonymous: 15, decay: 4, retaliate: 50 },
+  /** Kin yüksekse ev baskını olasılığına eklenen. */
+  retaliationChance: 0.18,
+  /** Sivil sığınağı soymanın ahlak bedeli. */
+  moral: { tier1: -3, tier2: -2, tier3: -1 },
+  /** Bot sığınaklar her gece stoğa bunu ekler (kademe başına). */
+  restock: 0.35,
+} as const;
+
+/** Taşınamayan ya da yağmada dokunulmayan eşyalar (kuşanılmış silah/zırh ayrıca korunur). */
+export const RAID_UNSTEALABLE: ItemId[] = ['dirtyWater'];
+
+type RivalTemplate = Omit<RivalShelter, 'shieldUntil' | 'grudge' | 'knowsYou' | 'lastRaidedDay' | 'intelUntil'>;
+
+/** Şehirdeki bot sığınaklar. Çok oyunculuda bunların yerini gerçek oyuncuların anlık görüntüleri alır. */
+export const RIVAL_SHELTERS: RivalTemplate[] = [
+  {
+    id: 'rv_bakery',
+    name: 'Fırıncının Bodrumu',
+    leader: 'Nermin',
+    district: 'deadEnd',
+    blurb: 'Bir fırıncı ailesi ve komşuları. Unları, suları var; silahları yok denecek kadar az.',
+    tier: 1,
+    crew: 3,
+    stash: { canned: 5, rawFood: 6, cleanWater: 6, wood: 6, cloth: 3, bandage: 2, coffee: 2, seeds: 3 },
+    defense: { steelDoor: 0, barricade: 1, trapAlarm: 0, floodlight: false, hiddenStash: 1, bearTrap: 0, barbedWire: 1, molotov: 0, arms: ['knife'], armor: 0 },
+  },
+  {
+    id: 'rv_depot',
+    name: 'Demiryolu Deposu',
+    leader: 'Kemal Usta',
+    district: 'centralBlvd',
+    blurb: 'Makinistlerin tuttuğu vagon deposu. Parça ve yakıt dolu; kapıları kaynaklı.',
+    tier: 2,
+    crew: 4,
+    stash: { scrap: 10, parts: 6, fuel: 4, electronics: 3, canned: 4, cleanWater: 4, battery: 2, ammo: 4, shells: 3 },
+    defense: { steelDoor: 2, barricade: 1, trapAlarm: 1, floodlight: false, hiddenStash: 1, bearTrap: 1, barbedWire: 2, molotov: 2, arms: ['shotgun', 'machete', 'knife'], armor: 1 },
+  },
+  {
+    id: 'rv_clinic',
+    name: 'Mahalle Kliniği',
+    leader: 'Dr. Selim',
+    district: 'riverbank',
+    blurb: 'Gönüllü hemşirelerin tuttuğu klinik. İlaç dolu ama yaralıları da besliyorlar.',
+    tier: 1,
+    crew: 3,
+    stash: { meds: 4, antibiotics: 2, bandage: 6, painkillers: 3, chemicals: 4, cleanWater: 5, canned: 3 },
+    defense: { steelDoor: 1, barricade: 1, trapAlarm: 1, floodlight: false, hiddenStash: 2, bearTrap: 0, barbedWire: 0, molotov: 0, arms: ['crossbow', 'knife'], armor: 0 },
+  },
+  {
+    id: 'rv_precinct',
+    name: 'Eski Karakol',
+    leader: 'Komiser Ayten',
+    district: 'northFront',
+    blurb: 'Dağılan polis biriminin artıkları. Silah dolabı dolu, projektörleri hiç sönmüyor.',
+    tier: 3,
+    crew: 5,
+    stash: { ammo: 12, pistol: 1, rifle: 1, armorVest: 1, canned: 8, cleanWater: 6, fuel: 3, weaponParts: 2, antibiotics: 2 },
+    defense: { steelDoor: 3, barricade: 2, trapAlarm: 2, floodlight: true, hiddenStash: 1, bearTrap: 2, barbedWire: 3, molotov: 3, arms: ['rifle', 'pistol', 'shotgun', 'pistol', 'machete'], armor: 3 },
+  },
+];

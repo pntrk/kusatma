@@ -64,6 +64,17 @@ export const ITEM_IMAGES: Record<ItemId, string> = {
   tacticalPack: `${ART}items/tacticalPack.jpg`,
   sterileKit: `${ART}items/bandage.jpg`,
   shockTrapMod: `${ART}items/electronics.jpg`,
+  machete: `${ART}items/knife.jpg`,
+  crossbow: `${ART}items/crowbar.jpg`,
+  bolts: `${ART}items/scrap.jpg`,
+  shotgun: `${ART}items/pistol.jpg`,
+  shells: `${ART}items/ammo.jpg`,
+  molotov: `${ART}items/chemicals.jpg`,
+  riotGear: `${ART}items/cloth.jpg`,
+  nightScope: `${ART}items/electronics.jpg`,
+  breachCharge: `${ART}items/chemicals.jpg`,
+  bearTrap: `${ART}items/scrap.jpg`,
+  barbedWire: `${ART}items/scrap.jpg`,
 };
 
 export const STRUCTURE_IMAGES: Record<StructureId, string> = {
@@ -84,6 +95,8 @@ export const STRUCTURE_IMAGES: Record<StructureId, string> = {
   cooler: `${ART}structures/cooler.jpg`,
   airPurifier: `${ART}structures/cooler.jpg`,
   floodlight: `${ART}structures/floodlight.jpg`,
+  steelDoor: `${ART}structures/barricade.jpg`,
+  hiddenStash: `${ART}structures/cooler.jpg`,
 };
 
 export const HUB_IMAGES = {

@@ -72,13 +72,18 @@ function matchRecipeFilter(r: Recipe, f: RecipeFilter): boolean {
 const DURABLE_EQUIPMENT: ItemId[] = [
   'tacticalPack',
   'knife',
+  'machete',
+  'crossbow',
   'pistol',
+  'shotgun',
   'rifle',
   'armorVest',
+  'riotGear',
   'crowbar',
   'lockpick',
   'flashlight',
   'shovel',
+  'nightScope',
 ];
 
 const COMBINABLE_COMPONENTS: ItemId[] = [
