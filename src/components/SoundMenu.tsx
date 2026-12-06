@@ -155,7 +155,7 @@ export function SoundButton() {
           >
             <Row
               label="Müzik"
-              hint="Açılışta, önsözde ve gece çalan tema"
+              hint="Oyun boyunca: jenerik, gün içi alt tema, önsöz ve gece"
               on={s.musicOn}
               vol={s.musicVol}
               onToggle={() => {
