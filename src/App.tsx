@@ -11,6 +11,7 @@ import { GuideCard, GuideSpotlight, WelcomeModal, useGuide } from './components/
 import type { GuideStep, GuideView } from './guide';
 import { MapTab } from './components/MapTab';
 import { NightSequence } from './components/NightSequence';
+import { Prologue, prologueSeen } from './components/Prologue';
 import { ReportList } from './components/ReportList';
 import { ShelterTab } from './components/ShelterTab';
 import { StorageTab, type WorkshopView } from './components/StorageTab';
@@ -76,6 +77,8 @@ export function App() {
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  // Önsöz: tarayıcıda ilk kez yeni bir oyuna başlanırken kendiliğinden, sonra alt bilgiden isteğe bağlı.
+  const [prologueOpen, setPrologueOpen] = useState(() => !prologueSeen() && state.day === 1 && !state.gameOver);
   const motion = useMotion();
   const lastClicked = useRef<HTMLElement | null>(null);
 
@@ -127,7 +130,7 @@ export function App() {
   const dilemma = usePresence(dilemmaOpen, 260);
   const shownDilemma = useLatest(state.pendingDilemma);
   const journal = usePresence(journalOpen, 240);
-  const welcome = usePresence(!guide.welcomed && !state.gameOver, 300);
+  const welcome = usePresence(!guide.welcomed && !state.gameOver && !prologueOpen, 300);
 
   const active = activeCharacters(state);
   const winter = isWinter(state);
@@ -145,7 +148,7 @@ export function App() {
 
   const currentView: GuideView | null =
     screen === 'city' ? (cityView as GuideView) : screen === 'workshop' ? (workshopView as GuideView) : null;
-  const modalOpen = !!nightRun || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed;
+  const modalOpen = !!nightRun || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed || prologueOpen;
   const guideActive = !guide.hidden && guide.welcomed && !state.gameOver;
 
   const showGuideStep = (step: GuideStep) => {
@@ -165,6 +168,8 @@ export function App() {
     go('shelter');
   };
 
+  const openPrologue = () => setPrologueOpen(true);
+
   // Klavye kısayolları
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
@@ -183,6 +188,7 @@ export function App() {
       else if (journalOpen) setJournalOpen(false);
       return;
     }
+    if (prologueOpen) return;
     if (e.key === '?') {
       setHelpOpen((v) => !v);
       return;
@@ -348,6 +354,7 @@ export function App() {
       {guideActive && !modalOpen && !journalOpen && (
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
+      {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
       {welcome.mounted && <WelcomeModal onStart={guide.welcome} closing={welcome.closing} />}
 
       {night.mounted && shownNight && (
@@ -437,6 +444,9 @@ export function App() {
 
       <footer className="footer muted small">
         <span>Kuşatma</span>
+        <button className="link" onClick={openPrologue}>
+          Önsözü izle
+        </button>
         <button className="link" onClick={onRestart}>
           Yeni sezon başlat
         </button>

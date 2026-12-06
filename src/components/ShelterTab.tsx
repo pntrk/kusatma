@@ -1,3 +1,5 @@
+import { useStory } from './CharacterStory';
+import { CHARACTER_STORIES } from '../stories';
 import {
   ARCHETYPES,
   LOCATIONS,
@@ -36,8 +38,10 @@ export function ShelterTab({
   const latest = state.reports[0];
   const newcomer = state.pendingNewcomer;
   const roomFull = active.length >= maxCharacters(state.xp);
+  const story = useStory();
   return (
     <div className="stack">
+      {story.node}
       {/* Active City Events Banner */}
       {state.cityEvents && state.cityEvents.length > 0 && (
         <div className="city-events-strip">
@@ -100,7 +104,10 @@ export function ShelterTab({
                 </Chip>
               ))}
             </div>
-            <blockquote className="backstory">“{newcomer.backstory}”</blockquote>
+            <blockquote className="backstory">“{CHARACTER_STORIES[newcomer.archetype].hook}”</blockquote>
+            <button type="button" className="small story-open" onClick={() => story.open(newcomer)}>
+              <span aria-hidden="true">✎</span> Hikâyesini dinle
+            </button>
             <div className="row">
               <button className="primary" disabled={roomFull} onClick={() => dispatch({ type: 'acceptNewcomer' })}>
                 Sığınağa kabul et
