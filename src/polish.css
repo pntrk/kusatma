@@ -281,7 +281,7 @@ button.toggle[aria-pressed='true'] .toggle-switch::after {
 .nav .nav-sound {
   padding-inline: 9px !important;
 }
-.nav .nav-sound[aria-pressed='false'] {
+.nav .nav-sound[data-muted='true'] {
   opacity: 0.6;
 }
 
@@ -504,4 +504,94 @@ footer {
   top: 18px;
   width: 44px;
   height: 44px;
+}
+
+/* Ses menüsü: müzik ve efektler için ayrı anahtar ve ses düzeyi */
+.snd-pop {
+  position: fixed;
+  z-index: 1200;
+  width: min(300px, calc(100vw - 16px));
+  padding: var(--sp-3);
+  display: grid;
+  gap: var(--sp-3);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-3);
+  animation: snd-in var(--dur) var(--ease-out);
+}
+@keyframes snd-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.snd-row + .snd-row {
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+.snd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.snd-label {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-bright);
+}
+.snd-hint {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin-top: 2px;
+}
+.snd-range {
+  width: 100%;
+  margin-top: var(--sp-2);
+  height: 22px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.snd-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--accent) var(--v), var(--line) var(--v));
+}
+.snd-range::-moz-range-track {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--accent) var(--v), var(--line) var(--v));
+}
+.snd-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff3e8;
+  border: 2px solid var(--accent);
+}
+.snd-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff3e8;
+  border: 2px solid var(--accent);
+}
+.snd-range:focus-visible {
+  outline: none;
+}
+.snd-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--focus);
+}
+.snd-row.is-off .snd-range {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .snd-pop {
+    animation: none;
+  }
 }

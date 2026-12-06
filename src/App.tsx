@@ -22,7 +22,9 @@ import { TradeTab, type MarketView } from './components/TradeTab';
 import { SubTabs } from './components/ui';
 import { OFFLINE, useGame, type Dispatch } from './store';
 import { MOTION_LABELS, nextMotion, setMotion, useMotion } from './scene/motion';
-import { installUiSounds, onSoundChange, play, setSoundEnabled, soundEnabled } from './sound';
+import { installAudioUnlock, installUiSounds, play } from './sound';
+import { pickMood, setMusicMood } from './music';
+import { SoundButton } from './components/SoundMenu';
 
 type CityView = 'map' | 'raids' | MarketView;
 
@@ -82,16 +84,15 @@ export function App() {
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [soundOn, setSoundOn] = useState(soundEnabled);
   useEffect(() => {
     if (error) play('error');
   }, [error]);
   useEffect(() => {
     const off = installUiSounds();
-    const unsub = onSoundChange(setSoundOn);
+    const unlock = installAudioUnlock();
     return () => {
       off();
-      unsub();
+      unlock();
     };
   }, []);
   // Önsöz: tarayıcıda ilk kez yeni bir oyuna başlanırken kendiliğinden, sonra alt bilgiden isteğe bağlı.
@@ -165,6 +166,9 @@ export function App() {
 
   const currentView: GuideView | null =
     screen === 'city' ? (cityView as GuideView) : screen === 'workshop' ? (workshopView as GuideView) : null;
+  // Tema müziği: açılış, önsöz, gece ve oyun sonunda çalar; gün içinde susar
+  const mood = pickMood({ prologue: prologueOpen, welcome: welcome.mounted, night: !!nightRun, gameOver: !!state.gameOver });
+  useEffect(() => setMusicMood(mood), [mood]);
   const modalOpen = !!nightRun || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed || prologueOpen;
   const guideActive = !guide.hidden && guide.welcomed && !state.gameOver;
 
@@ -313,25 +317,7 @@ export function App() {
           <span className="motion-dot" aria-hidden="true" />
           <span className="motion-text">Hareket: {MOTION_LABELS[motion]}</span>
         </button>
-        <button
-          type="button"
-          className="nav-sound nav-tool"
-          aria-pressed={soundOn}
-          onClick={() => setSoundEnabled(!soundOn)}
-          title={soundOn ? 'Arayüz seslerini kapat' : 'Arayüz seslerini aç'}
-          aria-label={soundOn ? 'Ses açık' : 'Ses kapalı'}
-        >
-          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-            <path
-              d={soundOn ? 'M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Zm11 0a4 4 0 0 1 0 5m2.5-8a7.5 7.5 0 0 1 0 11' : 'M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Zm11.5 0 5 5m0-5-5 5'}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
+        <SoundButton />
         <button type="button" className="nav-help nav-tool" onClick={() => setHelpOpen(true)} aria-label="Kısayollar" title="Kısayollar (?)">
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
             <path
