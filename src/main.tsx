@@ -11,6 +11,7 @@ import './slot.css';
 import './scene.css';
 import './story.css';
 import './raid.css';
+import './inventory.css';
 import './mobile.css';
 
 createRoot(document.getElementById('root')!).render(

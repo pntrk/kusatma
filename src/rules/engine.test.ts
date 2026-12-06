@@ -168,6 +168,20 @@ describe('applyAction', () => {
     expect(r.ok).toBe(false);
   });
 
+  it('powerbank envanterden aküye bağlanır, dolu aküde ve yakıtta reddedilir', () => {
+    const base = newGame(1);
+    const s: GameState = { ...base, powerStorage: 10, inventory: { ...base.inventory, powerbank: 1, fuel: 1 } };
+    const r = applyAction(s, { type: 'useItem', item: 'powerbank' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.inventory.powerbank ?? 0).toBe(0);
+    expect(r.state.powerStorage).toBe(Math.min(s.maxPowerStorage, 40));
+    expect(applyAction(r.state, { type: 'useItem', item: 'powerbank' }).ok).toBe(false);
+    expect(applyAction(s, { type: 'useItem', item: 'fuel' }).ok).toBe(false);
+    const full: GameState = { ...s, powerStorage: s.maxPowerStorage };
+    expect(applyAction(full, { type: 'useItem', item: 'powerbank' }).ok).toBe(false);
+  });
+
   it('bekleyen ikilem yokken ikilem çözmeyi reddeder', () => {
     expect(applyAction(newGame(1), { type: 'resolveDilemma', choiceId: 'x' }).ok).toBe(false);
   });
