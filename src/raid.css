@@ -1,0 +1,267 @@
+/* Gece baskını ve sığınak savunması */
+
+.defense-panel {
+  padding: 0;
+}
+.defense-panel > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.defense-panel > summary::-webkit-details-marker {
+  display: none;
+}
+.dp-title {
+  font-weight: 600;
+}
+.dp-sum {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.defense-panel[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.dp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 14px 4px;
+}
+.dp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--panel-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.dp-stat span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.dp-stat strong {
+  font-size: 1.1rem;
+}
+.dp-stat em {
+  font-size: 0.7rem;
+  font-style: normal;
+  color: var(--muted);
+}
+.dp-defenders {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0 14px;
+  display: grid;
+  gap: 6px;
+}
+.dp-defenders li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dp-defenders img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.dp-defenders span {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.dp-defenders em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.dp-traps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 14px 0;
+  color: var(--muted);
+}
+.dp-threats {
+  padding: 6px 14px 0;
+}
+.dp-threats p {
+  margin: 2px 0;
+}
+.dp-builds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px 14px;
+}
+
+.raid-tab .raid-intro {
+  margin: 0;
+}
+.raid-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+.raid-target {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  min-height: 92px;
+}
+.raid-target.on {
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 1px var(--accent-2) inset;
+}
+.raid-target.tier-3 strong::after {
+  content: ' ★';
+  color: var(--warn);
+}
+.rt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rt-chips .chip {
+  font-style: normal;
+  font-size: 0.7rem;
+}
+.raid-plan h3 {
+  margin: 0 0 4px;
+}
+.raid-intel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 10px;
+  color: var(--good);
+}
+.raid-mode {
+  margin: 8px 0;
+}
+.raid-crew {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.raid-crew li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.raid-crew li.on {
+  outline: 1px solid var(--accent);
+}
+.raid-crew label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 0;
+  cursor: pointer;
+}
+.raid-crew img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.raid-crew label span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.raid-crew em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.raid-crew select {
+  max-width: 100%;
+  flex: 0 1 240px;
+}
+.raid-kit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 10px 0;
+}
+.kit-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.kit-stepper .item-thumb,
+.kit-stepper img {
+  width: 32px;
+  height: 32px;
+}
+.kit-stepper em {
+  font-style: normal;
+}
+.kit-stepper b {
+  min-width: 1.4em;
+  text-align: center;
+}
+.raid-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.raid-preview > div {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.raid-preview span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.raid-preview strong {
+  font-size: 1.1rem;
+}
+.raid-preview p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.raid-chip {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .dp-grid,
+  .raid-preview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dp-sum {
+    font-size: 0.78rem;
+    text-align: right;
+  }
+  .raid-targets {
+    grid-template-columns: 1fr 1fr;
+  }
+  .raid-target {
+    min-height: 0;
+  }
+  .raid-crew select {
+    flex-basis: 100%;
+  }
+}

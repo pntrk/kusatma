@@ -68,12 +68,14 @@ function CrewRow({
   dispatch,
   onOpen,
   onPickTarget,
+  onOpenRaids,
 }: {
   state: GameState;
   c: Character;
   dispatch: Dispatch;
   onOpen: () => void;
   onPickTarget: () => void;
+  onOpenRaids?: () => void;
 }) {
   const night = c.orders.night;
   const nightKind: NightKind = night.kind === 'raidPlayer' ? 'scavenge' : night.kind;
@@ -166,6 +168,12 @@ function CrewRow({
           ))}
           {night.kind === 'scavenge' && (
             <TargetPicker state={state} c={c} dispatch={dispatch} onOpenMap={onPickTarget} />
+          )}
+          {night.kind === 'raidPlayer' && (
+            <button type="button" className="seg-target raid-chip" onClick={onOpenRaids} title="Baskın planını aç">
+              {night.mode === 'scout' ? '👁' : '🗡'}{' '}
+              {(state.rivals ?? []).find((r) => r.id === night.targetPlayerId)?.name ?? 'Baskın'}
+            </button>
           )}
         </div>
       </div>
@@ -302,10 +310,13 @@ export function CrewBoard({
   dispatch,
   openRequest,
   onPickTarget,
+  onOpenRaids,
   onAutoPlan,
 }: {
   state: GameState;
   dispatch: Dispatch;
+  /** Baskın planlayıcısını açar. */
+  onOpenRaids?: () => void;
   /** Ekibe önerilen görevleri tek tıkla dağıtır. */
   onAutoPlan?: () => void;
   /** Sahnede bir karaktere tıklanınca ayrıntı panelini açar. */
@@ -375,6 +386,7 @@ export function CrewBoard({
             dispatch={dispatch}
             onOpen={() => setOpenId(c.id)}
             onPickTarget={onPickTarget}
+            onOpenRaids={onOpenRaids}
           />
         ))}
       </ul>

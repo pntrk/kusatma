@@ -1,6 +1,7 @@
 import { allocateWeapons } from '../helpers';
 import { cloneDistricts, initialDistricts } from '../territory';
 import { Rng } from '../rng';
+import { cloneRival, initialRivals } from '../rivals';
 import type {
   BlueprintId,
   Character,
@@ -20,6 +21,7 @@ import type {
   Memory,
   PendingDilemma,
   ReportEntry,
+  RivalShelter,
   StructureId,
   TraderState,
   WeaponAllocation,
@@ -69,6 +71,8 @@ export interface TurnContext {
   trail: number;
   /** Bulunan şemalar (gece keşfinde eklenir). */
   blueprints: BlueprintId[];
+  /** Şehirdeki diğer sığınaklar (baskın hedefleri ve misilleme kaynakları). */
+  rivals: RivalShelter[];
 
   /** Kararların izleri (geri dönen sonuçlar burada işaretlenir). */
   memories: Memory[];
@@ -140,6 +144,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     hasEpidemicEvent: activeEvents.some((e) => e.kind === 'epidemic'),
     trail: 0,
     blueprints: [...(prevState.blueprints ?? [])],
+    rivals: (prevState.rivals ?? initialRivals()).map(cloneRival),
 
     relationships: prevState.relationships ?? [],
     nextEvents: [],

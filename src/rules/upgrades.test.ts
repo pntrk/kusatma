@@ -19,6 +19,8 @@ function quiet(s: GameState): GameState {
     ...s,
     pendingDilemma: null,
     pendingNewcomer: null,
+    // Gece baskını depoyu karıştırmasın.
+    raidShieldUntil: 999,
     cityEvents: [],
     craftQueue: [],
     characters: s.characters.map((c) => ({ ...c, orders: { ...c.orders, night: { kind: 'sleep' }, day: { kind: 'rest' } } })),

@@ -14,6 +14,8 @@ export const ENTRY_TAG_ICONS: Record<NonNullable<ReportEntry['tag']>, string> = 
   scout: '👁',
   support: '⚔',
   blueprint: '📜',
+  raid: '🗡',
+  defense: '🛡',
 };
 
 export function EntryTag({ tag }: { tag?: ReportEntry['tag'] }) {

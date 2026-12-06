@@ -45,6 +45,7 @@ import { useCallback, useState } from 'react';
 import { useLatest } from '../fx';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, LOCATION_MAP_META } from '../art';
 import type { Dispatch } from '../store';
+import { weaponOptions } from '../weaponsUi';
 import { CityMap3DScene } from './CityMap3DScene';
 import { Drawer } from './Drawer';
 import { CityPlacePanel, cityPlaceLabel, type CityPlace } from './HubPanels';
@@ -345,24 +346,7 @@ export function MapTab({
                           )}
                           <Segmented<WeaponChoice>
                             value={c.orders.night.weapon}
-                            options={[
-                              { value: 'none', label: 'Silahsız' },
-                              {
-                                value: 'knife',
-                                label: `Bıçak (${count(inv, 'knife')})`,
-                                disabled: count(inv, 'knife') === 0,
-                              },
-                              {
-                                value: 'pistol',
-                                label: `Tabanca (${count(inv, 'pistol')})`,
-                                disabled: count(inv, 'pistol') === 0,
-                              },
-                              {
-                                value: 'rifle',
-                                label: `Tüfek (${count(inv, 'rifle')})`,
-                                disabled: count(inv, 'rifle') === 0,
-                              },
-                            ]}
+                            options={weaponOptions(state)}
                             onChange={(weapon) => patchScavenger(c.id, { weapon })}
                           />
 

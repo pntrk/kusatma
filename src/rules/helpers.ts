@@ -1,5 +1,7 @@
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
-import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, NIGHT_MISSIONS, RECIPES_BY_ID, SCARCITY, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { initialRivals } from './rivals';
+import { defensePower, homeSnapshot, previewRaid, typicalRaiders } from './raid';
+import { ARCHETYPES, ARMORS, ITEMS, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, SCARCITY, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -224,19 +226,9 @@ export function characterPowerBreakdown(
   if (c.traits.includes('strongBack')) traitBonus += 0.5;
   if (c.traits.includes('coward')) traitBonus -= 0.8;
 
-  let weaponBonus = 0;
-  if (weapon === 'knife') {
-    weaponBonus += 1.6;
-    if (state?.weaponUpgrades?.knife) weaponBonus += 0.7;
-  } else if (weapon === 'pistol') {
-    weaponBonus += hasAmmo ? 3.5 : 0.8;
-    if (hasAmmo && state?.weaponUpgrades?.pistol) weaponBonus += 1.0;
-  } else if (weapon === 'rifle') {
-    weaponBonus += hasAmmo ? 5.2 : 1.0;
-    if (hasAmmo && state?.weaponUpgrades?.rifle) weaponBonus += 1.5;
-  }
-
-  const armorBonus = c.equipment?.armor === 'armorVest' ? 1.5 : 0;
+  const weaponBonus = weaponPower(weapon, hasAmmo, state);
+  const armor = c.equipment?.armor;
+  const armorBonus = armor && armor !== 'none' ? (ARMORS[armor]?.power ?? 0) : 0;
 
   let penalty = 0;
   if (c.wound === 1) penalty += 0.7;
@@ -266,11 +258,41 @@ export function combatPower(c: Character, weapon: WeaponChoice, hasAmmo: boolean
   return characterPowerBreakdown(c, weapon, hasAmmo, state).combatScore;
 }
 
+/** Silahın savaş gücüne katkısı (cephane ve atölye modifikasyonu dahil). */
+export function weaponPower(weapon: WeaponChoice, hasAmmo: boolean, state?: Pick<GameState, 'weaponUpgrades'>): number {
+  if (weapon === 'none') return 0;
+  const w = WEAPONS[weapon];
+  const loaded = !w.ammo || hasAmmo;
+  let p = loaded ? w.power : w.dryPower;
+  const upgraded = state?.weaponUpgrades?.[weapon as 'knife' | 'pistol' | 'rifle'];
+  if (loaded && upgraded && w.upgrade) p += w.upgrade;
+  return p;
+}
+
+/** Giyilen zırhın hasar çarpanı (zırh yoksa 1). */
+export function armorMitigationOf(c: Pick<Character, 'equipment'>): number {
+  const a = c.equipment?.armor;
+  return a && a !== 'none' ? (ARMORS[a]?.mitigation ?? 1) : 1;
+}
+
+/** Silahın cephanesi (yoksa undefined). */
+export function ammoOf(weapon: WeaponChoice): ItemId | undefined {
+  return weapon === 'none' ? undefined : WEAPONS[weapon].ammo;
+}
+
+/**
+ * Gece silah dağıtımı: önce dışarı çıkanlar istedikleri silahı (yoksa bir alt kademesini) alır,
+ * kalan silahlar evdekilere en güçlüden başlayarak (önce nöbetçilere) dağıtılır.
+ */
 export function allocateWeapons(state: GameState): WeaponAllocation {
-  let knives = count(state.inventory, 'knife');
-  let pistols = count(state.inventory, 'pistol');
-  let rifles = count(state.inventory, 'rifle');
-  let ammo = count(state.inventory, 'ammo');
+  const left: Partial<Record<ItemId, number>> = {};
+  for (const w of WEAPON_IDS) left[w] = count(state.inventory, w);
+  for (const a of ['ammo', 'bolts', 'shells'] as const) left[a] = count(state.inventory, a);
+  const take = (id: ItemId): boolean => {
+    if ((left[id] ?? 0) <= 0) return false;
+    left[id] = (left[id] ?? 0) - 1;
+    return true;
+  };
 
   const scavengers: WeaponAllocation['scavengers'] = {};
   const defenders: WeaponAllocation['defenders'] = {};
@@ -279,46 +301,19 @@ export function allocateWeapons(state: GameState): WeaponAllocation {
 
   for (const c of active) {
     if ((c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') && !isBroken(c)) {
-      let chosen: WeaponChoice = c.orders.night.weapon;
+      const wanted = c.orders.night.weapon;
+      let chosen: WeaponChoice = 'none';
       let usedAmmo = false;
-      if (chosen === 'rifle') {
-        if (rifles > 0) {
-          rifles--;
-          if (ammo > 0) {
-            ammo--;
-            usedAmmo = true;
+      if (wanted !== 'none') {
+        // İstenen silah yoksa sırayla daha zayıf olanlara düşülür.
+        const fallbacks = WEAPON_IDS.filter((w) => WEAPONS[w].rank <= (WEAPONS[wanted]?.rank ?? 0));
+        for (const w of fallbacks) {
+          if (take(w)) {
+            chosen = w;
+            const ammo = WEAPONS[w].ammo;
+            if (ammo) usedAmmo = take(ammo);
+            break;
           }
-        } else if (pistols > 0) {
-          chosen = 'pistol';
-          pistols--;
-          if (ammo > 0) {
-            ammo--;
-            usedAmmo = true;
-          }
-        } else if (knives > 0) {
-          chosen = 'knife';
-          knives--;
-        } else {
-          chosen = 'none';
-        }
-      } else if (chosen === 'pistol') {
-        if (pistols > 0) {
-          pistols--;
-          if (ammo > 0) {
-            ammo--;
-            usedAmmo = true;
-          }
-        } else if (knives > 0) {
-          chosen = 'knife';
-          knives--;
-        } else {
-          chosen = 'none';
-        }
-      } else if (chosen === 'knife') {
-        if (knives > 0) {
-          knives--;
-        } else {
-          chosen = 'none';
         }
       }
       scavengers[c.id] = { weapon: chosen, hasAmmo: usedAmmo };
@@ -334,38 +329,37 @@ export function allocateWeapons(state: GameState): WeaponAllocation {
     });
 
   for (const c of homeChars) {
-    if (rifles > 0 && ammo > 0) {
-      rifles--;
-      ammo--;
-      defenders[c.id] = { weapon: 'rifle', hasAmmo: true };
-    } else if (pistols > 0 && ammo > 0) {
-      pistols--;
-      ammo--;
-      defenders[c.id] = { weapon: 'pistol', hasAmmo: true };
-    } else if (knives > 0) {
-      knives--;
-      defenders[c.id] = { weapon: 'knife', hasAmmo: false };
-    } else if (rifles > 0) {
-      rifles--;
-      defenders[c.id] = { weapon: 'rifle', hasAmmo: false };
-    } else if (pistols > 0) {
-      pistols--;
-      defenders[c.id] = { weapon: 'pistol', hasAmmo: false };
-    } else {
-      defenders[c.id] = { weapon: 'none', hasAmmo: false };
+    // Evde: cephanesi olan en güçlü silah; yoksa cephanesiz kullanılabilenlerin en iyisi.
+    let best: { w: WeaponChoice; ammo: boolean; p: number } = { w: 'none', ammo: false, p: 0 };
+    for (const w of WEAPON_IDS) {
+      if ((left[w] ?? 0) <= 0) continue;
+      const ammo = WEAPONS[w].ammo;
+      const hasAmmo = !ammo || (left[ammo] ?? 0) > 0;
+      const p = weaponPower(w, hasAmmo, state) * WEAPONS[w].homeMult;
+      if (p > best.p) best = { w, ammo: Boolean(ammo) && hasAmmo, p };
     }
+    if (best.w !== 'none') {
+      take(best.w);
+      const ammo = WEAPONS[best.w].ammo;
+      if (best.ammo && ammo) take(ammo);
+    }
+    defenders[c.id] = { weapon: best.w, hasAmmo: best.ammo };
   }
 
   return {
     scavengers,
     defenders,
-    remainingKnives: knives,
-    remainingPistols: pistols,
-    remainingRifles: rifles,
-    remainingAmmo: ammo,
+    remainingKnives: left.knife ?? 0,
+    remainingPistols: left.pistol ?? 0,
+    remainingRifles: left.rifle ?? 0,
+    remainingAmmo: left.ammo ?? 0,
   };
 }
 
+/**
+ * Evdeki savunma: nöbetçiler, uyuyanlar ve sabit savunma. total, baskın fark edildiğinde
+ * (herkes uyanıkken) karşı koyabilecek güçtür; ayrıntı src/rules/raid.ts.
+ */
 export function homeDefense(
   state: GameState,
   alloc: WeaponAllocation,
@@ -373,27 +367,8 @@ export function homeDefense(
   const active = activeCharacters(state);
   const guards = active.filter((c) => !(c.id in alloc.scavengers) && c.orders.night.kind === 'guard' && !isBroken(c));
   const sleepers = active.filter((c) => !(c.id in alloc.scavengers) && !guards.some((g) => g.id === c.id));
-
-  const alarmOnline = (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= 5;
-  const floodlightOnline = (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5;
-  const shockMods = count(state.inventory, 'shockTrapMod') * 2.0;
-
-  let total =
-    (state.structures.barricade ?? 0) * 2.5 +
-    (alarmOnline ? (state.structures.trapAlarm ?? 0) * 3.5 : (state.structures.trapAlarm ?? 0) * 1.5) +
-    (floodlightOnline ? 3.0 : 0) +
-    shockMods;
-
-  for (const g of guards) {
-    const w = alloc.defenders[g.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
-    total += combatPower(g, w.weapon, w.hasAmmo, state);
-  }
-  for (const s of sleepers) {
-    if (isBroken(s)) continue;
-    const w = alloc.defenders[s.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
-    total += combatPower(s, w.weapon, w.hasAmmo, state) * 0.45;
-  }
-
+  const snap = homeSnapshot(state, alloc);
+  const total = defensePower(snap, true) + Math.min(snap.molotov, snap.defenders.length) * RAID.molotov.defense;
   return { total, guards, sleepers };
 }
 
@@ -538,6 +513,14 @@ export interface NightDefenseSimulation {
   sleeperCount: number;
   floodlightOnline: boolean;
   alarmOnline: boolean;
+  /** Kapı + barikat dayanıklılığı. */
+  entry: number;
+  /** Ortalama yağmacının kapıyı kırma gücü. */
+  raiderBreach: number;
+  /** Ortalama yağmacının fark edilme olasılığı. */
+  detectPct: number;
+  /** Zulada saklanan pay (%). */
+  hiddenPct: number;
 }
 
 export function simulateNightDefense(state: GameState): NightDefenseSimulation {
@@ -545,22 +528,26 @@ export function simulateNightDefense(state: GameState): NightDefenseSimulation {
   const def = homeDefense(state, alloc);
   const nobodyHome = def.guards.length + def.sleepers.length === 0;
   const rChancePct = Math.round(raidChance(state, nobodyHome) * 100);
-  const threatMin = 2.0;
-  const threatMax = Number((5 + Math.floor(state.day / 8)).toFixed(1));
-  const avgThreat = (threatMin + threatMax) / 2;
-  const ratio = def.total >= threatMax ? 0.96 : def.total / Math.max(1, avgThreat) * 0.62;
-  const repelSuccessPct = state.day <= 5 ? 100 : Math.round(Math.max(8, Math.min(98, ratio * 100)));
+  const snap = homeSnapshot(state, alloc);
+  const raiders = typicalRaiders(state.day);
+  const preview = previewRaid(raiders, snap);
+  const attack = raiders.fighters.reduce((s, f) => s + f.power, 0);
+  const repelSuccessPct = state.day <= 5 ? 100 : Math.max(2, Math.min(98, 100 - preview.winPct));
 
   return {
     defenseScore: Number(def.total.toFixed(1)),
-    threatMin,
-    threatMax,
+    threatMin: Number((attack * 0.7).toFixed(1)),
+    threatMax: Number((attack * 1.35).toFixed(1)),
     raidChancePct: rChancePct,
     repelSuccessPct,
     guardCount: def.guards.length,
     sleeperCount: def.sleepers.length,
-    floodlightOnline: (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5,
-    alarmOnline: (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= 5,
+    floodlightOnline: snap.floodlight,
+    alarmOnline: snap.alarmOnline,
+    entry: preview.entry,
+    raiderBreach: preview.breach,
+    detectPct: preview.detectPct,
+    hiddenPct: Math.round(RAID.hiddenShare[snap.hiddenStash]! * 100),
   };
 }
 
@@ -699,6 +686,7 @@ export function normalizeGameState(state: GameState): GameState {
     raidShieldUntil: state.raidShieldUntil ?? 0,
     structureLevels: state.structureLevels ?? {},
     blueprints: state.blueprints ?? [],
+    rivals: state.rivals ?? initialRivals(),
   };
 }
 

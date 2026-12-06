@@ -127,7 +127,7 @@ const repDelta = (r: RoadContext, f: FactionId, delta: number) => {
   r.factions[f].reputation = clamp(r.factions[f].reputation + delta, -100, 100);
 };
 const hurt = (c: Character, amount: number) => {
-  const armor = c.equipment.armor === 'armorVest' ? 0.6 : 1;
+  const armor = c.equipment.armor && c.equipment.armor !== 'none' ? 0.6 : 1;
   c.health = clamp(c.health - Math.max(1, Math.round(amount * armor)));
 };
 const give = (r: RoadContext, item: ItemId, n = 1) => {
