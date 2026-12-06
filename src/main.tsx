@@ -9,6 +9,7 @@ import './guide.css';
 import './fx.css';
 import './slot.css';
 import './scene.css';
+import './story.css';
 import './mobile.css';
 
 createRoot(document.getElementById('root')!).render(

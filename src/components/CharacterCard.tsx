@@ -38,6 +38,7 @@ import type { Dispatch } from '../store';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { MissionPicker } from './MissionPicker';
+import { useStory } from './CharacterStory';
 import { retargetForMission } from '../plan';
 import { Chip, Meter, Segmented } from './ui';
 
@@ -70,6 +71,7 @@ export function CharacterCard({
   highlighted?: boolean;
 }) {
   const night = c.orders.night;
+  const story = useStory();
   const inv = state.inventory;
   const broken = isBroken(c);
   const hasAmmo = count(inv, 'ammo') > 0;
@@ -255,7 +257,13 @@ export function CharacterCard({
         </div>
       </div>
 
-      <blockquote className="backstory">“{c.backstory}”</blockquote>
+      <div className="backstory-row">
+        <blockquote className="backstory">“{c.backstory}”</blockquote>
+        <button type="button" className="small story-open" onClick={() => story.open(c)}>
+          <span aria-hidden="true">✎</span> Hikâyesi
+        </button>
+      </div>
+      {story.node}
 
       <div className="archetype-notes">
         <span className="good-text">+ {archDef.strength}</span>
