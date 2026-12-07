@@ -1,5 +1,6 @@
 // Üst bardaki "şu an en önemli şey" uyarıları. Saf fonksiyon: arayüzden bağımsız test edilir.
 import {
+  firstName,
   DISTRICTS,
   HOME_DISTRICT,
   INITIAL_FACTIONS,
@@ -173,7 +174,7 @@ export function computeAlerts(state: GameState): Alert[] {
       alerts.push({
         id: 'night-gear',
         tone: 'warn',
-        text: `Gece ${threat.name.toLocaleLowerCase('tr')}: ${underGeared.map((c) => c.name.split(' ')[0]).join(', ')} önerilen silah ya da zırh olmadan çıkıyor.`,
+        text: `Gece ${threat.name.toLocaleLowerCase('tr')}: ${underGeared.map((c) => firstName(c.name)).join(', ')} önerilen silah ya da zırh olmadan çıkıyor.`,
         screen: 'city',
       });
     }
@@ -184,7 +185,7 @@ export function computeAlerts(state: GameState): Alert[] {
     alerts.push({
       id: 'health',
       tone: 'bad',
-      text: `${dying.map((c) => c.name.split(' ')[0]).join(', ')} ölümün eşiğinde.`,
+      text: `${dying.map((c) => firstName(c.name)).join(', ')} ölümün eşiğinde.`,
       screen: 'shelter',
     });
   }

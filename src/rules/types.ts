@@ -459,6 +459,8 @@ export interface DilemmaTemplate {
   choices: DilemmaChoice[];
   /** Bu günden önce çıkmaz. */
   minDay?: number;
+  /** Bu sahnelerden biri yaşandıysa çıkmaz (hikâye sırası çelişmesin diye). */
+  notAfter?: string[];
 }
 
 export interface PendingDilemma {

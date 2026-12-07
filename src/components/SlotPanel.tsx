@@ -1,5 +1,6 @@
 import { ARCHETYPE_PORTRAITS, STRUCTURE_IMAGES } from '../art';
 import {
+  firstName,
   STRUCTURES,
   activeCharacters,
   craftBlocker,
@@ -171,7 +172,7 @@ export function SlotPanel({
                   }
                 >
                   <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" draggable={false} />
-                  <span>{c.name.split(' ')[0]}</span>
+                  <span>{firstName(c.name)}</span>
                 </button>
               );
             })}

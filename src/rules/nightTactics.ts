@@ -184,7 +184,7 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
           label: 'Gölgelere Sız ve Acil Çekil',
           detail: tookHit
             ? `${c.name} çatışmadan sıyrılır; aldığı darbenin büyük kısmını önler (+10 can).`
-            : `${c.name} devriyeyi atlatıp sessizce uzaklaşır (+5 moral, +4 yorgunluk).`,
+            : `${c.name} devriyeyi atlatıp sessizce uzaklaşır (+4 can, ekibe +2 moral).`,
           costLabel: '+5 Yorgunluk',
           healCharId: c.id,
           healAmount: tookHit ? 10 : 4,

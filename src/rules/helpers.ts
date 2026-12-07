@@ -713,7 +713,8 @@ export function sellPrice(state: GameState, item: ItemId): number {
   if (traderRep >= 25) {
     price = Math.ceil(price * 1.15);
   }
-  return price;
+  // Satış alıştan pahalı olamaz; yoksa tüccarla al-sat sonsuz kredi üretir.
+  return Math.max(1, Math.min(price, buyPrice(state, item) - 1));
 }
 
 export function buyPrice(state: GameState, item: ItemId): number {

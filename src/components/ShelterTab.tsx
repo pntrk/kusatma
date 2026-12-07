@@ -1,6 +1,7 @@
 import { useStory } from './CharacterStory';
 import { CHARACTER_STORIES } from '../stories';
 import {
+  firstName,
   ARCHETYPES,
   LOCATIONS,
   TRAITS,
@@ -179,7 +180,7 @@ export function ShelterTab({
                     <img src={ARCHETYPE_PORTRAITS[charB.archetype]} alt="" />
                   </span>
                   <span className="bond-names">
-                    {charA.name.split(' ')[0]} & {charB.name.split(' ')[0]}
+                    {firstName(charA.name)} & {firstName(charB.name)}
                   </span>
                   <span className="bond-state">
                     {label} {rel.affinity >= 0 ? `+${rel.affinity}` : rel.affinity}

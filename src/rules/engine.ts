@@ -1,5 +1,5 @@
 import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
-import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
+import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, equippedCount, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
@@ -52,6 +52,12 @@ export function newGame(seed: number): GameState {
     lastVisitDay: null,
     bridgeCleared: !LOCATIONS[id].acrossBridge,
   }));
+  // Açılış olayı: süpermarket önünde dağılmış ikmal römorku (metinde söylendiği gibi stok artar).
+  const market = locations.find((l) => l.id === 'supermarket');
+  if (market) {
+    market.stock.canned = (market.stock.canned ?? 0) + 3;
+    market.stock.seeds = (market.stock.seeds ?? 0) + 2;
+  }
 
   const initialRelationships = syncRelationships(rng, [starter1, starter2], [], 0);
 
@@ -250,6 +256,16 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (action.value !== 'none' && count(state.inventory, action.value as ItemId) <= 0) {
         return { ok: false, error: `Depoda ${ITEMS[action.value as ItemId]?.name ?? action.value} yok.` };
       }
+      // Zırh, alet ve çanta kişiye özeldir: depodaki adetten fazla kişi aynı anda giyemez.
+      // (Silahlar gece göreve çıkanlara ayrıca dağıtılır; orada paylaşım allocateWeapons ile çözülür.)
+      if (action.value !== 'none' && action.slot !== 'weapon') {
+        const item = action.value as ItemId;
+        const self = state.characters[idx]!;
+        const wornByOthers = equippedCount(state, item) - ((self.equipment[action.slot] ?? 'none') === item ? 1 : 0);
+        if (count(state.inventory, item) - wornByOthers <= 0) {
+          return { ok: false, error: `Bütün ${ITEMS[item].name} başkalarının üzerinde.` };
+        }
+      }
       const characters = state.characters.map((c, i) => {
         if (i !== idx) return c;
         const equipment = { ...c.equipment };
@@ -275,6 +291,9 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     }
 
     case 'repairEquipment': {
+      if (!ITEMS[action.item]?.equippable || count(state.inventory, action.item) <= 0) {
+        return { ok: false, error: 'Onarılacak ekipman depoda yok.' };
+      }
       const curDur = state.durability[action.item] ?? 100;
       if (curDur >= 100) return { ok: false, error: 'Bu ekipman zaten tam sağlamlıkta.' };
       const hasMechanic = hasActiveArchetype(state, 'mechanic');
@@ -298,6 +317,9 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     }
 
     case 'upgradeWeapon': {
+      if (count(state.inventory, action.weapon as ItemId) <= 0) {
+        return { ok: false, error: 'Modifiye edilecek silah depoda yok.' };
+      }
       if (state.weaponUpgrades[action.weapon]) {
         return { ok: false, error: 'Bu silah zaten modifiye edildi.' };
       }
@@ -484,6 +506,8 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           reputation: clamp(faction.reputation + 14, -100, 100),
         };
       } else if (action.actionKind === 'pass') {
+        if (action.factionId !== 'gang') return { ok: false, error: 'Köprü geçiş izni yalnızca çeteden alınır.' };
+        if (faction.bridgePassGranted) return { ok: false, error: 'Geçiş izni zaten alındı.' };
         if (state.tradeCredit < 18) {
           return { ok: false, error: 'Köprü geçiş belgesi için 18 kr takas bakiyesi gerekli.' };
         }
@@ -646,6 +670,10 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     case 'sell': {
       if (count(state.inventory, action.item) <= 0) {
         return { ok: false, error: 'Depoda bu eşyadan yok.' };
+      }
+      const slot = ITEMS[action.item]?.equippable;
+      if (slot && slot !== 'weapon' && count(state.inventory, action.item) - equippedCount(state, action.item) <= 0) {
+        return { ok: false, error: 'Hepsi birinin üzerinde; önce çıkar.' };
       }
       const price = sellPrice(state, action.item);
       const inv: Inventory = { ...state.inventory };
@@ -934,7 +962,9 @@ function rememberChoice(
 
   if (tplId && ECHO_SCENES[tplId]) {
     // Geri dönen sahne çözüldü: asıl kararın sonucunu yaz.
-    const origin = memories.find((m) => m.echoScene === tplId && m.returnedDay !== undefined && !m.outcome);
+    const origin =
+      memories.find((m) => `echo_${m.id}` === dilemma.id) ??
+      memories.find((m) => m.echoScene === tplId && m.returnedDay !== undefined && !m.outcome);
     if (origin) origin.outcome = summary;
   } else if (tplId && !seenDilemmas.includes(tplId)) {
     seenDilemmas.push(tplId);
@@ -945,19 +975,21 @@ function rememberChoice(
     const h = hashString(`${state.seed}:${id}`);
     let echoScene: string | undefined;
     let dueDay: number | undefined;
-    if (choice.echo && ECHO_SCENES[choice.echo.scene]) {
+    // Aynı sahne bir kez geri döner: tekrar eden ikilemler ödülü çoğaltmasın.
+    const alreadyEchoed = choice.echo ? memories.some((m) => m.echoScene === choice.echo!.scene) : true;
+    if (choice.echo && ECHO_SCENES[choice.echo.scene] && !alreadyEchoed) {
       const chance = choice.echo.chance ?? 1;
       if ((h % 1000) / 1000 < chance) {
         const span = Math.max(0, choice.echo.maxDays - choice.echo.minDays);
         echoScene = choice.echo.scene;
-        dueDay = state.day + choice.echo.minDays + ((h >>> 10) % (span + 1));
+        dueDay = dilemma.day + choice.echo.minDays + ((h >>> 10) % (span + 1));
       }
     }
     memories = [
       ...memories,
       {
         id,
-        day: state.day,
+        day: dilemma.day,
         text: fillChar(choice.memory ?? summary, dilemma.charName),
         tone: memoryTone(choice.moralDelta),
         charName: dilemma.charName,

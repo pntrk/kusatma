@@ -1,4 +1,5 @@
 import {
+  firstName,
   ARCHETYPES,
   LOCATIONS,
   LOCATION_IDS,
@@ -442,7 +443,7 @@ export function CrewBoard({
             ? scouts
                 .map((c) =>
                   c.orders.night.kind === 'scavenge'
-                    ? `${c.name.split(' ')[0]} → ${LOCATIONS[c.orders.night.locationId].name}${
+                    ? `${firstName(c.name)} → ${LOCATIONS[c.orders.night.locationId].name}${
                         missionOf(c.orders.night) !== 'search' ? ` (${MISSION_LABELS[missionOf(c.orders.night)]})` : ''
                       }`
                     : '',

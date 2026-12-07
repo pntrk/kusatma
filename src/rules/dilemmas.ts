@@ -438,7 +438,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
         summary: '{char} karanlıkta kazan dairesini boşalttı. Sabaha karşı salonda soba sönmüştü.',
         moralDelta: -3,
         moraleDelta: -10,
-        rewardItems: { wood: 4, fuel: 1 },
+        rewardItems: { wood: 2, charcoal: 2 },
         memory: '{char}, okuldaki çocukların kömürünü aldı.',
         echo: { scene: 'ogretmen_dondu', minDays: 2, maxDays: 4, chance: 0.6 },
       },
@@ -449,7 +449,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'school',
     title: 'Laboratuvardaki Firari',
     description:
-      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Tüfeği yerde duruyor.',
+      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Tabancası yerde duruyor.',
     choices: [
       {
         id: 'sakla',
@@ -475,7 +475,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       },
       {
         id: 'tufegini_al',
-        label: 'Tüfeğini al, git',
+        label: 'Tabancasını al, git',
         summary: 'Asker itiraz etmedi; belki de kurtulduğuna sevindi.',
         moralDelta: -1,
         moraleDelta: -1,
@@ -487,6 +487,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
   {
     id: 'tavuklar',
     locationId: 'elderly',
+    notAfter: ['donmus_toprak'],
     title: 'Bodrumdaki Tavuklar',
     description:
       'Yaşlı çift bodrumlarında üç tavuk besliyor. Kadının tansiyon ilacı bitmiş; yumurta karşılığı ilaç istiyorlar. Adamın gözü {char}’ın çantasında.',
@@ -524,6 +525,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
   {
     id: 'donmus_toprak',
     locationId: 'elderly',
+    minDay: 18,
     title: 'Donmuş Toprak',
     description:
       'Bahçede yaşlı adam, karısını gömmeye çalışıyor. Toprak donmuş, küreği kırık. {char}’ı görünce durup soluklanıyor ama yardım istemiyor.',
@@ -780,6 +782,358 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
         summary: 'Komşu omuz silkip gitti. Başka kapıları çalacak.',
         moralDelta: 0,
         moraleDelta: 0,
+      },
+    ],
+  },
+  // ------------------------------------------------ Kuşatma uzadıkça (geç sahneler)
+  // Bu sahneler belli bir günden sonra çıkar; şehrin sertleşen gecelerini ve
+  // ateşkese doğru değişen havayı anlatır.
+  {
+    id: 'okul_yoklama',
+    locationId: 'school',
+    minDay: 4,
+    title: 'Yoklama Defteri',
+    description:
+      'Müdür odasının yerdeki camları arasında on yaşlarında bir kız, sınıf yoklama defterlerini tek tek karıştırıyor. “Ağabeyimin adının yanına ‘nakil’ yazmışlar mı, bakıyorum” diyor. Defterlerin kâğıdı kuru; bir sobayı iki gece yakar.',
+    choices: [
+      {
+        id: 'birlikte_ara',
+        label: 'Onunla birlikte ara',
+        summary: '{char} fenerle sayfaları tuttu. Adın yanında “Batı yakasına nakil” yazıyordu. Kız defteri göğsüne bastırıp gitti.',
+        moralDelta: 1,
+        moraleDelta: 6,
+        memory: '{char}, okulda bir kızın ağabeyinin adını yoklama defterinde bulmasına yardım etti.',
+      },
+      {
+        id: 'yiyecek_ver',
+        label: 'Ona bir konserve ver, eve yolla',
+        summary: 'Kız konserveyi cebine koydu ve karanlık koridorda koşarak kayboldu.',
+        moralDelta: 2,
+        moraleDelta: 5,
+        factionId: 'church',
+        factionDelta: 5,
+        costItems: { canned: 1 },
+      },
+      {
+        id: 'defterleri_al',
+        label: 'Defterleri yakacak olarak al',
+        summary: '{char} defterleri çantaya doldurdu. Kız boş rafın önünde kaldı; kimse yolda konuşmadı.',
+        moralDelta: -1,
+        moraleDelta: -5,
+        rewardItems: { wood: 2 },
+        memory: '{char}, okulda bir kızın aradığı yoklama defterlerini yakmak için aldı.',
+      },
+    ],
+  },
+  {
+    id: 'cati_telsizcisi',
+    locationId: 'apartment',
+    minDay: 9,
+    title: 'Çatıdaki Telsizci',
+    description:
+      'Apartmanın çatı katında yaşlı bir radyo amatörü, her gece şehirde hayatta kalanların adlarını kuşatma dışındaki akrabalarına okuyor. Akü bitmek üzere. {char}’ı görünce mikrofonu bırakmadan soruyor: “Sizden kimin adını okuyayım?”',
+    choices: [
+      {
+        id: 'aku_ver',
+        label: 'Akü ver, ekibin adlarını okusun',
+        summary: 'Yaşlı adam ekibin adlarını tek tek, harf harf okudu. Hoparlörden cızırtıdan başka cevap gelmedi; şimdilik.',
+        moralDelta: 1,
+        moraleDelta: 8,
+        costItems: { battery: 1 },
+        memory: '{char}, çatıdaki telsizciye akü verdi; ekibin adları kuşatmanın dışına okundu.',
+        echo: { scene: 'telsizci_haber', minDays: 4, maxDays: 9, chance: 0.85 },
+      },
+      {
+        id: 'sadece_dinle',
+        label: 'Bir süre oturup dinle',
+        summary: '{char} yarım saat başka sığınakların adlarını dinledi. Dönüşte kimse bir şey sormadı ama herkes sordu.',
+        moralDelta: 0,
+        moraleDelta: 3,
+      },
+      {
+        id: 'telsizi_sok',
+        label: 'Telsizi parçaları için sök',
+        summary: '{char} cihazı söktü. Yaşlı adam itiraz etmedi; yalnızca listesini katlayıp cebine koydu.',
+        moralDelta: -2,
+        moraleDelta: -7,
+        rewardItems: { electronics: 2, battery: 1 },
+        memory: '{char}, çatıdaki telsizcinin cihazını parçaları için söktü.',
+      },
+    ],
+  },
+  {
+    id: 'kan_torbasi',
+    locationId: 'hospital',
+    minDay: 12,
+    title: 'Kan Torbası',
+    description:
+      'Çocuk servisinde tek bir hemşire kalmış. Şarapnel yarası olan bir oğlan çocuğu kan kaybediyor; soğutucuda kan yok. “Sıfır Rh negatif biri lazım” diyor, “ya da en azından şu aküyü bırakmayın, soğutucu durursa ilaçlar da gider.” {char}, kolundaki eski kan bağışı bandını hatırlıyor.',
+    choices: [
+      {
+        id: 'kan_ver',
+        label: 'Kan ver',
+        summary: '{char} sedyeye uzandı. Sabaha karşı çocuğun dudaklarına renk geldi; {char} ise dönüşte iki kez durup soluklandı.',
+        moralDelta: 2,
+        moraleDelta: 9,
+        factionId: 'church',
+        factionDelta: 10,
+        healthDelta: -14,
+        memory: '{char}, hastanede yaralı bir çocuğa kan verdi.',
+        echo: { scene: 'hemsire_donus', minDays: 3, maxDays: 7, chance: 0.85 },
+      },
+      {
+        id: 'ilac_takas',
+        label: 'Ağrı kesici karşılığı bandaj iste',
+        summary: 'Hemşire yorgun bir başla kabul etti; bandajları sayarak verdi.',
+        moralDelta: 0,
+        moraleDelta: 0,
+        costItems: { painkillers: 1 },
+        rewardItems: { bandage: 2 },
+      },
+      {
+        id: 'akuyu_al',
+        label: 'Soğutucunun aküsünü sök',
+        summary: '{char} aküyü kucaklayıp merdivenlere yürüdü. Arkasında soğutucunun kompresörü son kez tıkırdadı.',
+        moralDelta: -3,
+        moraleDelta: -9,
+        factionId: 'church',
+        factionDelta: -10,
+        rewardItems: { battery: 2, antibiotics: 1 },
+        memory: '{char}, çocuk servisindeki ilaç soğutucusunun aküsünü söktü.',
+      },
+    ],
+  },
+  {
+    id: 'yanan_magaza',
+    locationId: 'mall',
+    minDay: 18,
+    title: 'Yanan Elektronik Mağazası',
+    description:
+      'AVM’nin ikinci katında bir mağaza için için yanıyor. Devrilen rafların altında bir adam sıkışmış; yanında pil ve telsiz dolu bir çuval var. Duman tavana birikiyor, {char}’ın bir iki dakikası var.',
+    choices: [
+      {
+        id: 'adami_kurtar',
+        label: 'Rafı kaldır, adamı çıkar',
+        summary: '{char} rafı omzuyla kaldırdı, adamı dumanın dışına sürükledi. Adam öksürürken çuvaldan iki pil uzattı.',
+        moralDelta: 2,
+        moraleDelta: 7,
+        healthDelta: -8,
+        rewardItems: { battery: 1, electronics: 1 },
+        memory: '{char}, yanan AVM mağazasında rafın altında kalan bir adamı kurtardı.',
+        echo: { scene: 'kurtarilan_tamirci', minDays: 4, maxDays: 8, chance: 0.75 },
+      },
+      {
+        id: 'cuvali_al',
+        label: 'Çuvalı al ve çık',
+        summary: '{char} çuvalı sırtladı. Merdiven boşluğunda arkasından gelen sesi duymamaya çalıştı.',
+        moralDelta: -3,
+        moraleDelta: -10,
+        rewardItems: { battery: 3, electronics: 2 },
+        memory: '{char}, yanan mağazada sıkışan bir adamı bırakıp çuvalını aldı.',
+      },
+      {
+        id: 'geri_cekil',
+        label: 'Duman çok, geri çekil',
+        summary: '{char} gözleri yanarak merdivenlere döndü. Kimse onu suçlamadı.',
+        moralDelta: 0,
+        moraleDelta: -2,
+      },
+    ],
+  },
+  {
+    id: 'piyano',
+    locationId: 'elderly',
+    notAfter: ['donmus_toprak'],
+    minDay: 20,
+    title: 'Son Konser',
+    description:
+      'Yaşlı çiftin salonunda piyano var. Adam baltayı kaldırmış ama indiremiyor: “Elli yıl bunun başında ders verdim. Ama karım üşüyor.” Kadın, “Önce bir şey çal” diyor. {char} kapıda duruyor.',
+    choices: [
+      {
+        id: 'odun_ver',
+        label: 'Odunumuzdan ver, piyano kalsın',
+        summary: 'Adam o gece son kez çaldı. {char} dönüşte melodiyi ıslıkla çalıp durdu.',
+        moralDelta: 2,
+        moraleDelta: 8,
+        costItems: { wood: 3 },
+        memory: '{char}, yaşlı çiftin piyanosu yakılmasın diye odunumuzdan verdi.',
+        echo: { scene: 'piyano_mektup', minDays: 5, maxDays: 10, chance: 0.7 },
+      },
+      {
+        id: 'kirmaya_yardim',
+        label: 'Önce dinle, sonra kırmasına yardım et',
+        summary: 'Adam bir parça çaldı, sonra {char} ile birlikte kapağı söktüler. Soba harlandı; kimse konuşmadı.',
+        moralDelta: 1,
+        moraleDelta: 2,
+        rewardItems: { scrap: 1 },
+      },
+      {
+        id: 'teli_al',
+        label: 'Telleri ve tahtayı kendine al',
+        summary: '{char} piyanoyu söküp tahtasını ve tellerini çantaya doldurdu. Kadın battaniyeye sarınıp pencereye döndü.',
+        moralDelta: -3,
+        moraleDelta: -10,
+        rewardItems: { wood: 3, scrap: 2 },
+        memory: '{char}, üşüyen yaşlı çiftin piyanosunu kendi sobamız için söktü.',
+      },
+    ],
+  },
+  {
+    id: 'son_un_cuvali',
+    locationId: 'supermarket',
+    minDay: 26,
+    title: 'Son Un Çuvalı',
+    description:
+      'Boş rafların arasında iki sığınaktan adamlar tek bir un çuvalının başında birbirine silah doğrultmuş. Birinin arkasında zayıf bir kadın ve iki çocuk var. {char} karanlıktan çıkınca iki namlu birden ona dönüyor.',
+    choices: [
+      {
+        id: 'araya_gir',
+        label: 'Silahını indir, çuvalı üçe böl',
+        summary: '{char} bıçakla çuvalı üçe ayırdı. Kimse ateş etmedi; biri giderken omzuna dokundu.',
+        moralDelta: 2,
+        moraleDelta: 6,
+        healthDelta: -4,
+        rewardItems: { rawFood: 2 },
+        memory: '{char}, süpermarkette iki sığınağın un kavgasını kan dökülmeden böldü.',
+      },
+      {
+        id: 'guclu_tarafa_gec',
+        label: 'Silahlı tarafa katıl, payını al',
+        summary: 'Kadın ve çocuklar karanlığa çekildi. Çuvalın yarısı sırtında, {char} geri dönmeden yürüdü.',
+        moralDelta: -2,
+        moraleDelta: -6,
+        factionId: 'gang',
+        factionDelta: 8,
+        rewardItems: { rawFood: 4, canned: 1 },
+        memory: '{char}, son un çuvalı için çocuklu bir ailenin karşısında silahlılara katıldı.',
+        echo: { scene: 'aile_kapida_un', minDays: 3, maxDays: 6, chance: 0.7 },
+      },
+      {
+        id: 'sessizce_cik',
+        label: 'Ellerini kaldır, geri çekil',
+        summary: '{char} geri geri yürüdü. Arkasında bir süre bağrışmalar, sonra tek bir el silah sesi geldi.',
+        moralDelta: 0,
+        moraleDelta: -4,
+      },
+    ],
+  },
+  {
+    id: 'cephane_atolyesi',
+    locationId: 'factory',
+    minDay: 26,
+    title: 'Çocukların Fişek Atölyesi',
+    description:
+      'Fabrikanın kazan dairesinde Demir Köprü Çetesi bir fişek atölyesi kurmuş. Barut tartanlar on üç yaşından büyük değil. Bekçi uyuyor. {char} kapıdan içeriye bakıyor; çocuklardan biri parmağını dudağına götürüyor.',
+    choices: [
+      {
+        id: 'cocuklari_kacir',
+        label: 'Çocukları arka kapıdan kaçır',
+        summary: '{char} dört çocuğu tek sıra halinde kanaldan çıkardı. Arkalarında bekçinin küfürleri yankılandı.',
+        moralDelta: 3,
+        moraleDelta: 10,
+        factionId: 'gang',
+        factionDelta: -18,
+        memory: '{char}, çetenin fişek atölyesinden dört çocuğu kaçırdı.',
+        echo: { scene: 'atolye_cocuklari', minDays: 3, maxDays: 7, chance: 0.8 },
+      },
+      {
+        id: 'fisek_satin_al',
+        label: 'Bekçiyi uyandır, konserveyle fişek al',
+        summary: 'Bekçi konserveleri sayıp bir avuç fişek verdi. Çocuklar başlarını kaldırmadı.',
+        moralDelta: -1,
+        moraleDelta: -3,
+        factionId: 'gang',
+        factionDelta: 6,
+        costItems: { canned: 2 },
+        rewardItems: { ammo: 4 },
+      },
+      {
+        id: 'gormezden_gel',
+        label: 'Görmemiş gibi yap',
+        summary: '{char} kapıyı aralık bıraktığı gibi uzaklaştı. Barut kokusu dönüş yolunda da üstündeydi.',
+        moralDelta: 0,
+        moraleDelta: -3,
+      },
+    ],
+  },
+  {
+    id: 'kapi_yarali_yagmaci',
+    locationId: 'home',
+    minDay: 27,
+    title: 'Kapının Önündeki Yağmacı',
+    description:
+      'Şafakta {char} kapıyı araladığında merdivenlerde bir genç yatıyor: yüzünde kurum, bacağında turnike. Dün gece sokakta çatışan yağmacılardan biri; arkadaşları onu bırakıp kaçmış. Gözlerini açıyor: “Su…”',
+    choices: [
+      {
+        id: 'yarasini_sar',
+        label: 'İçeri al, yarasını sar',
+        summary: '{char} genci merdiven altına taşıyıp sardı. Akşama doğru kendi ayaklarıyla gitti; giderken kapının sayısını ezberledi.',
+        moralDelta: 2,
+        moraleDelta: -2,
+        costItems: { bandage: 1 },
+        memory: '{char}, kapının önüne düşen yaralı bir yağmacının yarasını sardı.',
+        echo: { scene: 'yagmaci_borcu', minDays: 3, maxDays: 6, chance: 0.8 },
+      },
+      {
+        id: 'sorgula_birak',
+        label: 'Su ver, ekibini sorgula, sonra bırak',
+        summary: 'Genç, ekibinin hangi sokaktan geldiğini anlattı. {char} ona bir yudum su verip kapıyı kapattı.',
+        moralDelta: 0,
+        moraleDelta: 2,
+        costItems: { cleanWater: 1 },
+      },
+      {
+        id: 'ustunu_ara',
+        label: 'Üstünü ara, merdivende bırak',
+        summary: '{char} gencin kemerindeki fişekleri ve bıçağı aldı. Öğlene doğru merdiven boşalmıştı.',
+        moralDelta: -2,
+        moraleDelta: -5,
+        rewardItems: { ammo: 2, cloth: 1 },
+        memory: '{char}, kapının önündeki yaralı yağmacının üstünü arayıp onu merdivende bıraktı.',
+      },
+    ],
+  },
+  {
+    id: 'tahliye_listesi',
+    locationId: 'checkpoint',
+    minDay: 34,
+    title: 'Tahliye Listesi',
+    description:
+      'Kontrol noktasında bir teğmen, ateşkesle birlikte kalkacak ilk sivil konvoy için liste yazıyor. “Otuz koltuk var” diyor. “Bana bir şey getiren listeye girer. Ya da… nehir kıyısında silah saklayan bir sığınak biliyorsan, ona da bir koltuk.” {char}’ın aklına çatıdaki yaşlılar, okuldaki çocuklar geliyor.',
+    choices: [
+      {
+        id: 'yaslilari_yazdir',
+        label: 'Kendi yerine mahallenin yaşlılarını yazdır',
+        summary: '{char} üç ismi heceleyerek söyledi. Teğmen kalemini bir an durdurup baktı, sonra yazdı.',
+        moralDelta: 2,
+        moraleDelta: 6,
+        factionId: 'military',
+        factionDelta: 3,
+        memory: '{char}, tahliye listesine kendi yerine mahallenin yaşlılarını yazdırdı.',
+        echo: { scene: 'konvoy_sabahi', minDays: 3, maxDays: 6 },
+      },
+      {
+        id: 'rusvet',
+        label: 'Sigarayla ekibin adlarını yazdır',
+        summary: 'Teğmen paketleri cebine koydu ve ekibin adlarını listenin başına yazdı.',
+        moralDelta: -1,
+        moraleDelta: 6,
+        factionId: 'military',
+        factionDelta: 6,
+        costItems: { cigarettes: 3 },
+        memory: '{char}, tahliye listesine ekibin adlarını rüşvetle yazdırdı.',
+      },
+      {
+        id: 'siginagi_sat',
+        label: 'Silah saklayan sığınağın yerini söyle',
+        summary: '{char} haritada bir noktayı gösterdi. Teğmen gülümsedi, bir kutu fişek ve konserve uzattı.',
+        moralDelta: -3,
+        moraleDelta: -6,
+        factionId: 'military',
+        factionDelta: 14,
+        rewardItems: { ammo: 4, canned: 2 },
+        memory: '{char}, garnizona başka bir sığınağın yerini sattı.',
+        echo: { scene: 'ihbarin_bedeli', minDays: 2, maxDays: 5, chance: 0.8 },
       },
     ],
   },
@@ -1541,6 +1895,221 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
       },
     ],
   },
+  // ------------------------------------------------ Geç sahnelerin geri dönüşleri
+  telsizci_haber: {
+    title: 'Cızırtının İçinden Bir Ses',
+    description:
+      'Çatıdaki telsizci merdivenleri güçlükle inmiş, kapıda soluk soluğa: “Dün gece biri cevap verdi! Batı yakasından. Sizden {char}’ın adını duyunca ağlamış.” Elinde, karşı yakadan gelen mesajı yazdığı bir kâğıt var.',
+    choices: [
+      {
+        id: 'mesaji_oku',
+        label: 'Mesajı herkesin önünde oku',
+        summary: 'Kâğıtta yalnızca dört kelime vardı: “Yaşıyoruz. Bekliyoruz. Dayanın.” Bodrumda o gece kimse erken yatmadı.',
+        moralDelta: 0,
+        moraleDelta: 12,
+      },
+      {
+        id: 'yayina_aku',
+        label: 'Yayın sürsün diye bir akü daha ver',
+        summary: 'Yaşlı adam aküyü kucaklayıp gitti. O geceden sonra her yayın sığınağın adıyla başladı.',
+        moralDelta: 1,
+        moraleDelta: 14,
+        factionId: 'church',
+        factionDelta: 4,
+        costItems: { battery: 1 },
+      },
+    ],
+  },
+  hemsire_donus: {
+    title: 'Hemşirenin Ziyareti',
+    description:
+      'Çocuk servisindeki hemşire kapıda; yanında koltuk değnekli bir oğlan. “Ayağa kalktı” diyor. “Hastaneden son çıkan kutuyu size getirdim. {char} nasıl, kan değerleri düzeldi mi?”',
+    choices: [
+      {
+        id: 'kiti_al',
+        label: 'Kutuyu minnetle al',
+        summary: 'Kutuda steril bir cerrahi kit vardı. Oğlan giderken {char}’ın elini sıktı.',
+        moralDelta: 0,
+        moraleDelta: 8,
+        rewardItems: { sterileKit: 1 },
+      },
+      {
+        id: 'servise_birak',
+        label: 'Kiti servise geri gönder',
+        summary: 'Hemşire bir an duraksadı, sonra kutuyu geri aldı. “Bunu unutmayacağız” dedi.',
+        moralDelta: 1,
+        moraleDelta: 6,
+        factionId: 'church',
+        factionDelta: 8,
+      },
+    ],
+  },
+  kurtarilan_tamirci: {
+    title: 'Dumandan Çıkan Adam',
+    description:
+      'AVM’de rafın altından çekilen adam kapıda, ellerinde yanık izleri. “Elektronikçiydim” diyor. “Size borcum var. Bir gece bende kalan parçalarla telsizinizi, fenerinizi toplarım.”',
+    choices: [
+      {
+        id: 'parcalari_al',
+        label: 'Teklifini kabul et',
+        summary: 'Adam sabaha kadar bodrumun köşesinde lehim kokusu içinde çalıştı; giderken bir masa dolusu parça bıraktı.',
+        moralDelta: 0,
+        moraleDelta: 6,
+        rewardItems: { electronics: 2, parts: 2, battery: 1 },
+      },
+      {
+        id: 'borcu_sil',
+        label: '“Borcun yok” de, gönder',
+        summary: 'Adam başını sallayıp gitti. Birkaç gün sonra mahallede sığınağın adı iyi anılıyordu.',
+        moralDelta: 1,
+        moraleDelta: 4,
+        factionId: 'trader',
+        factionDelta: 8,
+      },
+    ],
+  },
+  piyano_mektup: {
+    title: 'Notalı Mektup',
+    description:
+      'Kapının altından bir zarf atılmış. İçinde, yaşlı adamın titrek eliyle yazdığı bir nota kâğıdı ve kısa bir not: “Karım geçen gece uykusunda gitti. Son duyduğu şey o melodiydi. Piyanoyu size bırakıyorum; kışı onunla geçirin.”',
+    choices: [
+      {
+        id: 'piyanoyu_getir',
+        label: 'Piyanoyu sökmeye git',
+        summary: '{char} piyanoyu parça parça taşıdı. Nota kâğıdı sobanın üstündeki duvara iğnelendi.',
+        moralDelta: 0,
+        moraleDelta: 4,
+        rewardItems: { wood: 4, scrap: 2 },
+      },
+      {
+        id: 'cenazeye_git',
+        label: 'Önce cenazeye git',
+        summary: '{char} ve iki kişi donmuş toprağı birlikte kazdı. Dönüşte kimse konuşmadı ama herkes yan yana yürüdü.',
+        moralDelta: 1,
+        moraleDelta: 7,
+        factionId: 'church',
+        factionDelta: 6,
+      },
+    ],
+  },
+  aile_kapida_un: {
+    title: 'Un Kokusu',
+    description:
+      'Süpermarketteki kadın kapıda, yanında yalnızca bir çocuk var. “Diğeri o geceden sonra ateşlendi” diyor. “Unun kokusunu merdivenden aldım. Bir avuç. Sadece bir avuç.”',
+    choices: [
+      {
+        id: 'un_ver',
+        label: 'Bir torba ver',
+        summary: 'Kadın torbayı aldı, teşekkür etmedi. Etmesini de kimse beklemedi.',
+        moralDelta: 1,
+        moraleDelta: 2,
+        costItems: { rawFood: 2 },
+      },
+      {
+        id: 'kapiyi_kapat',
+        label: 'Kapıyı kapat',
+        summary: 'Kadın bir süre merdivende oturdu. Sonra çocuğun öksürüğü uzaklaştı.',
+        moralDelta: -1,
+        moraleDelta: -8,
+      },
+    ],
+  },
+  atolye_cocuklari: {
+    title: 'Barut Kokan Çocuklar',
+    description:
+      'Fişek atölyesinden kaçırılan dört çocuk kapıda. En büyüğü cebinden avuç avuç pirinç kovan çıkarıyor: “Bunları biz yaptık, artık sizin. Cemaatin aşevi bizi almıyor, yer yok diyorlar.”',
+    choices: [
+      {
+        id: 'doyur_gonder',
+        label: 'Doyur ve cemaate bir not yaz',
+        summary: 'Çocuklar sofrada sessizce yedi. {char}’ın yazdığı notla aşevinin kapısı açıldı.',
+        moralDelta: 2,
+        moraleDelta: 9,
+        factionId: 'church',
+        factionDelta: 8,
+        costItems: { canned: 2 },
+        rewardItems: { ammo: 3 },
+      },
+      {
+        id: 'kovanlari_al',
+        label: 'Kovanları al, yol göster',
+        summary: 'Çocuklar kovanları bırakıp cemaatin yolunu tuttu. En küçüğü dönüp el salladı.',
+        moralDelta: 0,
+        moraleDelta: 3,
+        rewardItems: { ammo: 3 },
+      },
+    ],
+  },
+  yagmaci_borcu: {
+    title: 'Gecenin Uyarısı',
+    description:
+      'Gece yarısı kapıya üç hafif vuruş. Merdivendeki yaralı genç, bu kez topallamadan duruyor: “Benimkiler yarın gece bu sokağa inecek. Ben söylemedim.” Kemerinde dolu bir şarjör var.',
+    choices: [
+      {
+        id: 'yiyecek_ver',
+        label: 'Ona yiyecek ver, uyarı için teşekkür et',
+        summary: 'Genç konserveyi alıp şarjörü eşiğe bıraktı. O gece nöbet iki kişiyle tutuldu.',
+        moralDelta: 1,
+        moraleDelta: 6,
+        costItems: { canned: 1 },
+        rewardItems: { ammo: 3 },
+      },
+      {
+        id: 'sadece_dinle',
+        label: 'Dinle ve kapıyı kapat',
+        summary: 'Genç karanlığa karıştı. {char} barikatın takozlarını bir kez daha çaktı.',
+        moralDelta: 0,
+        moraleDelta: 3,
+      },
+    ],
+  },
+  konvoy_sabahi: {
+    title: 'Konvoy Sabahı',
+    description:
+      'Kontrol noktasından bir asker kapıda: “Listeye yazdırdığınız yaşlılar ilk kamyonla çıkacak. Kadınlardan biri bunu size bıraktı.” Elinde bir anahtar ve kâğıda çizilmiş bir kiler planı var.',
+    choices: [
+      {
+        id: 'anahtari_al',
+        label: 'Anahtarı al',
+        summary: 'Kilerde turşu kavanozları, bir çuval kuru fasulye ve bir kese tohum vardı.',
+        moralDelta: 0,
+        moraleDelta: 8,
+        rewardItems: { canned: 2, seeds: 2, meds: 1 },
+      },
+      {
+        id: 'komsulara_ver',
+        label: 'Anahtarı mahalleye bırak',
+        summary: 'Kiler o hafta sokaktaki üç aileyi doyurdu. Ateşkes sabahı kapının önüne biri bir saksı fesleğen koydu.',
+        moralDelta: 2,
+        moraleDelta: 6,
+        factionId: 'church',
+        factionDelta: 8,
+      },
+    ],
+  },
+  ihbarin_bedeli: {
+    title: 'İhbarın Bedeli',
+    description:
+      'Nehir kıyısındaki sığınaktan kalanlar kapıda: iki adam, biri kolunu askıya almış. “Garnizon dün gece bizi bastı” diyor. “Kimin gösterdiğini teğmen kendisi söyledi. {char}’ı arıyoruz.”',
+    choices: [
+      {
+        id: 'telafi_et',
+        label: 'Suçu kabul et, erzakla telafi et',
+        summary: 'Adamlar torbaları aldı. Giderken biri “Bu hesabı kapatmaz” dedi.',
+        moralDelta: 1,
+        moraleDelta: -4,
+        takeItems: { canned: 3, ammo: 3 },
+      },
+      {
+        id: 'inkar_et',
+        label: 'İnkâr et, kapıyı kapat',
+        summary: 'Kapıya bir süre taş yağdı. Sabah {char} dışarı çıktığında kapının üstüne “MUHBİR” yazılmıştı.',
+        moralDelta: -1,
+        moraleDelta: -8,
+        healthDelta: -6,
+      },
+    ],
+  },
 };
 
 /** Bir hafıza kaydının tonu, kararın sicil etkisinden çıkar. */
@@ -1550,8 +2119,34 @@ export function memoryTone(moralDelta: number): 'kind' | 'cruel' | 'neutral' {
 
 /** Metindeki {char} yerine ilk adı koyar. */
 export function fillChar(text: string, charName: string): string {
-  const first = charName.split(' ')[0] ?? charName;
-  return text.replaceAll('{char}', first);
+  const first = firstName(charName);
+  return text
+    .replace(/\{char\}[’'](ın|ı|a)(?![a-zçğıöşü])/g, (_, s: string) =>
+      `${first}’${turkishCase(first, s === 'ın' ? 'gen' : s === 'ı' ? 'acc' : 'dat')}`,
+    )
+    .replaceAll('{char}', first);
+}
+
+/** Unvanı ("Dr.") atlayıp ilk adı verir. */
+export function firstName(charName: string): string {
+  const parts = charName.split(' ').filter((p) => p && !/^(dr|av|öğr)\.?$/i.test(p));
+  return parts[0] ?? charName;
+}
+
+/**
+ * Özel ada gelen hal eki (ünlü uyumuna göre): Mert’in / Sevgi’nin / Tuna’nın,
+ * Elif’i / Defne’yi, Elif’e / Burak’a / Defne’ye.
+ */
+export function turkishCase(name: string, kind: 'gen' | 'acc' | 'dat'): string {
+  const lower = name.toLocaleLowerCase('tr');
+  const vowels = lower.match(/[aeıioöuü]/g);
+  const last = vowels?.[vowels.length - 1] ?? 'e';
+  const endsVowel = /[aeıioöuü]$/.test(lower);
+  const v4 = ({ a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' } as Record<string, string>)[last]!;
+  const v2 = 'aıou'.includes(last) ? 'a' : 'e';
+  if (kind === 'gen') return endsVowel ? `n${v4}n` : `${v4}n`;
+  if (kind === 'acc') return endsVowel ? `y${v4}` : v4;
+  return endsVowel ? `y${v2}` : v2;
 }
 
 /** Basit ve deterministik bir karma: aynı gün aynı karar hep aynı sonucu verir. */

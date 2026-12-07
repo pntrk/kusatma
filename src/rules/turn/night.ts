@@ -161,7 +161,12 @@ export function scavengePhase(ctx: TurnContext): void {
     if (!triggeredDilemma && dilemmaChance > 0 && rng.chance(dilemmaChance)) {
       // Önce bu mekânın görülmemiş ikilemleri; hepsi görüldüyse herhangi biri tekrar edebilir.
       const seen = prevState.seenDilemmas ?? [];
-      const here = DILEMMA_TEMPLATES.filter((d) => d.locationId === locDef.id && (d.minDay ?? 0) <= day);
+      const here = DILEMMA_TEMPLATES.filter(
+        (d) =>
+          d.locationId === locDef.id &&
+          (d.minDay ?? 0) <= day &&
+          !(d.notAfter ?? []).some((id) => seen.includes(id)),
+      );
       const fresh = here.filter((d) => !seen.includes(d.id));
       const pool = fresh.length > 0 ? fresh : here;
       if (pool.length > 0) {
