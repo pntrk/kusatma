@@ -1,13 +1,29 @@
-// "Geceyi başlat"tan sonra oynayan kısa gece sahnesi ve ardından gelen sabah raporu.
-// Kurallar turu anında çözer; bu bileşen yalnızca önceki ve sonraki durumu canlandırır.
+// "Geceyi başlat"tan sonra oynayan etkileşimli gece sahnesi ve ardından gelen sabah raporu.
+// Kritik gece anlarında saat duraklar, oyuncu anlık taktik müdahale kararı verir ve sonuç sabaha işlenir.
 import { play } from '../sound';
-import { ARCHETYPES, LOCATIONS, count, missionOf, type Character, type GameState, type Inventory } from '@kusatma/rules';
+import {
+  ARCHETYPES,
+  LOCATIONS,
+  ROUTES,
+  buildNightTactic,
+  canAffordTacticChoice,
+  count,
+  missionOf,
+  type Character,
+  type GameState,
+  type Inventory,
+  type LocationId,
+  type NightTacticChoice,
+  type NightTacticEvent,
+} from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
-import { SHELTER_2D_COORD, scoutPath, sx, sy } from '../mapGeometry';
-import { cityInput, nightCitySpec } from '../scene/cityScene';
+import { LOCATION_2D_COORDS, SHELTER_2D_COORD, edgePath, scoutPath, sx, sy } from '../mapGeometry';
+import { cityInput, nightCitySpec, patrolEdges } from '../scene/cityScene';
 import { getMotion } from '../scene/motion';
 import { SceneCanvas } from '../scene/SceneCanvas';
+import { controllerColor } from '../territoryUi';
+import { StreetPatrolSquadSvg, StreetScavengerSvg } from './LivingActors';
 import { EntryTag } from './MissionPicker';
 import { ItemIcon, StatIcon } from './icons';
 
@@ -16,8 +32,8 @@ const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'steri
 const sum = (inv: Inventory, ids: readonly string[]) => ids.reduce((s, id) => s + count(inv, id as never), 0);
 
 const HOURS = [22, 23, 0, 1, 2, 3, 4, 5, 6];
-const HOUR_MS = 420;
-/** Gece sahnesinin toplam süresi (son saatten sonraki bekleme dahil). */
+const HOUR_MS = 460;
+/** Gece sahnesinin temel süresi (1x hızda, son saatten sonraki bekleme dahil). */
 const NIGHT_MS = (HOURS.length - 1) * HOUR_MS + 650;
 
 const prefersReducedMotion = () =>
@@ -26,17 +42,35 @@ const prefersReducedMotion = () =>
 
 const MISSION_STROKE = { search: '#ff8a47', scout: '#9cc7e8', support: '#e5533d' } as const;
 
-/** Gece haritası: ekip, gerçek yollarından hedefe yürür ve döner; yaralananın hedefinde kırmızı iz. */
-function NightMap({ before, after }: { before: GameState; after: GameState }) {
+/** Gece haritası: ekip, gerçek yollarından tam boy keşifçi figürüyle hedefe yürür; devriye askerleri sokakları tarar. */
+function NightMap({
+  before,
+  after,
+  highlightLoc,
+  cue,
+}: {
+  before: GameState;
+  after: GameState;
+  highlightLoc: LocationId | 'home' | null;
+  cue: NightTacticChoice['visualCue'] | null;
+}) {
   const spec = useMemo(() => nightCitySpec(cityInput(before, null)), [before]);
   const scouts = before.characters.filter((c) => c.status === 'active' && c.orders.night.kind === 'scavenge');
-  // Satır içi SVG'nin animasyon saati sayfa açılınca başlar: yürüyüş, gece başladığı anda sıfırdan oynasın.
+  const patrols = useMemo(() => patrolEdges(before, ROUTES), [before]);
   const svgRef = useRef<SVGSVGElement | null>(null);
   useEffect(() => {
     svgRef.current?.setCurrentTime?.(0);
   }, []);
+
+  const highlightCoord =
+    highlightLoc === 'home'
+      ? SHELTER_2D_COORD
+      : highlightLoc
+        ? LOCATION_2D_COORDS[highlightLoc]
+        : null;
+
   return (
-    <div className="ns-map" aria-hidden="true">
+    <div className={`ns-map ${cue ? `ns-cue-${cue}` : ''}`} aria-hidden="true">
       <div className="ns-map-layer" style={{ animationDuration: `${NIGHT_MS + 1500}ms` }}>
         <img className="ns-map-img" src={SCENE_ILLUSTRATIONS.cityTacticalMap} alt="" draggable={false} />
         <div className="ns-map-tint" />
@@ -46,11 +80,42 @@ function NightMap({ before, after }: { before: GameState; after: GameState }) {
             <clipPath id="nsFaceClip">
               <circle r="12" cx="0" cy="0" />
             </clipPath>
+            <clipPath id="walkerSmallClip">
+              <circle r="7.5" cx="0" cy="0" />
+            </clipPath>
           </defs>
           <g className="ns-home-pin" transform={`translate(${sx(SHELTER_2D_COORD)} ${sy(SHELTER_2D_COORD)})`}>
             <circle className="ns-home-ring" r="16" />
             <circle r="6" />
           </g>
+          {highlightCoord && (
+            <g className="ns-tactic-beacon" transform={`translate(${sx(highlightCoord)} ${sy(highlightCoord)})`}>
+              <circle className="ns-beacon-ring" r="24" />
+              <circle className="ns-beacon-ring delay" r="16" />
+              <circle r="7" fill="#ff9e4a" />
+            </g>
+          )}
+          {/* Gece sokaklarında fenerleriyle devriye gezen fraksiyon askerleri */}
+          {patrols.map((edge, i) => {
+            const d = edgePath(edge, edge.a);
+            const color = controllerColor(before.districts[edge.a].controller);
+            return (
+              <g key={`ns_patrol_${edge.a}_${edge.b}`} className="city-patrol">
+                <g>
+                  <StreetPatrolSquadSvg color={color} />
+                  <animateMotion
+                    dur={`${NIGHT_MS + i * 800}ms`}
+                    repeatCount="indefinite"
+                    rotate="auto"
+                    path={d}
+                    keyPoints="0;1;0"
+                    keyTimes="0;0.5;1"
+                    calcMode="linear"
+                  />
+                </g>
+              </g>
+            );
+          })}
           {scouts.map((c, i) => {
             const n = c.orders.night;
             if (n.kind !== 'scavenge') return null;
@@ -74,15 +139,9 @@ function NightMap({ before, after }: { before: GameState; after: GameState }) {
                 )}
                 <g className="ns-map-walker">
                   <g className="ns-walker-body">
-                    <circle r="14" fill="#14161b" stroke={stroke} strokeWidth="2.5" />
-                    <image
-                      href={ARCHETYPE_PORTRAITS[c.archetype]}
-                      x={-12}
-                      y={-12}
-                      width={24}
-                      height={24}
-                      clipPath="url(#nsFaceClip)"
-                      preserveAspectRatio="xMidYMid slice"
+                    <StreetScavengerSvg
+                      stroke={stroke}
+                      portraitHref={ARCHETYPE_PORTRAITS[c.archetype]}
                     />
                   </g>
                   <animateMotion
@@ -99,6 +158,7 @@ function NightMap({ before, after }: { before: GameState; after: GameState }) {
           })}
         </svg>
       </div>
+      {cue && <div className={`ns-cue-flash cue-${cue}`} />}
     </div>
   );
 }
@@ -126,37 +186,136 @@ function CountUp({ from, to, ms = 900 }: { from: number; to: number; ms?: number
 
 const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0];
 
-function NightScene({ before, after, onDone }: { before: GameState; after: GameState; onDone: () => void }) {
+function NightScene({
+  before,
+  after,
+  tactic,
+  tacticResolved,
+  onPickTactic,
+  onDone,
+  onSkipToMorning,
+}: {
+  before: GameState;
+  after: GameState;
+  tactic: NightTacticEvent | null;
+  tacticResolved: boolean;
+  onPickTactic: (choice: NightTacticChoice) => void;
+  onDone: () => void;
+  onSkipToMorning: () => void;
+}) {
   const [hourIdx, setHourIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [speed, setSpeed] = useState<1 | 2>(1);
+  const [cue, setCue] = useState<NightTacticChoice['visualCue'] | null>(null);
+  const [tacticFeedback, setTacticFeedback] = useState<string | null>(null);
+
   const crew = before.characters.filter((c) => c.status === 'active');
   const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer');
   const guards = crew.filter((c) => c.orders.night.kind === 'guard');
   const sleepers = crew.filter((c) => c.orders.night.kind === 'sleep');
 
+  const currentHour = HOURS[hourIdx]!;
+  const tacticActive = !!tactic && !tacticResolved && currentHour === tactic.triggerHour;
+
   useEffect(() => {
+    if (paused || tacticActive) return;
+    const stepMs = Math.round(HOUR_MS / speed);
     if (hourIdx >= HOURS.length - 1) {
-      const t = setTimeout(onDone, 650);
+      const t = setTimeout(onDone, Math.round(650 / speed));
       return () => clearTimeout(t);
     }
-    const t = setTimeout(() => setHourIdx((i) => i + 1), HOUR_MS);
+    const t = setTimeout(() => setHourIdx((i) => i + 1), stepMs);
     return () => clearTimeout(t);
-  }, [hourIdx, onDone]);
+  }, [hourIdx, onDone, paused, speed, tacticActive]);
+
+  const handleChoose = (choice: NightTacticChoice) => {
+    onPickTactic(choice);
+    setCue(choice.visualCue);
+    setTacticFeedback(choice.resultText);
+    play(choice.visualCue === 'gunfire' ? 'error' : 'dawn');
+    window.setTimeout(() => setCue(null), 1000);
+  };
+
+  const handleSkip = () => {
+    if (tactic && !tacticResolved) {
+      const idx = HOURS.indexOf(tactic.triggerHour);
+      if (idx >= 0) {
+        setPaused(false);
+        setHourIdx(idx);
+        return;
+      }
+    }
+    onSkipToMorning();
+  };
 
   const progress = hourIdx / (HOURS.length - 1);
-  const hour = String(HOURS[hourIdx]).padStart(2, '0');
+  const hour = String(currentHour).padStart(2, '0');
 
   return (
-    <div className="ns-night" style={{ ['--dawn' as string]: progress }}>
+    <div className={`ns-night ${tacticActive ? 'is-tactic-paused' : ''}`} style={{ ['--dawn' as string]: progress }}>
       <div className="ns-dusk" aria-hidden="true" />
       <div className="ns-stars" aria-hidden="true" />
-      <div className="ns-moon" aria-hidden="true" style={{ transform: `translate(${progress * 60}vw, ${Math.sin(progress * Math.PI) * -40}px)` }} />
+      <div
+        className="ns-moon"
+        aria-hidden="true"
+        style={{ transform: `translate(${progress * 60}vw, ${Math.sin(progress * Math.PI) * -40}px)` }}
+      />
       <div className="ns-night-inner">
-        <p className="ns-eyebrow">{before.day}. gece</p>
+        <div className="ns-header-row">
+          <p className="ns-eyebrow">{before.day}. gece</p>
+          {tacticActive && <span className="ns-alert-tag mono">TAKTİK MÜDAHALE</span>}
+        </div>
         <p className="ns-clock" aria-live="off">
           {hour}:00
         </p>
 
-        <NightMap before={before} after={after} />
+        <NightMap
+          before={before}
+          after={after}
+          highlightLoc={tacticActive && tactic ? tactic.locationId : null}
+          cue={cue}
+        />
+
+        {tacticActive && tactic && (
+          <section className="ns-tactic-card" aria-label={tactic.title}>
+            <div className="ns-tactic-head">
+              <span className="mono ns-tactic-sub">{tactic.subtitle}</span>
+              <h3>{tactic.title}</h3>
+              <p>{tactic.description}</p>
+            </div>
+            <div className="ns-tactic-choices">
+              {tactic.choices.map((ch) => {
+                const afford = canAffordTacticChoice(after, ch);
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className={`ns-tactic-btn ${!afford.ok ? 'disabled' : ''}`}
+                    disabled={!afford.ok}
+                    onClick={() => handleChoose(ch)}
+                    title={afford.ok ? ch.detail : afford.reason}
+                  >
+                    <span className="ns-tactic-btn-top">
+                      <strong>{ch.label}</strong>
+                      {ch.costLabel && (
+                        <span className={`ns-tactic-cost mono ${!afford.ok ? 'bad-text' : ''}`}>
+                          {ch.costLabel}
+                        </span>
+                      )}
+                    </span>
+                    <span className="ns-tactic-btn-detail">{afford.ok ? ch.detail : afford.reason}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {tacticFeedback && !tacticActive && (
+          <p className="ns-tactic-feedback" role="status">
+            {tacticFeedback}
+          </p>
+        )}
 
         {scouts.length > 0 ? (
           <ul className="ns-lanes">
@@ -231,13 +390,36 @@ function NightScene({ before, after, onDone }: { before: GameState; after: GameS
                 {sleepers.map((c) => (
                   <span key={c.id} className="ns-sleeper">
                     <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                    <span className="ns-z" aria-hidden="true">z</span>
+                    <span className="ns-z" aria-hidden="true">
+                      z
+                    </span>
                   </span>
                 ))}
               </div>
             </div>
           )}
         </div>
+      </div>
+
+      <div className="ns-controls">
+        {!tacticActive && (
+          <>
+            <button type="button" className="ns-ctrl-btn" onClick={() => setPaused((p) => !p)}>
+              {paused ? '▶ Devam' : '❚❚ Duraklat'}
+            </button>
+            <button
+              type="button"
+              className="ns-ctrl-btn mono"
+              onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+              title="Gece akış hızını değiştir"
+            >
+              {speed}×
+            </button>
+          </>
+        )}
+        <button type="button" className="ns-ctrl-btn ns-ctrl-skip" onClick={handleSkip}>
+          {tactic && !tacticResolved && !tacticActive ? 'Kritik ana atla' : tacticActive ? 'Karar bekleniyor' : 'Atla'}
+        </button>
       </div>
     </div>
   );
@@ -326,15 +508,22 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
 export function NightSequence({
   before,
   after,
+  onResolveTactic,
   onClose,
   closing,
 }: {
   before: GameState;
   after: GameState;
+  onResolveTactic?: (event: NightTacticEvent, choiceId: string) => void;
   onClose: () => void;
   closing?: boolean;
 }) {
-  const [phase, setPhase] = useState<'night' | 'morning'>(() => (prefersReducedMotion() ? 'morning' : 'night'));
+  // Kritik taktik olayı gece başında bir kez belirlenir; müdahale sonrası yeniden tetiklenmez.
+  const [tactic] = useState<NightTacticEvent | null>(() => buildNightTactic(before, after));
+  const [tacticResolved, setTacticResolved] = useState(false);
+  const [phase, setPhase] = useState<'night' | 'morning'>(() =>
+    prefersReducedMotion() && !buildNightTactic(before, after) ? 'morning' : 'night',
+  );
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -345,6 +534,7 @@ export function NightSequence({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (phase === 'night' && tactic && !tacticResolved) return;
       setPhase((p) => {
         if (p === 'night') return 'morning';
         closeRef.current();
@@ -357,7 +547,13 @@ export function NightSequence({
       window.removeEventListener('keydown', onKey);
       document.body.classList.remove('no-scroll');
     };
-  }, []);
+  }, [phase, tactic, tacticResolved]);
+
+  const handlePickTactic = (choice: NightTacticChoice) => {
+    if (!tactic || tacticResolved) return;
+    setTacticResolved(true);
+    onResolveTactic?.(tactic, choice.id);
+  };
 
   return (
     <div
@@ -367,17 +563,20 @@ export function NightSequence({
       aria-label="Gece ve sabah raporu"
     >
       {phase === 'night' ? (
-        <NightScene before={before} after={after} onDone={() => setPhase('morning')} />
+        <NightScene
+          before={before}
+          after={after}
+          tactic={tactic}
+          tacticResolved={tacticResolved}
+          onPickTactic={handlePickTactic}
+          onDone={() => setPhase('morning')}
+          onSkipToMorning={() => setPhase('morning')}
+        />
       ) : (
         <div className="ns-dawn-in">
           <div className="ns-sunrise" aria-hidden="true" />
           <MorningReport before={before} after={after} onClose={onClose} />
         </div>
-      )}
-      {phase === 'night' && (
-        <button className="ns-skip" onClick={() => setPhase('morning')}>
-          Atla
-        </button>
       )}
     </div>
   );

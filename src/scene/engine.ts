@@ -84,6 +84,20 @@ export interface BattleSpec extends Anchor {
   intensity: number;
 }
 
+/** Damlayan su: arıtma, damıtma kazanı ve yağmur toplayıcı için. */
+export interface DripSpec extends Anchor {
+  /** Düşme mesafesi (görsel pikseli). */
+  fall: number;
+  /** Saniyede damla sayısı. */
+  rate: number;
+}
+
+/** Telsiz sinyal halkası. */
+export interface RadioWaveSpec extends Anchor {
+  radius: number;
+  color: Rgb;
+}
+
 export type Precipitation = 'rain' | 'snow' | 'none';
 
 export interface WeatherSpec {
@@ -132,6 +146,8 @@ export interface SceneSpec {
   cloudTone?: number;
   beams?: BeamSpec[];
   battles?: BattleSpec[];
+  drips?: DripSpec[];
+  radioWaves?: RadioWaveSpec[];
 }
 
 export type SceneLevel = 'full' | 'reduced';
@@ -237,6 +253,14 @@ export interface Tracer {
   life: number;
 }
 
+export interface WaterDrip {
+  x: number;
+  y0: number;
+  fall: number;
+  age: number;
+  life: number;
+}
+
 export interface LightState {
   dip: number;
   phase: [number, number, number];
@@ -299,6 +323,8 @@ export function resolveSpec(spec: SceneSpec, width?: number, height?: number): S
     embers: spec.embers.map(r),
     beams: spec.beams?.map(r),
     battles: spec.battles?.map(r),
+    drips: spec.drips?.map(r),
+    radioWaves: spec.radioWaves?.map(r),
   };
 }
 
@@ -325,6 +351,7 @@ export class SceneSim {
   flares: Flare[] = [];
   clouds: Cloud[] = [];
   tracers: Tracer[] = [];
+  waterDrips: WaterDrip[] = [];
   lightStates: LightState[] = [];
   /** Sarsıntıdan sonra lambaların sallanma genliği (0..1). */
   swing = 0;
@@ -334,6 +361,7 @@ export class SceneSim {
   private smokeAcc: number[] = [];
   private emberAcc: number[] = [];
   private battleAcc: number[] = [];
+  private dripAcc: number[] = [];
   private raw: SceneSpec;
   private viewport: { w: number; h: number } | null = null;
   private ashAcc = 0;
@@ -399,6 +427,7 @@ export class SceneSim {
     this.smokeAcc.length = spec.smoke.length;
     this.emberAcc.length = spec.embers.length;
     this.battleAcc.length = spec.battles?.length ?? 0;
+    this.dripAcc.length = spec.drips?.length ?? 0;
   }
 
   private resize<T>(arr: T[], n: number, make: () => T): void {
@@ -833,6 +862,24 @@ export class SceneSim {
       }
     }
     this.flares = this.flares.filter((f) => f.age < f.life);
+
+    // Damlayan su (arıtma ve damıtma)
+    (spec.drips ?? []).forEach((dr, i) => {
+      const acc = (this.dripAcc[i] ?? this.rng()) + dr.rate * dt * (full ? 1 : 0.55);
+      let n = Math.floor(acc);
+      this.dripAcc[i] = acc - n;
+      while (n-- > 0) {
+        this.waterDrips.push({
+          x: dr.x + this.rand(-5, 5),
+          y0: dr.y,
+          fall: dr.fall,
+          age: 0,
+          life: this.rand(0.65, 0.95),
+        });
+      }
+    });
+    for (const wd of this.waterDrips) wd.age += dt;
+    this.waterDrips = this.waterDrips.filter((wd) => wd.age < wd.life);
   }
 
   /** Lambanın sarsıntı sonrası yatay kayması (görsel pikseli). */
@@ -1084,6 +1131,48 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: SceneSim): void {
     ctx.globalAlpha = a;
     ctx.drawImage(glowSprite(c[0], c[1], c[2]), m.x - size / 2, m.y - size / 2, size, size);
   }
+
+  // Damlayan su damlaları ve yüzey halkaları
+  if (sim.waterDrips.length) {
+    ctx.globalCompositeOperation = 'source-over';
+    for (const wd of sim.waterDrips) {
+      const k = wd.age / wd.life;
+      if (k < 0.78) {
+        const p = k / 0.78;
+        const y = wd.y0 + wd.fall * p * p;
+        ctx.fillStyle = `rgba(176, 218, 245, ${(0.85 * (1 - p * 0.2)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(wd.x, y, 1.5, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const r = ((k - 0.78) / 0.22) * 9;
+        const a = (1 - (k - 0.78) / 0.22) * 0.65;
+        ctx.strokeStyle = `rgba(180, 224, 248, ${a.toFixed(2)})`;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(wd.x, wd.y0 + wd.fall, r, r * 0.38, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Telsiz sinyal halkaları
+  if (spec.radioWaves?.length) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const rw of spec.radioWaves) {
+      for (let k = 0; k < 2; k++) {
+        const phase = (t * 0.55 + k * 0.5) % 1;
+        const r = 6 + phase * rw.radius;
+        const a = Math.sin(phase * Math.PI) * 0.36;
+        ctx.strokeStyle = `rgba(${rw.color[0]}, ${rw.color[1]}, ${rw.color[2]}, ${a.toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(rw.x, rw.y, r, -Math.PI * 0.85, -Math.PI * 0.15);
+        ctx.stroke();
+      }
+    }
+  }
+
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
 

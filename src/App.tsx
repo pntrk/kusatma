@@ -1,8 +1,19 @@
 import { MemoryLog } from './components/MemoryLog';
-import { ARCHETYPES, RECIPES_BY_ID, activeCharacters, applyAction, isWinter, type GameState, type ItemId } from '@kusatma/rules';
+import {
+  RECIPES_BY_ID,
+  STORY_CHAPTERS,
+  activeCharacters,
+  applyAction,
+  detectStoryChapter,
+  isWinter,
+  type ChapterId,
+  type GameState,
+  type ItemId,
+  type NightTacticEvent,
+} from '@kusatma/rules';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeAlerts, type Screen } from './alerts';
-import { ARCHETYPE_PORTRAITS, HUB_IMAGES, ITEM_IMAGES, STRUCTURE_IMAGES } from './art';
+import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, STRUCTURE_IMAGES } from './art';
 import { ShortcutHelp } from './components/ShortcutHelp';
 import { flyTo, useLatest, usePresence } from './fx';
 import { suggestPlan } from './plan';
@@ -14,6 +25,7 @@ import { MapTab } from './components/MapTab';
 import { RaidTab } from './components/RaidPanels';
 import { NightSequence } from './components/NightSequence';
 import { Prologue, prologueSeen } from './components/Prologue';
+import { ChapterCinema, EndingCinema } from './components/StoryCinema';
 import { ReportList } from './components/ReportList';
 import { ShelterTab } from './components/ShelterTab';
 import { StorageTab, type WorkshopView } from './components/StorageTab';
@@ -25,6 +37,27 @@ import { MOTION_LABELS, nextMotion, setMotion, useMotion } from './scene/motion'
 import { installAudioUnlock, installUiSounds, play } from './sound';
 import { pickMood, setMusicMood } from './music';
 import { SoundButton } from './components/SoundMenu';
+
+const CHAPTERS_STORAGE_KEY = 'kusatma/chapters-v1';
+
+function loadSeenChapters(seed: number): ChapterId[] {
+  try {
+    const raw = localStorage.getItem(CHAPTERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { seed?: number; ids?: ChapterId[] };
+    return parsed.seed === seed && Array.isArray(parsed.ids) ? parsed.ids : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSeenChapters(seed: number, ids: ChapterId[]): void {
+  try {
+    localStorage.setItem(CHAPTERS_STORAGE_KEY, JSON.stringify({ seed, ids }));
+  } catch {
+    /* depolama kapalı */
+  }
+}
 
 type CityView = 'map' | 'raids' | MarketView;
 
@@ -86,9 +119,29 @@ export function App() {
     setInventoryOpen(true);
   }, []);
   const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
+  const [seenChapters, setSeenChapters] = useState<ChapterId[]>(() => loadSeenChapters(state.seed));
+  const [activeChapter, setActiveChapter] = useState<ChapterId | null>(null);
+  const prevBridgeRef = useRef(state.bridgeRepaired);
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    setSeenChapters(loadSeenChapters(state.seed));
+    setActiveChapter(null);
+    prevBridgeRef.current = state.bridgeRepaired;
+  }, [state.seed]);
+
+  // Gündüz köprü onarılırsa dönüm noktası sinematiğini tetikle
+  useEffect(() => {
+    if (!prevBridgeRef.current && state.bridgeRepaired && !seenChapters.includes('bridgeRestored')) {
+      const next = [...seenChapters, 'bridgeRestored'] as ChapterId[];
+      setSeenChapters(next);
+      saveSeenChapters(state.seed, next);
+      setActiveChapter('bridgeRestored');
+    }
+    prevBridgeRef.current = state.bridgeRepaired;
+  }, [state.bridgeRepaired, state.seed, seenChapters]);
   useEffect(() => {
     if (error) play('error');
   }, [error]);
@@ -149,11 +202,11 @@ export function App() {
 
   const night = usePresence(!!nightRun, 380);
   const shownNight = useLatest(nightRun);
-  const dilemmaOpen = !nightRun && !!state.pendingDilemma;
+  const dilemmaOpen = !nightRun && !activeChapter && !!state.pendingDilemma;
   const dilemma = usePresence(dilemmaOpen, 260);
   const shownDilemma = useLatest(state.pendingDilemma);
   const journal = usePresence(journalOpen, 240);
-  const welcome = usePresence(!guide.welcomed && !state.gameOver && !prologueOpen, 300);
+  const welcome = usePresence(!guide.welcomed && !state.gameOver && !prologueOpen && !activeChapter, 300);
 
   const active = activeCharacters(state);
   const winter = isWinter(state);
@@ -171,11 +224,16 @@ export function App() {
 
   const currentView: GuideView | null =
     screen === 'city' ? (cityView as GuideView) : screen === 'workshop' ? (workshopView as GuideView) : null;
-  // Tema müziği: açılış, önsöz, gece ve oyun sonunda çalar; gün içinde susar
-  const mood = pickMood({ prologue: prologueOpen, welcome: welcome.mounted, night: !!nightRun, gameOver: !!state.gameOver });
+  // Tema müziği: açılış, önsöz, bölüm sinematiği, gece ve oyun sonunda çalar; gün içinde susar
+  const mood = pickMood({
+    prologue: prologueOpen || !!activeChapter,
+    welcome: welcome.mounted,
+    night: !!nightRun,
+    gameOver: !!state.gameOver,
+  });
   useEffect(() => setMusicMood(mood), [mood]);
-  const modalOpen = !!nightRun || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed || prologueOpen;
-  const guideActive = !guide.hidden && guide.welcomed && !state.gameOver;
+  const modalOpen = !!nightRun || !!activeChapter || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed || prologueOpen;
+  const guideActive = !guide.hidden && guide.welcomed && !state.gameOver && !activeChapter;
 
   const showGuideStep = (step: GuideStep) => {
     setScreen(step.screen);
@@ -189,7 +247,31 @@ export function App() {
     go('shelter');
   };
 
+  const onResolveNightTactic = (event: NightTacticEvent, choiceId: string) => {
+    dispatch({ type: 'resolveNightTactic', event, choiceId });
+    setNightRun((cur) => {
+      if (!cur) return cur;
+      const res = applyAction(cur.after, { type: 'resolveNightTactic', event, choiceId });
+      return res.ok ? { ...cur, after: res.state } : cur;
+    });
+  };
+
+  const onCloseNight = () => {
+    const run = nightRun;
+    setNightRun(null);
+    if (run) {
+      const ch = detectStoryChapter(run.before, state, seenChapters);
+      if (ch) {
+        const next = [...seenChapters, ch];
+        setSeenChapters(next);
+        saveSeenChapters(state.seed, next);
+        setActiveChapter(ch);
+      }
+    }
+  };
+
   const onRestart = () => {
+    setActiveChapter(null);
     restart();
     go('shelter');
   };
@@ -418,6 +500,26 @@ export function App() {
               ✕
             </button>
             <h2 className="drawer-title">Günlük</h2>
+            {seenChapters.length > 0 && (
+              <>
+                <h3 className="journal-sub">Hikâye bölümleri</h3>
+                <div className="journal-chapters">
+                  {seenChapters.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="small"
+                      onClick={() => {
+                        setJournalOpen(false);
+                        setActiveChapter(id);
+                      }}
+                    >
+                      ▶ {STORY_CHAPTERS[id].title}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <h3 className="journal-sub">Kararlar ve izleri</h3>
             <MemoryLog memories={state.memories ?? []} />
             <h3 className="journal-sub">Gece raporları</h3>
@@ -441,6 +543,7 @@ export function App() {
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
       {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
+      {activeChapter && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
       {welcome.mounted && <WelcomeModal onStart={guide.welcome} closing={welcome.closing} />}
 
       {night.mounted && shownNight && (
@@ -448,7 +551,8 @@ export function App() {
           before={shownNight.before}
           after={shownNight.after}
           closing={night.closing}
-          onClose={() => setNightRun(null)}
+          onResolveTactic={onResolveNightTactic}
+          onClose={onCloseNight}
         />
       )}
 
@@ -462,70 +566,8 @@ export function App() {
 
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
 
-      {!nightRun && state.gameOver && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal">
-            <img
-              className="gameover-banner"
-              src={state.gameOver.reason === 'ceasefire' ? HUB_IMAGES.shelter : HUB_IMAGES.shelterWinter}
-              alt=""
-            />
-            <div className="gameover-eyebrow mono">
-              {state.gameOver.reason === 'ceasefire' ? `${state.seasonLength}. GÜN` : `${state.day}. GÜN`}
-            </div>
-            <h2>{state.gameOver.reason === 'ceasefire' ? 'Ateşkes İlan Edildi' : 'Sığınak Sessizliğe Büründü'}</h2>
-            <p>
-              {state.gameOver.reason === 'ceasefire'
-                ? `${state.seasonLength} günlük kuşatmanın ardından uluslararası gözlemciler şehre girdi. Sığınakta ${active.length} kişi hayatta kaldı.`
-                : 'Sığınakta kimse hayatta kalamadı. Kuşatma bir bodrumu daha yuttu.'}
-            </p>
-            <div className="score-grid">
-              <div>
-                <span className="muted small">Hayatta kalan</span>
-                <strong>{active.length}</strong>
-              </div>
-              <div>
-                <span className="muted small">Yardım edilen</span>
-                <strong>{state.helped}</strong>
-              </div>
-              <div>
-                <span className="muted small">Vicdan kaydı</span>
-                <strong className={state.moralRecord >= 0 ? 'good-text' : 'bad-text'}>
-                  {state.moralRecord >= 0 ? `+${state.moralRecord}` : state.moralRecord}
-                </strong>
-              </div>
-              <div>
-                <span className="muted small">Sezon puanı</span>
-                <strong>{state.gameOver.score}</strong>
-              </div>
-            </div>
-
-            {state.characters.length > 0 && (
-              <div className="gameover-roster">
-                {state.characters.map((c) => (
-                  <div key={c.id} className={`gameover-person ${c.status}`}>
-                    <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                    <div>
-                      <strong>{c.name}</strong>
-                      <span className="small muted">
-                        {ARCHETYPES[c.archetype].name} ·{' '}
-                        {c.status === 'active'
-                          ? 'Hayatta kaldı'
-                          : c.status === 'dead'
-                            ? `${c.endedDay}. gün öldü`
-                            : `${c.endedDay}. gün terk etti`}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <button className="primary" onClick={onRestart}>
-              Yeni Sezon Başlat
-            </button>
-          </div>
-        </div>
+      {!nightRun && !activeChapter && state.gameOver && (
+        <EndingCinema state={state} onRestart={onRestart} />
       )}
 
       <footer className="footer muted small">

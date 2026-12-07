@@ -12,3 +12,5 @@ export * from './upgrades';
 export * from './raid';
 export * from './rivals';
 export * from './loot';
+export * from './nightTactics';
+export * from './narrative';

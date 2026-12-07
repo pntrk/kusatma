@@ -1,7 +1,7 @@
 // Sığınak kesitinin canlı katmanı: oyun durumundan sahne tarifine.
 // Konumlar public/art/scenes/shelterCutaway.jpg (1280x714) üzerindeki piksellerdir.
-import { HOME_DISTRICT, count, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
-import type { LightSpec, Rect, SceneSpec, SmokeSpec } from './engine';
+import { HOME_DISTRICT, activeCharacters, count, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
+import type { BeamSpec, DripSpec, EmberSpec, LightSpec, RadioWaveSpec, Rect, SceneSpec, SmokeSpec } from './engine';
 
 export const SHELTER_ART = { width: 1280, height: 714 } as const;
 
@@ -39,6 +39,12 @@ export interface ShelterSceneInput {
   shellingNear: boolean;
   /** -1..1 */
   wind: number;
+  /** Çalışan makineler (isteğe bağlı, geriye dönük uyumlu) */
+  waterActive?: boolean;
+  distillerActive?: boolean;
+  radioActive?: boolean;
+  floodlightActive?: boolean;
+  craftingActive?: boolean;
 }
 
 /** Cephenin sığınağa uzaklığına ve kuşatmanın ilerleyişine göre bombardıman yoğunluğu. */
@@ -62,17 +68,24 @@ export function windOn(day: number): number {
 
 export function shelterInput(state: GameState, night: boolean): ShelterSceneInput {
   const s = shellingFromState(state);
+  const blackout = state.powerStorage <= 0;
+  const active = activeCharacters(state);
   return {
     weather: weatherOn(state, state.day),
     winter: isWinter(state),
     heaterLit: roomClimate(state).burn > 0,
     stoveBuilt: (state.structures.stove ?? 0) > 0,
     generatorRunning: (state.structures.generator ?? 0) > 0 && count(state.inventory, 'fuel') > 0,
-    blackout: state.powerStorage <= 0,
+    blackout,
     night,
     shelling: s.intensity,
     shellingNear: s.near,
     wind: windOn(state.day),
+    waterActive: (state.structures.waterFilter ?? 0) > 0 || (state.structures.rainCollector ?? 0) > 0,
+    distillerActive: (state.structures.distiller ?? 0) > 0,
+    radioActive: (state.structures.radio ?? 0) > 0 && !blackout,
+    floodlightActive: (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5,
+    craftingActive: active.some((c) => c.orders.day.kind === 'craft') && state.craftQueue.length > 0,
   };
 }
 
@@ -163,6 +176,72 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
     });
   }
 
+  if (input.distillerActive) {
+    smoke.push({
+      x: 960,
+      y: 560,
+      rate: 1.5,
+      size: 12,
+      rise: 16,
+      drift: 4,
+      life: 3.2,
+      tone: 196,
+      alpha: 0.24,
+    });
+  }
+
+  const embers: EmberSpec[] = fireLit
+    ? [
+        {
+          x: 546,
+          y: 508,
+          rate: input.heaterLit ? 2.2 : 1,
+          spread: 9,
+          rise: 26,
+          life: 1.1,
+        },
+      ]
+    : [];
+
+  if (input.craftingActive) {
+    embers.push({
+      x: 398,
+      y: 410,
+      rate: 2.8,
+      spread: 14,
+      rise: 22,
+      life: 0.65,
+    });
+  }
+
+  const drips: DripSpec[] = [];
+  if (input.waterActive) {
+    drips.push({ x: 962, y: 455, fall: 54, rate: 1.4 });
+  }
+  if (input.distillerActive) {
+    drips.push({ x: 956, y: 585, fall: 42, rate: 1.8 });
+  }
+
+  const radioWaves: RadioWaveSpec[] = input.radioActive
+    ? [{ x: 936, y: 318, radius: 52, color: [130, 212, 168] }]
+    : [];
+
+  const beams: BeamSpec[] = input.floodlightActive
+    ? [
+        {
+          x: 108,
+          y: 268,
+          length: 230,
+          spread: 0.34,
+          angle: 0.62,
+          sweep: 0.26,
+          speed: 0.55,
+          color: [255, 228, 178],
+          alpha: input.night ? 0.36 : 0.18,
+        },
+      ]
+    : [];
+
   const precip =
     input.weather === 'rain'
       ? ({ kind: 'rain', intensity: 0.85 } as const)
@@ -177,18 +256,10 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
     ash: input.weather === 'rain' || input.weather === 'snow' ? 0.25 : 0.7,
     lights,
     smoke,
-    embers: fireLit
-      ? [
-          {
-            x: 546,
-            y: 508,
-            rate: input.heaterLit ? 2.2 : 1,
-            spread: 9,
-            rise: 26,
-            life: 1.1,
-          },
-        ]
-      : [],
+    embers,
+    drips,
+    radioWaves,
+    beams,
     dust: [
       { rect: { x0: 205, y0: 385, x1: 300, y1: 540 }, count: 9 },
       { rect: { x0: 420, y0: 385, x1: 530, y1: 540 }, count: 10 },

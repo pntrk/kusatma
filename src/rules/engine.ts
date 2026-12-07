@@ -11,6 +11,7 @@ import { rivalRaidBlocker } from './raid';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
 import { rivalPenalties } from './factionWar';
 import { canSupportAt } from './nightMissions';
+import { applyNightTacticChoice } from './nightTactics';
 import { nextUpgrade, upgradeBlocker } from './upgrades';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
@@ -883,6 +884,10 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           reports: updatedReports,
         },
       };
+    }
+
+    case 'resolveNightTactic': {
+      return applyNightTacticChoice(state, action.event, action.choiceId);
     }
   }
 }

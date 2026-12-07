@@ -606,6 +606,8 @@ export interface GameState {
   memories: Memory[];
   /** Görülmüş ikilem şablonları (tekrar etmesin diye). */
   seenDilemmas: string[];
+  /** Uygulanmış gece taktik müdahaleleri (aynı müdahale iki kez işlenmesin diye). */
+  resolvedTactics?: string[];
   cityEvents: CityEvent[];
   factions: Record<FactionId, FactionStanding>;
   /** Süren ve hazırlanan fraksiyon saldırıları. */
@@ -662,7 +664,8 @@ export type GameAction =
   /** Kapı önündeki karı sobada eritir; boil ise kaynatıp temiz su yapar. */
   | { type: 'meltSnow'; boil: boolean }
   | { type: 'acceptNewcomer' }
-  | { type: 'rejectNewcomer' };
+  | { type: 'rejectNewcomer' }
+  | { type: 'resolveNightTactic'; event: import('./nightTactics').NightTacticEvent; choiceId: string };
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: string };
 

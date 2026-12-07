@@ -10,16 +10,25 @@ import {
   craftBlocker,
   dailyPowerBalance,
   isWinter,
+  pickPairDialogue,
+  pickShelterBubble,
   type Character,
   type GameState,
   type StructureId,
 } from '@kusatma/rules';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatest } from '../fx';
 import { ScenePan } from './ScenePan';
 import { SceneCanvas } from '../scene/SceneCanvas';
+import { useMotion } from '../scene/motion';
 import { shelterInput, shelterSceneSpec } from '../scene/shelterScene';
 import { Drawer } from './Drawer';
+import {
+  QuickActionRing,
+  SurvivorActorFigure,
+  resolveActorGait,
+  resolveActorPose,
+} from './LivingActors';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
 import {
@@ -116,35 +125,143 @@ const NIGHT_TASK_LABELS: Record<Character['orders']['night']['kind'], string> = 
   raidPlayer: 'Baskında',
 };
 
-const ACTIVITY_ICONS: Record<string, string> = {
-  guard: '🛡',
-  scavenge: '🎒',
-  craft: '🔨',
-  treat: '✚',
-  garden: '🌱',
-  radio: '📻',
-  rest: '💤',
-};
-
 function getCharacter2DPosition(c: Character, index: number, totalInGroup: number): { xPct: number; yPct: number } {
   const spread = (index - (totalInGroup - 1) / 2) * 5.2;
   if (c.orders.night.kind === 'guard') {
-    return { xPct: 16 + index * 4.5, yPct: 88 };
+    return { xPct: 16 + index * 4.5, yPct: 85 };
   }
   const task = c.orders.day.kind;
   if (task === 'craft') {
-    return { xPct: 35 + spread, yPct: 88 };
+    return { xPct: 33 + spread, yPct: 85 };
   }
   if (task === 'treat') {
-    return { xPct: 58 + spread, yPct: 88 };
+    return { xPct: 58 + spread, yPct: 85 };
   }
   if (task === 'garden') {
-    return { xPct: 86 + spread * 0.7, yPct: 88 };
+    return { xPct: 86 + spread * 0.7, yPct: 85 };
   }
   if (task === 'radio') {
-    return { xPct: 73 + spread * 0.6, yPct: 56 };
+    return { xPct: 73 + spread * 0.6, yPct: 54 };
   }
-  return { xPct: 49 + spread, yPct: 88 };
+  return { xPct: 49 + spread, yPct: 85 };
+}
+
+/** Karakterin görevine göre sığınak odaları arasında gezindiği yürüyüş noktaları */
+function getCharacterWaypoints(
+  c: Character,
+  index: number,
+  totalInGroup: number,
+): ReadonlyArray<{ xPct: number; yPct: number; working: boolean }> {
+  const base = getCharacter2DPosition(c, index, totalInGroup);
+  if (c.orders.night.kind === 'guard') {
+    return [
+      { xPct: 14, yPct: 85, working: true },
+      { xPct: 23, yPct: 85, working: false },
+      { xPct: 11, yPct: 84, working: true },
+      { xPct: 19, yPct: 85, working: false },
+    ];
+  }
+  const task = c.orders.day.kind;
+  if (task === 'craft') {
+    return [
+      { xPct: 31, yPct: 85, working: true },
+      { xPct: 38, yPct: 85, working: false },
+      { xPct: 31, yPct: 85, working: true },
+      { xPct: 25, yPct: 85, working: false },
+    ];
+  }
+  if (task === 'garden') {
+    return [
+      { xPct: 87, yPct: 85, working: true },
+      { xPct: 77, yPct: 85, working: false },
+      { xPct: 89, yPct: 84, working: true },
+      { xPct: 82, yPct: 85, working: false },
+    ];
+  }
+  if (task === 'radio') {
+    return [
+      { xPct: 73, yPct: 54, working: true },
+      { xPct: 68, yPct: 55, working: false },
+      { xPct: 74, yPct: 54, working: true },
+      { xPct: 70, yPct: 54, working: true },
+    ];
+  }
+  if (task === 'treat') {
+    return [
+      { xPct: 59, yPct: 85, working: true },
+      { xPct: 64, yPct: 84, working: false },
+      { xPct: 55, yPct: 85, working: true },
+      { xPct: 50, yPct: 85, working: false },
+    ];
+  }
+  return [
+    { xPct: Math.max(38, base.xPct - 7), yPct: 85, working: true },
+    { xPct: Math.min(66, base.xPct + 8), yPct: 85, working: false },
+    { xPct: 52, yPct: 85, working: true },
+    { xPct: Math.max(41, Math.min(63, base.xPct)), yPct: 84, working: false },
+  ];
+}
+
+/** Çalışan yapı ve ev aletleri için hafif SVG hareketli mekanik katman */
+function MachineAnimOverlay({
+  id,
+  active,
+  day,
+}: {
+  id: StructureId;
+  active: boolean;
+  day: number;
+}) {
+  if (!active) return null;
+  if (id === 'dynamo' || id === 'generator' || id === 'airPurifier') {
+    return (
+      <span className={`machine-fx machine-gear ${id === 'airPurifier' ? 'slow' : ''}`} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16">
+          <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" strokeWidth="2.2" />
+          <path
+            d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </svg>
+      </span>
+    );
+  }
+  if (id === 'waterFilter' || id === 'distiller' || id === 'rainCollector') {
+    return (
+      <span className="machine-fx machine-drip" aria-hidden="true">
+        <svg viewBox="0 0 18 22" width="13" height="16">
+          <path d="M9 2 C9 2 14 9 14 13 A5 5 0 0 1 4 13 C4 9 9 2 9 2 Z" fill="currentColor" />
+        </svg>
+      </span>
+    );
+  }
+  if (id === 'garden') {
+    const stage = Math.min(3, 1 + Math.floor((day % 6) / 2));
+    return (
+      <span className={`machine-fx machine-sprout stage-${stage}`} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16">
+          <path d="M12 20V10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          <path d="M12 14 C8 13 6 10 7 7 C10 7 12 9 12 14 Z" fill="currentColor" />
+          <path d="M12 12 C16 11 18 8 17 5 C14 5 12 7 12 12 Z" fill="currentColor" />
+        </svg>
+      </span>
+    );
+  }
+  if (id === 'radio') {
+    return (
+      <span className="machine-fx machine-radio" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+    );
+  }
+  if (id === 'floodlight') {
+    return <span className="machine-fx machine-beacon" aria-hidden="true" />;
+  }
+  return null;
 }
 
 export function Shelter3DScene({
@@ -170,8 +287,33 @@ export function Shelter3DScene({
   const [inspectedStructure, setInspectedStructure] = useState<StructureId | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [pingKey, setPingKey] = useState(0);
+  const [lifeStep, setLifeStep] = useState(0);
+  const [isWalkingPhase, setIsWalkingPhase] = useState(false);
+  const [quickRingCharId, setQuickRingCharId] = useState<string | null>(null);
+  const motion = useMotion();
   const closeSlot = useCallback(() => setInspectedStructure(null), []);
   const shownSlot = useLatest(inspectedStructure);
+
+  // Sığınak içi otonom yürüyüş, çalışma ve karşılıklı sohbet döngüsü
+  useEffect(() => {
+    if (motion === 'off') {
+      setIsWalkingPhase(false);
+      return;
+    }
+    const stepMs = motion === 'reduced' ? 6600 : 4400;
+    const walkMs = motion === 'reduced' ? 1800 : 2500;
+    let walkTimer = 0;
+    const id = window.setInterval(() => {
+      setLifeStep((s) => s + 1);
+      setIsWalkingPhase(true);
+      window.clearTimeout(walkTimer);
+      walkTimer = window.setTimeout(() => setIsWalkingPhase(false), walkMs);
+    }, stepMs);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(walkTimer);
+    };
+  }, [motion]);
 
   const winter = isWinter(state);
   const active = activeCharacters(state);
@@ -183,6 +325,59 @@ export function Shelter3DScene({
   const builtCount = (Object.keys(STRUCTURES) as StructureId[]).filter((k) => (state.structures[k] ?? 0) > 0).length;
 
   const selectedChar = active.find((c) => c.id === selectedCharId) ?? active[0] ?? null;
+
+  // Her karakterin anlık hedef koordinatını hesapla; iki karakter yan yana gelirse karşılıklı sohbet başlat
+  const actorPlacements = useMemo(() => {
+    const raw = active.map((c, idx) => {
+      const wps = getCharacterWaypoints(c, idx, active.length);
+      const wpIndex = motion === 'off' ? 0 : (lifeStep + idx) % wps.length;
+      const prevWp = wps[(wpIndex + wps.length - 1) % wps.length]!;
+      const curWp = wps[wpIndex]!;
+      return {
+        c,
+        idx,
+        xPct: curWp.xPct,
+        yPct: curWp.yPct,
+        prevXPct: prevWp.xPct,
+        working: curWp.working,
+      };
+    });
+
+    // Aynı yükseklikte birbirine yakın (<= 14% yatay mesafe) iki karakter varsa yüz yüze sohbet etsinler
+    let chatPair: { aId: string; bId: string; lineA: string; lineB: string } | null = null;
+    if (motion !== 'off' && raw.length >= 2 && lifeStep % 2 === 1) {
+      for (let i = 0; i < raw.length; i++) {
+        for (let j = i + 1; j < raw.length; j++) {
+          const pA = raw[i]!;
+          const pB = raw[j]!;
+          if (Math.abs(pA.yPct - pB.yPct) <= 6 && Math.abs(pA.xPct - pB.xPct) <= 16) {
+            const leftP = pA.xPct <= pB.xPct ? pA : pB;
+            const rightP = pA.xPct <= pB.xPct ? pB : pA;
+            const center = (leftP.xPct + rightP.xPct) / 2;
+            leftP.xPct = Math.max(10, center - 4.2);
+            rightP.xPct = Math.min(90, center + 4.2);
+            const dlg = pickPairDialogue(leftP.c, rightP.c, state, lifeStep);
+            chatPair = {
+              aId: leftP.c.id,
+              bId: rightP.c.id,
+              lineA: dlg.lineA,
+              lineB: dlg.lineB,
+            };
+            break;
+          }
+        }
+        if (chatPair) break;
+      }
+    }
+
+    const soloSpeakerId =
+      !chatPair && active.length > 0 && motion !== 'off'
+        ? active[lifeStep % active.length]!.id
+        : null;
+
+    return { list: raw, chatPair, soloSpeakerId };
+  }, [active, lifeStep, motion, state]);
+
   const artRef = useRef<HTMLDivElement | null>(null);
   const sceneKey = JSON.stringify(shelterInput(state, nightPreview || powerBlackout));
   const sceneSpec = useMemo(() => shelterSceneSpec(JSON.parse(sceneKey)), [sceneKey]);
@@ -196,6 +391,7 @@ export function Shelter3DScene({
   return (
     <div
       className={`scene2d-shell ${winter ? 'winter' : ''} ${nightPreview ? 'night-mode' : ''} ${powerBlackout ? 'power-blackout' : ''}`}
+      onClick={() => setQuickRingCharId(null)}
     >
       {/* Top Status Bar */}
       <div className="scene3d-top-hud">
@@ -318,7 +514,9 @@ export function Shelter3DScene({
                 type="button"
                 className={`shelter-2d-hotspot ${isBuilt ? 'built' : 'unbuilt'} ${def.isAppliance ? 'appliance-node' : ''} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''}`}
                 style={{ left: `${spot.xPct}%`, top: `${spot.yPct}%` }}
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setQuickRingCharId(null);
                   setInspectedStructure((cur) => (cur === spot.id ? null : spot.id));
                   setPingKey((k) => k + 1);
                   setDockCollapsed(false);
@@ -329,6 +527,24 @@ export function Shelter3DScene({
                 {isSelected && <span key={pingKey} className="hotspot-ping" aria-hidden="true" />}
                 <div className="hotspot-art-frame">
                   <img src={STRUCTURE_IMAGES[spot.id]} alt={def.name} draggable={false} />
+                  {motion !== 'off' && (
+                    <MachineAnimOverlay
+                      id={spot.id}
+                      active={
+                        isBuilt &&
+                        (spot.id === 'waterFilter' ||
+                          spot.id === 'distiller' ||
+                          spot.id === 'rainCollector' ||
+                          spot.id === 'dynamo' ||
+                          (spot.id === 'generator' && count(state.inventory, 'fuel') > 0) ||
+                          (spot.id === 'garden' && !powerBlackout) ||
+                          (spot.id === 'radio' && !powerBlackout) ||
+                          (spot.id === 'airPurifier' && !powerBlackout) ||
+                          (spot.id === 'floodlight' && floodlightActive))
+                      }
+                      day={state.day}
+                    />
+                  )}
                   {queuedJob && (
                     <span className="hotspot-queued-tag" style={{ ['--pct' as string]: `${queuedPct}%` }}>
                       ⚒ %{queuedPct}
@@ -347,10 +563,31 @@ export function Shelter3DScene({
             );
           })}
 
-          {/* Active Survivors Positioned in Their Assigned Cutaway Rooms */}
-          {active.map((c, idx) => {
-            const pos = getCharacter2DPosition(c, idx, active.length);
+          {/* Eklemli Tam Boy 2D Karakter Figürleri: Yürüyüş, Çalışma Pozları, Karşılıklı Sohbet ve Hızlı Emir Halkası */}
+          {actorPlacements.list.map(({ c, xPct, yPct, prevXPct, working }) => {
+            const chatPair = actorPlacements.chatPair;
+            const isChatA = chatPair?.aId === c.id;
+            const isChatB = chatPair?.bId === c.id;
+            const isChatting = isChatA || isChatB;
+            const facingLeft = isChatA ? false : isChatB ? true : xPct < prevXPct;
+            const isWalkingNow = isWalkingPhase && !isChatting && !working;
+            const gait = resolveActorGait(c);
+            const pose = resolveActorPose(c, isWalkingNow, isChatting);
             const isSel = c.id === selectedCharId && !inspectedStructure;
+            const ringOpen = quickRingCharId === c.id;
+
+            let bubbleText: string | null = null;
+            let bubbleRole: 'ask' | 'reply' | 'solo' = 'solo';
+            if (isChatA && chatPair) {
+              bubbleText = chatPair.lineA;
+              bubbleRole = 'ask';
+            } else if (isChatB && chatPair) {
+              bubbleText = chatPair.lineB;
+              bubbleRole = 'reply';
+            } else if (actorPlacements.soloSpeakerId === c.id) {
+              bubbleText = pickShelterBubble(c, state, lifeStep);
+            }
+
             const hpColor = c.health >= 65 ? '#7ea16b' : c.health >= 35 ? '#cda349' : '#c4514b';
             const slotInfo = backpackSlotBreakdown(c, state);
             const pwrInfo = characterPowerBreakdown(
@@ -359,48 +596,68 @@ export function Shelter3DScene({
               count(state.inventory, 'ammo') > 0,
               state,
             );
-            const activity =
-              c.orders.night.kind === 'guard'
-                ? 'guard'
-                : c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer'
-                  ? 'scavenge'
-                  : c.orders.day.kind;
+            const firstName = c.name.replace(/^Dr\. /, '').split(' ')[0]!;
             const taskBadge =
               c.orders.night.kind === 'guard'
-                ? 'Nöbetçi'
+                ? 'Nöbet'
                 : c.orders.night.kind === 'raidPlayer'
-                  ? 'Gece Baskını'
+                  ? 'Baskın'
                   : c.orders.night.kind === 'scavenge'
-                  ? 'Gece Keşif'
-                  : DAY_TASK_LABELS[c.orders.day.kind];
+                    ? 'Keşif'
+                    : DAY_TASK_LABELS[c.orders.day.kind];
 
             return (
-              <button
+              <div
                 key={c.id}
-                type="button"
-                className={`shelter-2d-char-token act-${activity} ${isSel ? 'selected' : ''}`}
-                style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-                onClick={() => {
-                  setInspectedStructure(null);
-                  onSelectChar(c.id);
-                  setDockCollapsed(false);
-                }}
-                title={`${c.name} (${ARCHETYPES[c.archetype].name}) · Güç ${pwrInfo.equippedPower10} · Çanta ${slotInfo.totalSlots} Slot`}
+                className={`shelter-2d-actor-wrap ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''} ${motion !== 'off' ? 'is-alive' : ''}`}
+                style={{ left: `${xPct}%`, top: `${yPct}%` }}
               >
-                <div className="char-token-portrait">
-                  <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} draggable={false} />
-                  <span className="char-token-hp" style={{ width: `${Math.max(12, c.health)}%`, background: hpColor }} />
-                </div>
-                <span className="char-token-act" aria-hidden="true">
-                  {ACTIVITY_ICONS[activity] ?? ''}
-                </span>
-                <div className="char-token-meta">
-                  <strong>{c.name}</strong>
-                  <span>
-                    {taskBadge} · {slotInfo.totalSlots} Slot
+                {bubbleText && (
+                  <span
+                    className={`char-speech-bubble role-${bubbleRole}`}
+                    role="status"
+                    aria-live="off"
+                  >
+                    {bubbleText}
                   </span>
-                </div>
-              </button>
+                )}
+
+                <button
+                  type="button"
+                  className={`shelter-2d-actor-btn ${facingLeft ? 'facing-left' : ''} gait-${gait} pose-${pose}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setInspectedStructure(null);
+                    onSelectChar(c.id);
+                    setQuickRingCharId((cur) => (cur === c.id ? null : c.id));
+                    setDockCollapsed(false);
+                  }}
+                  title={`${c.name} (${ARCHETYPES[c.archetype].name}) · Güç ${pwrInfo.equippedPower10} · Çanta ${slotInfo.totalSlots} Slot — Hızlı emir için tıkla`}
+                >
+                  <SurvivorActorFigure
+                    character={c}
+                    pose={pose}
+                    gait={gait}
+                    winter={winter}
+                  />
+                  <span className="actor-foot-hp" aria-hidden="true">
+                    <i style={{ width: `${Math.max(14, c.health)}%`, background: hpColor }} />
+                  </span>
+                  <span className="actor-foot-tag">
+                    <strong>{firstName}</strong>
+                    <em>{taskBadge}</em>
+                  </span>
+                </button>
+
+                {ringOpen && (
+                  <QuickActionRing
+                    character={c}
+                    state={state}
+                    dispatch={dispatch}
+                    onClose={() => setQuickRingCharId(null)}
+                  />
+                )}
+              </div>
             );
           })}
         </div>

@@ -731,3 +731,203 @@
     margin-bottom: 0.5rem;
   }
 }
+
+/* ---------- Hikâye Bölüm Sinematiği ve Günlük Tekrar İzleme ---------- */
+.ch-tactical-note {
+  margin-top: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  border-left: 3px solid var(--accent-2);
+  background: rgba(14, 12, 10, 0.78);
+  border-radius: 0 8px 8px 0;
+  text-shadow: none;
+  animation: pl-rise 0.9s calc(0.9s + var(--i) * 1.1s) ease both;
+}
+.ch-tactical-note .mono {
+  display: block;
+  font-size: 0.68rem;
+  letter-spacing: 0.2em;
+  color: var(--accent-2);
+  margin-bottom: 0.2rem;
+}
+.ch-tactical-note p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: #dfd4c2;
+}
+.journal-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+}
+
+/* ---------- Dallanan Oyun Sonu Sinematiği ---------- */
+.ending-backdrop {
+  z-index: 155;
+  padding: 1rem;
+  overflow-y: auto;
+  align-items: flex-start;
+}
+.modal.ending-modal {
+  max-width: 760px;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  margin: auto;
+  border: 1px solid rgba(235, 188, 134, 0.26);
+  background: #12100e;
+}
+.ending-stage {
+  position: relative;
+  height: clamp(240px, 38vh, 340px);
+  overflow: hidden;
+  background: #080706;
+}
+.ending-art-wrap {
+  position: absolute;
+  inset: 0;
+  animation: pl-kb-a 26s ease-out both;
+}
+.ending-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(0.82) contrast(1.06) brightness(0.78);
+}
+.ending-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse at 50% 35%, transparent 25%, rgba(8, 7, 6, 0.72) 100%),
+    linear-gradient(180deg, rgba(8, 7, 6, 0.2) 0%, rgba(12, 10, 9, 0.62) 55%, #12100e 100%);
+}
+.ending-headline {
+  position: absolute;
+  z-index: 3;
+  left: 1.5rem;
+  right: 1.5rem;
+  bottom: 1.1rem;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+}
+.ending-headline h2 {
+  margin: 0.2rem 0 0.25rem;
+  font-family: var(--serif);
+  font-size: clamp(1.65rem, 3.6vw, 2.3rem);
+  color: var(--text-bright);
+  line-height: 1.1;
+}
+.ending-subtitle {
+  margin: 0;
+  color: #dcd1be;
+  font-family: var(--serif);
+  font-size: 1.02rem;
+}
+.ending-body {
+  padding: 1.15rem 1.5rem 1.5rem;
+  display: grid;
+  gap: 1.15rem;
+}
+.ending-paragraphs {
+  display: grid;
+  gap: 0.65rem;
+}
+.ending-paragraphs p {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.04rem;
+  line-height: 1.6;
+  color: #e4dac8;
+}
+.ending-epilogues h3 {
+  margin: 0 0 0.6rem;
+  letter-spacing: 0.16em;
+}
+.ending-epilogue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.ending-epilogue-item {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+}
+.ending-epilogue-item img {
+  width: 50px;
+  height: 50px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid rgba(255, 224, 186, 0.2);
+}
+.ending-epilogue-item.dead img,
+.ending-epilogue-item.left img {
+  filter: grayscale(1) brightness(0.65);
+}
+.ending-ep-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.2rem;
+}
+.ending-ep-head strong {
+  color: var(--text-bright);
+}
+.ending-status {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--good);
+}
+.ending-status.dead {
+  color: var(--bad);
+}
+.ending-status.left {
+  color: var(--warn);
+}
+.ending-ep-line {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #cbc0ae;
+}
+.ending-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
+:root[data-motion='off'] .ending-art-wrap {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ending-art-wrap {
+    animation: none !important;
+  }
+}
+@media (max-width: 600px) {
+  .ending-backdrop {
+    padding: 0.5rem;
+  }
+  .ending-headline {
+    left: 1rem;
+    right: 1rem;
+  }
+  .ending-body {
+    padding: 1rem;
+  }
+  .ending-status {
+    margin-left: 0;
+  }
+}

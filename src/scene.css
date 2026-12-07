@@ -221,11 +221,684 @@
   }
 }
 
+/* ---------- Yaşayan sığınak: eklemli tam boy karakterler, karşılıklı diyalog ve hızlı emir halkası ---------- */
+.shelter-2d-actor-wrap {
+  position: absolute;
+  transform: translate(-50%, -88%);
+  z-index: 6;
+  pointer-events: auto;
+}
+.shelter-2d-actor-wrap.is-alive {
+  transition:
+    left 2.5s cubic-bezier(0.36, 0.08, 0.22, 1),
+    top 2.2s cubic-bezier(0.36, 0.08, 0.22, 1);
+}
+.shelter-2d-actor-wrap.selected,
+.shelter-2d-actor-wrap.ring-open {
+  z-index: 16;
+}
+
+.shelter-2d-actor-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  color: var(--text);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.85));
+}
+.shelter-2d-actor-btn:hover .actor-foot-tag,
+.shelter-2d-actor-wrap.selected .actor-foot-tag {
+  border-color: var(--accent-2);
+  background: rgba(24, 19, 15, 0.96);
+}
+.shelter-2d-actor-wrap.selected .actor-svg {
+  filter: drop-shadow(0 0 6px rgba(240, 162, 88, 0.75));
+}
+.shelter-2d-actor-btn.facing-left .actor-svg {
+  transform: scaleX(-1);
+}
+
+/* Eklemli uzuv dönüş merkezleri */
+.actor-leg-front,
+.actor-leg-back,
+.actor-arm-front,
+.actor-arm-back,
+.actor-body-root,
+.actor-head,
+.actor-prop-hammer,
+.actor-flashlight-cone {
+  transform-box: fill-box;
+}
+.actor-leg-front,
+.actor-leg-back {
+  transform-origin: 50% 8%;
+}
+.actor-arm-front,
+.actor-arm-back {
+  transform-origin: 25% 12%;
+}
+.actor-body-root {
+  transform-origin: 50% 85%;
+}
+
+/* 1. Yürüyüş döngüsü (pose-walk ve nöbet devriyesi) */
+.actor-svg.pose-walk .actor-leg-front,
+.actor-svg.pose-guard .actor-leg-front {
+  animation: actor-stride-a 0.55s ease-in-out infinite alternate;
+}
+.actor-svg.pose-walk .actor-leg-back,
+.actor-svg.pose-guard .actor-leg-back {
+  animation: actor-stride-b 0.55s ease-in-out infinite alternate;
+}
+.actor-svg.pose-walk .actor-arm-front {
+  animation: actor-stride-b 0.55s ease-in-out infinite alternate;
+}
+.actor-svg.pose-walk .actor-arm-back {
+  animation: actor-stride-a 0.55s ease-in-out infinite alternate;
+}
+.actor-svg.pose-walk .actor-body-root {
+  animation: actor-walk-bob 0.28s ease-in-out infinite alternate;
+}
+@keyframes actor-stride-a {
+  from {
+    transform: rotate(-18deg);
+  }
+  to {
+    transform: rotate(20deg);
+  }
+}
+@keyframes actor-stride-b {
+  from {
+    transform: rotate(20deg);
+  }
+  to {
+    transform: rotate(-18deg);
+  }
+}
+@keyframes actor-walk-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-2.4px);
+  }
+}
+
+/* 2. Yaralı topallama (gait-limp) ve yorgun kamburlaşma (gait-slouch) */
+.actor-svg.gait-limp .actor-body-root {
+  animation: actor-limp-tilt 1.1s ease-in-out infinite alternate;
+}
+.actor-svg.gait-limp.pose-walk .actor-leg-back {
+  animation: actor-limp-drag 0.85s ease-in-out infinite alternate;
+}
+@keyframes actor-limp-tilt {
+  from {
+    transform: rotate(-4deg) translateY(0);
+  }
+  to {
+    transform: rotate(6deg) translateY(2.5px);
+  }
+}
+@keyframes actor-limp-drag {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+.actor-svg.gait-slouch .actor-torso,
+.actor-svg.gait-slouch .actor-head {
+  transform: rotate(7deg) translate(2px, 2px);
+}
+
+/* 3. Göreve özel çalışma pozları */
+/* Atölyede çekiç sallama ve kıvılcım */
+.actor-svg.pose-craft .actor-arm-front {
+  animation: actor-hammer-swing 0.65s ease-in-out infinite alternate;
+}
+.actor-svg.pose-craft .actor-sparks {
+  animation: actor-spark-burst 0.65s ease-out infinite;
+}
+@keyframes actor-hammer-swing {
+  from {
+    transform: rotate(-22deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+@keyframes actor-spark-burst {
+  0%,
+  45% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, -4px) scale(0.8);
+  }
+}
+
+/* Bahçede sulama ve eğilme */
+.actor-svg.pose-garden .actor-arm-front {
+  animation: actor-tend-sway 1.4s ease-in-out infinite alternate;
+}
+.actor-water-drop {
+  animation: actor-drop-fall 1.1s ease-in infinite;
+}
+.actor-water-drop.d2 {
+  animation-delay: 0.45s;
+}
+@keyframes actor-tend-sway {
+  from {
+    transform: rotate(-8deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+@keyframes actor-drop-fall {
+  from {
+    opacity: 0.95;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+/* Nöbette fener taraması */
+.actor-flashlight-cone {
+  transform-origin: 0% 50%;
+  animation: actor-cone-sweep 2.6s ease-in-out infinite alternate;
+}
+@keyframes actor-cone-sweep {
+  from {
+    transform: rotate(-11deg);
+  }
+  to {
+    transform: rotate(11deg);
+  }
+}
+
+/* Karşılıklı sohbette el jesti ve nefes alma */
+.actor-svg.pose-chat .actor-arm-front {
+  animation: actor-chat-gesture 1.1s ease-in-out infinite alternate;
+}
+.actor-svg.pose-warm .actor-body-root,
+.actor-svg.pose-radio .actor-body-root,
+.actor-svg.pose-treat .actor-body-root {
+  animation: actor-idle-breathe 2.4s ease-in-out infinite alternate;
+}
+@keyframes actor-chat-gesture {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+@keyframes actor-idle-breathe {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1.6px);
+  }
+}
+
+/* Ayak altı kompakt sağlık barı ve isim etiketi */
+.actor-foot-hp {
+  display: block;
+  width: 38px;
+  height: 3.5px;
+  margin-top: -3px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.actor-foot-hp i {
+  display: block;
+  height: 100%;
+}
+.actor-foot-tag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(14, 12, 10, 0.85);
+  border: 1px solid rgba(255, 224, 184, 0.24);
+  font-size: 0.66rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.actor-foot-tag strong {
+  color: var(--text-bright);
+  font-weight: 600;
+}
+.actor-foot-tag em {
+  font-style: normal;
+  color: #cbbba4;
+  font-size: 0.62rem;
+}
+
+/* Konuşma balonları (tekli ve karşılıklı Soru → Cevap) */
+.char-speech-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  min-width: 125px;
+  max-width: 215px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(16, 14, 12, 0.95);
+  border: 1px solid rgba(226, 178, 122, 0.5);
+  color: #f0e6d6;
+  font-family: var(--serif);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+  z-index: 18;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.7);
+  animation: bubble-in 0.35s ease both;
+}
+.char-speech-bubble.role-reply {
+  border-color: rgba(142, 194, 228, 0.6);
+  animation-delay: 0.55s;
+}
+.char-speech-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: rgba(226, 178, 122, 0.55);
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* Tıklayınca açılan Hızlı Emir ve Etkileşim Halkası */
+.actor-quick-ring {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  width: 238px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(16, 14, 12, 0.97);
+  border: 1px solid rgba(235, 164, 96, 0.65);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.82);
+  display: grid;
+  gap: 7px;
+  z-index: 25;
+  animation: bubble-in 0.22s ease both;
+}
+.quick-ring-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.quick-ring-head strong {
+  color: var(--text-bright);
+  font-size: 0.82rem;
+}
+.quick-ring-head .mono {
+  color: var(--accent-2);
+  font-size: 0.68rem;
+}
+.quick-ring-close {
+  margin-left: auto;
+  padding: 2px 6px !important;
+  font-size: 0.72rem !important;
+  line-height: 1 !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+.quick-ring-row {
+  display: grid;
+  gap: 3px;
+}
+.quick-ring-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.quick-ring-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.quick-ring-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(255, 224, 184, 0.18) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: var(--text) !important;
+  font-size: 0.7rem !important;
+  cursor: pointer;
+}
+.quick-ring-btn em {
+  font-style: normal;
+}
+.quick-ring-btn.active {
+  border-color: var(--accent-2) !important;
+  background: rgba(214, 118, 71, 0.24) !important;
+  color: var(--text-bright) !important;
+}
+
+/* Çalışan makineler için mikro mekanik göstergeler */
+.machine-fx {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(12, 11, 10, 0.78);
+  border: 1px solid rgba(242, 198, 134, 0.35);
+  pointer-events: none;
+}
+.machine-gear {
+  color: #f0b36a;
+}
+.machine-gear svg {
+  animation: machine-spin 4.4s linear infinite;
+}
+.machine-gear.slow svg {
+  animation-duration: 7.5s;
+}
+@keyframes machine-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.machine-drip {
+  color: #7ec4ea;
+  border-color: rgba(126, 196, 234, 0.45);
+}
+.machine-drip svg {
+  animation: machine-drip-fall 1.7s ease-in infinite;
+}
+@keyframes machine-drip-fall {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-3px) scale(0.85);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+}
+.machine-sprout {
+  color: #8fd178;
+  border-color: rgba(143, 209, 120, 0.45);
+}
+.machine-sprout svg {
+  transform-origin: 50% 85%;
+  animation: machine-sway 3.2s ease-in-out infinite alternate;
+}
+.machine-sprout.stage-2 svg {
+  transform: scale(1.06);
+}
+.machine-sprout.stage-3 svg {
+  transform: scale(1.14);
+}
+@keyframes machine-sway {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+.machine-radio {
+  gap: 2px;
+  color: #f4b76b;
+  border-color: rgba(244, 183, 107, 0.45);
+}
+.machine-radio i {
+  display: block;
+  width: 2.5px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+  animation: machine-eq 0.9s ease-in-out infinite alternate;
+}
+.machine-radio i:nth-child(2) {
+  animation-delay: 0.22s;
+  height: 12px;
+}
+.machine-radio i:nth-child(3) {
+  animation-delay: 0.45s;
+  height: 8px;
+}
+@keyframes machine-eq {
+  from {
+    transform: scaleY(0.35);
+    opacity: 0.55;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.machine-beacon {
+  background: radial-gradient(circle, rgba(255, 240, 198, 0.95) 0%, rgba(255, 192, 92, 0.4) 60%, transparent 100%);
+  border-color: rgba(255, 226, 152, 0.7);
+  animation: machine-beacon-pulse 2s ease-in-out infinite alternate;
+}
+@keyframes machine-beacon-pulse {
+  from {
+    opacity: 0.6;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+/* ---------- Şehir haritası: sokak askerleri, siviller, kamyon konvoyları ve siper çatışmaları ---------- */
+.s-leg-a,
+.s-leg-b,
+.street-flashlight-beam,
+.sentry-searchlight,
+.skirmish-muzzle {
+  transform-box: fill-box;
+}
+.s-leg-a,
+.s-leg-b {
+  transform-origin: 50% 0%;
+  animation: street-step 0.48s ease-in-out infinite alternate;
+}
+.s-leg-b {
+  animation-direction: alternate-reverse;
+}
+@keyframes street-step {
+  from {
+    transform: rotate(-20deg);
+  }
+  to {
+    transform: rotate(20deg);
+  }
+}
+.street-flashlight-beam,
+.sentry-searchlight {
+  transform-origin: 0% 50%;
+  animation: street-beam-sweep 2.3s ease-in-out infinite alternate;
+}
+@keyframes street-beam-sweep {
+  from {
+    transform: rotate(-12deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+.street-scavenger.is-searching {
+  animation: street-rummage 1.9s ease-in-out infinite alternate;
+}
+@keyframes street-rummage {
+  from {
+    transform: translateY(0) rotate(-4deg);
+  }
+  to {
+    transform: translateY(1.5px) rotate(8deg);
+  }
+}
+.truck-smoke {
+  animation: truck-puff 1.2s ease-out infinite;
+}
+.truck-smoke.s2 {
+  animation-delay: 0.45s;
+}
+@keyframes truck-puff {
+  from {
+    opacity: 0.65;
+    transform: translateX(0) scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-8px) scale(1.5);
+  }
+}
+.skirmish-muzzle {
+  animation: muzzle-flash 0.42s steps(2) infinite;
+}
+.skirmish-muzzle.m-right {
+  animation-delay: 0.21s;
+}
+@keyframes muzzle-flash {
+  0% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 0.1;
+    transform: scale(0.6);
+  }
+}
+.skirmish-tracer {
+  stroke-dasharray: 5 9;
+  animation: tracer-fly 0.55s linear infinite;
+}
+.skirmish-tracer.t-b {
+  animation-delay: 0.26s;
+}
+@keyframes tracer-fly {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+.front-arrow.active {
+  animation: front-march 1.4s linear infinite;
+}
+@keyframes front-march {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -44;
+  }
+}
+.front-clash-ring {
+  fill: none;
+  stroke: #ff6b4a;
+  stroke-width: 2.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: front-clash 1.8s ease-out infinite;
+}
+@keyframes front-clash {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+.city-convoy-unit {
+  filter: drop-shadow(0 0 6px rgba(92, 168, 228, 0.55));
+}
+
+:root[data-motion='off'] .shelter-2d-actor-wrap.is-alive,
+:root[data-motion='off'] .actor-svg *,
+:root[data-motion='off'] .actor-svg,
+:root[data-motion='off'] .machine-fx *,
+:root[data-motion='off'] .machine-fx,
+:root[data-motion='off'] .front-arrow.active,
+:root[data-motion='off'] .front-clash-ring,
+:root[data-motion='off'] .street-patrol-squad *,
+:root[data-motion='off'] .street-scavenger *,
+:root[data-motion='off'] .street-skirmish * {
+  animation: none !important;
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ns-map-layer,
   .ns-dusk,
-  .ns-sunrise {
-    animation: none;
+  .ns-sunrise,
+  .actor-svg *,
+  .actor-svg,
+  .machine-fx *,
+  .machine-fx,
+  .front-arrow.active,
+  .front-clash-ring,
+  .street-patrol-squad *,
+  .street-scavenger *,
+  .street-skirmish * {
+    animation: none !important;
+  }
+  .shelter-2d-actor-wrap.is-alive {
+    transition: none !important;
   }
   .ns-dusk,
   .ns-sunrise {

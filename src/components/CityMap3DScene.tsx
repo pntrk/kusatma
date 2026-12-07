@@ -37,6 +37,13 @@ import { SceneCanvas } from '../scene/SceneCanvas';
 import { cityInput, citySceneSpec, patrolEdges } from '../scene/cityScene';
 import { useMotion } from '../scene/motion';
 import {
+  CheckpointSentrySvg,
+  FrontlineSkirmishSvg,
+  MilitaryConvoyTruckSvg,
+  StreetPatrolSquadSvg,
+  StreetScavengerSvg,
+} from './LivingActors';
+import {
   ARCHETYPE_PORTRAITS,
   HUB_IMAGES,
   LOCATION_IMAGES,
@@ -101,7 +108,7 @@ export function CityMap3DScene({
   const reduceMotion = motion === 'off';
   const sceneKey = JSON.stringify(cityInput(state, previous));
   const sceneSpec = useMemo(() => citySceneSpec(JSON.parse(sceneKey)), [sceneKey]);
-  const patrols = motion === 'full' ? patrolEdges(state, ROUTES) : [];
+  const patrols = motion !== 'off' ? patrolEdges(state, ROUTES) : [];
   const roads = roadStates(state);
   const active = activeCharacters(state);
   const scouts = active.filter((c) => c.orders.night.kind === 'scavenge' && !isBroken(c));
@@ -190,7 +197,7 @@ export function CityMap3DScene({
             <SceneCanvas spec={sceneSpec} />
           </div>
 
-          {/* SVG Tactical Cartography Overlay: Hand-Drawn Ink Routes & River Crossing Lines */}
+          {/* SVG Tactical Cartography Overlay: Hand-Drawn Ink Routes, Armed Patrols, Convoys, Sentries & Skirmishers */}
           <svg
             className="city-2d-svg-overlay"
             viewBox="0 0 1000 560"
@@ -206,6 +213,9 @@ export function CityMap3DScene({
               </marker>
               <clipPath id="walkerClip">
                 <circle r="11" cx="0" cy="0" />
+              </clipPath>
+              <clipPath id="walkerSmallClip">
+                <circle r="7.5" cx="0" cy="0" />
               </clipPath>
             </defs>
 
@@ -257,55 +267,161 @@ export function CityMap3DScene({
               );
             })}
 
-            {/* Devriyeler: aynı fraksiyonun tuttuğu komşu mahalleler arasında gidip gelen noktalar */}
-            {patrols.map((edge, i) => {
-              const d = edgePath(edge, edge.a);
-              const color = controllerColor(state.districts[edge.a].controller);
-              return (
-                <g key={`patrol_${edge.a}_${edge.b}`} className="city-patrol" aria-hidden="true">
-                  <circle r="4.2" fill={color} stroke="#14161a" strokeWidth="1.6">
-                    <animateMotion
-                      dur={`${11 + i * 1.7}s`}
-                      begin={`${-i * 2.3}s`}
-                      repeatCount="indefinite"
-                      path={d}
-                      keyPoints="0;1;0"
-                      keyTimes="0;0.5;1"
-                      calcMode="linear"
-                    />
-                  </circle>
-                </g>
-              );
-            })}
+            {/* Kontrol Noktası ve Köprü Nöbetçi Askerleri (kum torbası siperi ve tarayan projektör) */}
+            {state.districts.northFront.fog !== 'hidden' && (
+              <CheckpointSentrySvg
+                x={sx(LOCATION_2D_COORDS.checkpoint) - 24}
+                y={sy(LOCATION_2D_COORDS.checkpoint) + 18}
+                color={controllerColor(state.districts.northFront.controller)}
+              />
+            )}
+            <CheckpointSentrySvg
+              x={sx(BRIDGE_2D_COORD) - 18}
+              y={sy(BRIDGE_2D_COORD) - 16}
+              color={state.bridgeRepaired ? '#5f7e52' : '#7a5c43'}
+            />
 
-            {/* Fraksiyon saldırıları: hazırlık kesikli, süren saldırı kalın kırmızı */}
+            {/* Sokaklarda Yürüyen Silahlı ve Fenerli Devriye Asker Mangaları */}
+            {!reduceMotion &&
+              patrols.map((edge, i) => {
+                const d = edgePath(edge, edge.a);
+                const color = controllerColor(state.districts[edge.a].controller);
+                const dur = 13 + i * 2.1;
+                return (
+                  <g key={`patrol_${edge.a}_${edge.b}`} className="city-patrol" aria-hidden="true">
+                    <g>
+                      <StreetPatrolSquadSvg color={color} />
+                      <animateMotion
+                        dur={`${dur}s`}
+                        begin={`${-i * 2.7}s`}
+                        repeatCount="indefinite"
+                        rotate="auto"
+                        path={d}
+                        keyPoints="0;1;0"
+                        keyTimes="0;0.5;1"
+                        calcMode="linear"
+                      />
+                    </g>
+                  </g>
+                );
+              })}
+
+            {/* Enkaz Arasında Malzeme Arayan Bağımsız Siviller (bilinen güvenli/orta sokaklarda) */}
+            {!reduceMotion &&
+              (['apartment', 'school', 'supermarket'] as const).map((locId, idx) => {
+                const dist = LOCATIONS[locId].district;
+                if (state.districts[dist].fog === 'hidden') return null;
+                const pos = LOCATION_2D_COORDS[locId];
+                const offsetX = idx % 2 === 0 ? -28 : 28;
+                const offsetY = 16;
+                return (
+                  <g
+                    key={`civ_${locId}`}
+                    transform={`translate(${sx(pos) + offsetX}, ${sy(pos) + offsetY})`}
+                    aria-hidden="true"
+                  >
+                    <StreetScavengerSvg stroke="#b89f7d" searching />
+                  </g>
+                );
+              })}
+
+            {/* Askeri Kamyon Konvoyu: aktif konvoy olayında veya ana ikmal hattında ilerleyen farlı kamyon */}
+            {!reduceMotion &&
+              (() => {
+                const targetLoc: LocationId =
+                  convoyLoc && state.districts[LOCATIONS[convoyLoc].district].fog !== 'hidden'
+                    ? convoyLoc
+                    : state.districts.centralBlvd.fog !== 'hidden'
+                      ? 'supermarket'
+                      : 'school';
+                const { d } = scoutPath(state, targetLoc);
+                return (
+                  <g className="city-convoy-unit" aria-hidden="true">
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke="rgba(127, 186, 232, 0.38)"
+                      strokeWidth="2.4"
+                      strokeDasharray="5 7"
+                    />
+                    <g>
+                      <MilitaryConvoyTruckSvg />
+                      <animateMotion
+                        dur="12.5s"
+                        repeatCount="indefinite"
+                        rotate="auto"
+                        path={d}
+                        keyPoints="0;1;1;0"
+                        keyTimes="0;0.45;0.55;1"
+                        calcMode="linear"
+                      />
+                    </g>
+                  </g>
+                );
+              })()}
+
+            {/* Fraksiyon Saldırıları ve Çatışma Bölgelerinde Siper Alıp Ateş Eden Birlikler */}
             {(state.offensives ?? []).map((o) => {
               if (state.districts[o.target].fog === 'hidden') return null;
               const from = offensiveOrigin(state.districts, o);
               if (!from) return null;
               const a = DISTRICT_ANCHORS[from];
               const b = DISTRICT_ANCHORS[o.target];
-              const active = isOffensiveActive(o, state.day);
+              const activeOff = isOffensiveActive(o, state.day);
               const mx = (sx(a) + sx(b)) / 2;
               const my = (sy(a) + sy(b)) / 2 - 34;
-              // ok ucu hedefin biraz önünde biter
               const ex = sx(b) + (mx - sx(b)) * 0.18;
               const ey = sy(b) + (my - sy(b)) * 0.18;
+              const curve = `M ${sx(a)} ${sy(a)} Q ${mx} ${my} ${ex} ${ey}`;
+              const attackerColor = controllerColor(o.attacker);
+              const defenderColor = controllerColor(state.districts[o.target].controller);
               return (
-                <path
-                  key={`front_${o.id}`}
-                  className={`front-arrow ${active ? 'active' : 'planned'}`}
-                  d={`M ${sx(a)} ${sy(a)} Q ${mx} ${my} ${ex} ${ey}`}
-                  fill="none"
-                  stroke="#e5533d"
-                  strokeWidth={active ? 5 : 3}
-                  strokeDasharray={active ? undefined : '8 7'}
-                  strokeLinecap="round"
-                  markerEnd="url(#frontHead)"
-                  filter="url(#inkGlow)"
-                />
+                <g key={`front_${o.id}`} className={`front-group ${activeOff ? 'is-active' : 'is-planned'}`}>
+                  <path
+                    className={`front-arrow ${activeOff ? 'active' : 'planned'}`}
+                    d={curve}
+                    fill="none"
+                    stroke="#e5533d"
+                    strokeWidth={activeOff ? 5 : 3}
+                    strokeDasharray={activeOff ? '14 8' : '8 7'}
+                    strokeLinecap="round"
+                    markerEnd="url(#frontHead)"
+                    filter="url(#inkGlow)"
+                  />
+                  {activeOff && !reduceMotion && (
+                    <>
+                      <circle className="front-clash-ring" cx={sx(b)} cy={sy(b)} r="16" />
+                      <FrontlineSkirmishSvg
+                        x={(sx(a) + sx(b)) / 2}
+                        y={(sy(a) + sy(b)) / 2 - 14}
+                        attackerColor={attackerColor}
+                        defenderColor={defenderColor}
+                      />
+                    </>
+                  )}
+                </g>
               );
             })}
+
+            {/* Çekişmeli (contested) mahallelerde siper çatışması */}
+            {!reduceMotion &&
+              DISTRICT_IDS.filter(
+                (id) =>
+                  state.districts[id].fog !== 'hidden' &&
+                  isContested(state.districts[id]) &&
+                  !(state.offensives ?? []).some((o) => o.target === id && isOffensiveActive(o, state.day)),
+              ).map((id) => {
+                const anchor = DISTRICT_ANCHORS[id];
+                return (
+                  <FrontlineSkirmishSvg
+                    key={`skirmish_${id}`}
+                    x={sx(anchor)}
+                    y={sy(anchor) + 22}
+                    attackerColor="#b84b3e"
+                    defenderColor={controllerColor(state.districts[id].controller)}
+                  />
+                );
+              })}
 
             {/* Seçili hedefe giden rota */}
             {selRoute.hops > 0 && state.districts[selDef.district].fog !== 'hidden' && (
@@ -320,7 +436,7 @@ export function CityMap3DScene({
               />
             )}
 
-            {/* Active Night Scavenge Routes with Bright Amber Ink */}
+            {/* Gece Keşfine Atanan Tam Boy Sırt Çantalı Keşifçiler */}
             {scouts.map((c, idx) => {
               if (c.orders.night.kind !== 'scavenge') return null;
               const { d, end, hops } = scoutPath(state, c.orders.night.locationId);
@@ -330,18 +446,12 @@ export function CityMap3DScene({
                   <circle cx={sx(end)} cy={sy(end)} r="8" fill="#ff8a47" />
                   {!reduceMotion && (
                     <g className="city-walker">
-                      <circle r="13" fill="#1a1c21" stroke="#ff8a47" strokeWidth="2.5" />
-                      <image
-                        href={ARCHETYPE_PORTRAITS[c.archetype]}
-                        x={-11}
-                        y={-11}
-                        width={22}
-                        height={22}
-                        clipPath="url(#walkerClip)"
-                        preserveAspectRatio="xMidYMid slice"
+                      <StreetScavengerSvg
+                        stroke="#ff8a47"
+                        portraitHref={ARCHETYPE_PORTRAITS[c.archetype]}
                       />
                       <animateMotion
-                        dur={`${4 + hops * 1.5 + idx * 0.7}s`}
+                        dur={`${5 + hops * 1.6 + idx * 0.8}s`}
                         repeatCount="indefinite"
                         path={d}
                         keyPoints="0;1;1;0;0"
