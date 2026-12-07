@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ITEMS, ITEM_IDS, LOCATIONS, LOCATION_IDS, SEARCH_FOCUS_IDS } from './content';
+import { ITEMS, ITEM_IDS, LOCATIONS, LOCATION_IDS, RECIPES, SEARCH_FOCUS_IDS } from './content';
 import { newGame } from './engine';
 import { focusMatches, lootOdds, pickLoot, restockChance, suggestSearchFocus } from './loot';
 import { Rng } from './rng';
@@ -52,22 +52,34 @@ describe('bulunabilirlik', () => {
 
   it('kuşanılan ya da kış için gereken temel teçhizat şehirde de bulunabilir', () => {
     const findable = (id: ItemId) => LOCATION_IDS.some((l) => (LOCATIONS[l].stock[id] ?? 0) > 0);
-    for (const id of ['warmCoat', 'knife', 'lockpick', 'flashlight', 'crowbar', 'shovel', 'tacticalPack'] as ItemId[]) {
+    for (const id of ['warmCoat', 'knife', 'flashlight', 'crowbar', 'shovel', 'tacticalPack'] as ItemId[]) {
       expect(findable(id), id).toBe(true);
     }
-    // Mekânların önerdiği aletler de bir yerde bulunur
+    // Mekânların önerdiği aletler bir yerde bulunur ya da atölyede yapılır
+    const craftable = (id: ItemId) => RECIPES.some((r) => r.output.kind === 'item' && r.output.item === id);
     for (const l of LOCATION_IDS) {
       const tool = LOCATIONS[l].recommendedTool;
-      if (tool && tool !== 'none') expect(findable(tool), `${l}: ${tool}`).toBe(true);
+      if (tool && tool !== 'none') expect(findable(tool) || craftable(tool), `${l}: ${tool}`).toBe(true);
     }
   });
 
-  it('her mekânın kendine özgü bir eşyası var ve mekân stokları geçerli eşyalardan oluşur', () => {
+  it('gündelik hayatta bulunmayan eşyalar mekânlarda çıkmaz, yalnızca yapılır', () => {
+    // Gerçekçilik: tatar yayı, cıvata ok, maymuncuk ve molotof şehirde hazır durmaz.
+    for (const id of ['crossbow', 'bolts', 'lockpick', 'molotov', 'shockTrapMod', 'bearTrap'] as ItemId[]) {
+      for (const l of LOCATION_IDS) expect(LOCATIONS[l].stock[id] ?? 0, `${l}: ${id}`).toBe(0);
+    }
+    // Hastanede bitkisel ilaç değil, tıbbi malzeme bulunur
+    expect(LOCATIONS.hospital.stock.meds ?? 0).toBe(0);
+  });
+
+  it('her mekân en az bir eşyanın en büyük kaynağıdır ve stoklar geçerli eşyalardan oluşur', () => {
     for (const l of LOCATION_IDS) {
       const items = Object.keys(LOCATIONS[l].stock) as ItemId[];
       for (const id of items) expect(ITEM_IDS).toContain(id);
-      const unique = items.filter((id) => LOCATION_IDS.filter((o) => (LOCATIONS[o].stock[id] ?? 0) > 0).length === 1);
-      expect(unique.length, l).toBeGreaterThan(0);
+      const mainSource = items.filter((id) =>
+        LOCATION_IDS.every((o) => (LOCATIONS[o].stock[id] ?? 0) <= (LOCATIONS[l].stock[id] ?? 0)),
+      );
+      expect(mainSource.length, l).toBeGreaterThan(0);
     }
   });
 
