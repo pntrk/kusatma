@@ -1495,14 +1495,14 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
   mall: {
     id: 'mall',
     name: 'Merkez AVM',
-    description: 'Köprünün öte yakasındaki elektronik mağazaları, giyim reyonları ve bir spor mağazası. Çete devriyeleri nöbet tutuyor.',
+    description: 'Köprünün öte yakasındaki elektronik mağazaları, giyim reyonları ve bir av-kamp mağazası. Çete devriyeleri nöbet tutuyor.',
     risk: 0.42,
     hostility: 'hostile',
     district: 'marketSq',
     acrossBridge: true,
     recommendedTool: 'flashlight',
     controllingFaction: 'gang',
-    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, armorVest: 1, canned: 5, nightScope: 1, warmCoat: 2, cloth: 4, flashlight: 2, tacticalPack: 1, bolts: 6, crossbow: 1 },
+    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, armorVest: 1, canned: 5, nightScope: 1, warmCoat: 2, cloth: 4, flashlight: 2, tacticalPack: 1, shells: 3 },
   },
   checkpoint: {
     id: 'checkpoint',
@@ -1514,7 +1514,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'military',
-    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1, gunpowder: 3, bandage: 3, tacticalPack: 1 },
+    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1, gunpowder: 3, bandage: 3 },
   },
 };
 

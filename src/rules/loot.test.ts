@@ -52,7 +52,7 @@ describe('bulunabilirlik', () => {
 
   it('kuşanılan ya da kış için gereken temel teçhizat şehirde de bulunabilir', () => {
     const findable = (id: ItemId) => LOCATION_IDS.some((l) => (LOCATIONS[l].stock[id] ?? 0) > 0);
-    for (const id of ['warmCoat', 'knife', 'lockpick', 'flashlight', 'crowbar', 'shovel', 'tacticalPack', 'bolts'] as ItemId[]) {
+    for (const id of ['warmCoat', 'knife', 'lockpick', 'flashlight', 'crowbar', 'shovel', 'tacticalPack'] as ItemId[]) {
       expect(findable(id), id).toBe(true);
     }
     // Mekânların önerdiği aletler de bir yerde bulunur
