@@ -1,6 +1,6 @@
 import { MemoryLog } from './components/MemoryLog';
-import { ARCHETYPES, RECIPES_BY_ID, activeCharacters, applyAction, isWinter, type GameState } from '@kusatma/rules';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ARCHETYPES, RECIPES_BY_ID, activeCharacters, applyAction, isWinter, type GameState, type ItemId } from '@kusatma/rules';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeAlerts, type Screen } from './alerts';
 import { ARCHETYPE_PORTRAITS, HUB_IMAGES, ITEM_IMAGES, STRUCTURE_IMAGES } from './art';
 import { ShortcutHelp } from './components/ShortcutHelp';
@@ -80,6 +80,11 @@ export function App() {
   const [workshopView, setWorkshopView] = useState<WorkshopView>('craft');
   const [journalOpen, setJournalOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventoryFocus, setInventoryFocus] = useState<{ item: ItemId; nonce: number } | null>(null);
+  const inspectItem = useCallback((item: ItemId) => {
+    setInventoryFocus({ item, nonce: Date.now() });
+    setInventoryOpen(true);
+  }, []);
   const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
@@ -401,7 +406,7 @@ export function App() {
         {screen === 'workshop' && (
           <>
             <SubTabs value={workshopView} options={WORKSHOP_VIEWS} onChange={setWorkshopView} />
-            <StorageTab state={state} dispatch={fxDispatch} view={workshopView} onJumpToMap={() => go('city')} />
+            <StorageTab state={state} dispatch={fxDispatch} view={workshopView} onJumpToMap={() => go('city')} onInspectItem={inspectItem} />
           </>
         )}
       </main>
@@ -426,6 +431,7 @@ export function App() {
         state={state}
         dispatch={fxDispatch}
         onClose={() => setInventoryOpen(false)}
+        focusItem={inventoryFocus}
       />
 
       {guideActive && !nightRun && (

@@ -1,8 +1,8 @@
 import { SCARCITY } from '../content';
-import { count, isWinter } from '../helpers';
-import { heatNeed, weatherOn } from '../scarcity';
+import { isWinter } from '../helpers';
+import { burnHeat, fuelText, heatNeed, heatStock, weatherOn } from '../scarcity';
 import { heaterSaving } from '../upgrades';
-import { clamp, removeItem } from '../internal';
+import { clamp } from '../internal';
 import type { TurnContext } from './context';
 
 /** 5. Kış soğuğu ve salgın. */
@@ -15,13 +15,13 @@ export function winterPhase(ctx: TurnContext): void {
   const hasHeater = (structures.heater ?? 0) > 0;
   if (isWinter(prevState) && crew.length > 0) {
     const need = heatNeed(crew.length, heaterSaving({ structures, structureLevels: prevState.structureLevels }));
-    const wood = count(inv, 'wood');
-    if (hasHeater && wood >= need) {
-      removeItem(inv, 'wood', need);
-      entries.push({ tone: 'neutral', text: `Kış gecesinde soba ${need} odun yakarak bodrumu ısıttı.` });
-    } else if (hasHeater && wood > 0 && wood * 2 >= need) {
-      // Yarım güç: odun yetmedi ama soba tamamen sönmedi
-      removeItem(inv, 'wood', wood);
+    const fuel = heatStock(inv);
+    if (hasHeater && fuel >= need) {
+      const { used } = burnHeat(inv, need);
+      entries.push({ tone: 'neutral', text: `Kış gecesinde soba ${fuelText(used)} yakarak bodrumu ısıttı.` });
+    } else if (hasHeater && fuel > 0 && fuel * 2 >= need) {
+      // Yarım güç: yakıt yetmedi ama soba tamamen sönmedi
+      burnHeat(inv, fuel);
       const H = SCARCITY.heat;
       for (const c of crew) {
         const coldRisk = (c.traits.includes('asthma') || c.archetype === 'retiree' ? 0.45 : 0.26) * H.partialColdRiskMult;
@@ -31,7 +31,7 @@ export function winterPhase(ctx: TurnContext): void {
       }
       entries.push({
         tone: 'bad',
-        text: `Odun yetmedi (${wood}/${need}); soba yarım güçte yandı ve herkes titreyerek uyudu.`,
+        text: `Yakıt yetmedi (${fuel}/${need} odun değeri); soba yarım güçte yandı ve herkes titreyerek uyudu.`,
       });
     } else {
       for (const c of crew) {
@@ -46,15 +46,15 @@ export function winterPhase(ctx: TurnContext): void {
       entries.push({
         tone: 'bad',
         text: hasHeater
-          ? 'Odun yetmediği için soba söndü; dondurucu soğuk sığınaktakileri sarstı.'
+          ? 'Yakıt yetmediği için soba söndü; dondurucu soğuk sığınaktakileri sarstı.'
           : 'Soba olmadığı için bodrum buz kesti; soğuk herkesi hasta ediyor.',
       });
     }
   } else if (weatherOn(prevState, prevState.day) === 'frost' && crew.length > 0) {
     // Kış öncesi ayaz: soba varsa 1 odunla geçiştirilir
-    if (hasHeater && count(inv, 'wood') >= 1) {
-      removeItem(inv, 'wood', 1);
-      entries.push({ tone: 'neutral', text: 'Ayaz bastırdı; soba 1 odunla geceyi ılık tuttu.' });
+    if (hasHeater && heatStock(inv) >= 1) {
+      const { used } = burnHeat(inv, 1);
+      entries.push({ tone: 'neutral', text: `Ayaz bastırdı; soba ${fuelText(used)} ile geceyi ılık tuttu.` });
     } else {
       for (const c of crew) c.morale = clamp(c.morale - SCARCITY.heat.frostMoraleLoss);
       entries.push({ tone: 'bad', text: 'Kış öncesi ayaz bastırdı; ısınamayan sığınakta kimse gözünü kırpmadı.' });

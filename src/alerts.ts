@@ -12,6 +12,7 @@ import {
   coolerRunning,
   expectedSpoilage,
   heatNeed,
+  heatStock,
   heaterSaving,
   isWinter,
   waterTainted,
@@ -113,7 +114,7 @@ export function computeAlerts(state: GameState): Alert[] {
 
   const daysToWinter = state.winterStart - state.day;
   const hasHeater = (state.structures.heater ?? 0) > 0;
-  const wood = count(state.inventory, 'wood');
+  const wood = heatStock(state.inventory);
   const need = heatNeed(crew.length, heaterSaving(state));
   if (winter && (!hasHeater || wood < need)) {
     const half = hasHeater && wood > 0 && wood * 2 >= need;
@@ -123,8 +124,8 @@ export function computeAlerts(state: GameState): Alert[] {
       text: !hasHeater
         ? 'Soba yok; kış herkesi hasta ediyor.'
         : half
-          ? `Odun az (${wood}/${need}); soba bu gece yarım güçte yanacak.`
-          : `Soba için ${need} odun gerekiyor, ${wood} var; bu gece donacaksınız.`,
+          ? `Yakıt az (${wood}/${need} odun değeri); soba bu gece yarım güçte yanacak.`
+          : `Soba için ${need} odun değerinde yakıt gerekiyor, ${wood} var; bu gece donacaksınız.`,
       screen: 'workshop',
     });
   } else if (!winter && daysToWinter > 0 && daysToWinter <= 5 && !hasHeater) {

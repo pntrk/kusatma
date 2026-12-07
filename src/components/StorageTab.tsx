@@ -26,6 +26,8 @@ import { useCallback, useState } from 'react';
 import { useLatest } from '../fx';
 import { STRUCTURE_IMAGES } from '../art';
 import { expectedWork } from '../plan';
+import { itemUses } from '../inventory';
+import { itemLinks, itemTier, recipeOutputName } from '../itemGraph';
 import type { Dispatch } from '../store';
 import { CategoryIcon } from './icons';
 import { Drawer } from './Drawer';
@@ -52,22 +54,13 @@ function matchRecipeFilter(r: Recipe, f: RecipeFilter): boolean {
   if (f === 'structures') {
     return r.output.kind === 'structure' && !STRUCTURES[r.output.structure]?.isAppliance;
   }
-  if (f === 'provisions')
-    return (
-      r.output.kind === 'item' &&
-      (r.output.item === 'meal' ||
-        r.output.item === 'cleanWater' ||
-        r.output.item === 'vegetables' ||
-        r.output.item === 'cigarettes')
-    );
-  return (
-    r.output.kind === 'item' &&
-    r.output.item !== 'meal' &&
-    r.output.item !== 'cleanWater' &&
-    r.output.item !== 'vegetables' &&
-    r.output.item !== 'cigarettes'
-  );
+  const provision = r.output.kind === 'item' && PROVISION_OUTPUTS.includes(r.output.item);
+  if (f === 'provisions') return provision;
+  return r.output.kind === 'item' && !provision;
 }
+
+/** "Gıda, su ve yakıt" süzgecine giren tarif çıktıları. */
+const PROVISION_OUTPUTS: ItemId[] = ['meal', 'cleanWater', 'vegetables', 'canned', 'seeds', 'charcoal', 'alcohol'];
 
 const DURABLE_EQUIPMENT: ItemId[] = [
   'tacticalPack',
@@ -110,11 +103,14 @@ export function StorageTab({
   dispatch,
   onJumpToMap,
   view,
+  onInspectItem,
 }: {
   state: GameState;
   dispatch: Dispatch;
   onJumpToMap?: () => void;
   view: WorkshopView;
+  /** Malzemeye basınca envanteri o eşyanın zinciriyle açar. */
+  onInspectItem?: (item: ItemId) => void;
 }) {
   const [showEmpty, setShowEmpty] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ItemId>('tacticalPack');
@@ -731,7 +727,7 @@ export function StorageTab({
               },
               {
                 value: 'provisions',
-                label: `Gıda & Su (${RECIPES.filter((r) => matchRecipeFilter(r, 'provisions')).length})`,
+                label: `Gıda, Su & Yakıt (${RECIPES.filter((r) => matchRecipeFilter(r, 'provisions')).length})`,
               },
               {
                 value: 'gear',
@@ -771,6 +767,9 @@ export function StorageTab({
                         ? STRUCTURES[r.output.structure].description
                         : `Sonuç: ${r.output.qty} adet ${ITEMS[r.output.item].name}`}
                     </p>
+                    {r.output.kind === 'item' && (
+                      <RecipeOutputHint item={r.output.item} onInspect={onInspectItem} />
+                    )}
                     {r.requires && (
                       <div className="small muted">
                         İstasyon:{' '}
@@ -791,8 +790,8 @@ export function StorageTab({
                         key={itemId}
                         type="button"
                         className={`ingredient-chip ${ok ? 'ok' : 'missing'}`}
-                        onClick={() => setSelectedItem(itemId)}
-                        title={`${ITEMS[itemId].name}: Depoda ${have} adet var, ${need} adet gerekiyor.`}
+                        onClick={() => (onInspectItem ? onInspectItem(itemId) : setSelectedItem(itemId))}
+                        title={`${ITEMS[itemId].name}: Depoda ${have} adet var, ${need} adet gerekiyor. Nereden bulunur, neye yarar: tıkla.`}
                       >
                         <ItemThumb item={itemId} size={30} />
                         <span>
@@ -827,5 +826,27 @@ export function StorageTab({
         )}
       </Drawer>
     </div>
+  );
+}
+
+/** Tarif kartında çıktının zincirdeki yeri: ara ürünse neye girdiği, son ürünse ne işe yaradığı. */
+function RecipeOutputHint({ item, onInspect }: { item: ItemId; onInspect?: (item: ItemId) => void }) {
+  const tier = itemTier(item);
+  const next = itemLinks(item).usedIn;
+  const text =
+    tier === 'intermediate'
+      ? `Ara ürün → ${[...new Set(next.map(recipeOutputName))].slice(0, 3).join(', ')}${next.length > 3 ? '…' : ''}`
+      : (itemUses(item)[0] ?? '');
+  if (!text) return null;
+  return (
+    <p className={`small recipe-hint tier-${tier}`}>
+      {onInspect ? (
+        <button type="button" className="text-btn" onClick={() => onInspect(item)}>
+          {text}
+        </button>
+      ) : (
+        text
+      )}
+    </p>
   );
 }

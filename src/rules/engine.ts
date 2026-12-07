@@ -1,5 +1,5 @@
-import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
-import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, sellPrice } from './helpers';
+import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
+import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
@@ -653,11 +653,36 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
 
     case 'useItem': {
       const def = ITEMS[action.item];
-      if (!def || !def.powerCharge || !MANUAL_POWER_ITEMS.includes(action.item)) {
-        return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
-      }
+      if (!def) return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
       if (count(state.inventory, action.item) <= 0) {
         return { ok: false, error: `Depoda ${def.name} kalmadı.` };
+      }
+      const personal = PERSONAL_USES[action.item];
+      if (personal) {
+        const target = activeCharacters(state).find((c) => c.id === action.charId);
+        if (!target) return { ok: false, error: `${def.name} kime verilecek?` };
+        const inv: Inventory = { ...state.inventory };
+        removeItem(inv, action.item, 1);
+        return {
+          ok: true,
+          state: {
+            ...state,
+            inventory: inv,
+            characters: state.characters.map((c) =>
+              c.id === target.id
+                ? {
+                    ...c,
+                    morale: clamp(c.morale + personal.morale),
+                    fatigue: clamp(c.fatigue + personal.fatigue),
+                    health: clamp(c.health + personal.health),
+                  }
+                : c,
+            ),
+          },
+        };
+      }
+      if (!def.powerCharge || !MANUAL_POWER_ITEMS.includes(action.item)) {
+        return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
       }
       if (state.powerStorage >= state.maxPowerStorage) {
         return { ok: false, error: 'Akü zaten dolu.' };
@@ -672,6 +697,18 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           powerStorage: Math.min(state.maxPowerStorage, state.powerStorage + def.powerCharge),
         },
       };
+    }
+
+    case 'salvageItem': {
+      const blocker = salvageBlocker(state, action.item);
+      if (blocker) return { ok: false, error: blocker };
+      const yields = SALVAGE[action.item]!;
+      const inv: Inventory = { ...state.inventory };
+      removeItem(inv, action.item, 1);
+      for (const [id, n] of Object.entries(yields) as [ItemId, number][]) addItem(inv, id, n);
+      const durability = { ...state.durability };
+      if (count(inv, action.item) === 0) delete durability[action.item];
+      return { ok: true, state: { ...state, inventory: inv, durability } };
     }
 
     case 'donate': {

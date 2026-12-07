@@ -1,6 +1,6 @@
 import { SCARCITY } from '../content';
 import { count } from '../helpers';
-import { heatNeed, weatherOn } from '../scarcity';
+import { heatNeed, heatStock, weatherOn } from '../scarcity';
 import { filterPassive, heaterSaving, structureLevel } from '../upgrades';
 import { addItem, removeItem } from '../internal';
 import type { TurnContext } from './context';
@@ -16,7 +16,7 @@ export function passiveProductionPhase(ctx: TurnContext): void {
     const weather = weatherOn(prevState, day);
     const crew = ctx.active().length;
     const levels = { structures, structureLevels: prevState.structureLevels };
-    const heaterLit = (structures.heater ?? 0) > 0 && count(inv, 'wood') >= heatNeed(crew, heaterSaving(levels));
+    const heaterLit = (structures.heater ?? 0) > 0 && heatStock(inv) >= heatNeed(crew, heaterSaving(levels));
     const collectorLevel = structureLevel(levels, 'rainCollector');
     const extra = collectorLevel >= 2 ? 1 : 0;
     let collected = 0;

@@ -1,6 +1,6 @@
 import { ITEM_IDS, activeCharacters, applyAction, newGame, type GameState } from '@kusatma/rules';
 import { describe, expect, it } from 'vitest';
-import { INVENTORY_FILTERS, filterItems, isUsable, itemActions, itemUses } from './inventory';
+import { INVENTORY_FILTERS, filterItems, isUsable, itemActions, itemUses, salvageInfo } from './inventory';
 
 function stocked(): GameState {
   const s = newGame(7);
@@ -43,9 +43,31 @@ describe('envanter menüsü', () => {
   it('filtreler yalnızca stoktaki eşyaları gösterir ve "Tümü" hepsini kapsar', () => {
     const s = newGame(7);
     const all = filterItems(s, 'all');
-    for (const f of INVENTORY_FILTERS) {
+    for (const f of INVENTORY_FILTERS.filter((x) => x.id !== 'catalog')) {
       for (const id of filterItems(s, f.id)) expect(all).toContain(id);
     }
     for (const id of all) expect((s.inventory[id] ?? 0) > 0).toBe(true);
+    // Katalog stokta olmayanlar dahil her eşyayı gösterir (zinciri keşfetmek için).
+    expect(filterItems(s, 'catalog')).toEqual(ITEM_IDS);
+  });
+
+  it('keyif eşyası bir kişiye verilir, sökülebilen eşya parçalarına ayrılır', () => {
+    const s = stocked();
+    const [a] = activeCharacters(s);
+    const give = itemActions(s, 'coffee').people.find((p) => p.charId === a!.id)!;
+    const r = applyAction({ ...s, characters: s.characters.map((c) => (c.id === a!.id ? { ...c, fatigue: 60 } : c)) }, give.action!);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.characters.find((c) => c.id === a!.id)!.fatigue).toBe(40);
+    expect(r.state.inventory.coffee).toBe(1);
+
+    const info = salvageInfo(s, 'rifle')!;
+    expect(info.disabledReason).toBeUndefined();
+    const r2 = applyAction(s, info.action);
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    expect(r2.state.inventory.rifle).toBe(1);
+    expect(r2.state.inventory.weaponParts).toBe(4);
+    expect(salvageInfo(s, 'wood')).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import {
   STRUCTURES,
   TERRITORY,
   WEAPONS,
+  NIGHT_SCOPE_RISK,
 } from '../content';
 import { blueprintsAt } from '../upgrades';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
@@ -158,6 +159,7 @@ export function scavengePhase(ctx: TurnContext): void {
     let encounterRisk = mission === 'support' ? frontRisk * NIGHT_MISSIONS.support.riskMult : locDef.risk;
     if (c.traits.includes('silentStep') || c.archetype === 'student') encounterRisk *= 0.7;
     if (c.equipment.tool === 'flashlight') encounterRisk *= 0.85;
+    if (c.equipment.tool === 'nightScope') encounterRisk *= NIGHT_SCOPE_RISK;
     if (c.archetype === 'journalist') encounterRisk *= 1.15;
     if (hasSniperEvent) encounterRisk *= 1.25;
     if (stance === 'aggressive') encounterRisk *= 1.35;

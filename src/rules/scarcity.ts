@@ -1,6 +1,6 @@
-import { ITEMS, SCARCITY } from './content';
+import { HEAT_FUEL, ITEMS, SCARCITY } from './content';
 import { hashString } from './dilemmas';
-import type { GameState, ItemId } from './types';
+import type { GameState, Inventory, ItemId } from './types';
 
 /** Çok katmanlı kıtlık: hava ve su, bozulan yiyecek, ısınma. Saf fonksiyonlar. */
 
@@ -44,6 +44,43 @@ export function weatherOn(state: WeatherState, day: number): Weather {
 /** Gecelik odun ihtiyacı (kış ve sobayla). saving: soba yükseltmesinin indirimi. */
 export function heatNeed(crewCount: number, saving = 0): number {
   return Math.max(1, SCARCITY.heat.base + Math.ceil(Math.max(1, crewCount) / SCARCITY.heat.perPeople) - saving);
+}
+
+/** Depodaki yakıtın toplam ısı değeri (odun birimi): odun 1, kömür 2. */
+export function heatStock(inv: Inventory): number {
+  return HEAT_FUEL.reduce((sum, f) => sum + (inv[f.item] ?? 0) * f.heat, 0);
+}
+
+/**
+ * Sobaya `need` odun değerinde yakıt atar: önce kömür (boşa ısı gitmeyecek kadar), sonra odun,
+ * ihtiyaç tek kaldıysa ve odun yoksa son kömür. Yetmezse eldekinin hepsi yanar.
+ * Dönen: yakılan ısı ve eşyaya göre harcanan adetler.
+ */
+export function burnHeat(inv: Inventory, need: number): { heat: number; used: Partial<Record<ItemId, number>> } {
+  const used: Partial<Record<ItemId, number>> = {};
+  let left = need;
+  const take = (item: ItemId, n: number, heat: number) => {
+    if (n <= 0) return;
+    const next = (inv[item] ?? 0) - n;
+    if (next <= 0) delete inv[item];
+    else inv[item] = next;
+    used[item] = (used[item] ?? 0) + n;
+    left -= n * heat;
+  };
+  const coal = HEAT_FUEL.find((f) => f.item === 'charcoal')!;
+  const wood = HEAT_FUEL.find((f) => f.item === 'wood')!;
+  take('charcoal', Math.min(inv.charcoal ?? 0, Math.floor(left / coal.heat)), coal.heat);
+  take('wood', Math.min(inv.wood ?? 0, Math.max(0, left)), wood.heat);
+  if (left > 0) take('charcoal', Math.min(inv.charcoal ?? 0, Math.ceil(left / coal.heat)), coal.heat);
+  return { heat: need - Math.max(0, left), used };
+}
+
+/** "3 odun ve 1 kömür" gibi kısa yakıt dökümü. */
+export function fuelText(used: Partial<Record<ItemId, number>>): string {
+  const parts: string[] = [];
+  if (used.wood) parts.push(`${used.wood} odun`);
+  if (used.charcoal) parts.push(`${used.charcoal} kömür`);
+  return parts.join(' ve ') || 'yakıt';
 }
 
 export function coolerRunning(state: Pick<GameState, 'structures' | 'powerStorage'>): boolean {

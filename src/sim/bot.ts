@@ -42,10 +42,16 @@ const CRAFT_PRIORITY = [
   'build_rainCollector',
   'build_waterFilter',
   'filter_water',
+  'filter_water_charcoal',
   'build_stove',
   'cook_meal',
   'build_heater',
+  'burn_charcoal',
   'grow_vegetables',
+  'save_seeds',
+  'can_food',
+  'mix_gunpowder',
+  'craft_ammo',
   'build_bed',
   'build_garden',
   'build_barricade',
@@ -61,6 +67,25 @@ const CRAFT_PRIORITY = [
 const CRAFT_STOCK_CAP: Record<string, [ItemId, number]> = {
   craft_barbedWire: ['barbedWire', 2],
   craft_bearTrap: ['bearTrap', 2],
+};
+
+const hasGun = (state: GameState) => count(state.inventory, 'pistol') + count(state.inventory, 'rifle') > 0;
+
+/** Zincir tarifleri yalnızca işe yaradığı anda kuyruğa girer (ham maddeyi boşa yakmasın). */
+const CRAFT_WHEN: Record<string, (state: GameState) => boolean> = {
+  burn_charcoal: (s) =>
+    (s.structures.heater ?? 0) > 0 &&
+    s.winterStart - s.day <= 8 &&
+    s.day <= s.winterEnd &&
+    count(s.inventory, 'wood') >= 6 &&
+    count(s.inventory, 'charcoal') < 6,
+  filter_water: (s) => count(s.inventory, 'cleanWater') < activeCharacters(s).length * 4,
+  filter_water_charcoal: (s) =>
+    (s.structures.waterFilter ?? 0) === 0 && count(s.inventory, 'cleanWater') < activeCharacters(s).length * 4,
+  save_seeds: (s) => (s.structures.garden ?? 0) > 0 && count(s.inventory, 'seeds') === 0 && count(s.inventory, 'vegetables') >= 4,
+  can_food: (s) => count(s.inventory, 'rawFood') >= 4,
+  mix_gunpowder: (s) => hasGun(s) && count(s.inventory, 'ammo') < 6 && count(s.inventory, 'gunpowder') === 0,
+  craft_ammo: (s) => hasGun(s) && count(s.inventory, 'ammo') < 6,
 };
 
 const UPGRADE_PRIORITY = ['heater', 'rainCollector', 'waterFilter', 'stove', 'workbench', 'steelDoor', 'hiddenStash'] as const;
@@ -215,6 +240,7 @@ export function planDay(input: GameState): GameState {
     for (const recipeId of CRAFT_PRIORITY) {
       const cap = CRAFT_STOCK_CAP[recipeId];
       if (cap && count(state.inventory, cap[0]) >= cap[1]) continue;
+      if (CRAFT_WHEN[recipeId] && !CRAFT_WHEN[recipeId](state)) continue;
       if (craftBlocker(state, recipeId) === null) {
         state = act(state, { type: 'enqueueCraft', recipeId });
         break;

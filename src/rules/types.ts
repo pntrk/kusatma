@@ -47,7 +47,10 @@ export type ItemId =
   | 'nightScope'
   | 'breachCharge'
   | 'bearTrap'
-  | 'barbedWire';
+  | 'barbedWire'
+  | 'charcoal'
+  | 'gunpowder'
+  | 'alcohol';
 
 export type StructureId =
   | 'workbench'
@@ -626,8 +629,13 @@ export type GameAction =
   | { type: 'buy'; item: ItemId }
   | { type: 'sell'; item: ItemId }
   | { type: 'donate'; item: ItemId }
-  /** Envanterden doğrudan kullanılan eşya (şimdilik pil ve powerbank: aküyü hemen doldurur). */
-  | { type: 'useItem'; item: ItemId }
+  /**
+   * Envanterden doğrudan kullanılan eşya. Pil ve powerbank aküyü doldurur (charId gerekmez);
+   * kahve, sigara ve alkol bir kişiye verilir (charId gerekir, content PERSONAL_USES).
+   */
+  | { type: 'useItem'; item: ItemId; charId?: string }
+  /** Eşyayı söküp parçalarına ayırır (content SALVAGE). */
+  | { type: 'salvageItem'; item: ItemId }
   | { type: 'acceptNewcomer' }
   | { type: 'rejectNewcomer' };
 

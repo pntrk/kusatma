@@ -129,6 +129,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   seeds: { id: 'seeds', name: 'Sebze Tohumu', category: 'raw', baseValue: 5 },
   fuel: { id: 'fuel', name: 'Yakıt Bidonu', category: 'raw', baseValue: 9, powerCharge: 35 },
   weaponParts: { id: 'weaponParts', name: 'Silah Parçası', category: 'raw', baseValue: 12 },
+  charcoal: { id: 'charcoal', name: 'Odun Kömürü', category: 'raw', baseValue: 5 },
+  gunpowder: { id: 'gunpowder', name: 'Kara Barut', category: 'raw', baseValue: 8 },
 
   cleanWater: { id: 'cleanWater', name: 'Temiz Su', category: 'food', baseValue: 4 },
   canned: { id: 'canned', name: 'Konserve', category: 'food', baseValue: 9, nutrition: 35 },
@@ -142,6 +144,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   insulin: { id: 'insulin', name: 'İnsülin Dozu', category: 'medical', baseValue: 22 },
   painkillers: { id: 'painkillers', name: 'Ağrı Kesici', category: 'medical', baseValue: 12 },
   sterileKit: { id: 'sterileKit', name: 'Steril Müdahale Kiti', category: 'medical', baseValue: 24 },
+  alcohol: { id: 'alcohol', name: 'Damıtılmış Alkol', category: 'medical', baseValue: 10 },
 
   cigarettes: { id: 'cigarettes', name: 'Sigara', category: 'luxury', baseValue: 7 },
   coffee: { id: 'coffee', name: 'Kahve', category: 'luxury', baseValue: 8 },
@@ -225,6 +228,49 @@ export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 
 /** Envanterden elle aküye bağlanabilen güç eşyaları (yakıt jeneratörde kendiliğinden yanar). */
 export const MANUAL_POWER_ITEMS: ItemId[] = ['battery', 'powerbank'];
+
+/**
+ * Bir kişiye elden verilebilen keyif eşyaları (envanterde "Kullan").
+ * Tiryakiler bunları akşam kendiliğinden tüketir; burada herkese bilerek verilir.
+ */
+export const PERSONAL_USES: Partial<Record<ItemId, { morale: number; fatigue: number; health: number; text: string }>> = {
+  coffee: { morale: 2, fatigue: -20, health: 0, text: 'yorgunluk −20, moral +2' },
+  cigarettes: { morale: 6, fatigue: 0, health: -1, text: 'moral +6, sağlık −1' },
+  alcohol: { morale: 10, fatigue: 6, health: -2, text: 'moral +10, yorgunluk +6, sağlık −2' },
+};
+
+/** Gece dürbünü takan kişinin gece görevinde karşılaşma riski çarpanı. */
+export const NIGHT_SCOPE_RISK = 0.8;
+
+/** Sobada yanan yakıtlar ve bir biriminin kaç odun yerine geçtiği. Önce kömür yakılır. */
+export const HEAT_FUEL: { item: ItemId; heat: number }[] = [
+  { item: 'charcoal', heat: 2 },
+  { item: 'wood', heat: 1 },
+];
+
+/**
+ * Söküm: elde fazla kalan ya da aşınmış eşya, atölyeye gerek olmadan parçalarına ayrılır.
+ * Kural: söküm hiçbir zaman eşyanın üretim girdisinden fazlasını geri vermez (content.test.ts denetler).
+ */
+export const SALVAGE: Partial<Record<ItemId, Partial<Record<ItemId, number>>>> = {
+  knife: { scrap: 1 },
+  machete: { scrap: 2 },
+  crossbow: { wood: 1, parts: 1, scrap: 1 },
+  pistol: { weaponParts: 1, parts: 1 },
+  shotgun: { weaponParts: 1, parts: 1, scrap: 1 },
+  rifle: { weaponParts: 2, parts: 1 },
+  crowbar: { scrap: 2 },
+  shovel: { wood: 1, scrap: 1 },
+  flashlight: { electronics: 1 },
+  nightScope: { electronics: 1, parts: 1 },
+  armorVest: { cloth: 2, scrap: 2 },
+  riotGear: { armorVest: 1, scrap: 1 },
+  tacticalPack: { cloth: 2, parts: 1 },
+  shockTrapMod: { electronics: 1, scrap: 1 },
+  bearTrap: { scrap: 2 },
+  breachCharge: { gunpowder: 1, scrap: 1 },
+  powerbank: { electronics: 1 },
+};
 
 export const STRUCTURES: Record<StructureId, StructureDef> = {
   workbench: {
@@ -319,7 +365,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   distiller: {
     id: 'distiller',
     name: 'Buharlı Damıtma Kazanı',
-    description: 'Tasarım Ev Aleti: Kirli suyu kaynatarak her gece otomatik +2 Temiz Su arıtır ve ilaç sentezini kolaylaştırır.',
+    description: 'Tasarım Ev Aleti: Kirli suyu kaynatarak her gece otomatik +2 Temiz Su arıtır; çiğ yiyecekten steril kit ve molotofa giren alkol damıtır.',
     max: 1,
     room: 'utility',
     isAppliance: true,
@@ -417,11 +463,18 @@ export const RECIPES: Recipe[] = [
     output: { kind: 'item', item: 'molotov', qty: 2 },
   },
   {
+    id: 'craft_molotov_alcohol',
+    name: 'Alkollü Molotof Hazırla',
+    work: 1,
+    inputs: { alcohol: 1, cloth: 1 },
+    output: { kind: 'item', item: 'molotov', qty: 2 },
+  },
+  {
     id: 'craft_breachCharge',
     name: 'Kapı Patlayıcısı Kur',
     work: 2,
     requires: 'workbench',
-    inputs: { chemicals: 2, electronics: 1, scrap: 1 },
+    inputs: { gunpowder: 2, electronics: 1, scrap: 1 },
     output: { kind: 'item', item: 'breachCharge', qty: 1 },
   },
   // Silahlar
@@ -462,8 +515,24 @@ export const RECIPES: Recipe[] = [
     name: 'Fişek Doldur',
     work: 1,
     requires: 'workbench',
-    inputs: { chemicals: 1, scrap: 1 },
+    inputs: { gunpowder: 1, scrap: 1 },
     output: { kind: 'item', item: 'shells', qty: 3 },
+  },
+  {
+    id: 'craft_ammo',
+    name: 'Mermi Doldur',
+    work: 1,
+    requires: 'workbench',
+    inputs: { gunpowder: 1, scrap: 1 },
+    output: { kind: 'item', item: 'ammo', qty: 3 },
+  },
+  {
+    id: 'craft_pistol',
+    name: 'Tabanca Topla',
+    work: 3,
+    requires: 'workbench',
+    inputs: { weaponParts: 2, parts: 1, scrap: 1 },
+    output: { kind: 'item', item: 'pistol', qty: 1 },
   },
   {
     id: 'craft_riotGear',
@@ -620,6 +689,53 @@ export const RECIPES: Recipe[] = [
     output: { kind: 'item', item: 'meal', qty: 3 },
   },
   {
+    id: 'can_food',
+    name: 'Konserve Kapat',
+    work: 1,
+    requires: 'stove',
+    inputs: { rawFood: 2, cleanWater: 1, scrap: 1, wood: 1 },
+    output: { kind: 'item', item: 'canned', qty: 2 },
+  },
+  {
+    id: 'save_seeds',
+    name: 'Tohum Ayıkla',
+    work: 1,
+    inputs: { vegetables: 2 },
+    output: { kind: 'item', item: 'seeds', qty: 2 },
+  },
+  {
+    id: 'burn_charcoal',
+    name: 'Kömür Yak',
+    work: 1,
+    requires: 'stove',
+    inputs: { wood: 3 },
+    output: { kind: 'item', item: 'charcoal', qty: 2 },
+  },
+  {
+    id: 'filter_water_charcoal',
+    name: 'Kömürle Su Süz',
+    work: 1,
+    requires: 'stove',
+    inputs: { dirtyWater: 3, charcoal: 1 },
+    output: { kind: 'item', item: 'cleanWater', qty: 3 },
+  },
+  {
+    id: 'distill_alcohol',
+    name: 'Alkol Damıt',
+    work: 1,
+    requires: 'distiller',
+    inputs: { rawFood: 2, cleanWater: 1 },
+    output: { kind: 'item', item: 'alcohol', qty: 2 },
+  },
+  {
+    id: 'mix_gunpowder',
+    name: 'Kara Barut Karıştır',
+    work: 1,
+    requires: 'workbench',
+    inputs: { chemicals: 1, charcoal: 1 },
+    output: { kind: 'item', item: 'gunpowder', qty: 2 },
+  },
+  {
     id: 'filter_water',
     name: 'Temiz Su Arıt',
     work: 1,
@@ -651,6 +767,14 @@ export const RECIPES: Recipe[] = [
     work: 2,
     requires: 'workbench',
     inputs: { chemicals: 2, cleanWater: 1, cloth: 2 },
+    output: { kind: 'item', item: 'sterileKit', qty: 1 },
+  },
+  {
+    id: 'craft_sterileKit_alcohol',
+    name: 'Alkollü Steril Kit Hazırla',
+    work: 2,
+    requires: 'workbench',
+    inputs: { alcohol: 1, cloth: 2 },
     output: { kind: 'item', item: 'sterileKit', qty: 1 },
   },
   {
@@ -1164,7 +1288,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'lockpick',
     controllingFaction: 'church',
-    stock: { meds: 8, antibiotics: 6, insulin: 5, painkillers: 5, bandage: 10, chemicals: 8, cleanWater: 5 },
+    stock: { meds: 8, antibiotics: 6, insulin: 5, painkillers: 5, bandage: 10, chemicals: 8, cleanWater: 5, alcohol: 3 },
   },
   factory: {
     id: 'factory',
@@ -1176,7 +1300,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'gang',
-    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, breachCharge: 1 },
+    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, breachCharge: 1, charcoal: 4 },
   },
   mall: {
     id: 'mall',
@@ -1200,7 +1324,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'military',
-    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1 },
+    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1, gunpowder: 3 },
   },
 };
 

@@ -7,12 +7,17 @@ import {
   ARMORS,
   ITEMS,
   ITEM_IDS,
+  HEAT_FUEL,
   MANUAL_POWER_ITEMS,
+  NIGHT_SCOPE_RISK,
+  PERSONAL_USES,
   RECIPES,
+  SALVAGE,
   SURVIVAL,
   WEAPONS,
   activeCharacters,
   count,
+  salvageBlocker,
   type Character,
   type EatChoice,
   type GameAction,
@@ -21,7 +26,7 @@ import {
   type ItemId,
 } from '@kusatma/rules';
 
-export type InventoryFilter = 'all' | 'usable' | 'food' | 'medical' | 'weapon' | 'gear' | 'raw' | 'luxury';
+export type InventoryFilter = 'all' | 'catalog' | 'usable' | 'food' | 'medical' | 'weapon' | 'gear' | 'raw' | 'luxury';
 
 export const INVENTORY_FILTERS: { id: InventoryFilter; label: string; categories?: ItemCategory[] }[] = [
   { id: 'all', label: 'Tümü' },
@@ -32,6 +37,7 @@ export const INVENTORY_FILTERS: { id: InventoryFilter; label: string; categories
   { id: 'gear', label: 'Alet ve zırh', categories: ['tool'] },
   { id: 'raw', label: 'Ham madde', categories: ['raw'] },
   { id: 'luxury', label: 'Değerli', categories: ['luxury'] },
+  { id: 'catalog', label: 'Katalog' },
 ];
 
 export type EquipSlot = 'weapon' | 'armor' | 'tool' | 'pack';
@@ -88,10 +94,18 @@ export function itemUses(item: ItemId): string[] {
     out.push('Depoda durdukça gece baskınlarında sığınağı korur.');
   if (item === 'cigarettes') out.push('Sigara tiryakileri her akşam 1 tane içer; bulamazsa morali düşer. Takasta çok geçer.');
   if (item === 'coffee') out.push('Kahve tiryakileri her akşam 1 fincan içer: yorgunluk azalır; bulamazsa moral düşer.');
-  if (item === 'seeds') out.push('Sebze bahçesinde ekilir.');
+  const personal = PERSONAL_USES[item];
+  if (personal) out.push(`Bir kişiye elden verilebilir: ${personal.text}.`);
+  const heat = HEAT_FUEL.find((f) => f.item === item);
+  if (heat) out.push(`Kışın sobada yanar: 1 birimi ${heat.heat} odun değerinde ısı verir${heat.heat > 1 ? '; soba önce kömürü yakar' : ''}.`);
+  if (item === 'nightScope') out.push(`Gece görevinde karşılaşma riski ×${NIGHT_SCOPE_RISK}.`);
+  if (item === 'seeds') out.push('Sebze bahçesinde ekilir; sebzeden yeniden ayıklanabilir.');
   if (item === 'weaponParts') out.push('Atölye › Ekipman bölümünde silahı kalıcı güçlendirir.');
-  const usedIn = RECIPES.filter((r) => Object.keys(r.inputs).includes(item));
-  if (usedIn.length) out.push(`Üretimde kullanılır: ${usedIn.slice(0, 4).map((r) => r.name).join(', ')}${usedIn.length > 4 ? ` ve ${usedIn.length - 4} tarif daha` : ''}.`);
+  if (SALVAGE[item]) out.push('Fazlası ya da aşınmışı sökülüp parçalarına ayrılabilir.');
+  if (out.length === 0) {
+    const n = RECIPES.filter((r) => (r.inputs[item] ?? 0) > 0).length;
+    if (n) out.push(`${n} tarifte girdi; neye dönüştüğü aşağıdaki zincirde.`);
+  }
   return out;
 }
 
@@ -115,7 +129,7 @@ export interface PersonAction {
 }
 
 export interface ItemActions {
-  kind: 'eat' | 'medicine' | 'equip' | 'power' | 'none';
+  kind: 'eat' | 'medicine' | 'equip' | 'power' | 'personal' | 'none';
   title: string;
   people: PersonAction[];
   /** Kişiye bağlı olmayan tek eylem (aküye bağla). */
@@ -190,6 +204,23 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
     };
   }
 
+  const personal = PERSONAL_USES[item];
+  if (personal) {
+    return {
+      kind: 'personal',
+      title: `Kime verilsin? (${personal.text})`,
+      people: crew.map((c) => ({
+        charId: c.id,
+        name: c.name,
+        note: `moral ${Math.round(c.morale)} · yorgunluk ${Math.round(c.fatigue)}`,
+        active: false,
+        label: 'Ver',
+        action: { type: 'useItem', item, charId: c.id },
+        disabledReason: qty === 0 ? 'Stokta yok' : undefined,
+      })),
+    };
+  }
+
   if (MANUAL_POWER_ITEMS.includes(item)) {
     const full = state.powerStorage >= state.maxPowerStorage;
     return {
@@ -208,12 +239,36 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
 }
 
 export function isUsable(item: ItemId): boolean {
-  return EAT_ITEMS.includes(item) || !!MEDICAL_NEED[item] || !!ITEMS[item].equippable || MANUAL_POWER_ITEMS.includes(item);
+  return (
+    EAT_ITEMS.includes(item) ||
+    !!MEDICAL_NEED[item] ||
+    !!ITEMS[item].equippable ||
+    MANUAL_POWER_ITEMS.includes(item) ||
+    !!PERSONAL_USES[item]
+  );
+}
+
+export interface SalvageInfo {
+  yields: [ItemId, number][];
+  action: GameAction;
+  disabledReason?: string;
+}
+
+/** Söküm düğmesi için: ne verir, yapılabilir mi. Sökülemeyen eşyada null. */
+export function salvageInfo(state: GameState, item: ItemId): SalvageInfo | null {
+  const table = SALVAGE[item];
+  if (!table) return null;
+  return {
+    yields: Object.entries(table) as [ItemId, number][],
+    action: { type: 'salvageItem', item },
+    disabledReason: salvageBlocker(state, item) ?? undefined,
+  };
 }
 
 /** Filtreye uyan, stokta olan (ya da takılı olan) eşyalar; önce kullanılabilirler değil, kategori sırası korunur. */
 export function filterItems(state: GameState, filter: InventoryFilter): ItemId[] {
   const f = INVENTORY_FILTERS.find((x) => x.id === filter)!;
+  if (filter === 'catalog') return [...ITEM_IDS];
   return ITEM_IDS.filter((id) => {
     if (count(state.inventory, id) <= 0) return false;
     if (filter === 'usable') return isUsable(id);

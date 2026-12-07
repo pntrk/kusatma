@@ -1,7 +1,8 @@
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
 import { initialRivals } from './rivals';
+import { heatStock } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, SCARCITY, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, SCARCITY, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -448,6 +449,7 @@ export function simulateScavenge(
   let encounterRisk = mission === 'support' ? frontRisk * NIGHT_MISSIONS.support.riskMult : locDef.risk;
   if (c.traits.includes('silentStep') || c.archetype === 'student') encounterRisk *= 0.7;
   if (c.equipment.tool === 'flashlight') encounterRisk *= 0.85;
+  if (c.equipment.tool === 'nightScope') encounterRisk *= NIGHT_SCOPE_RISK;
   if (c.archetype === 'journalist') encounterRisk *= 1.15;
   if (state.cityEvents?.some((e) => e.kind === 'sniperCurfew')) encounterRisk *= 1.25;
   if (stance === 'aggressive') encounterRisk *= 1.35;
@@ -582,7 +584,7 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
   const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * waterPerPerson));
 
   const winter = isWinter(state);
-  const wood = count(state.inventory, 'wood');
+  const wood = heatStock(state.inventory);
   const woodNightlyUse =
     winter && (state.structures.heater ?? 0) > 0
       ? Math.max(
@@ -715,6 +717,22 @@ export function buyPrice(state: GameState, item: ItemId): number {
     price = Math.max(2, Math.floor(price * 0.85));
   }
   return price;
+}
+
+/** Bu eşyanın kaç tanesi şu an ekipte takılı (söküm ve satışta ayrılır). */
+export function equippedCount(state: GameState, item: ItemId): number {
+  const slot = ITEMS[item]?.equippable;
+  if (!slot) return 0;
+  return activeCharacters(state).filter((c) => (c.equipment[slot] ?? 'none') === item).length;
+}
+
+/** Söküm yapılamıyorsa nedeni; yapılabiliyorsa null. */
+export function salvageBlocker(state: GameState, item: ItemId): string | null {
+  if (!SALVAGE[item]) return 'Bu eşya sökülemez';
+  const have = count(state.inventory, item);
+  if (have <= 0) return 'Stokta yok';
+  if (have - equippedCount(state, item) <= 0) return 'Hepsi kullanımda';
+  return null;
 }
 
 export function craftBlocker(state: GameState, recipeId: string): string | null {

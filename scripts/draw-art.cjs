@@ -270,6 +270,35 @@ const ITEMS = {
     <path d="M220 150 q30 -40 -4 -70" fill="none" stroke="#2f4b7a" stroke-width="5"/>
     <rect x="212" y="138" width="16" height="16" fill="#3c3d2b" ${s2}/>
     <text x="104" y="246" font-family="Arial" font-weight="700" font-size="11" fill="#d9d4c8">TEHLİKE</text>`,
+  charcoal: () => {
+    const lumps = [[110, 214, 30, 20, -12], [150, 220, 34, 22, 8], [194, 214, 30, 21, -6], [128, 188, 28, 19, 14], [172, 190, 31, 20, -18], [212, 192, 24, 17, 10], [150, 164, 26, 18, 4], [190, 166, 22, 15, -10]];
+    return `
+    <path d="M70 236 Q160 262 250 236 L240 250 Q160 272 80 250 Z" fill="url(#rust)" ${S}/>
+    ${lumps.map(([x, y, rx, ry, r]) => `<g transform="rotate(${r} ${x} ${y})"><path d="M${x - rx} ${y} L${x - rx * 0.5} ${y - ry} L${x + rx * 0.6} ${y - ry * 0.9} L${x + rx} ${y + ry * 0.1} L${x + rx * 0.4} ${y + ry} L${x - rx * 0.7} ${y + ry * 0.8} Z" fill="url(#black)" ${S}/>
+      <path d="M${x - rx * 0.4} ${y - ry * 0.6} L${x + rx * 0.3} ${y - ry * 0.5}" stroke="#8d887d" stroke-width="2" opacity="0.7"/></g>`).join('')}
+    <path d="M232 150 q10 -16 0 -30 q-8 -12 4 -24" fill="none" stroke="#e6e1d6" stroke-width="4" opacity="0.3"/>
+    <circle cx="150" cy="226" r="5" fill="#e7a24a" opacity="0.8"/>`;
+  },
+  gunpowder: () => `
+    <path d="M84 250 Q160 196 236 250 Z" fill="#1d1b18" ${S}/>
+    ${Array.from({ length: 40 }, (_, i) => `<circle cx="${96 + ((i * 37) % 132)}" cy="${232 + ((i * 13) % 16)}" r="1.6" fill="#8d887d" opacity="0.7"/>`).join('')}
+    <rect x="186" y="92" width="64" height="112" rx="6" fill="url(#darkmetal)" ${S}/>
+    <rect x="182" y="84" width="72" height="16" rx="3" fill="url(#metal)" ${S}/>
+    <rect x="192" y="122" width="52" height="46" fill="url(#paper)" ${s2}/>
+    <text x="198" y="142" font-family="Courier New" font-weight="700" font-size="13" fill="${INK}">BARUT</text>
+    <path d="M206 154 l8 -8 l8 8 l8 -8" fill="none" stroke="#8e3a30" stroke-width="3"/>
+    <path d="M70 150 Q100 110 150 120 Q170 150 140 196 Q100 206 70 150 Z" fill="url(#paper)" ${S}/>
+    <path d="M150 120 l18 -22 l6 10 l-12 18" fill="url(#paper)" ${s2}/>
+    <path d="M96 160 Q118 140 136 150" fill="none" stroke="${INK}" stroke-width="2" opacity="0.6"/>`,
+  alcohol: () => `
+    <path d="M144 70 L176 70 L176 104 Q206 118 206 150 L206 250 L114 250 L114 150 Q114 118 144 104 Z" fill="#d6e2e0" opacity="0.55" ${S}/>
+    <path d="M118 170 L202 170 L202 246 L118 246 Z" fill="#e8f2ee" opacity="0.55"/>
+    <rect x="140" y="56" width="40" height="18" rx="3" fill="url(#red)" ${S}/>
+    <rect x="124" y="176" width="72" height="46" fill="url(#paper)" ${s2}/>
+    <path d="M160 184 L160 214 M145 199 L175 199" stroke="#8e3a30" stroke-width="7"/>
+    <text x="134" y="236" font-family="Courier New" font-weight="700" font-size="12" fill="${INK}">%70 SAF</text>
+    <path d="M126 130 Q122 180 128 238" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.5"/>
+    <path d="M216 236 q12 -22 26 -8 q10 12 -2 20 z" fill="#d6e2e0" opacity="0.6" ${s2}/>`,
   seeds: () => `
     <path d="M90 90 L200 80 L214 236 L104 246 Z" fill="url(#paper)" ${S}/>
     <path d="M90 90 L200 80 L202 104 L92 114 Z" fill="#b8ad93" ${S}/>

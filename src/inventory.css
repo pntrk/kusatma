@@ -577,3 +577,82 @@
     transition: none !important;
   }
 }
+
+/* ---- Eşya ağı: kademe etiketi, rekabet uyarısı, üretim zinciri ---- */
+.inv-slot.is-out img { filter: grayscale(1) brightness(0.45); }
+.inv-slot.is-out .inv-qty { color: var(--muted); }
+
+.inv-tier {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+.inv-tier.tier-raw { color: var(--muted); }
+.inv-tier.tier-intermediate { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, var(--line)); }
+.inv-tier.tier-final { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+
+.inv-contested {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--accent-2);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  line-height: 1.45;
+}
+
+.inv-chain { margin-top: 6px; }
+.inv-chain p { margin: 4px 0 6px; }
+.inv-chain-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0;
+  border-top: 1px dashed var(--line);
+}
+.inv-chain-in { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.inv-chain-arrow { color: var(--muted); font-family: var(--mono); }
+.inv-chain-meta { flex: 1 1 140px; min-width: 0; line-height: 1.3; }
+.inv-chain-row > button.small { margin-left: auto; }
+.inv-chain-struct {
+  font-size: 0.82rem;
+  padding: 3px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-bright);
+}
+
+.inv-node {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid #3a3d46;
+  background: #17191e;
+  overflow: hidden;
+  cursor: pointer;
+  transform: none !important;
+}
+.inv-node img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.inv-node em {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  color: var(--text-bright);
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+.inv-node:hover { border-color: var(--line-strong); }
+.inv-node.is-focus { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); cursor: default; }
+.inv-node.is-missing em { color: var(--bad); }
+.inv-node:focus-visible { outline: var(--focus, 2px solid var(--accent-2)); outline-offset: 1px; }
+
+/* Atölye tarif kartında çıktının zincirdeki yeri */
+.recipe-hint { margin: 2px 0 0; line-height: 1.35; }
+.recipe-hint .text-btn { text-align: left; }
+.recipe-hint.tier-intermediate, .recipe-hint.tier-intermediate .text-btn { color: var(--accent-2); }

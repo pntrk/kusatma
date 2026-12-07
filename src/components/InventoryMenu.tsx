@@ -2,13 +2,16 @@ import {
   ARCHETYPES,
   CATEGORY_NAMES,
   ITEMS,
+  STRUCTURES,
   activeCharacters,
   count,
+  craftBlocker,
   itemDurability,
   sellPrice,
   totalUnits,
   type GameState,
   type ItemId,
+  type Recipe,
 } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,9 +25,11 @@ import {
   isUsable,
   itemActions,
   itemUses,
+  salvageInfo,
   type EquipSlot,
   type InventoryFilter,
 } from '../inventory';
+import { CONTESTED_AT, TIER_LABELS, competingOutputs, demandCount, itemLinks, itemTier } from '../itemGraph';
 import type { Dispatch } from '../store';
 import { CATEGORY_ACCENTS, ITEM_FLAVOR } from './ItemMedia';
 
@@ -51,7 +56,7 @@ function Slot({
   return (
     <button
       type="button"
-      className={`inv-slot ${CATEGORY_ACCENTS[def.category]} ${selected ? 'is-selected' : ''}`}
+      className={`inv-slot ${CATEGORY_ACCENTS[def.category]} ${selected ? 'is-selected' : ''} ${qty === 0 ? 'is-out' : ''}`}
       onClick={onPick}
       aria-pressed={selected}
       aria-label={`${def.name}, ${qty} adet`}
@@ -76,11 +81,14 @@ export function InventoryMenu({
   state,
   dispatch,
   onClose,
+  focusItem,
 }: {
   open: boolean;
   state: GameState;
   dispatch: Dispatch;
   onClose: () => void;
+  /** Açılırken seçilecek eşya (ör. atölyede bir malzemeye tıklanınca). */
+  focusItem?: { item: ItemId; nonce: number } | null;
 }) {
   const { mounted, closing } = usePresence(open, 220);
   const [filter, setFilter] = useState<InventoryFilter>('all');
@@ -107,6 +115,14 @@ export function InventoryMenu({
     else setSheet(false);
   }, [open]);
 
+  useEffect(() => {
+    if (!focusItem) return;
+    setSelected(focusItem.item);
+    setSheet(true);
+    if (count(state.inventory, focusItem.item) <= 0) setFilter('catalog');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusItem]);
+
   const items = useMemo(() => filterItems(state, filter), [state, filter]);
   const counts = useMemo(
     () => Object.fromEntries(INVENTORY_FILTERS.map((f) => [f.id, filterItems(state, f.id).length])),
@@ -116,9 +132,8 @@ export function InventoryMenu({
 
   if (!mounted || typeof document === 'undefined') return null;
 
-  // Seçili eşya stokta kalmadıysa (yendi, satıldı) ilk eşyaya geç.
-  const current: ItemId | null =
-    selected && count(state.inventory, selected) > 0 ? selected : (items[0] ?? null);
+  // Zincirde gezinirken stokta olmayan eşya da seçilebilir; seçim yoksa listedeki ilk eşya.
+  const current: ItemId | null = selected ?? items[0] ?? null;
   const padded = Math.max(PAD_STEP * 2, Math.ceil(items.length / PAD_STEP) * PAD_STEP);
 
   const pick = (id: ItemId) => {
@@ -237,6 +252,10 @@ export function InventoryMenu({
               dur={durOf(current)}
               dispatch={dispatch}
               onHide={() => setSheet(false)}
+              onNavigate={(id) => {
+                setSelected(id);
+                if (!items.includes(id)) setFilter(count(state.inventory, id) > 0 ? 'all' : 'catalog');
+              }}
             />
           ) : (
             <aside className="inv-detail is-blank">
@@ -256,17 +275,23 @@ function ItemDetail({
   dur,
   dispatch,
   onHide,
+  onNavigate,
 }: {
   state: GameState;
   item: ItemId;
   dur: number;
   dispatch: Dispatch;
   onHide: () => void;
+  onNavigate: (id: ItemId) => void;
 }) {
   const def = ITEMS[item];
   const qty = count(state.inventory, item);
   const uses = itemUses(item);
   const acts = itemActions(state, item);
+  const links = itemLinks(item);
+  const tier = itemTier(item);
+  const demand = demandCount(item);
+  const salvage = salvageInfo(state, item);
   const portraits = Object.fromEntries(activeCharacters(state).map((c) => [c.id, ARCHETYPE_PORTRAITS[c.archetype]]));
 
   return (
@@ -280,7 +305,9 @@ function ItemDetail({
         </span>
         <div>
           <h3>{def.name}</h3>
-          <span className="small muted">{CATEGORY_NAMES[def.category]}</span>
+          <span className="small muted">
+            {CATEGORY_NAMES[def.category]} · <span className={`inv-tier tier-${tier}`}>{TIER_LABELS[tier]}</span>
+          </span>
           <div className="inv-stats mono small">
             <span>Stok {qty}</span>
             <span>Değer {sellPrice(state, item)}</span>
@@ -300,6 +327,13 @@ function ItemDetail({
             ))}
           </ul>
         </>
+      )}
+
+      {demand >= CONTESTED_AT && (
+        <p className="inv-contested small">
+          <strong>Rekabetli kaynak:</strong> {demand} farklı şey bunu istiyor ({competingOutputs(item).join(', ')}
+          {demand > 4 ? '…' : ''}). Neye harcayacağını seç.
+        </p>
       )}
 
       {acts.kind !== 'none' && (
@@ -340,6 +374,153 @@ function ItemDetail({
           )}
         </div>
       )}
+
+      <section className="inv-chain" aria-label="Üretim zinciri">
+        <h4 className="inv-sub">Nereden gelir?</h4>
+        {links.foundAt.length > 0 && (
+          <p className="small">
+            <span className="muted">Bulunur: </span>
+            {links.foundAt.map((l) => l.name).join(', ')}
+          </p>
+        )}
+        {links.madeBy.map((r) => (
+          <ChainRow key={r.id} recipe={r} state={state} focus={item} onNavigate={onNavigate} dispatch={dispatch} canQueue />
+        ))}
+        {links.salvagedFrom.length > 0 && (
+          <p className="small">
+            <span className="muted">Sökülerek: </span>
+            {links.salvagedFrom.map((id, i) => (
+              <span key={id}>
+                {i > 0 && ', '}
+                <button type="button" className="text-btn" onClick={() => onNavigate(id)}>
+                  {ITEMS[id].name}
+                </button>
+              </span>
+            ))}
+          </p>
+        )}
+        {links.foundAt.length === 0 && links.madeBy.length === 0 && links.salvagedFrom.length === 0 && (
+          <p className="small muted">Yalnızca takasla ya da olaylarda ele geçer.</p>
+        )}
+
+        {links.usedIn.length > 0 && (
+          <>
+            <h4 className="inv-sub">Neye dönüşür? ({links.usedIn.length})</h4>
+            {links.usedIn.map((r) => (
+              <ChainRow key={r.id} recipe={r} state={state} focus={item} onNavigate={onNavigate} dispatch={dispatch} />
+            ))}
+          </>
+        )}
+
+        {salvage && (
+          <div className="inv-salvage">
+            <h4 className="inv-sub">Söküm</h4>
+            <div className="inv-chain-row">
+              <span className="inv-chain-in">
+                <ChainNode id={item} label="1" onNavigate={onNavigate} isFocus />
+              </span>
+              <span className="inv-chain-arrow" aria-hidden="true">→</span>
+              <span className="inv-chain-in">
+                {salvage.yields.map(([id, n]) => (
+                  <ChainNode key={id} id={id} label={`${n}`} onNavigate={onNavigate} />
+                ))}
+              </span>
+              <button
+                type="button"
+                className="small"
+                disabled={!!salvage.disabledReason}
+                onClick={() => dispatch(salvage.action)}
+              >
+                {salvage.disabledReason ?? 'Sök'}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </aside>
+  );
+}
+
+function ChainNode({
+  id,
+  label,
+  onNavigate,
+  isFocus,
+  missing,
+}: {
+  id: ItemId;
+  label: string;
+  onNavigate: (id: ItemId) => void;
+  isFocus?: boolean;
+  missing?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={`inv-node ${isFocus ? 'is-focus' : ''} ${missing ? 'is-missing' : ''}`}
+      onClick={() => !isFocus && onNavigate(id)}
+      title={ITEMS[id].name}
+      aria-label={`${ITEMS[id].name} ${label}`}
+    >
+      <img src={ITEM_IMAGES[id]} alt="" draggable={false} />
+      <em>{label}</em>
+    </button>
+  );
+}
+
+/** Bir tarif satırı: girdiler → çıktı. Girdiye ya da çıktıya basınca o eşyaya gidilir. */
+function ChainRow({
+  recipe,
+  state,
+  focus,
+  onNavigate,
+  dispatch,
+  canQueue,
+}: {
+  recipe: Recipe;
+  state: GameState;
+  focus: ItemId;
+  onNavigate: (id: ItemId) => void;
+  dispatch: Dispatch;
+  canQueue?: boolean;
+}) {
+  const inputs = Object.entries(recipe.inputs) as [ItemId, number][];
+  const blocker = craftBlocker(state, recipe.id);
+  const out = recipe.output;
+  return (
+    <div className="inv-chain-row">
+      <span className="inv-chain-in">
+        {inputs.map(([id, n]) => (
+          <ChainNode
+            key={id}
+            id={id}
+            label={`${count(state.inventory, id)}/${n}`}
+            onNavigate={onNavigate}
+            isFocus={id === focus}
+            missing={count(state.inventory, id) < n}
+          />
+        ))}
+      </span>
+      <span className="inv-chain-arrow" aria-hidden="true">→</span>
+      {out.kind === 'item' ? (
+        <ChainNode id={out.item} label={`×${out.qty}`} onNavigate={onNavigate} isFocus={out.item === focus} />
+      ) : (
+        <span className="inv-chain-struct">{STRUCTURES[out.structure].name}</span>
+      )}
+      <span className="inv-chain-meta small muted">
+        {recipe.name} · {recipe.work} iş{recipe.requires ? ` · ${STRUCTURES[recipe.requires].name}` : ''}
+      </span>
+      {canQueue && (
+        <button
+          type="button"
+          className={blocker ? 'small' : 'small soft'}
+          disabled={!!blocker}
+          title={blocker ?? 'Atölye kuyruğuna ekle'}
+          onClick={() => dispatch({ type: 'enqueueCraft', recipeId: recipe.id })}
+        >
+          {blocker ?? 'Kuyruğa ekle'}
+        </button>
+      )}
+    </div>
   );
 }
