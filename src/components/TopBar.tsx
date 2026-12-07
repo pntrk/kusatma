@@ -4,9 +4,16 @@ import {
   count,
   coolerRunning,
   expectedSpoilage,
-  heatNeed,
-  heaterSaving,
+  HEATER_MODE_LABELS,
+  TEMP_BAND_HINTS,
+  TEMP_BAND_LABELS,
+  closedRoads,
+  formatTemp,
+  heatStock,
   isWinter,
+  outdoorTemp,
+  roomClimate,
+  snowDepth,
   rainYieldRange,
   waterTainted,
   weatherOn,
@@ -40,10 +47,10 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
   const food = sum(inv, FOOD);
   const water = count(inv, 'cleanWater');
   const wood = count(inv, 'wood');
-  const winter = isWinter(state);
-  const need = heatNeed(crew, heaterSaving(state));
-  const heaterLit = (state.structures.heater ?? 0) > 0 && wood >= need;
+  const room = roomClimate(state);
+  const heaterLit = room.burn > 0;
   const [rainMin, rainMax] = rainYieldRange(state, heaterLit);
+  const prevRoom = previous ? roomClimate(previous) : null;
   const spoil = expectedSpoilage(state);
   return [
     {
@@ -80,8 +87,20 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       icon: <ItemIcon item="wood" size={15} />,
       value: wood,
       prev: pInv ? count(pInv, 'wood') : null,
-      tone: winter && wood < need ? 'bad' : undefined,
-      title: `Kışın soba her gece ${need} odun yakar (her 3 kişi için 1 fazla); az odunla yarım güçte yanar.`,
+      tone: room.short ? 'bad' : heatStock(inv) < room.need * 3 && room.need > 0 ? 'warn' : undefined,
+      title: `Odun ${wood}, kömür ${count(inv, 'charcoal')} (kömür 2 odun değeri). Soba bu gece ${room.need} odun değeri yakmak istiyor.`,
+    },
+    {
+      id: 'temp',
+      label: 'Oda',
+      icon: <StatIcon kind={room.band === 'warm' ? 'warm' : 'winter'} size={15} />,
+      value: room.temp,
+      prev: prevRoom ? prevRoom.temp : null,
+      unit: '°C',
+      tone: room.band === 'freezing' || room.band === 'veryCold' ? 'bad' : room.band === 'cold' ? 'warn' : undefined,
+      title: `Bu gece bodrum ${formatTemp(room.temp)} (${TEMP_BAND_LABELS[room.band]}): ${TEMP_BAND_HINTS[room.band]} Dışarısı ${formatTemp(room.outdoor)}; sobasız ${formatTemp(room.unheated)}.${
+        room.hasHeater ? ` Soba ${HEATER_MODE_LABELS[room.mode].toLocaleLowerCase('tr')}: ${room.burn} odun değeri yakacak${room.short ? ', yakıt yetmiyor' : ''}.` : ' Soba yok.'
+      }`,
     },
     {
       id: 'power',
@@ -128,6 +147,10 @@ export function TopBar({
   const top = alerts[0];
   const today = weatherOn(state, state.day);
   const tomorrow = weatherOn(state, state.day + 1);
+  const outside = outdoorTemp(state, state.day);
+  const outsideTomorrow = outdoorTemp(state, state.day + 1);
+  const snow = snowDepth(state, state.day);
+  const closed = closedRoads(state).length;
 
   return (
     <header className="tb">
@@ -144,16 +167,27 @@ export function TopBar({
             <strong>{day}. gün</strong>
             <span>/ {state.seasonLength}</span>
             <em>{seasonNote}</em>
+          </div>
+          <div className="tb-climate">
             <span
               className="tb-weather"
-              title={`Bu gece: ${WEATHER_LABELS[today]}. Yarın: ${WEATHER_LABELS[tomorrow]}. Yağmur toplayıcı yalnızca yağmurda (kapalı havada az) su toplar; ayazda donar, karda soba yanıyorsa kar eritir.`}
+              title={`Bu gece: ${WEATHER_LABELS[today]}, ${formatTemp(outside)}. Yarın: ${WEATHER_LABELS[tomorrow]}, ${formatTemp(outsideTomorrow)}. Yağmur toplayıcı yalnızca yağmurda (kapalı havada az) su toplar; ayazda donar, karda soba yanıyorsa kar eritir.`}
             >
-              {WEATHER_ICONS[today]} {WEATHER_LABELS[today]}
+              {WEATHER_ICONS[today]} {WEATHER_LABELS[today]} <b className="tb-temp">{formatTemp(outside)}</b>
               <small>
                 {' '}
-                · yarın {WEATHER_ICONS[tomorrow]}
+                · yarın {WEATHER_ICONS[tomorrow]} {formatTemp(outsideTomorrow)}
               </small>
             </span>
+            {snow > 0 && (
+              <span
+                className={`tb-snow ${closed > 0 ? 'closed' : ''}`}
+                data-testid="snow-depth"
+                title={`Yerde ${snow} cm kar. ${closed > 0 ? `${closed} yol karla kapalı; haritada kesik çizgiyle gösterilir.` : 'Yollar açık; derin karda yürümek yorar.'}`}
+              >
+                ❄ {snow} cm{closed > 0 ? ` · ${closed} kapalı` : ''}
+              </span>
+            )}
           </div>
           <div className="tb-track">
             <span className="tb-winter" style={{ left: `${winterLeft}%`, width: `${winterWidth}%` }} />

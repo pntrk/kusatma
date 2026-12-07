@@ -1,4 +1,6 @@
 import { DISTRICTS, DISTRICT_IDS, HOME_DISTRICT, INITIAL_FACTIONS, LOCATIONS, ROUTES, TERRITORY } from './content';
+import { CLIMATE } from './content';
+import { roadStates, type RoadState } from './climate';
 import type { DistrictId, DistrictState, FactionId, GameState, LocationId, RouteDef } from './types';
 
 /** Derin şehir haritası: sis, yollar ve fraksiyonların bölge kontrolü. Saf fonksiyonlar. */
@@ -16,6 +18,12 @@ export interface RoutePlan {
   fatigue: number;
   /** Rotadaki düşman kontrolündeki ara mahalleler. */
   hostileTransit: DistrictId[];
+  /** Karla kapalı yollar yüzünden hedefe hiç yol yok. */
+  closed: boolean;
+  /** Kar yüzünden açık yol uzadı (kısa yol kapalı). */
+  detour: boolean;
+  /** Rotada karı derin (yorucu) yollar. */
+  deepSnow: RouteDef[];
 }
 
 export function initialDistricts(): Record<DistrictId, DistrictState> {
@@ -79,7 +87,10 @@ export function factionName(faction: FactionId | null): string {
 }
 
 /** Yol ağı üzerinde sığınaktan bir mahalleye en kısa (durak sayısı, sonra temel tehlike) yol. */
-export function shortestPath(target: DistrictId): { districts: DistrictId[]; edges: RouteDef[] } {
+export function shortestPath(
+  target: DistrictId,
+  closed: ReadonlySet<RouteDef> = new Set(),
+): { districts: DistrictId[]; edges: RouteDef[]; reachable: boolean } {
   const dist = new Map<DistrictId, number>([[HOME_DISTRICT, 0]]);
   const prev = new Map<DistrictId, { from: DistrictId; edge: RouteDef }>();
   const queue: DistrictId[] = [HOME_DISTRICT];
@@ -90,6 +101,7 @@ export function shortestPath(target: DistrictId): { districts: DistrictId[]; edg
     if (done.has(cur)) continue;
     done.add(cur);
     for (const edge of ROUTES) {
+      if (closed.has(edge)) continue;
       const next = edge.a === cur ? edge.b : edge.b === cur ? edge.a : null;
       if (!next || done.has(next)) continue;
       const cost = (dist.get(cur) ?? 0) + 1 + edge.danger;
@@ -105,19 +117,27 @@ export function shortestPath(target: DistrictId): { districts: DistrictId[]; edg
   let cur = target;
   while (cur !== HOME_DISTRICT) {
     const p = prev.get(cur);
-    if (!p) break;
+    if (!p) return { districts: [target], edges: [], reachable: false };
     edges.unshift(p.edge);
     districts.unshift(p.from);
     cur = p.from;
   }
-  return { districts, edges };
+  return { districts, edges, reachable: true };
 }
 
 export function planRoute(
-  state: Pick<GameState, 'factions' | 'districts' | 'cityEvents' | 'day' | 'winterStart' | 'winterEnd'>,
+  state: Pick<GameState, 'factions' | 'districts' | 'cityEvents' | 'day' | 'winterStart' | 'winterEnd' | 'seed'>,
   locationId: LocationId,
 ): RoutePlan {
-  const { districts, edges } = shortestPath(districtOf(locationId));
+  const target = districtOf(locationId);
+  const roads: Map<RouteDef, RoadState> = roadStates(state);
+  const closedSet = new Set([...roads].filter(([, s]) => s === 'closed').map(([e]) => e));
+  const open = shortestPath(target, closedSet);
+  const plain = closedSet.size > 0 ? shortestPath(target) : open;
+  const closed = !open.reachable;
+  const { districts, edges } = closed ? plain : open;
+  const detour = !closed && open.edges.length > plain.edges.length;
+  const deepSnow = edges.filter((e) => roads.get(e) === 'deep');
   const sniper = (state.cityEvents ?? []).some((e) => e.kind === 'sniperCurfew');
   const winter = state.day >= state.winterStart && state.day <= state.winterEnd;
   const hostileTransit: DistrictId[] = [];
@@ -130,6 +150,7 @@ export function planRoute(
     if (sniper && edge.boulevard) d *= 2;
     if (factionAttitude(state, controller) === 'friendly') d *= 0.5;
     if (winter) d += TERRITORY.winterDangerPerHop;
+    if (roads.get(edge) === 'deep') d += CLIMATE.snow.deepDanger;
     danger += d;
   });
   // Hedef dışındaki ara mahalleler (ev hariç) düşman kontrolündeyse geçiş riski
@@ -141,7 +162,10 @@ export function planRoute(
   }
 
   const hops = edges.length;
-  const fatigue = Math.max(0, hops - 1) * TERRITORY.fatiguePerExtraHop + (winter ? hops * TERRITORY.winterFatiguePerHop : 0);
+  const fatigue =
+    Math.max(0, hops - 1) * TERRITORY.fatiguePerExtraHop +
+    (winter ? hops * TERRITORY.winterFatiguePerHop : 0) +
+    deepSnow.length * CLIMATE.snow.deepFatigue;
   return {
     districts,
     edges,
@@ -149,6 +173,9 @@ export function planRoute(
     danger: Math.min(TERRITORY.maxRouteDanger, Number(danger.toFixed(3))),
     fatigue,
     hostileTransit,
+    closed,
+    detour,
+    deepSnow,
   };
 }
 

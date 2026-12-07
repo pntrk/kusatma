@@ -93,18 +93,84 @@ export const SCARCITY = {
   /** Çalışan erzak dolabı ve kış soğuğu bozulmayı yavaşlatır. */
   coolerSpoilMult: 0.25,
   winterSpoilMult: 0.5,
-  heat: {
-    /** Gecelik odun ihtiyacı: taban + her N kişi için 1. */
-    base: 1,
-    perPeople: 3,
-    partialHealthLoss: 2,
-    partialMoraleLoss: 3,
-    partialColdRiskMult: 0.4,
-    frostMoraleLoss: 2,
-  },
+
   /** Kuşatma uzadıkça şehirde yiyecek daha zor yenilenir. */
   siege: { foodRegenDecayPerDay: 0.012, minFoodRegenMult: 0.4 },
   taint: { days: 3, illnessMult: 2 },
+} as const;
+
+/**
+ * Sıcaklık ve kar: dış hava, bodrumun ısısı, sobanın ayarı, sıcaklığın sağlığa etkisi,
+ * kar birikmesi, karla kapanan yollar ve kar eritme. Değiştirince `npm run sim` ile bak.
+ */
+export const CLIMATE = {
+  /** Gece dış sıcaklığı (°C) aralıkları. Sonbahar kışa yaklaştıkça soğur. */
+  outdoor: {
+    autumnStart: [10, 17] as const,
+    autumnEnd: [2, 9] as const,
+    frostLead: [-6, -1] as const,
+    winterFrost: [-20, -9] as const,
+    winterSnow: [-10, -3] as const,
+    thaw: [1, 9] as const,
+    rainDelta: -2,
+    dryDelta: 1,
+  },
+  room: {
+    /** Toprak altındaki bodrumun kendi ısısı ve dış havadan etkilenme oranı. */
+    base: 4,
+    outdoorShare: 0.35,
+    /** Her kişinin bedeni odayı ısıtır (en çok maxCrowd kişi sayılır). */
+    perPerson: 0.8,
+    maxCrowd: 8,
+    /** Her yalıtım keçesinin odaya kattığı ısı ve yakıt verimine eklediği. */
+    insulationWarmth: 2.5,
+    insulationPerFuel: 0.5,
+    /** Bir odun değerinin odayı kaç derece ısıttığı; soba seviyesi başına ek. */
+    heatPerFuel: 3,
+    heatPerFuelPerLevel: 0.75,
+    /** Sobanın bir gecede en çok yakabileceği (odun değeri); seviye başına +1. */
+    capacity: 5,
+  },
+  /** Soba ayarlarının hedef oda sıcaklığı. */
+  targets: { off: -99, save: 10, warm: 16 } as const,
+  /** Oda sıcaklığı eşikleri: sıcak, serin, soğuk, çok soğuk (altı donuyor). */
+  bands: { warm: 15, cool: 8, cold: 3, veryCold: -2 },
+  effects: {
+    warm: { morale: 1, health: 1, illness: 0, hunger: 0 },
+    cool: { morale: 0, health: 0, illness: 0, hunger: 0 },
+    cold: { morale: -2, health: -1, illness: 0.05, hunger: 3 },
+    veryCold: { morale: -5, health: -4, illness: 0.2, hunger: 6 },
+    freezing: { morale: -7, health: -6, illness: 0.3, hunger: 8 },
+  },
+  /** effects.hunger: soğukta beden ısınmak için daha çok yakar (açlık artar). */
+  /** Yaşlı ve astımlıların soğuk algınlığı çarpanı. */
+  vulnerableMult: 1.75,
+  /** Soğuk ve kalabalık odada hastalığın yayılma olasılığı (hasta başına, kişi başına). */
+  contagion: { below: 8, minCrowd: 4, chance: 0.05 },
+  /** Sıcak odada hipotermi geçer, donmanın iyileşme olasılığı. */
+  frostbiteHealChance: 0.25,
+  frostbiteHealthLoss: 3,
+  /** Gece dışarıda olanlar: bu sıcaklığın altında her derece donma olasılığını artırır. */
+  exposure: { below: -4, perDegree: 0.025, max: 0.35, coatMult: 0.3, moraleLoss: 2 },
+  snow: {
+    /** Karlı bir gecede yağan kar (cm). */
+    fall: [6, 14] as const,
+    /** Kar her gece sıkışıp oturur: kalan oran. */
+    settle: 0.86,
+    /** Kış bittikten sonra her gece eriyen (cm); yağmurda daha çok. */
+    thawMelt: 6,
+    thawRainMelt: 12,
+    /** Yolun yarı eşiğini geçen karda yürümenin ek yorgunluğu ve riski. */
+    deepFatigue: 3,
+    deepDanger: 0.01,
+    /** Taze kar izleri örter; yerde kar varken yağmayan gecede iz kalır. */
+    freshSnowTrail: -0.06,
+    oldSnowTrail: 0.12,
+  },
+  /** Yolların karla kapandığı derinlik (cm). */
+  roadLimit: { bridge: 28, boulevard: 34, normal: 42, alley: 60 },
+  /** Kar eritme: bir odun değerine kar suyu; kaynatmak bir odun daha ister. */
+  melt: { minSnow: 4, fuel: 1, boilFuel: 1, water: 3, perDay: 2 },
 } as const;
 
 export const LEVEL_XP = [0, 35, 90, 170, 270, 400, 560, 760];
@@ -166,6 +232,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   armorVest: { id: 'armorVest', name: 'Çelik Yelek', category: 'tool', baseValue: 26, equippable: 'armor' },
   shockTrapMod: { id: 'shockTrapMod', name: 'Şok Tuzak Modülü', category: 'tool', baseValue: 18 },
   riotGear: { id: 'riotGear', name: 'Çevik Kuvvet Zırhı', category: 'tool', baseValue: 34, equippable: 'armor' },
+  warmCoat: { id: 'warmCoat', name: 'Kalın Palto', category: 'tool', baseValue: 14, equippable: 'armor' },
   nightScope: { id: 'nightScope', name: 'Gece Dürbünü', category: 'tool', baseValue: 22, equippable: 'tool' },
   breachCharge: { id: 'breachCharge', name: 'Kapı Patlayıcısı', category: 'tool', baseValue: 16 },
   bearTrap: { id: 'bearTrap', name: 'Ayı Kapanı', category: 'tool', baseValue: 12 },
@@ -222,6 +289,8 @@ export const WEAPON_IDS = (Object.keys(WEAPONS) as Exclude<WeaponChoice, 'none'>
 export const ARMORS: Record<Exclude<ArmorChoice, 'none'>, { name: string; power: number; mitigation: number; noise: number }> = {
   armorVest: { name: 'Çelik Yelek', power: 1.5, mitigation: 0.55, noise: 0 },
   riotGear: { name: 'Çevik Kuvvet Zırhı', power: 2.2, mitigation: 0.4, noise: 1 },
+  /** Zırh değil ama ayazda gece görevinde donmayı büyük ölçüde önler (CLIMATE.exposure). */
+  warmCoat: { name: 'Kalın Palto', power: 0.2, mitigation: 0.9, noise: 0 },
 };
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
@@ -265,6 +334,7 @@ export const SALVAGE: Partial<Record<ItemId, Partial<Record<ItemId, number>>>> =
   nightScope: { electronics: 1, parts: 1 },
   armorVest: { cloth: 2, scrap: 2 },
   riotGear: { armorVest: 1, scrap: 1 },
+  warmCoat: { cloth: 2 },
   tacticalPack: { cloth: 2, parts: 1 },
   shockTrapMod: { electronics: 1, scrap: 1 },
   bearTrap: { scrap: 2 },
@@ -311,7 +381,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   heater: {
     id: 'heater',
     name: 'Soba',
-    description: 'Kış gecelerinde kalabalığa göre 2–3 odun yakarak sığınağı sıcak tutar ve hipotermiyi önler. Odun azsa yarım güçte yanar.',
+    description: 'Odun ve kömür yakarak bodrumu ayarlanan sıcaklığa çıkarır; soğuk odada insanlar hastalanır ve donar. Yakıt azsa ancak yettiği kadar ısıtır.',
     max: 1,
     room: 'dorm',
   },
@@ -403,6 +473,13 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
     description: 'Bodrum girişine kaynaklı çelik kapı. Baskıncıların kırması gereken giriş dayanıklılığını yükseltir; yükseltildikçe sağlamlaşır.',
     max: 1,
     room: 'entry',
+  },
+  insulation: {
+    id: 'insulation',
+    name: 'Yalıtım Keçesi',
+    description: 'Duvarlara ve tavana çakılan keçe ve tahta. Bodrumu kendiliğinden 2.5°C ısıtır ve sobanın her yakıtından daha çok ısı tutar.',
+    max: 2,
+    room: 'dorm',
   },
   hiddenStash: {
     id: 'hiddenStash',
@@ -585,6 +662,13 @@ export const RECIPES: Recipe[] = [
     work: 4,
     inputs: { scrap: 5, parts: 2 },
     output: { kind: 'structure', structure: 'heater' },
+  },
+  {
+    id: 'build_insulation',
+    name: 'Yalıtım Keçesi Çak',
+    work: 3,
+    inputs: { cloth: 3, wood: 2 },
+    output: { kind: 'structure', structure: 'insulation' },
   },
   {
     id: 'build_barricade',
@@ -863,6 +947,13 @@ export const RECIPES: Recipe[] = [
     requires: 'workbench',
     inputs: { cloth: 4, scrap: 4, parts: 2 },
     output: { kind: 'item', item: 'armorVest', qty: 1 },
+  },
+  {
+    id: 'craft_warmCoat',
+    name: 'Kalın Palto Dik',
+    work: 2,
+    inputs: { cloth: 3 },
+    output: { kind: 'item', item: 'warmCoat', qty: 1 },
   },
 ];
 
@@ -1205,7 +1296,8 @@ export const SPECIAL_CONDITION_LABELS: Record<SpecialCondition, string> = {
   none: 'Normal',
   infection: 'Ağır Enfeksiyon (Antibiyotik / Steril Kit Gerekli)',
   diabeticCrisis: 'Diyabet Krizi (İnsülin Gerekli)',
-  hypothermia: 'Hipotermi (Soba & İlaç Gerekli)',
+  hypothermia: 'Hipotermi (Sıcak Oda Gerekli)',
+  frostbite: 'Donma (Bandaj ya da Sıcak Oda)',
   trauma: 'Psikolojik Travma (Ağrı Kesici & Dinlenme)',
 };
 
@@ -1487,11 +1579,11 @@ export const STRUCTURE_UPGRADES: Partial<Record<StructureId, StructureUpgradeLev
     },
   ],
   heater: [
-    { level: 2, name: 'Döküm gövde', effect: 'Soba gecede 1 odun az yakar.', cost: { scrap: 5, parts: 1 } },
+    { level: 2, name: 'Döküm gövde', effect: 'Her yakıt odayı 0.75°C daha çok ısıtır, bir gecede 1 odun fazla yakabilir.', cost: { scrap: 5, parts: 1 } },
     {
       level: 3,
       name: 'Isı borulu soba',
-      effect: 'Soba gecede 2 odun az yakar (en az 1).',
+      effect: 'Her yakıt odayı 1.5°C daha çok ısıtır, bir gecede 2 odun fazla yakabilir.',
       cost: { scrap: 4, parts: 2 },
       blueprint: 'bp_castStove',
     },

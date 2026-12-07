@@ -5,6 +5,7 @@ import {
   LOCATIONS,
   LOCATION_IDS,
   ROUTES,
+  roadStates,
   activeCharacters,
   factionAttitude,
   isBridgeAccessible,
@@ -101,6 +102,7 @@ export function CityMap3DScene({
   const sceneKey = JSON.stringify(cityInput(state, previous));
   const sceneSpec = useMemo(() => citySceneSpec(JSON.parse(sceneKey)), [sceneKey]);
   const patrols = motion === 'full' ? patrolEdges(state, ROUTES) : [];
+  const roads = roadStates(state);
   const active = activeCharacters(state);
   const scouts = active.filter((c) => c.orders.night.kind === 'scavenge' && !isBroken(c));
   const convoyLoc = state.cityEvents.find((e) => e.kind === 'convoy')?.targetLocation;
@@ -213,16 +215,45 @@ export function CityMap3DScene({
               const fb = state.districts[edge.b].fog;
               if (fa === 'hidden' || fb === 'hidden') return null;
               const known = fa === 'scouted' && fb === 'scouted';
+              const snow = roads.get(edge) ?? 'open';
+              const a = DISTRICT_ANCHORS[edge.a];
+              const b = DISTRICT_ANCHORS[edge.b];
               return (
-                <path
-                  key={`road_${edge.a}_${edge.b}`}
-                  d={edgePath(edge, edge.a)}
-                  fill="none"
-                  stroke={known ? 'rgba(222, 216, 204, 0.42)' : 'rgba(222, 216, 204, 0.2)'}
-                  strokeWidth={known ? 2 : 1.5}
-                  strokeDasharray={known ? '6 6' : '2 7'}
-                  filter="url(#inkGlow)"
-                />
+                <g key={`road_${edge.a}_${edge.b}`} className={`city-road snow-${snow}`} data-road={edge.name}>
+                  <path
+                    d={edgePath(edge, edge.a)}
+                    fill="none"
+                    stroke={
+                      snow === 'closed'
+                        ? 'rgba(214, 232, 248, 0.9)'
+                        : snow === 'deep'
+                          ? 'rgba(200, 222, 242, 0.6)'
+                          : known
+                            ? 'rgba(222, 216, 204, 0.42)'
+                            : 'rgba(222, 216, 204, 0.2)'
+                    }
+                    strokeWidth={snow === 'closed' ? 4 : snow === 'deep' ? 3 : known ? 2 : 1.5}
+                    strokeDasharray={snow === 'closed' ? '1 6' : known ? '6 6' : '2 7'}
+                    strokeLinecap="round"
+                    filter="url(#inkGlow)"
+                  >
+                    <title>
+                      {edge.name}
+                      {snow === 'closed' ? ': karla kapalı' : snow === 'deep' ? ': derin kar, yorucu' : ''}
+                    </title>
+                  </path>
+                  {snow === 'closed' && (
+                    <text
+                      x={(sx(a) + sx(b)) / 2}
+                      y={(sy(a) + sy(b)) / 2 - 10}
+                      textAnchor="middle"
+                      className="city-road-snow"
+                      aria-label={`${edge.name} karla kapalı`}
+                    >
+                      ❄✕
+                    </text>
+                  )}
+                </g>
               );
             })}
 

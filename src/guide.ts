@@ -63,7 +63,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     id: 'heater',
     title: 'Kıştan önce soba kur',
-    text: 'Kış en çok can alan dönem. Kışa kadar bir soba kur ve odun biriktir.',
+    text: 'Kış en çok can alan dönem: soğuk odada herkes hastalanır ve acıkır. Kışa kadar bir soba kur, odun biriktir; yalıtım keçesi ve kalın palto da işe yarar.',
     screen: 'workshop',
     view: 'build',
     target: 'build-heater',

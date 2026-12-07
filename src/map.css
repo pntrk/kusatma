@@ -455,3 +455,15 @@
 .freq-item.short .freq-item-text em {
   color: var(--bad, #e5533d);
 }
+
+/* Karla kapanan yollar */
+.city-road-snow {
+  font-size: 13px;
+  fill: #d6e8f8;
+  paint-order: stroke;
+  stroke: #14161a;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.route-snow { color: var(--cold); }
+.route-snow.closed { color: var(--warn); }

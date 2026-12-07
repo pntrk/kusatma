@@ -11,6 +11,7 @@ import { structureSlotInfo } from '../plan';
 import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
 import { LevelBadge, UpgradeBlock } from './Upgrades';
+import { ClimatePanel } from './ClimatePanel';
 
 const TASK_VERB: Record<DayTask['kind'], string> = {
   craft: 'Atölyede çalışanlar',
@@ -84,6 +85,8 @@ export function SlotPanel({
       </header>
 
       <p className="sp-desc">{def.description}</p>
+
+      {(id === 'heater' || id === 'insulation') && <ClimatePanel state={state} dispatch={dispatch} />}
 
       {info.queued.length > 0 && (
         <section className="sp-block">

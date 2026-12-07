@@ -299,6 +299,16 @@ const ITEMS = {
     <text x="134" y="236" font-family="Courier New" font-weight="700" font-size="12" fill="${INK}">%70 SAF</text>
     <path d="M126 130 Q122 180 128 238" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.5"/>
     <path d="M216 236 q12 -22 26 -8 q10 12 -2 20 z" fill="#d6e2e0" opacity="0.6" ${s2}/>`,
+  warmCoat: () => `
+    <path d="M160 70 L118 84 Q88 96 84 130 L70 238 L104 244 L112 150 L114 262 L206 262 L208 150 L216 244 L250 238 L236 130 Q232 96 202 84 Z" fill="url(#olive)" ${S}/>
+    <path d="M160 70 L140 78 L150 120 L160 100 L170 120 L180 78 Z" fill="#cfc6b3" ${S}/>
+    <path d="M140 78 Q130 60 160 56 Q190 60 180 78" fill="#cfc6b3" ${s2}/>
+    <path d="M160 100 L160 262" stroke="${INK}" stroke-width="3"/>
+    ${[130, 160, 190, 220].map((y) => `<circle cx="170" cy="${y}" r="5" fill="url(#brass)" ${s2}/>`).join('')}
+    <path d="M122 190 L150 190 L150 212 L122 212 Z" fill="none" ${s2}/><path d="M176 190 L204 190 L204 212 L176 212 Z" fill="none" ${s2}/>
+    ${shade('M190 90 L236 130 L250 238 L216 244 L208 150 L206 262 L170 262 L170 100 Z', 0.4)}
+    <path d="M226 52 l6 10 l10 -2 l-6 8 l6 8 l-10 -2 l-6 10 l-2 -10 l-10 -2 l10 -4 z" fill="#e6e1d6" opacity="0.7"/>
+    <path d="M74 58 l4 7 l7 -1 l-4 6 l4 6 l-7 -1 l-4 7 l-1 -7 l-7 -2 l7 -3 z" fill="#e6e1d6" opacity="0.55"/>`,
   seeds: () => `
     <path d="M90 90 L200 80 L214 236 L104 246 Z" fill="url(#paper)" ${S}/>
     <path d="M90 90 L200 80 L202 104 L92 114 Z" fill="#b8ad93" ${S}/>
@@ -424,6 +434,16 @@ const STRUCTS = {
     <rect x="104" y="144" width="14" height="26" fill="#2b2925" ${s2}/><rect x="282" y="144" width="14" height="26" fill="#2b2925" ${s2}/>
     <rect x="180" y="52" width="40" height="10" rx="2" fill="#111" ${s2}/>
     ${shade('M200 28 L262 28 L262 214 L200 214Z', 0.35)}`,
+  insulation: () => `
+    <rect x="0" y="0" width="400" height="206" fill="#3a3229"/>
+    ${Array.from({ length: 6 }, (_, r) => Array.from({ length: 9 }, (_, c) => `<rect x="${c * 48 - (r % 2) * 24}" y="${r * 34}" width="46" height="32" fill="#54483c" stroke="#1c1712" stroke-width="2"/>`).join('')).join('')}
+    ${[0, 1, 2, 3].map((i) => `<rect x="${70 + i * 66}" y="34" width="60" height="160" fill="#8a7a5e" ${S}/>
+      ${Array.from({ length: 9 }, (_, k) => `<path d="M${74 + i * 66} ${46 + k * 16} q26 ${k % 2 ? 6 : -6} 52 0" fill="none" stroke="#5c4f42" stroke-width="2" opacity="0.8"/>`).join('')}`).join('')}
+    ${[60, 194].map((y) => `<rect x="56" y="${y - 8}" width="288" height="14" fill="url(#wood)" ${S}/>`).join('')}
+    ${[70, 136, 202, 268, 330].map((x) => `<circle cx="${x}" cy="59" r="3" fill="url(#metal)"/><circle cx="${x}" cy="193" r="3" fill="url(#metal)"/>`).join('')}
+    ${shade('M268 34 L328 34 L328 194 L268 194 Z', 0.35)}
+    <path d="M24 120 q14 -10 4 -22 q-8 -10 4 -20" fill="none" stroke="#e6e1d6" stroke-width="3" opacity="0.4"/>
+    <rect x="0" y="200" width="400" height="8" fill="#1c1712"/>`,
   hiddenStash: () => `
     <rect x="0" y="0" width="400" height="206" fill="#3a3229"/>
     ${Array.from({ length: 6 }, (_, r) => Array.from({ length: 9 }, (_, c) => `<rect x="${c * 48 - (r % 2) * 24}" y="${r * 34}" width="46" height="32" fill="#54483c" stroke="#1c1712" stroke-width="2"/>`).join('')).join('')}

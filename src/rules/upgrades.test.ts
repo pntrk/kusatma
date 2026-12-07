@@ -4,7 +4,7 @@ import {
   STRUCTURE_UPGRADES,
   applyAction,
   blueprintsAt,
-  heatNeed,
+  roomClimate,
   newGame,
   resolveTurn,
   structureLevel,
@@ -61,19 +61,21 @@ describe('yapı yükseltmeleri', () => {
     expect(workbenchMultiplier(r.state)).toBeCloseTo(1.25);
   });
 
-  it('yükseltilmiş soba kışın daha az odun yakar', () => {
+  it('yükseltilmiş soba her yakıttan daha çok ısı alır', () => {
     const base = quiet(newGame(8));
-    const crew = base.characters.filter((c) => c.status === 'active').length;
     const s: GameState = {
       ...base,
       day: base.winterStart + 1,
+      heaterMode: 'warm',
       structures: { ...base.structures, heater: 1 },
-      structureLevels: { heater: 2 },
       inventory: { ...base.inventory, wood: 10 },
     };
-    const next = resolveTurn(s);
-    expect(next.inventory.wood).toBe(10 - heatNeed(crew, 1));
-    expect(heatNeed(crew, 1)).toBe(Math.max(1, heatNeed(crew) - 1));
+    const lvl1 = roomClimate(s);
+    const lvl3 = roomClimate({ ...s, structureLevels: { heater: 3 } });
+    expect(lvl3.perFuel).toBeGreaterThan(lvl1.perFuel);
+    expect(lvl3.need).toBeLessThanOrEqual(lvl1.need);
+    const next = resolveTurn({ ...s, structureLevels: { heater: 3 } });
+    expect(next.inventory.wood).toBe(10 - lvl3.burn);
   });
 
   it('2. seviye filtre geceleri kendiliğinden su arıtır', () => {

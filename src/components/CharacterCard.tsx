@@ -7,6 +7,7 @@ import {
   LOCATIONS,
   LOCATION_IDS,
   canAssignMission,
+  routeOpenTo,
   missionOf,
   type NightMission,
   SPECIAL_CONDITION_LABELS,
@@ -431,7 +432,13 @@ export function CharacterCard({
                     return (
                       <option key={id} value={id} disabled={!bridgeOk}>
                         {LOCATIONS[id].name} · {fog === 'rumored' ? 'Keşfedilmedi' : `Risk: ${riskLabel(LOCATIONS[id].risk)}`}
-                        {!bridgeOk ? (mission === 'support' ? ' [Cephe yok]' : ' [Köprü Kapalı]') : ''}
+                        {!bridgeOk
+                          ? !routeOpenTo(state, id)
+                            ? ' [Karla kapalı]'
+                            : mission === 'support'
+                              ? ' [Cephe yok]'
+                              : ' [Köprü Kapalı]'
+                          : ''}
                       </option>
                     );
                   })}

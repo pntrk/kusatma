@@ -1,4 +1,5 @@
 import {
+  roomClimate,
   ARCHETYPES,
   RECIPES,
   STRUCTURES,
@@ -91,6 +92,7 @@ const STRUCTURE_HOTSPOTS: StructureHotspotMeta[] = [
   { id: 'heater', xPct: 53, yPct: 57, room: 'dorm' },
   { id: 'airPurifier', xPct: 53, yPct: 77, room: 'dorm' },
   { id: 'bed', xPct: 64, yPct: 72, room: 'dorm' },
+  { id: 'insulation', xPct: 63, yPct: 52, room: 'dorm' },
 
   // Right Upper & Lower Cellar Chambers (Radio, Water Filter, Steam Distiller, UV Garden)
   { id: 'radio', xPct: 73, yPct: 46, room: 'garden' },
@@ -174,7 +176,7 @@ export function Shelter3DScene({
   const winter = isWinter(state);
   const active = activeCharacters(state);
   const power = dailyPowerBalance(state);
-  const heaterLit = (state.structures.heater ?? 0) > 0 && count(state.inventory, 'wood') >= 2;
+  const heaterLit = roomClimate(state).burn > 0;
   const floodlightActive = (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5;
   const powerBlackout = state.powerStorage <= 0;
   const totalStructures = Object.keys(STRUCTURES).length;

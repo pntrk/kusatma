@@ -69,6 +69,7 @@ export const ITEM_FLAVOR: Record<ItemId, string> = {
   breachCharge: 'Kapı menteşelerine yerleştirilen patlayıcı. Girişte +6 kırma gücü; kasa kapısında yarı etkili. Patlama herkesi uyandırır.',
   bearTrap: 'Kapı önüne gömülen çelik kapan. Baskında saldırganlardan birini yakalar, yaralar ve gücünü düşürür; tetiklenince harcanır.',
   barbedWire: 'Pencere ve geçitlere gerilen tel. Saldırganları yavaşlatır, sıyırır; harcanmaz (en çok 4 sıra işe yarar).',
+  warmCoat: 'Üç kat kumaştan dikilmiş kalın palto. Zırh yuvasına giyilir: korumaz ama ayazda gece görevinde donma olasılığını üçte birine indirir.',
   charcoal: 'Sobada yavaşça kapalı yakılmış odun. Aynı torbada iki kat ısı taşır; suyu süzer ve barutun yarısıdır.',
   gunpowder: 'Kömür ve kimyasalla karıştırılmış kara barut. Mermi, saçma fişeği ve kapı patlayıcısının yüreği.',
   alcohol: 'Çiğ yiyecekten damıtılmış keskin ispirto. Yarayı temizler, molotofu tutuşturur, bir yudumu moral verir.',

@@ -1,6 +1,6 @@
 // Denge simülasyonu: bot birçok sezon oynar ve özet istatistikleri yazar.
 // Kullanım: npm run sim -- [sezon sayısı=200] [başlangıç tohumu=1] [--json]
-import { DISTRICT_IDS, HOME_DISTRICT, activeCharacters, newGame, resolveTurn, type Character, type GameState } from '../src/rules';
+import { DISTRICT_IDS, HOME_DISTRICT, activeCharacters, closedRoads, newGame, resolveTurn, roomClimate, type Character, type GameState } from '../src/rules';
 import { planDay } from '../src/sim/bot';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -13,7 +13,7 @@ type Cause = 'susuzluk' | 'açlık' | 'yara' | 'hastalık' | 'soğuk' | 'diğer'
 function deathCause(c: Character): Cause {
   if (c.thirst >= 85) return 'susuzluk';
   if (c.hunger >= 85) return 'açlık';
-  if (c.specialCondition === 'hypothermia') return 'soğuk';
+  if (c.specialCondition === 'hypothermia' || c.specialCondition === 'frostbite') return 'soğuk';
   if (c.wound >= c.illness && c.wound > 0) return 'yara';
   if (c.illness > 0 || c.specialCondition === 'infection' || c.specialCondition === 'diabeticCrisis') return 'hastalık';
   return 'diğer';
@@ -49,6 +49,14 @@ interface SeasonResult {
   spoilNights: number;
   dryCollectorNights: number;
   halfHeatNights: number;
+  coldNights: number;
+  freezingNights: number;
+  warmNights: number;
+  colds: number;
+  frostbites: number;
+  snowTurnbacks: number;
+  closedRoadDays: number;
+  snowMelts: number;
   blueprints: number;
   upgradeLevels: number;
   homeRaids: number;
@@ -80,6 +88,14 @@ function playOne(seed: number): SeasonResult {
   let spoilNights = 0;
   let dryCollectorNights = 0;
   let halfHeatNights = 0;
+  let coldNights = 0;
+  let freezingNights = 0;
+  let warmNights = 0;
+  let colds = 0;
+  let frostbites = 0;
+  let snowTurnbacks = 0;
+  let closedRoadDays = 0;
+  let snowMelts = 0;
   let homeRaids = 0;
   let homeRaidsLost = 0;
   let retaliations = 0;
@@ -89,6 +105,12 @@ function playOne(seed: number): SeasonResult {
     const planned = planDay(s);
     requestsDone += (s.factionRequests ?? []).filter((r) => !planned.factionRequests.some((p) => p.id === r.id)).length;
     const next = resolveTurn(planned);
+    const band = roomClimate(planned).band;
+    if (band === 'cold' || band === 'veryCold' || band === 'freezing') coldNights++;
+    if (band === 'freezing') freezingNights++;
+    if (band === 'warm') warmNights++;
+    if (closedRoads(planned).length > 0) closedRoadDays++;
+    snowMelts += planned.snowMeltedToday ?? 0;
     for (const c of next.characters) {
       const before = planned.characters.find((p) => p.id === c.id);
       if (before?.status === 'active' && c.status === 'dead') deaths.push(deathCause(c));
@@ -111,7 +133,10 @@ function playOne(seed: number): SeasonResult {
     trailRaids += todays.filter((e) => e.text.startsWith('İzleri sürüp gelen')).length;
     spoilNights += todays.some((e) => e.text.includes('yiyecekler bozuldu') || e.text.includes('bozulan yiyecekler')) ? 1 : 0;
     dryCollectorNights += todays.some((e) => e.text.includes('toplayıcı boş kaldı') || e.text.includes('buz tuttu') || e.text.includes('eritecek ateş')) ? 1 : 0;
-    halfHeatNights += todays.some((e) => e.text.includes('yarım güçte')) ? 1 : 0;
+    halfHeatNights += todays.some((e) => e.text.includes('Yakıt yetmedi')) ? 1 : 0;
+    colds += todays.filter((e) => e.text.includes('soğuk algınlığına') || e.text.includes('öksürmeye')).length;
+    frostbites += todays.filter((e) => e.text.includes('parmaklarını dondurdu')).length;
+    snowTurnbacks += todays.filter((e) => e.tag === 'snow').length;
     const defenseEntry = todays.find((e) => e.tag === 'defense' && e.tone !== 'event');
     if (defenseEntry) {
       homeRaids++;
@@ -159,6 +184,14 @@ function playOne(seed: number): SeasonResult {
     spoilNights,
     dryCollectorNights,
     halfHeatNights,
+    coldNights,
+    freezingNights,
+    warmNights,
+    colds,
+    frostbites,
+    snowTurnbacks,
+    closedRoadDays,
+    snowMelts,
     blueprints: (s.blueprints ?? []).length,
     upgradeLevels: Object.values(s.structureLevels ?? {}).reduce((a, b) => a + Math.max(0, (b ?? 1) - 1), 0),
     homeRaids,
@@ -241,7 +274,10 @@ if (asJson) {
   console.log(`Ev mahallesi düştü        : ${pct(results.filter((r) => r.homeTaken).length)}`);
   console.log(`Yiyecek bozulan gece      : ${avg((r) => r.spoilNights)} / sezon`);
   console.log(`Susuz toplayıcı gecesi    : ${avg((r) => r.dryCollectorNights)} / sezon`);
-  console.log(`Yarım ısınan kış gecesi   : ${avg((r) => r.halfHeatNights)} / sezon`);
+  console.log(`Yakıtı yetmeyen gece      : ${avg((r) => r.halfHeatNights)} / sezon`);
+  console.log(`Soğuk oda / donan / sıcak: ${avg((r) => r.coldNights)} / ${avg((r) => r.freezingNights)} / ${avg((r) => r.warmNights)} gece`);
+  console.log(`Soğuk algınlığı / donma  : ${avg((r) => r.colds)} / ${avg((r) => r.frostbites)} sezon başına`);
+  console.log(`Karla kapalı yol günü    : ${avg((r) => r.closedRoadDays)} · kardan dönen görev ${avg((r) => r.snowTurnbacks)} · kar eritme ${avg((r) => r.snowMelts)}`);
   console.log(`Bulunan şema / yükseltme  : ${avg((r) => r.blueprints)} / ${avg((r) => r.upgradeLevels)} sezon sonunda`);
   console.log(`Eve baskın / kaybedilen   : ${summary.avgHomeRaids} / ${summary.avgHomeRaidsLost} sezon başına (misilleme ${summary.avgRetaliations})`);
   console.log(`Yapılan baskın / kazanılan: ${summary.avgOutRaids} / ${summary.avgOutRaidWins} sezon başına`);

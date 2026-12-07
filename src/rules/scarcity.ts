@@ -41,11 +41,6 @@ export function weatherOn(state: WeatherState, day: number): Weather {
   return r < W.rain ? 'rain' : r < W.rain + W.overcast ? 'overcast' : 'dry';
 }
 
-/** Gecelik odun ihtiyacı (kış ve sobayla). saving: soba yükseltmesinin indirimi. */
-export function heatNeed(crewCount: number, saving = 0): number {
-  return Math.max(1, SCARCITY.heat.base + Math.ceil(Math.max(1, crewCount) / SCARCITY.heat.perPeople) - saving);
-}
-
 /** Depodaki yakıtın toplam ısı değeri (odun birimi): odun 1, kömür 2. */
 export function heatStock(inv: Inventory): number {
   return HEAT_FUEL.reduce((sum, f) => sum + (inv[f.item] ?? 0) * f.heat, 0);

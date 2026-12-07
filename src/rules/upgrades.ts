@@ -60,10 +60,6 @@ export function recipeBonus(state: Pick<GameState, 'structures' | 'structureLeve
   return 0;
 }
 
-/** Soba seviyesinin gecelik odun indirimi. */
-export function heaterSaving(state: Pick<GameState, 'structures' | 'structureLevels'>): number {
-  return Math.max(0, structureLevel(state, 'heater') - 1);
-}
 
 /** Su filtresinin gece kendiliğinden arıttığı kirli su. */
 export function filterPassive(state: Pick<GameState, 'structures' | 'structureLevels'>): number {

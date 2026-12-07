@@ -50,7 +50,8 @@ export type ItemId =
   | 'barbedWire'
   | 'charcoal'
   | 'gunpowder'
-  | 'alcohol';
+  | 'alcohol'
+  | 'warmCoat';
 
 export type StructureId =
   | 'workbench'
@@ -71,7 +72,8 @@ export type StructureId =
   | 'airPurifier'
   | 'floodlight'
   | 'steelDoor'
-  | 'hiddenStash';
+  | 'hiddenStash'
+  | 'insulation';
 
 export type ArchetypeId =
   | 'doctor'
@@ -121,7 +123,7 @@ export type Stance = 'cautious' | 'aggressive';
 export type WeaponChoice = 'none' | 'knife' | 'machete' | 'crossbow' | 'pistol' | 'shotgun' | 'rifle';
 /** Mermi isteyen silahların cephanesi. */
 export type AmmoId = 'ammo' | 'bolts' | 'shells';
-export type ArmorChoice = 'none' | 'armorVest' | 'riotGear';
+export type ArmorChoice = 'none' | 'armorVest' | 'riotGear' | 'warmCoat';
 export type ToolChoice = 'none' | 'crowbar' | 'lockpick' | 'flashlight' | 'shovel' | 'nightScope';
 export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
@@ -171,7 +173,10 @@ export interface CharacterOrders {
   medicine: MedicineChoice;
 }
 
-export type SpecialCondition = 'none' | 'infection' | 'diabeticCrisis' | 'hypothermia' | 'trauma';
+export type SpecialCondition = 'none' | 'infection' | 'diabeticCrisis' | 'hypothermia' | 'trauma' | 'frostbite';
+
+/** Soba ayarı: kapalı, idareli (serin tutar) ya da sıcak (konfor, daha çok yakıt). */
+export type HeaterMode = 'off' | 'save' | 'warm';
 
 export interface Character {
   id: string;
@@ -375,7 +380,7 @@ export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
-  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense';
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow';
 }
 
 export interface TurnReport {
@@ -609,6 +614,10 @@ export interface GameState {
   reports: TurnReport[];
   gameOver: GameOverState | null;
   nextCharSeq: number;
+  /** Soba ayarı (yoksa idareli). */
+  heaterMode?: HeaterMode;
+  /** Bugün kaç kez kar eritildi. */
+  snowMeltedToday?: number;
 }
 
 export type GameAction =
@@ -636,6 +645,10 @@ export type GameAction =
   | { type: 'useItem'; item: ItemId; charId?: string }
   /** Eşyayı söküp parçalarına ayırır (content SALVAGE). */
   | { type: 'salvageItem'; item: ItemId }
+  /** Soba ayarı: yakıt ile sıcaklık arasındaki denge. */
+  | { type: 'setHeaterMode'; mode: HeaterMode }
+  /** Kapı önündeki karı sobada eritir; boil ise kaynatıp temiz su yapar. */
+  | { type: 'meltSnow'; boil: boolean }
   | { type: 'acceptNewcomer' }
   | { type: 'rejectNewcomer' };
 

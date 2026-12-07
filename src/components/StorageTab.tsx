@@ -72,6 +72,7 @@ const DURABLE_EQUIPMENT: ItemId[] = [
   'rifle',
   'armorVest',
   'riotGear',
+  'warmCoat',
   'crowbar',
   'lockpick',
   'flashlight',

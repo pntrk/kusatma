@@ -30,6 +30,9 @@ import {
   isBridgeAccessible,
   isBroken,
   planRoute,
+  roadState,
+  routeOpenTo,
+  snowDepth,
   riskLabel,
   simulateScavenge,
   type DistrictId,
@@ -317,7 +320,9 @@ export function MapTab({
                         >
                           {draftOk
                             ? `${MISSION_ICONS[draft]} ${draft === 'search' ? `Gönder (${sim.effectiveSlots} Slot)` : MISSION_LABELS[draft]}`
-                            : !bridgeAccessible
+                            : !routeOpenTo(state, selectedId)
+                              ? '❄ Yol karla kapalı'
+                              : !bridgeAccessible
                               ? 'Köprü kapalı'
                               : 'Uygun değil'}
                         </button>
@@ -633,8 +638,19 @@ function RouteSummary({ state, locationId }: { state: GameState; locationId: Loc
   if (route.hops === 0) {
     return <p className="route-line no-margin">Rota: sığınağın mahallesinde · yol riski yok</p>;
   }
+  if (route.closed) {
+    return (
+      <p className="route-line no-margin route-snow closed" data-testid="route-closed">
+        ❄ Yol karla kapalı ({snowDepth(state, state.day)} cm): {route.edges.filter((e) => roadState(e, snowDepth(state, state.day)) === 'closed').map((e) => e.name).join(', ')}. Kar oturana kadar bu mekâna gidilemez.
+      </p>
+    );
+  }
   return (
     <p className="route-line no-margin">
+      {route.detour && <span className="route-snow">❄ Kısa yol karla kapalı, dolambaçlı yoldan · </span>}
+      {route.deepSnow.length > 0 && (
+        <span className="route-snow">❄ Derin kar: {route.deepSnow.map((e) => e.name).join(', ')} · </span>
+      )}
       Rota: {route.districts.map((d) => DISTRICTS[d].name).join(' → ')} · {route.hops} durak · yol riski %
       {Math.round(route.danger * 100)}
       {route.fatigue ? ` · +${route.fatigue} yorgunluk` : ''}

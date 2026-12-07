@@ -1,6 +1,6 @@
 // Sığınak kesitinin canlı katmanı: oyun durumundan sahne tarifine.
 // Konumlar public/art/scenes/shelterCutaway.jpg (1280x714) üzerindeki piksellerdir.
-import { HOME_DISTRICT, count, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
+import { HOME_DISTRICT, count, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
 import type { LightSpec, Rect, SceneSpec, SmokeSpec } from './engine';
 
 export const SHELTER_ART = { width: 1280, height: 714 } as const;
@@ -65,7 +65,7 @@ export function shelterInput(state: GameState, night: boolean): ShelterSceneInpu
   return {
     weather: weatherOn(state, state.day),
     winter: isWinter(state),
-    heaterLit: (state.structures.heater ?? 0) > 0 && count(state.inventory, 'wood') >= 2,
+    heaterLit: roomClimate(state).burn > 0,
     stoveBuilt: (state.structures.stove ?? 0) > 0,
     generatorRunning: (state.structures.generator ?? 0) > 0 && count(state.inventory, 'fuel') > 0,
     blackout: state.powerStorage <= 0,

@@ -112,7 +112,7 @@ Kısa, rastgele hikaye kancaları. Örnekler: "Kız kardeşi şehrin öbür yaka
 | Yorgunluk | Dinç → Yorgun → Bitkin | Gece keşfi ve nöbet yorar. Yatak ihtiyacı |
 | Sağlık | Yara ve hastalık ayrı takip edilir | Tedavi için bandaj, ilaç ve dinlenme gerekir |
 | Moral | İyi → Üzgün → Depresif → Çökmüş | Çökmüş karakter gruptan ayrılabilir |
-| Isı (barınak) | Kış olaylarında devreye girer | Soba ve yakacak gerekir. Soğuk, hastalığa yol açar |
+| Isı (barınak) | Her gece oda sıcaklığı hesaplanır (dış hava, toprak, kalabalık, yalıtım, soba) | Soba ayarı (kapalı/idareli/sıcak) yakıtla sıcaklığı dengeler. Soğuk oda moral, sağlık ve açlığa vurur, soğuk algınlığı ve hipotermi yapar; sıcak oda iyileştirir |
 
 ## 7. Kaynaklar ve eşyalar 📝
 
@@ -152,6 +152,14 @@ Kısa, rastgele hikaye kancaları. Örnekler: "Kız kardeşi şehrin öbür yaka
 | Diğer oyuncuların evleri | Değişken | Onların deposu | Baskın kuralları (bölüm 9) |
 
 Kaynaklar sezon boyunca tükenir ve yavaş yenilenir. Yani başta zengin olan bölgeler zamanla fakirleşir.
+
+### Kar ve ayaz
+- Dış sıcaklık ve kar tohumdan gelir; arayüz bu gecenin ve yarının sıcaklığını gösterir.
+- Kar kışın birikir, her gece oturur, kıştan sonra erir. Köprüler ~28 cm, bulvarlar ~34 cm, diğer yollar ~42 cm, arka sokaklar ~60 cm karda kapanır; yarı derinlikte yol yorar ve riski artırır.
+- Kapalı yolun ötesine gece görevi verilemez; daha önce verilen emir yarı yoldan döner. Kısa yol kapalıysa ekip dolambaçlı yoldan gider.
+- Yerde kar varken yağmayan gecede ayak izi kalır (iz olasılığı artar); yağan kar izleri örter.
+- Ayazda (−4°C altı) gece görevindekiler donabilir; Kalın Palto (3 kumaş, zırh yuvası) bunu üçte birine indirir.
+- Kar eritme: soba ya da ocakla 1 yakıt → 3 kirli su, kaynatınca 2 yakıt → 3 temiz su; günde 2 kez.
 
 ## 9. Oyuncular arası baskın
 

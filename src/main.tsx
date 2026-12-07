@@ -24,6 +24,7 @@ import './slot.css';
 import './scene.css';
 import './story.css';
 import './raid.css';
+import './climate.css';
 import './inventory.css';
 import './polish.css';
 import './mobile.css';

@@ -3,7 +3,6 @@ import {
   SCARCITY,
   coolerRunning,
   expectedSpoilage,
-  heatNeed,
   newGame,
   resolveTurn,
   spoilChance,
@@ -117,40 +116,5 @@ describe('bozulma', () => {
       lostMeals += 10 - (next.inventory.meal ?? 0);
     }
     expect(lostMeals).toBeGreaterThan(20);
-  });
-});
-
-describe('ısınma', () => {
-  it('odun ihtiyacı kalabalıkla artar', () => {
-    expect(heatNeed(1)).toBe(2);
-    expect(heatNeed(3)).toBe(2);
-    expect(heatNeed(4)).toBe(3);
-    expect(heatNeed(7)).toBe(4);
-  });
-
-  it('odun yarı yarıya yeterse soba yarım güçte yanar ve odunu bitirir', () => {
-    const base = quiet(newGame(8));
-    const s: GameState = {
-      ...base,
-      day: base.winterStart + 1,
-      structures: { ...base.structures, heater: 1 },
-      inventory: { ...base.inventory, wood: 1 },
-    };
-    const next = resolveTurn(s);
-    expect(next.reports[0]!.entries.some((e) => e.text.includes('yarım güçte'))).toBe(true);
-    expect(next.inventory.wood ?? 0).toBe(0);
-  });
-
-  it('yeterli odunla soba kalabalığa göre yakar', () => {
-    const base = quiet(newGame(8));
-    const crew = base.characters.filter((c) => c.status === 'active').length;
-    const s: GameState = {
-      ...base,
-      day: base.winterStart + 1,
-      structures: { ...base.structures, heater: 1 },
-      inventory: { ...base.inventory, wood: 10 },
-    };
-    const next = resolveTurn(s);
-    expect(next.inventory.wood).toBe(10 - heatNeed(crew));
   });
 });

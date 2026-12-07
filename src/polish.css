@@ -321,6 +321,9 @@ button.toggle[aria-pressed='true'] .toggle-switch::after {
 .tb-pill[data-res='wood'] .tb-pill-icon {
   color: #b58d63;
 }
+.tb-pill[data-res='temp'] .tb-pill-icon {
+  color: #9fc3e3;
+}
 .tb-pill[data-res='power'] .tb-pill-icon {
   color: #e2c25a;
 }

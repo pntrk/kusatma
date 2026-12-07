@@ -39,9 +39,17 @@
   letter-spacing: 0.04em;
 }
 .tb-season {
-  flex: 1 1 180px;
-  min-width: 160px;
-  max-width: 320px;
+  flex: 1 1 200px;
+  min-width: 170px;
+  max-width: 340px;
+}
+.tb-climate {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+  min-width: 0;
+  overflow: hidden;
 }
 .tb-season-text {
   display: flex;
@@ -58,10 +66,11 @@
 .tb-season-text em {
   margin-left: auto;
   font-style: normal;
+  white-space: nowrap;
   color: var(--cold);
   font-size: 0.8rem;
 }
-.tb-season-text .tb-weather {
+.tb-climate .tb-weather {
   color: var(--text);
   font-size: 0.76rem;
   white-space: nowrap;
@@ -70,6 +79,23 @@
 .tb-weather small {
   color: var(--muted);
   font-size: 0.72rem;
+}
+.tb-weather .tb-temp {
+  color: var(--cold);
+  font-weight: 600;
+}
+.tb-climate .tb-snow {
+  color: var(--cold);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  cursor: help;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cold) 40%, transparent);
+}
+.tb-climate .tb-snow.closed {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
 }
 .tb-track {
   position: relative;

@@ -13,6 +13,8 @@ import {
   applyAction,
   computeAbundance,
   count,
+  heatStock,
+  outdoorTemp,
   craftBlocker,
   canTargetLocation,
   isLocationScouted,
@@ -73,6 +75,9 @@ const hasGun = (state: GameState) => count(state.inventory, 'pistol') + count(st
 
 /** Zincir tarifleri yalnızca işe yaradığı anda kuyruğa girer (ham maddeyi boşa yakmasın). */
 const CRAFT_WHEN: Record<string, (state: GameState) => boolean> = {
+  craft_warmCoat: (s) =>
+    count(s.inventory, 'warmCoat') < Math.min(2, activeCharacters(s).length) && count(s.inventory, 'cloth') >= 3,
+  build_insulation: (s) => (s.structures.heater ?? 0) > 0 && count(s.inventory, 'cloth') >= 3,
   burn_charcoal: (s) =>
     (s.structures.heater ?? 0) > 0 &&
     s.winterStart - s.day <= 8 &&
@@ -87,6 +92,8 @@ const CRAFT_WHEN: Record<string, (state: GameState) => boolean> = {
   mix_gunpowder: (s) => hasGun(s) && count(s.inventory, 'ammo') < 6 && count(s.inventory, 'gunpowder') === 0,
   craft_ammo: (s) => hasGun(s) && count(s.inventory, 'ammo') < 6,
 };
+
+const WINTER_PRIORITY = ['build_heater', 'craft_warmCoat', 'build_insulation'];
 
 const UPGRADE_PRIORITY = ['heater', 'rainCollector', 'waterFilter', 'stove', 'workbench', 'steelDoor', 'hiddenStash'] as const;
 
@@ -116,6 +123,10 @@ function waterUnits(state: GameState): number {
 function bestLocation(state: GameState, crewSize: number): LocationId | null {
   const needWater = waterUnits(state) < crewSize * 2;
   const needFood = foodUnits(state) < crewSize * 3;
+  // Kışa hazırlık: soba için hurda, sonra yakıt için odun.
+  const winterNear = state.winterStart - state.day <= 12 && state.day <= state.winterEnd;
+  const needScrap = winterNear && (state.structures.heater ?? 0) === 0 && count(state.inventory, 'scrap') < 5;
+  const needWood = winterNear && (state.structures.heater ?? 0) > 0 && heatStock(state.inventory) < crewSize * 4;
   let best: LocationId | null = null;
   let bestScore = -Infinity;
   for (const id of LOCATION_IDS) {
@@ -128,6 +139,8 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
     if (score === 0) continue;
     if (needWater) score += stockOf(WATER_ITEMS) * 0.6;
     if (needFood) score += stockOf(FOOD_ITEMS) * 0.4;
+    if (needScrap) score += stockOf(['scrap', 'parts']) * 0.4;
+    if (needWood) score += stockOf(['wood']) * 0.4;
     if (!isLocationScouted(state, id)) score += 1.5; // keşif merakı
     score -= planRoute(state, id).danger * 8;
     if (score > bestScore) {
@@ -236,8 +249,19 @@ export function planDay(input: GameState): GameState {
     if (gain >= cost) state = act(state, { type: 'fulfillRequest', requestId: req.id });
   }
 
+  // Kışa hazırlık: kış yaklaşınca soba, palto ve yalıtım öne geçer.
+  const winterNear = state.winterStart - state.day <= 10 && state.day <= state.winterEnd;
+  const priority = winterNear ? [...WINTER_PRIORITY, ...CRAFT_PRIORITY] : CRAFT_PRIORITY;
+
+  // Su azsa kapı önündeki karı erit (temiz su yapabiliyorsa kaynat).
+  for (let k = 0; k < 2 && waterUnits(state) < activeCharacters(state).length * 2; k++) {
+    const before = state;
+    state = act(state, { type: 'meltSnow', boil: heatStock(state.inventory) >= 6 });
+    if (state === before) break;
+  }
+
   if (state.craftQueue.length < 2) {
-    for (const recipeId of CRAFT_PRIORITY) {
+    for (const recipeId of priority) {
       const cap = CRAFT_STOCK_CAP[recipeId];
       if (cap && count(state.inventory, cap[0]) >= cap[1]) continue;
       if (CRAFT_WHEN[recipeId] && !CRAFT_WHEN[recipeId](state)) continue;
@@ -303,6 +327,17 @@ export function planDay(input: GameState): GameState {
       state = act(state, { type: 'setNightTask', charId: c.id, task: { kind: 'sleep' } });
     }
   });
+
+  // Ayazda dışarı çıkanlara palto giydir.
+  if (outdoorTemp(state, state.day) < -4) {
+    let coats = count(state.inventory, 'warmCoat');
+    for (const c of activeCharacters(state)) {
+      if (coats <= 0) break;
+      if (c.orders.night.kind !== 'scavenge' || c.equipment.armor !== 'none') continue;
+      state = act(state, { type: 'setEquipment', charId: c.id, slot: 'armor', value: 'warmCoat' });
+      coats--;
+    }
+  }
 
   return state;
 }

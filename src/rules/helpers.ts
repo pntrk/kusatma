@@ -1,8 +1,9 @@
+import { formatTemp, roomClimate, routeOpenTo } from './climate';
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
 import { initialRivals } from './rivals';
-import { heatStock } from './scarcity';
+import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, SCARCITY, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -150,7 +151,11 @@ export function isLocationScouted(state: GameState, locationId: LocationId): boo
  * Gözcü yük taşımadığı için yıkık köprünün molozları üzerinden tek başına geçebilir.
  */
 export function canTargetLocation(state: GameState, locationId: LocationId, mission: NightMission = 'search'): boolean {
-  return isLocationKnown(state, locationId) && (mission === 'scout' || isBridgeAccessible(state, locationId));
+  return (
+    isLocationKnown(state, locationId) &&
+    (mission === 'scout' || isBridgeAccessible(state, locationId)) &&
+    routeOpenTo(state, locationId)
+  );
 }
 
 export interface BackpackSlotBreakdown {
@@ -583,33 +588,15 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
   const waterPerPerson = SURVIVAL.thirst.dailyGain / SURVIVAL.thirst.cleanWaterRelief;
   const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * waterPerPerson));
 
-  const winter = isWinter(state);
   const wood = heatStock(state.inventory);
-  const woodNightlyUse =
-    winter && (state.structures.heater ?? 0) > 0
-      ? Math.max(
-          1,
-          SCARCITY.heat.base +
-            Math.ceil(Math.max(1, active.length) / SCARCITY.heat.perPeople) -
-            Math.max(0, (state.structureLevels?.heater ?? 1) - 1),
-        )
-      : 0;
+  const room = roomClimate(state);
+  const woodNightlyUse = room.need;
 
   const pBal = dailyPowerBalance(state);
   const daysUntilWinter = Math.max(0, state.winterStart - state.day);
 
-  const tempCelsius = winter
-    ? -6 - (state.day % 4)
-    : daysUntilWinter <= 4
-      ? 2 + (state.day % 3)
-      : 9 - Math.floor(state.day / 4);
-  const weatherSummary = winter
-    ? 'Kar Tipisi ve Dondurucu Soğuk'
-    : daysUntilWinter <= 4
-      ? 'Soğuk Kırağı · Kış Yaklaşıyor'
-      : state.day % 3 === 0
-        ? 'Yağmurlu ve Kapalı'
-        : 'Parçalı Bulutlu';
+  const tempCelsius = room.outdoor;
+  const weatherSummary = `${WEATHER_LABELS[weatherOn(state, state.day)]} · dışarısı ${formatTemp(room.outdoor)}, bodrum ${formatTemp(room.temp)}`;
 
   return {
     totalFood,

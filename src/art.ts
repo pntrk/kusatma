@@ -76,6 +76,7 @@ export const ITEM_IMAGES: Record<ItemId, string> = {
   bearTrap: `${ART}items/bearTrap.jpg`,
   barbedWire: `${ART}items/barbedWire.jpg`,
   charcoal: `${ART}items/charcoal.jpg`,
+  warmCoat: `${ART}items/warmCoat.jpg`,
   gunpowder: `${ART}items/gunpowder.jpg`,
   alcohol: `${ART}items/alcohol.jpg`,
 };
@@ -87,6 +88,7 @@ export const STRUCTURE_IMAGES: Record<StructureId, string> = {
   waterFilter: `${ART}structures/waterFilter.jpg`,
   rainCollector: `${ART}structures/rainCollector.jpg`,
   heater: `${ART}structures/heater.jpg`,
+  insulation: `${ART}structures/insulation.jpg`,
   barricade: `${ART}structures/barricade.jpg`,
   garden: `${ART}structures/garden.jpg`,
   radio: `${ART}structures/radio.jpg`,

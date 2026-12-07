@@ -1,9 +1,11 @@
-import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
+import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
+import { meltSnowBlocker, meltSnowCost, routeOpenTo } from './climate';
+import { burnHeat } from './scarcity';
 import { initialRivals } from './rivals';
 import { rivalRaidBlocker } from './raid';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
@@ -196,6 +198,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         return {
           ok: false,
           error: `${LOCATIONS[action.task.locationId].name} Yıkık Köprü'nün öte yakasında. Köprüyü onarmalı, kürek+levye bulundurmalı veya Askerî/Çete geçiş izni almalısın.`,
+        };
+      }
+      if (action.task.kind === 'scavenge' && !routeOpenTo(state, action.task.locationId)) {
+        return {
+          ok: false,
+          error: `${LOCATIONS[action.task.locationId].name} yolu karla kapandı. Kar oturunca ya da başka yoldan açılabilir.`,
         };
       }
       if (action.task.kind === 'raidPlayer') {
@@ -648,6 +656,23 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           inventory: inv,
           xp: state.xp + 1,
         },
+      };
+    }
+
+    case 'setHeaterMode': {
+      if (!['off', 'save', 'warm'].includes(action.mode)) return { ok: false, error: 'Geçersiz soba ayarı.' };
+      return { ok: true, state: { ...state, heaterMode: action.mode } };
+    }
+
+    case 'meltSnow': {
+      const blocker = meltSnowBlocker(state, action.boil);
+      if (blocker) return { ok: false, error: blocker };
+      const inv: Inventory = { ...state.inventory };
+      burnHeat(inv, meltSnowCost(action.boil));
+      addItem(inv, action.boil ? 'cleanWater' : 'dirtyWater', CLIMATE.melt.water);
+      return {
+        ok: true,
+        state: { ...state, inventory: inv, snowMeltedToday: (state.snowMeltedToday ?? 0) + 1 },
       };
     }
 

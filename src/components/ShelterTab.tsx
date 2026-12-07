@@ -6,8 +6,11 @@ import {
   TRAITS,
   activeCharacters,
   maxCharacters,
+  outdoorTemp,
+  snowDepth,
   type GameState,
 } from '@kusatma/rules';
+import { ClimatePanel } from './ClimatePanel';
 import { useState } from 'react';
 import { ARCHETYPE_PORTRAITS } from '../art';
 import type { Dispatch } from '../store';
@@ -78,6 +81,10 @@ export function ShelterTab({
         onOpenWorkshop={onOpenWorkshop}
         onOpenMap={onOpenMap}
       />
+
+      {(outdoorTemp(state, state.day) <= 6 || snowDepth(state, state.day - 1) > 0 || (state.structures.heater ?? 0) > 0) && (
+        <ClimatePanel state={state} dispatch={dispatch} />
+      )}
 
       {newcomer && (
         <section className="card newcomer-card">

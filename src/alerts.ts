@@ -11,10 +11,13 @@ import {
   count,
   coolerRunning,
   expectedSpoilage,
-  heatNeed,
-  heatStock,
-  heaterSaving,
+  TEMP_BAND_LABELS,
+  closedRoads,
+  formatTemp,
   isWinter,
+  roomClimate,
+  snowDepth,
+  CLIMATE,
   waterTainted,
   weatherOn,
   WEATHER_LABELS,
@@ -114,19 +117,19 @@ export function computeAlerts(state: GameState): Alert[] {
 
   const daysToWinter = state.winterStart - state.day;
   const hasHeater = (state.structures.heater ?? 0) > 0;
-  const wood = heatStock(state.inventory);
-  const need = heatNeed(crew.length, heaterSaving(state));
-  if (winter && (!hasHeater || wood < need)) {
-    const half = hasHeater && wood > 0 && wood * 2 >= need;
+  const room = roomClimate(state);
+  if (crew.length > 0 && (room.band === 'veryCold' || room.band === 'freezing' || (room.band === 'cold' && winter))) {
     alerts.push({
       id: 'cold',
-      tone: half ? 'warn' : 'bad',
+      tone: room.band === 'cold' ? 'warn' : 'bad',
       text: !hasHeater
-        ? 'Soba yok; kış herkesi hasta ediyor.'
-        : half
-          ? `Yakıt az (${wood}/${need} odun değeri); soba bu gece yarım güçte yanacak.`
-          : `Soba için ${need} odun değerinde yakıt gerekiyor, ${wood} var; bu gece donacaksınız.`,
-      screen: 'workshop',
+        ? `Bu gece bodrum ${formatTemp(room.temp)} olacak ve soba yok; soğuk herkesi hasta ediyor.`
+        : room.mode === 'off'
+          ? `Soba kapalı; bodrum ${formatTemp(room.temp)} olacak.`
+          : room.short
+            ? `Yakıt yetmiyor: bodrum ancak ${formatTemp(room.temp)} olacak (${TEMP_BAND_LABELS[room.band].toLocaleLowerCase('tr')}).`
+            : `Bodrum ${formatTemp(room.temp)} olacak; sobayı "Sıcak" ayara alabilirsin.`,
+      screen: 'shelter',
     });
   } else if (!winter && daysToWinter > 0 && daysToWinter <= 5 && !hasHeater) {
     alerts.push({
@@ -134,6 +137,25 @@ export function computeAlerts(state: GameState): Alert[] {
       tone: 'warn',
       text: `Kışa ${daysToWinter} gün var ve soba yok.`,
       screen: 'workshop',
+    });
+  }
+
+  const closed = closedRoads(state);
+  if (closed.length > 0) {
+    alerts.push({
+      id: 'snow-roads',
+      tone: 'info',
+      text: `Kar ${snowDepth(state, state.day)} cm: ${closed.map((e) => e.name).join(', ')} kapalı.`,
+      screen: 'city',
+    });
+  }
+  const outsideNow = crew.filter((c) => c.orders.night.kind === 'scavenge' && c.equipment.armor !== 'warmCoat');
+  if (outsideNow.length > 0 && roomClimate(state).outdoor < CLIMATE.exposure.below) {
+    alerts.push({
+      id: 'frostbite',
+      tone: 'warn',
+      text: `Dışarısı ${formatTemp(roomClimate(state).outdoor)}: paltosuz çıkan ${outsideNow.map((c) => c.name).join(', ')} donabilir.`,
+      screen: 'shelter',
     });
   }
 

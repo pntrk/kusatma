@@ -76,6 +76,7 @@ export function finishPhase(ctx: TurnContext): GameState {
     moralRecord,
     helped,
     donatedToday: false,
+    snowMeltedToday: 0,
     powerStorage,
     inventory: inv,
     durability,

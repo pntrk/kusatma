@@ -8,9 +8,11 @@ import {
   STRUCTURES,
   TERRITORY,
   WEAPONS,
+  CLIMATE,
   NIGHT_SCOPE_RISK,
 } from '../content';
 import { blueprintsAt } from '../upgrades';
+import { exposureChance, formatTemp, outdoorTemp, snowTrailDelta } from '../climate';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
 import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isBroken } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
@@ -41,6 +43,8 @@ export function scavengePhase(ctx: TurnContext): void {
   const hasSniperEvent = activeEvents.some((e) => e.kind === 'sniperCurfew');
   const hasEpidemicEvent = activeEvents.some((e) => e.kind === 'epidemic');
   const pairsAnnounced = new Set<string>();
+  const outdoor = outdoorTemp(prevState, day);
+  const snowTrail = snowTrailDelta(prevState, day);
 
   for (const c of active()) {
     if (c.orders.night.kind !== 'scavenge' || isBroken(c)) continue;
@@ -49,6 +53,18 @@ export function scavengePhase(ctx: TurnContext): void {
     const locDef = LOCATIONS[task.locationId];
     const districtId = locDef.district;
     const weaponInfo = alloc.scavengers[c.id] ?? { weapon: 'none' as const, hasAmmo: false };
+
+    const route = planRoute(prevState, task.locationId);
+    if (route.closed) {
+      // Emirler günden güne kalır: yol bu gece karla kapandıysa yarı yoldan döner.
+      c.fatigue = clamp(c.fatigue + 8);
+      entries.push({
+        tone: 'neutral',
+        text: `${c.name}, ${locDef.name} yolunu bele kadar karla kapalı buldu ve eli boş döndü.`,
+        tag: 'snow',
+      });
+      continue;
+    }
 
     // Cephe sustuysa destek görevi gözetlemeye döner (emirler günden güne kalır).
     const offensive = offensiveAgainst({ offensives: ctx.offensives, day }, districtId);
@@ -71,7 +87,6 @@ export function scavengePhase(ctx: TurnContext): void {
       durability[a] = Math.max(10, (durability[a] ?? 100) - rng.int(5, 10));
     }
 
-    const route = planRoute(prevState, task.locationId);
     const baseFatigue =
       mission === 'scout'
         ? NIGHT_MISSIONS.scout.fatigue
@@ -81,6 +96,18 @@ export function scavengePhase(ctx: TurnContext): void {
             ? 28
             : 22;
     c.fatigue = clamp(c.fatigue + baseFatigue + route.fatigue);
+
+    // Ayazda dışarıda geçen gece: palto yoksa donma
+    const frost = exposureChance(outdoor, c);
+    if (frost > 0 && rng.chance(frost)) {
+      c.morale = clamp(c.morale - CLIMATE.exposure.moraleLoss);
+      c.health = clamp(c.health - 6);
+      if (c.specialCondition === 'none') c.specialCondition = 'frostbite';
+      entries.push({
+        tone: 'bad',
+        text: `${c.name} ${formatTemp(outdoor)} ayazda parmaklarını dondurdu${c.equipment.armor === 'warmCoat' ? ', paltoya rağmen' : '; kalın bir palto bunu önlerdi'}.`,
+      });
+    }
 
     if (partners.length > 0) {
       const key = [c.id, ...partners.map((p) => p.id)].sort().join('|');
@@ -448,11 +475,14 @@ export function scavengePhase(ctx: TurnContext): void {
     }
 
     // İz: ağır yük ve gürültü sığınağın yerini ele verebilir
-    if (mission !== 'support' && rng.chance(trailChance(c, stance, mission, carried))) {
+    if (mission !== 'support' && rng.chance(Math.max(0, trailChance(c, stance, mission, carried) + snowTrail))) {
       ctx.trail += 1;
       entries.push({
         tone: 'bad',
-        text: `${c.name} dönüşte iz bıraktı; birileri sığınağa kadar takip etmiş olabilir. Bu gece nöbeti sıkı tutun.`,
+        text:
+          snowTrail > 0
+            ? `${c.name} karda derin ayak izleri bıraktı; izler sığınağın kapısına kadar uzanıyor. Bu gece nöbeti sıkı tutun.`
+            : `${c.name} dönüşte iz bıraktı; birileri sığınağa kadar takip etmiş olabilir. Bu gece nöbeti sıkı tutun.`,
         tag: 'trail',
       });
     }
