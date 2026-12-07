@@ -1,3 +1,4 @@
+import { MASTERY, skillRank } from './mastery';
 import { formatTemp, roomClimate, routeOpenTo } from './climate';
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
 import { initialRivals } from './rivals';
@@ -163,6 +164,8 @@ export interface BackpackSlotBreakdown {
   traitBonus: number;
   packBonus: number;
   toolBonus: number;
+  /** Keşif ustalığından gelen ek yer. */
+  masteryBonus: number;
   penaltySlots: number;
   totalSlots: number;
   maxPotentialSlots: number;
@@ -190,7 +193,8 @@ export function backpackSlotBreakdown(c: Character, state?: GameState): Backpack
   if (c.wound >= 2) penaltySlots += 2;
   else if (c.wound === 1) penaltySlots += 1;
 
-  const maxPotentialSlots = baseSlots + traitBonus + packBonus + toolBonus;
+  const masteryBonus = MASTERY.scoutSlots[skillRank(c, 'scout')] ?? 0;
+  const maxPotentialSlots = baseSlots + traitBonus + packBonus + toolBonus + masteryBonus;
   const totalSlots = Math.max(4, maxPotentialSlots - penaltySlots);
 
   return {
@@ -198,6 +202,7 @@ export function backpackSlotBreakdown(c: Character, state?: GameState): Backpack
     traitBonus,
     packBonus,
     toolBonus,
+    masteryBonus,
     penaltySlots,
     totalSlots,
     maxPotentialSlots,
@@ -456,6 +461,7 @@ export function simulateScavenge(
   if (c.equipment.tool === 'flashlight') encounterRisk *= 0.85;
   if (c.equipment.tool === 'nightScope') encounterRisk *= NIGHT_SCOPE_RISK;
   if (c.archetype === 'journalist') encounterRisk *= 1.15;
+  encounterRisk *= MASTERY.scoutRisk[skillRank(c, 'scout')] ?? 1;
   if (state.cityEvents?.some((e) => e.kind === 'sniperCurfew')) encounterRisk *= 1.25;
   if (stance === 'aggressive') encounterRisk *= 1.35;
   if (stance === 'cautious') encounterRisk *= 0.75;

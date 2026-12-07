@@ -212,7 +212,12 @@ export interface Character {
   brokenDays: number;
   equipment: CharacterEquipment;
   orders: CharacterOrders;
+  /** Ustalık deneyimi (src/rules/mastery.ts). Eski kayıtlarda yok. */
+  skills?: Partial<Record<SkillId, number>>;
 }
+
+/** Ustalaşılabilen işler: atölye, revir, bahçe (gündüz), nöbet, keşif (gece). */
+export type SkillId = 'craft' | 'treat' | 'garden' | 'guard' | 'scout';
 
 export interface CharacterRelationship {
   pairKey: string; // e.g. "c1:c2"

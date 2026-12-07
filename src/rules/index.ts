@@ -14,3 +14,4 @@ export * from './rivals';
 export * from './loot';
 export * from './nightTactics';
 export * from './narrative';
+export * from './mastery';

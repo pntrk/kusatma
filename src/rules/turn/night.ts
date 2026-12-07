@@ -11,6 +11,7 @@ import {
   CLIMATE,
   NIGHT_SCOPE_RISK,
 } from '../content';
+import { MASTERY, skillRank } from '../mastery';
 import { blueprintsAt } from '../upgrades';
 import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, snowTrailDelta } from '../climate';
@@ -183,6 +184,7 @@ export function scavengePhase(ctx: TurnContext): void {
     if (c.equipment.tool === 'flashlight') encounterRisk *= 0.85;
     if (c.equipment.tool === 'nightScope') encounterRisk *= NIGHT_SCOPE_RISK;
     if (c.archetype === 'journalist') encounterRisk *= 1.15;
+    encounterRisk *= MASTERY.scoutRisk[skillRank(c, 'scout')] ?? 1;
     if (hasSniperEvent) encounterRisk *= 1.25;
     if (stance === 'aggressive') encounterRisk *= 1.35;
     if (stance === 'cautious') encounterRisk *= 0.75;

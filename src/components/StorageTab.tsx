@@ -22,10 +22,10 @@ import {
   type Recipe,
   type StructureId,
 } from '@kusatma/rules';
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import { useLatest } from '../fx';
 import { STRUCTURE_IMAGES } from '../art';
-import { expectedWork } from '../plan';
+import { expectedWork, recipeReadiness, type RecipeReadiness } from '../plan';
 import { itemUses } from '../inventory';
 import { itemLinks, itemTier, recipeOutputName } from '../itemGraph';
 import type { Dispatch } from '../store';
@@ -739,8 +739,10 @@ export function StorageTab({
           />
         }
       >
-        <div className="grid">
-          {visibleRecipes.map((r) => {
+        <RecipeGroups
+          recipes={visibleRecipes}
+          state={state}
+          render={(r) => {
             const blocker = craftBlocker(state, r.id);
             const inputs = Object.entries(r.inputs) as [ItemId, number][];
             return (
@@ -817,8 +819,8 @@ export function StorageTab({
                 </button>
               </div>
             );
-          })}
-        </div>
+          }}
+        />
       </Section>
       )}
       <Drawer open={!!inspectedStructure} onClose={closeStructure} label={shownStructure ? STRUCTURES[shownStructure].name : 'Yapı'}>
@@ -849,5 +851,56 @@ function RecipeOutputHint({ item, onInspect }: { item: ItemId; onInspect?: (item
         text
       )}
     </p>
+  );
+}
+
+const READINESS_GROUPS: { id: RecipeReadiness; title: string; hint: string; open: boolean }[] = [
+  { id: 'ready', title: 'Şimdi yapılabilir', hint: 'Malzeme ve istasyon hazır; kuyruğa ekleyebilirsin.', open: true },
+  { id: 'near', title: 'Tek eksik kaldı', hint: 'Bir malzeme ya da istasyon eksik; bu gece aranacak şey bu olabilir.', open: false },
+  { id: 'far', title: 'Henüz uzak', hint: 'Birden fazla eksik var.', open: false },
+  { id: 'done', title: 'Tamamlanan yapılar', hint: 'Azami sayıda kurulu.', open: false },
+];
+
+/** Tarifleri "şimdi ne yapabilirim" sırasına göre gruplar; uzak olanlar kapalı başlar. */
+function RecipeGroups({
+  recipes,
+  state,
+  render,
+}: {
+  recipes: Recipe[];
+  state: GameState;
+  render: (r: Recipe) => ReactNode;
+}) {
+  const byGroup = new Map<RecipeReadiness, Recipe[]>();
+  for (const r of recipes) {
+    const g = recipeReadiness(state, r);
+    byGroup.set(g, [...(byGroup.get(g) ?? []), r]);
+  }
+  return (
+    <div className="recipe-groups">
+      {READINESS_GROUPS.map((g) => {
+        const list = byGroup.get(g.id) ?? [];
+        if (list.length === 0) {
+          return g.id === 'ready' ? (
+            <p key={g.id} className="muted small recipe-empty">
+              Şu an elindeki malzemeyle yapılabilecek bir tarif yok. Aşağıda tek eksiği kalanlara bak.
+            </p>
+          ) : null;
+        }
+        return (
+          <details
+            key={g.id}
+            className={`recipe-group group-${g.id}`}
+            open={g.id === 'near' ? (byGroup.get('ready') ?? []).length === 0 : g.open}
+          >
+            <summary>
+              <strong>{g.title}</strong> <span className="mono small muted">({list.length})</span>
+              <span className="small muted recipe-group-hint">{g.hint}</span>
+            </summary>
+            <div className="grid">{list.map((r) => <Fragment key={r.id}>{render(r)}</Fragment>)}</div>
+          </details>
+        );
+      })}
+    </div>
   );
 }

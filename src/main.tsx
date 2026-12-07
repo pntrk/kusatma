@@ -27,6 +27,7 @@ import './raid.css';
 import './climate.css';
 import './inventory.css';
 import './polish.css';
+import './simple.css';
 import './mobile.css';
 
 createRoot(document.getElementById('root')!).render(

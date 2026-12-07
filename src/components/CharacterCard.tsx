@@ -25,6 +25,12 @@ import {
   moraleLabel,
   riskLabel,
   simulateScavenge,
+  MASTERY,
+  SKILLS,
+  SKILL_IDS,
+  rankProgress,
+  skillPerk,
+  skillRank,
   type Character,
   type EatChoice,
   type GameState,
@@ -155,9 +161,9 @@ export function CharacterCard({
   for (let i = 0; i < slotInfo.baseSlots; i++) {
     visualCells.push({ kind: 'base', label: `Temel Çanta Slotu #${i + 1}` });
   }
-  const bonusCount = slotInfo.traitBonus + slotInfo.packBonus + slotInfo.toolBonus;
+  const bonusCount = slotInfo.traitBonus + slotInfo.packBonus + slotInfo.toolBonus + slotInfo.masteryBonus;
   for (let i = 0; i < bonusCount; i++) {
-    visualCells.push({ kind: 'bonus', label: 'Ekipman / Özellik Bonus Slotu' });
+    visualCells.push({ kind: 'bonus', label: 'Ekipman, özellik ya da ustalıktan gelen ek yer' });
   }
   for (let i = 0; i < slotInfo.penaltySlots && visualCells.length > 4; i++) {
     const idx = visualCells.length - 1 - i;
@@ -214,7 +220,7 @@ export function CharacterCard({
             <span
               title={`Temel Çanta: ${slotInfo.baseSlots} slot · Sırt Çantası: +${slotInfo.packBonus} · Özellik/Alet: +${slotInfo.traitBonus + slotInfo.toolBonus} · Yorgunluk/Yara: -${slotInfo.penaltySlots}`}
             >
-              <StatIcon kind="carry" size={13} /> Çanta: <strong>{slotInfo.totalSlots} Slot</strong>
+              <StatIcon kind="carry" size={13} /> Çanta: <strong>{slotInfo.totalSlots} yer</strong>
             </span>
             {isSmoker && (
               <span className={count(inv, 'cigarettes') === 0 ? 'bad-text' : ''} title="Sigara bağımlılığı için günlük stok">
@@ -239,13 +245,16 @@ export function CharacterCard({
       <div className="backpack-slot-panel">
         <div className="backpack-slot-header">
           <span className="mono small">
-            ÇANTA ENVANTER SLOTU (GANİMET KAPASİTESİ):{' '}
-            <strong>{slotInfo.totalSlots} / {slotInfo.maxPotentialSlots} SLOT</strong>
+            Çanta (taşıyabileceği ganimet):{' '}
+            <strong>
+              {slotInfo.totalSlots} / {slotInfo.maxPotentialSlots} yer
+            </strong>
           </span>
           <span className="mono small muted">
             Temel {slotInfo.baseSlots}
             {slotInfo.packBonus > 0 ? ` + Çanta ${slotInfo.packBonus}` : ''}
             {slotInfo.traitBonus + slotInfo.toolBonus > 0 ? ` + Bonus ${slotInfo.traitBonus + slotInfo.toolBonus}` : ''}
+            {slotInfo.masteryBonus > 0 ? ` + Ustalık ${slotInfo.masteryBonus}` : ''}
             {slotInfo.penaltySlots > 0 ? ` − Kayıp ${slotInfo.penaltySlots}` : ''}
           </span>
         </div>
@@ -279,6 +288,8 @@ export function CharacterCard({
           <span className="muted"> · − {archDef.weakness}</span>
         )}
       </div>
+
+      <MasteryBlock c={c} />
 
       <div className="meters">
         <Meter label="Açlık" value={c.hunger} invert text={hungerLabel(c.hunger)} icon={<StatIcon kind="hunger" size={13} />} />
@@ -615,5 +626,34 @@ export function CharacterCard({
         </div>
       </div>
     </article>
+  );
+}
+
+/** Ustalık: beş işteki basamak, sonraki basamağa kalan ve kazandırdığı. */
+function MasteryBlock({ c }: { c: Character }) {
+  return (
+    <div className="mastery-block">
+      <div className="mastery-head">
+        <strong>Ustalık</strong>
+        <span className="small muted">Aynı işi yaptıkça ustalaşır; usta biriyle çalışırsa iki kat hızlı öğrenir.</span>
+      </div>
+      <ul className="mastery-list">
+        {SKILL_IDS.map((id) => {
+          const rank = skillRank(c, id);
+          const prog = rankProgress(c, id);
+          const pct = prog ? Math.round((prog.have / prog.need) * 100) : 100;
+          return (
+            <li key={id} className={`mastery-row rank-${rank}`}>
+              <span className="mastery-name">{SKILLS[id].name}</span>
+              <span className="mastery-rank">{MASTERY.rankNames[rank]}</span>
+              <span className="mastery-track" title={prog ? `Sonraki basamağa ${prog.need - prog.have} gün/gece` : 'En üst basamak'}>
+                <i style={{ width: `${pct}%` }} />
+              </span>
+              <span className="mastery-perk small muted">{rank > 0 ? skillPerk(id, rank) : prog ? `${prog.need - prog.have} gün sonra: ${skillPerk(id, 1)}` : ''}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

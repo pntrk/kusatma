@@ -1,6 +1,6 @@
 // Denge simülasyonu: bot birçok sezon oynar ve özet istatistikleri yazar.
 // Kullanım: npm run sim -- [sezon sayısı=200] [başlangıç tohumu=1] [--json]
-import { DISTRICT_IDS, HOME_DISTRICT, activeCharacters, closedRoads, newGame, resolveTurn, roomClimate, type Character, type GameState } from '../src/rules';
+import { SKILL_IDS, skillRank, DISTRICT_IDS, HOME_DISTRICT, activeCharacters, closedRoads, newGame, resolveTurn, roomClimate, type Character, type GameState } from '../src/rules';
 import { planDay } from '../src/sim/bot';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -58,6 +58,8 @@ interface SeasonResult {
   closedRoadDays: number;
   snowMelts: number;
   blueprints: number;
+  masters: number;
+  experts: number;
   upgradeLevels: number;
   homeRaids: number;
   homeRaidsLost: number;
@@ -193,6 +195,8 @@ function playOne(seed: number): SeasonResult {
     closedRoadDays,
     snowMelts,
     blueprints: (s.blueprints ?? []).length,
+    masters: s.characters.reduce((n, c) => n + SKILL_IDS.filter((id) => skillRank(c, id) >= 2).length, 0),
+    experts: s.characters.reduce((n, c) => n + SKILL_IDS.filter((id) => skillRank(c, id) >= 3).length, 0),
     upgradeLevels: Object.values(s.structureLevels ?? {}).reduce((a, b) => a + Math.max(0, (b ?? 1) - 1), 0),
     homeRaids,
     homeRaidsLost,
@@ -278,6 +282,7 @@ if (asJson) {
   console.log(`Soğuk oda / donan / sıcak: ${avg((r) => r.coldNights)} / ${avg((r) => r.freezingNights)} / ${avg((r) => r.warmNights)} gece`);
   console.log(`Soğuk algınlığı / donma  : ${avg((r) => r.colds)} / ${avg((r) => r.frostbites)} sezon başına`);
   console.log(`Karla kapalı yol günü    : ${avg((r) => r.closedRoadDays)} · kardan dönen görev ${avg((r) => r.snowTurnbacks)} · kar eritme ${avg((r) => r.snowMelts)}`);
+  console.log(`Usta / uzman beceri       : ${avg((r) => r.masters)} / ${avg((r) => r.experts)} sezon sonunda (ölenler dahil)`);
   console.log(`Bulunan şema / yükseltme  : ${avg((r) => r.blueprints)} / ${avg((r) => r.upgradeLevels)} sezon sonunda`);
   console.log(`Eve baskın / kaybedilen   : ${summary.avgHomeRaids} / ${summary.avgHomeRaidsLost} sezon başına (misilleme ${summary.avgRetaliations})`);
   console.log(`Yapılan baskın / kazanılan: ${summary.avgOutRaids} / ${summary.avgOutRaidWins} sezon başına`);

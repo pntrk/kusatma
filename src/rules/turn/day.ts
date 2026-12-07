@@ -2,6 +2,7 @@ import { DISTRICTS, DISTRICT_IDS, ITEMS, RECIPES_BY_ID, STRUCTURES } from '../co
 import { computeAbundance, isBroken } from '../helpers';
 import { clamp, addItem } from '../internal';
 import { recipeBonus, workbenchMultiplier } from '../upgrades';
+import { MASTERY, skillRank } from '../mastery';
 import type { TurnContext } from './context';
 
 /** 1a. Gündüz işleri: üretim, tedavi, bahçe, telsiz, dinlenme. */
@@ -14,18 +15,21 @@ export function dayTasksPhase(ctx: TurnContext): void {
   let doctorsTreating = 0;
   let gardenersWorking = 0;
   let radioOperators = 0;
+  let gardenMastery = 0;
 
   for (const c of active()) {
     if (isBroken(c)) continue;
     if (c.orders.day.kind === 'craft') {
-      const pts = 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0);
+      const pts =
+        2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0) + MASTERY.craftWork[skillRank(c, 'craft')];
       workPoints += Math.max(1, pts);
       c.fatigue = clamp(c.fatigue + 10);
     } else if (c.orders.day.kind === 'treat') {
-      doctorsTreating += c.archetype === 'doctor' ? 2 : 1;
+      doctorsTreating += (c.archetype === 'doctor' ? 2 : 1) + MASTERY.treatPower[skillRank(c, 'treat')];
       c.fatigue = clamp(c.fatigue + 6);
     } else if (c.orders.day.kind === 'garden') {
       gardenersWorking += c.archetype === 'retiree' || c.archetype === 'cook' ? 2 : 1;
+      gardenMastery = Math.max(gardenMastery, MASTERY.gardenYield[skillRank(c, 'garden')]);
       c.fatigue = clamp(c.fatigue + 8);
     } else if (c.orders.day.kind === 'radio') {
       radioOperators += c.archetype === 'journalist' || c.archetype === 'engineer' ? 2 : 1;
@@ -37,7 +41,7 @@ export function dayTasksPhase(ctx: TurnContext): void {
   }
 
   if (gardenersWorking > 0 && (structures.garden ?? 0) > 0) {
-    const harvest = Math.min(3, gardenersWorking + (structures.garden ?? 1));
+    const harvest = Math.min(3, gardenersWorking + (structures.garden ?? 1)) + gardenMastery;
     addItem(inv, 'vegetables', harvest);
     entries.push({ tone: 'good', text: `Sebze bahçesinde yapılan bakımla ${harvest} adet Taze Sebze hasat edildi.` });
     xpGain(4);

@@ -8,6 +8,8 @@ import {
   STRUCTURES,
   HOME_DISTRICT,
   LOCATIONS,
+  MASTERY,
+  skillRank,
   activeCharacters,
   craftBlocker,
   canAssignMission,
@@ -116,9 +118,10 @@ export function suggestPlan(state: GameState): GameAction[] {
 
   // Gece: en güçlü dinç kişi nöbet, en geniş çantalılar keşif
   const night = new Map<string, 'guard' | 'scavenge' | 'sleep'>();
-  const byPower = [...fit].sort(
-    (a, b) => combatPower(b, defaultWeapon(state, b), hasAmmo, state) - combatPower(a, defaultWeapon(state, a), hasAmmo, state),
-  );
+  // Nöbet ustalığı da hesaba katılır: usta nöbetçi daha erken fark eder, daha iyi savunur.
+  const guardValue = (c: Character) =>
+    combatPower(c, defaultWeapon(state, c), hasAmmo, state) * (1 + MASTERY.guardPower[skillRank(c, 'guard')]);
+  const byPower = [...fit].sort((a, b) => guardValue(b) - guardValue(a));
   const guard = crew.length >= 2 ? byPower[0] : undefined;
   if (guard) night.set(guard.id, 'guard');
   const scoutSlots = crew.length >= 4 ? 2 : 1;
@@ -183,7 +186,12 @@ export function suggestPlan(state: GameState): GameAction[] {
 export function expectedWork(state: GameState): number {
   const raw = activeCharacters(state)
     .filter((c) => c.orders.day.kind === 'craft' && !isBroken(c))
-    .reduce((sum, c) => sum + Math.max(1, 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0)), 0);
+    .reduce(
+      (sum, c) =>
+        sum +
+        Math.max(1, 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0) + MASTERY.craftWork[skillRank(c, 'craft')]),
+      0,
+    );
   return Math.round(raw * workbenchMultiplier(state));
 }
 
@@ -267,4 +275,21 @@ export function structureSlotInfo(state: GameState, id: StructureId): SlotInfo {
     linkedTask: STRUCTURE_DAY_TASK[id] ?? null,
     unlocks: RECIPES.filter((r) => r.requires === id),
   };
+}
+
+export type RecipeReadiness = 'ready' | 'near' | 'far' | 'done';
+
+/**
+ * Tarifin şu anki durumu: hemen yapılabilir, tek eksik kaldı, uzak ya da artık gereksiz (azami sayıda).
+ * Atölye listesini "şimdi ne yapabilirim" sorusuna göre sıralamak için.
+ */
+export function recipeReadiness(state: GameState, recipe: Recipe): RecipeReadiness {
+  const blocker = craftBlocker(state, recipe.id);
+  if (!blocker) return 'ready';
+  if (blocker === 'Azami sayıya ulaşıldı') return 'done';
+  const stationMissing = !!recipe.requires && (state.structures[recipe.requires] ?? 0) === 0;
+  const missingInputs = (Object.entries(recipe.inputs) as [ItemId, number][]).filter(
+    ([id, need]) => count(state.inventory, id) < need,
+  ).length;
+  return missingInputs + (stationMissing ? 1 : 0) <= 1 ? 'near' : 'far';
 }

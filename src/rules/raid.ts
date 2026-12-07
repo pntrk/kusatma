@@ -13,6 +13,7 @@
  *  4. Çatışma: saldırı gücü ile savunma gücünden kazanma olasılığı; iki tarafta da yaralanma.
  *  5. Ganimet: taşıma kapasitesi kadar; her yığının bir kısmı zulada kalır.
  */
+import { MASTERY, skillRank } from './mastery';
 import { ARMORS, ITEMS, ITEM_IDS, RAID, RAID_GRACE_DAYS, RAID_UNSTEALABLE, WEAPONS } from './content';
 import { carryCapacity, combatPower, isBroken } from './helpers';
 import type { Rng } from './rng';
@@ -49,6 +50,8 @@ export interface ShelterDefender {
   power: number;
   /** Nöbette mi (uyanık). */
   awake: boolean;
+  /** Nöbet ustalığından gelen ek fark etme olasılığı (yalnız uyanıkken). */
+  vigilance?: number;
   mitigation: number;
   /** Kullandığı silahın cephanesi (çatışmaya girerse 1 harcanır). */
   ammo?: ItemId;
@@ -133,6 +136,7 @@ export function detectionChance(squad: AttackSquad, s: ShelterSnapshot): number 
   const p =
     RAID.detect.base +
     guards * RAID.detect.perGuard +
+    s.defenders.reduce((sum, d) => sum + (d.awake ? (d.vigilance ?? 0) : 0), 0) +
     alarm +
     (s.floodlight ? RAID.detect.floodlight : 0) +
     (squadNoise(squad) + Math.max(0, squad.fighters.length - 2)) * RAID.detect.perNoise -
@@ -430,11 +434,16 @@ export function defenderFromCharacter(
   state: CombatState,
 ): ShelterDefender {
   const mult = weapon === 'none' ? 1 : WEAPONS[weapon].homeMult;
+  const guardRank = awake ? skillRank(c, 'guard') : 0;
   return {
     id: c.id,
     name: c.name,
-    power: combatPower(c, weapon, hasAmmo, state as GameState) * (weapon === 'none' ? 1 : (hasAmmo || !WEAPONS[weapon].ammo ? mult : 1)),
+    power:
+      combatPower(c, weapon, hasAmmo, state as GameState) *
+      (weapon === 'none' ? 1 : hasAmmo || !WEAPONS[weapon].ammo ? mult : 1) *
+      (1 + MASTERY.guardPower[guardRank]),
     awake,
+    ...(guardRank > 0 ? { vigilance: MASTERY.guardDetect[guardRank] } : {}),
     mitigation: mitigationOf(c),
     ammo: hasAmmo && weapon !== 'none' ? WEAPONS[weapon].ammo : undefined,
   };

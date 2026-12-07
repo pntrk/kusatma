@@ -286,7 +286,7 @@ export function Shelter3DScene({
 }) {
   const [roomFocus, setRoomFocus] = useState<ShelterRoomFocus>('overview');
   const [nightPreview, setNightPreview] = useState(false);
-  const [showUnbuilt, setShowUnbuilt] = useState(true);
+  const [showUnbuilt, setShowUnbuilt] = useState(false);
   const [inspectedStructure, setInspectedStructure] = useState<StructureId | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [pingKey, setPingKey] = useState(0);
@@ -432,10 +432,10 @@ export function Shelter3DScene({
             className="toggle small"
             aria-pressed={showUnbuilt}
             onClick={() => setShowUnbuilt((v) => !v)}
-            title="Henüz kurulmamış yapıların yerlerini göster ya da gizle"
+            title="Kapalıyken yalnız kurulu, kuyruktaki ve şimdi kurulabilen yapılar görünür"
           >
             <span className="toggle-switch" aria-hidden="true" />
-            Boş yuvalar
+            Tüm yuvalar
           </button>
           <button
             type="button"
@@ -512,9 +512,16 @@ export function Shelter3DScene({
           {STRUCTURE_HOTSPOTS.map((spot) => {
             const countBuilt = state.structures[spot.id] ?? 0;
             const isBuilt = countBuilt > 0;
-            if (!isBuilt && !showUnbuilt) return null;
-
             const def = STRUCTURES[spot.id];
+            const recipeForSpot = RECIPES.find((x) => x.output.kind === 'structure' && x.output.structure === spot.id);
+            const queuedAny = state.craftQueue.some((q) => {
+              const r = RECIPES.find((x) => x.id === q.recipeId);
+              return r?.output.kind === 'structure' && r.output.structure === spot.id;
+            });
+            // Sade görünüm: kurulu yapılar, kuyruktakiler ve şu an kurulabilenler. Gerisi "Tüm yuvalar" ile.
+            const buildableNow = !!recipeForSpot && !craftBlocker(state, recipeForSpot.id);
+            if (!isBuilt && !showUnbuilt && !queuedAny && !buildableNow) return null;
+
             const isSelected = inspectedStructure === spot.id;
             const queuedJob = state.craftQueue.find((q) => {
               const r = RECIPES.find((x) => x.id === q.recipeId);
@@ -809,12 +816,6 @@ export function Shelter3DScene({
                   {ROOM_PRESETS[key].label}
                 </button>
               ))}
-              <button type="button" className="small" onClick={onOpenWorkshop}>
-                Mühendislik &amp; Atölye →
-              </button>
-              <button type="button" className="small" onClick={onOpenMap}>
-                Şehir Haritası →
-              </button>
             </div>
           </div>
         )}
