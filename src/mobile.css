@@ -36,6 +36,9 @@
     height: 100%;
     container-type: inline-size;
   }
+  .city-2d-stage {
+    container-type: size;
+  }
 
   /* Kaydırılabildiğini kenarlarda hafif bir gölge söyler */
   .shelter-2d-viewport::after,

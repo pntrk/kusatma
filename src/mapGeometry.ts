@@ -1,7 +1,7 @@
 // Haritadaki konumlar ve yollar: şehir haritası ve gece sahnesi aynı çizimi kullanır.
 // Koordinatlar harita kutusunun yüzdesidir; SVG katmanı 1000x560 görünüm kutusundadır.
 import { planRoute, type DistrictId, type GameState, type LocationId, type RouteDef } from '@kusatma/rules';
-import { BRIDGE_ANCHOR, DISTRICT_ANCHORS } from './territoryUi';
+import { DISTRICT_DOORS, HOME_DOOR, LOCATION_DOORS, pathD, streetPath, type Pt } from './streets';
 
 export interface MapPoint {
   xPct: number;
@@ -25,31 +25,36 @@ export const SHELTER_2D_COORD: MapPoint = { xPct: 31, yPct: 53 };
 export const sx = (p: { xPct: number }) => p.xPct * 10;
 export const sy = (p: { yPct: number }) => p.yPct * 5.6;
 
-/** Bir yol kesimini harita üzerinde hafif kavisli çizer; köprü yolları köprü noktasından geçer. */
-export function edgePath(edge: RouteDef, from: DistrictId): string {
+/** Bir yol kesimini (iki mahalle arası) haritadaki gerçek sokaklardan çizer. */
+export function edgePoints(edge: RouteDef, from: DistrictId): Pt[] {
   const to = edge.a === from ? edge.b : edge.a;
-  const a = DISTRICT_ANCHORS[from];
-  const b = DISTRICT_ANCHORS[to];
-  const viaBridge = edge.bridge && edge.boulevard;
-  if (viaBridge) {
-    return `M ${sx(a)} ${sy(a)} Q ${(sx(a) + sx(BRIDGE_ANCHOR)) / 2} ${(sy(a) + sy(BRIDGE_ANCHOR)) / 2 - 16} ${sx(BRIDGE_ANCHOR)} ${sy(BRIDGE_ANCHOR)} Q ${(sx(BRIDGE_ANCHOR) + sx(b)) / 2} ${(sy(BRIDGE_ANCHOR) + sy(b)) / 2 - 14} ${sx(b)} ${sy(b)}`;
-  }
-  return `M ${sx(a)} ${sy(a)} Q ${(sx(a) + sx(b)) / 2} ${(sy(a) + sy(b)) / 2 - 22} ${sx(b)} ${sy(b)}`;
+  return streetPath(DISTRICT_DOORS[from], DISTRICT_DOORS[to]);
+}
+
+export function edgePath(edge: RouteDef, from: DistrictId): string {
+  return pathD(edgePoints(edge, from));
+}
+
+export function routePoints(districts: DistrictId[], edges: RouteDef[]): Pt[] {
+  const out: Pt[] = [];
+  edges.forEach((e, i) => {
+    const seg = edgePoints(e, districts[i]!);
+    out.push(...(out.length ? seg.slice(1) : seg));
+  });
+  return out;
 }
 
 export function routePath(districts: DistrictId[], edges: RouteDef[]): string {
-  return edges.map((e, i) => edgePath(e, districts[i]!)).join(' ');
+  return pathD(routePoints(districts, edges));
 }
 
-/** Sığınaktan bir mekâna gece yolu: SVG yolu ve varış noktası. */
-export function scoutPath(state: GameState, locationId: LocationId): { d: string; end: MapPoint; hops: number } {
+/** Sığınaktan bir mekâna gece yolu: sokaklardan geçen yol, varış noktası ve durak sayısı. */
+export function scoutPath(
+  state: GameState,
+  locationId: LocationId,
+): { d: string; pts: Pt[]; end: MapPoint; hops: number } {
   const route = planRoute(state, locationId);
-  const dest = LOCATION_2D_COORDS[locationId];
-  const home = SHELTER_2D_COORD;
-  const d =
-    route.hops > 0
-      ? routePath(route.districts, route.edges)
-      : `M ${sx(home)} ${sy(home)} Q ${(sx(home) + sx(dest)) / 2} ${(sy(home) + sy(dest)) / 2 - 26} ${sx(dest)} ${sy(dest)}`;
-  const end = route.hops > 0 ? DISTRICT_ANCHORS[route.districts[route.districts.length - 1]!] : dest;
-  return { d, end, hops: route.hops };
+  const pts = streetPath(HOME_DOOR, LOCATION_DOORS[locationId]);
+  const last = pts[pts.length - 1]!;
+  return { d: pathD(pts), pts, end: { xPct: last[0] / 10, yPct: last[1] / 5.6 }, hops: route.hops };
 }

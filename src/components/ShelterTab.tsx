@@ -74,7 +74,8 @@ export function ShelterTab({
         previous={previous}
         dispatch={dispatch}
         selectedCharId={selectedCharId}
-        onSelectChar={(id) => {
+        onSelectChar={(id) => setSelectedCharId(id)}
+        onOpenChar={(id) => {
           setSelectedCharId(id);
           setOpenRequest({ id, at: Date.now() });
         }}

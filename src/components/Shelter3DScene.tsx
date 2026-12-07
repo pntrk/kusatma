@@ -268,6 +268,7 @@ export function Shelter3DScene({
   state,
   selectedCharId,
   onSelectChar,
+  onOpenChar,
   onOpenWorkshop,
   onOpenMap,
   previous,
@@ -278,6 +279,8 @@ export function Shelter3DScene({
   previous?: GameState | null;
   selectedCharId: string | null;
   onSelectChar: (id: string) => void;
+  /** Karakterin tam kartını (çekmece) açar. */
+  onOpenChar: (id: string) => void;
   onOpenWorkshop: () => void;
   onOpenMap: () => void;
 }) {
@@ -290,6 +293,21 @@ export function Shelter3DScene({
   const [lifeStep, setLifeStep] = useState(0);
   const [isWalkingPhase, setIsWalkingPhase] = useState(false);
   const [quickRingCharId, setQuickRingCharId] = useState<string | null>(null);
+  // Fare üstündeki ya da emir halkası açık karakter yerinde durur: hareketli hedefe tıklamak zor.
+  const [pinned, setPinned] = useState<{ id: string; left: string; top: string } | null>(null);
+  const pinActor = (id: string, el: HTMLElement) => {
+    const parent = el.offsetParent as HTMLElement | null;
+    if (!parent || pinned?.id === id) return;
+    const left = `${(el.offsetLeft / parent.clientWidth) * 100}%`;
+    const top = `${(el.offsetTop / parent.clientHeight) * 100}%`;
+    setPinned({ id, left, top });
+  };
+  const unpinActor = (id: string) => {
+    if (quickRingCharId !== id) setPinned((p) => (p?.id === id ? null : p));
+  };
+  useEffect(() => {
+    if (!quickRingCharId) setPinned(null);
+  }, [quickRingCharId]);
   const motion = useMotion();
   const closeSlot = useCallback(() => setInspectedStructure(null), []);
   const shownSlot = useLatest(inspectedStructure);
@@ -403,12 +421,11 @@ export function Shelter3DScene({
         </div>
 
         <div className="scene3d-kpis">
-          <span className={`chip ${state.powerStorage > 15 ? 'good' : state.powerStorage > 0 ? 'warn' : 'bad'}`}>
-            ⚡ Elektrik: {state.powerStorage}/{state.maxPowerStorage} kWh (
-            {power.net >= 0 ? `+${power.net}` : power.net}/gün)
-          </span>
-          <span className={`chip ${(state.structures.radio ?? 0) > 0 ? 'good' : 'neutral'}`}>
-            📻 Telsiz: {(state.structures.radio ?? 0) > 0 ? 'Aktif (104.8 MHz)' : 'Kurulu Değil'}
+          <span
+            className={`chip ${state.powerStorage > 15 ? 'good' : state.powerStorage > 0 ? 'warn' : 'bad'}`}
+            title="Depodaki elektrik ve günlük net değişim"
+          >
+            ⚡ {state.powerStorage}/{state.maxPowerStorage} kWh · {power.net >= 0 ? `+${power.net}` : power.net}/gün
           </span>
           <button
             type="button"
@@ -482,13 +499,13 @@ export function Shelter3DScene({
 
           {/* Architectural Room Labels on the Cross-Section */}
           <div className="shelter-2d-zone-tag" style={{ left: '16%', top: '39%' }}>
-            GİRİŞ &amp; SAVUNMA KEMERİ
+            Giriş ve savunma
           </div>
           <div className="shelter-2d-zone-tag" style={{ left: '48%', top: '39%' }}>
-            ATÖLYE, EV ALETLERİ &amp; KOĞUŞ
+            Atölye ve koğuş
           </div>
           <div className="shelter-2d-zone-tag" style={{ left: '82%', top: '39%' }}>
-            DAMITMA, BAHÇE &amp; TELSİZ
+            Su, bahçe ve telsiz
           </div>
 
           {/* 17 Interactive 2D Hand-Drawn Structure & Home Appliance Vignettes */}
@@ -570,11 +587,12 @@ export function Shelter3DScene({
             const isChatB = chatPair?.bId === c.id;
             const isChatting = isChatA || isChatB;
             const facingLeft = isChatA ? false : isChatB ? true : xPct < prevXPct;
-            const isWalkingNow = isWalkingPhase && !isChatting && !working;
+            const isWalkingNow = isWalkingPhase && !isChatting && !working && pinned?.id !== c.id;
             const gait = resolveActorGait(c);
             const pose = resolveActorPose(c, isWalkingNow, isChatting);
             const isSel = c.id === selectedCharId && !inspectedStructure;
             const ringOpen = quickRingCharId === c.id;
+            const isPinned = pinned?.id === c.id;
 
             let bubbleText: string | null = null;
             let bubbleRole: 'ask' | 'reply' | 'solo' = 'solo';
@@ -609,8 +627,10 @@ export function Shelter3DScene({
             return (
               <div
                 key={c.id}
-                className={`shelter-2d-actor-wrap ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''} ${motion !== 'off' ? 'is-alive' : ''}`}
-                style={{ left: `${xPct}%`, top: `${yPct}%` }}
+                className={`shelter-2d-actor-wrap ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''} ${motion !== 'off' && !isPinned ? 'is-alive' : ''}`}
+                style={isPinned ? { left: pinned.left, top: pinned.top } : { left: `${xPct}%`, top: `${yPct}%` }}
+                onPointerEnter={(e) => pinActor(c.id, e.currentTarget)}
+                onPointerLeave={() => unpinActor(c.id)}
               >
                 {bubbleText && (
                   <span
@@ -655,6 +675,10 @@ export function Shelter3DScene({
                     state={state}
                     dispatch={dispatch}
                     onClose={() => setQuickRingCharId(null)}
+                    onOpenDetails={() => {
+                      setQuickRingCharId(null);
+                      onOpenChar(c.id);
+                    }}
                   />
                 )}
               </div>

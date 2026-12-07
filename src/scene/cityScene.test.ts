@@ -114,12 +114,14 @@ describe('gece sahnesi', () => {
   });
 
   it('gece yolu sığınaktan başlar, hedefte biter', async () => {
-    const { scoutPath, SHELTER_2D_COORD, sx, sy } = await import('../mapGeometry');
+    const { scoutPath } = await import('../mapGeometry');
+    const { HOME_DOOR, LOCATION_DOORS } = await import('../streets');
     const s = reveal(newGame(6));
     const near = scoutPath(s, 'apartment');
-    expect(near.d.startsWith(`M ${sx(SHELTER_2D_COORD)} ${sy(SHELTER_2D_COORD)}`)).toBe(true);
+    expect(near.pts[0]).toEqual(HOME_DOOR);
+    expect(near.pts[near.pts.length - 1]).toEqual(LOCATION_DOORS.apartment);
     const far = scoutPath(s, 'factory');
     expect(far.hops).toBeGreaterThan(0);
-    expect(far.d).toContain('Q');
+    expect(far.pts.length).toBeGreaterThan(near.pts.length);
   });
 });

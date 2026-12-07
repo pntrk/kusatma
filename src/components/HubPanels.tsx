@@ -140,7 +140,7 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
           <img src={HUB_IMAGES.trader} alt="Sokak köşesindeki kara borsa tüccarı" />
         </div>
         <div className="hub-banner-body">
-          <h3>Kemer Altındaki Takas Tezgahı</h3>
+          <h3>Kemer altındaki takas tezgâhı</h3>
           <p className="muted">
             Sokağın köşesindeki tüccar her 4 günde bir şehre sızan yeni mallar getirir (sıradaki yenilenme:{' '}
             <strong>{state.trader.restockDay}. gün</strong>). Fazla malzemeni satarak takas bakiyesi biriktir, eksik erzak ve
@@ -160,7 +160,7 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
       <div className={compact ? 'stack' : 'grid two'}>
         <div className="card">
           <div className="section-head">
-            <h4>Tüccarın Tezgahı</h4>
+            <h4>Tüccarın tezgâhı</h4>
             <span className="muted small mono">{traderItems.length} kalem mal</span>
           </div>
           {traderItems.length === 0 ? (
@@ -199,7 +199,7 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
 
         <div className="card">
           <div className="section-head">
-            <h4>Sığınaktaki Malların</h4>
+            <h4>Sığınaktaki malların</h4>
             <span className="muted small mono">Bakiye: {state.tradeCredit} kr</span>
           </div>
           {ownItems.length === 0 ? (

@@ -171,8 +171,8 @@ export function MapTab({
         title="Şehir"
         subtitle={
           journalist
-            ? 'Gazeteciniz Zeynep Aksoy ve telsiz istasyonu her sabah bölgelerdeki kalan malzeme yoğunluğunu raporluyor. Haritadan bir bölge seçerek karakterlerin gücüne ve çanta slotuna göre gece operasyonunu planla.'
-            : 'Şehrin çoğu sisin içinde: bir bölgeye ilk giden onu ve komşu yolları haritaya işler. Uzak hedefler daha zengin ama yolu uzun ve riskli; mahalleleri tutan fraksiyonlar da işini kolaylaştırır ya da zorlaştırır. Doğu yakası için köprü onarımı, kürek+levye ya da geçiş izni gerekir.'
+            ? 'Gazeteci her sabah bölgelerdeki stokları bildiriyor. Bir mekâna tıkla, kimin gideceğini seç.'
+            : 'Şehrin çoğu sisin içinde; bir bölgeye ilk giden yolunu haritaya işler. Uzak hedefler daha zengin ama daha riskli. Doğu yakasına geçmek için köprü onarılmalı.'
         }
       >
         <div className="city-recon-layout single">

@@ -169,7 +169,7 @@ export function StorageTab({
           {/* Left: Interactive 3-Slot Component Combiner */}
           <div className="card combiner-card">
             <div className="section-head">
-              <h4>Parça Birleştirme Tezgahı (3 Bileşen Seç)</h4>
+              <h4>Parça birleştirme (3 bileşen seç)</h4>
               <span className="mono small muted">Kombinasyon Analizi</span>
             </div>
             <p className="muted small">
@@ -481,7 +481,7 @@ export function StorageTab({
         <div className="grid two">
           <div className="card">
             <div className="section-head">
-              <h4>Ekipman Dayanıklılığı ve Onarım</h4>
+              <h4>Ekipman dayanıklılığı ve onarım</h4>
               <span className="mono small muted">{ownedEquipment.length} ekipman</span>
             </div>
             {ownedEquipment.length === 0 ? (
@@ -533,7 +533,7 @@ export function StorageTab({
 
           <div className="card">
             <div className="section-head">
-              <h4>Silah Modifikasyon Tezgahı</h4>
+              <h4>Silah modifikasyonu</h4>
               <span className="mono small muted">{hasWorkbench ? 'Atölye Aktif' : 'Atölye Gerekli'}</span>
             </div>
             <ul className="trade-visual-list">

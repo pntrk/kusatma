@@ -23,7 +23,7 @@ import { cityInput, nightCitySpec, patrolEdges } from '../scene/cityScene';
 import { getMotion } from '../scene/motion';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { controllerColor } from '../territoryUi';
-import { StreetPatrolSquadSvg, StreetScavengerSvg } from './LivingActors';
+import { MapPatrol, MapPerson, ScoutBadge } from './StreetActors';
 import { EntryTag } from './MissionPicker';
 import { ItemIcon, StatIcon } from './icons';
 
@@ -80,8 +80,8 @@ function NightMap({
             <clipPath id="nsFaceClip">
               <circle r="12" cx="0" cy="0" />
             </clipPath>
-            <clipPath id="walkerSmallClip">
-              <circle r="7.5" cx="0" cy="0" />
+            <clipPath id="walkerBadgeClip">
+              <circle r="6" cx="0" cy="0" />
             </clipPath>
           </defs>
           <g className="ns-home-pin" transform={`translate(${sx(SHELTER_2D_COORD)} ${sy(SHELTER_2D_COORD)})`}>
@@ -102,11 +102,10 @@ function NightMap({
             return (
               <g key={`ns_patrol_${edge.a}_${edge.b}`} className="city-patrol">
                 <g>
-                  <StreetPatrolSquadSvg color={color} />
+                  <MapPatrol color={color} lamp />
                   <animateMotion
-                    dur={`${NIGHT_MS + i * 800}ms`}
+                    dur={`${NIGHT_MS * 3 + i * 800}ms`}
                     repeatCount="indefinite"
-                    rotate="auto"
                     path={d}
                     keyPoints="0;1;0"
                     keyTimes="0;0.5;1"
@@ -139,10 +138,8 @@ function NightMap({
                 )}
                 <g className="ns-map-walker">
                   <g className="ns-walker-body">
-                    <StreetScavengerSvg
-                      stroke={stroke}
-                      portraitHref={ARCHETYPE_PORTRAITS[c.archetype]}
-                    />
+                    <MapPerson kind="scout" coat="#4a4038" lamp />
+                    <ScoutBadge href={ARCHETYPE_PORTRAITS[c.archetype]} stroke={stroke} clipId="walkerBadgeClip" />
                   </g>
                   <animateMotion
                     dur={`${NIGHT_MS}ms`}

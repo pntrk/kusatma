@@ -905,3 +905,64 @@
     display: none;
   }
 }
+
+/* ---------- Şehir haritası: çizimle hizalı katman ---------- */
+/* Çizim object-fit: cover ile kırpılır; üst katman da aynı oranla (1280x714) kırpılmalı ki
+   sokaktaki figürler ve mekân işaretleri çizimdeki yerinde kalsın. */
+.city-2d-stage {
+  container-type: size;
+}
+.city-2d-cover {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100cqw, 179.27cqh);
+  height: max(100cqh, 55.78cqw);
+  transform: translate(-50%, -50%);
+}
+
+/* Harita figürleri: yürürken bacak ve kol sallanır, dururken durur */
+.mp-leg,
+.mp-arm {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+}
+.mover-body.is-moving .mp-leg.a {
+  animation: mp-step 0.62s ease-in-out infinite alternate;
+}
+.mover-body.is-moving .mp-leg.b,
+.mover-body.is-moving .mp-arm {
+  animation: mp-step 0.62s ease-in-out infinite alternate-reverse;
+}
+@keyframes mp-step {
+  from {
+    transform: rotate(-24deg);
+  }
+  to {
+    transform: rotate(24deg);
+  }
+}
+.mover-body:not(.is-moving) .truck-smoke {
+  opacity: 0.25;
+}
+:root[data-motion='off'] .mp-leg,
+:root[data-motion='off'] .mp-arm {
+  animation: none !important;
+}
+/* Küçük figürler koyu sokakta kaybolmasın: ince açık kenar */
+.mp {
+  filter: drop-shadow(0 0 0.6px rgba(255, 238, 214, 0.75)) drop-shadow(0 0.6px 0.8px rgba(0, 0, 0, 0.8));
+}
+.map-truck {
+  filter: drop-shadow(0 0 0.6px rgba(255, 238, 214, 0.5));
+}
+.quick-ring-more {
+  margin-top: 2px;
+  width: 100%;
+  font-size: 0.72rem !important;
+  padding: 5px 8px !important;
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: var(--accent-2, #f0a258) !important;
+  text-align: center;
+}

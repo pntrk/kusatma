@@ -31,18 +31,13 @@ import {
   controllerShort,
 } from '../territoryUi';
 import { useMemo, useState } from 'react';
-import { LOCATION_2D_COORDS, SHELTER_2D_COORD, edgePath, routePath, scoutPath, sx, sy } from '../mapGeometry';
+import { LOCATION_2D_COORDS, SHELTER_2D_COORD, edgePath, edgePoints, routePath, scoutPath, sx, sy } from '../mapGeometry';
 import { ScenePan } from './ScenePan';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { cityInput, citySceneSpec, patrolEdges } from '../scene/cityScene';
 import { useMotion } from '../scene/motion';
-import {
-  CheckpointSentrySvg,
-  FrontlineSkirmishSvg,
-  MilitaryConvoyTruckSvg,
-  StreetPatrolSquadSvg,
-  StreetScavengerSvg,
-} from './LivingActors';
+import { MapPatrol, MapPerson, MapSentry, MapSkirmish, MapTruck, Mover, ScoutBadge, type MapPersonKind } from './StreetActors';
+import { DISTRICT_DOORS, LOCATION_DOORS, MAP_ENTRIES, MAP_SCALE, pathD, pathLength, pointAt, streetPath, type Pt } from '../streets';
 import {
   ARCHETYPE_PORTRAITS,
   HUB_IMAGES,
@@ -55,15 +50,46 @@ import type { CityPlace } from './HubPanels';
 type MapRegionFocus = 'iso' | 'west' | 'bridge' | 'east';
 
 const MAP_ZOOM_PRESETS: Record<MapRegionFocus, { label: string; transform: string }> = {
-  iso: { label: 'Tüm Şehir', transform: 'scale(1) translate(0%, 0%)' },
-  west: { label: 'Batı Yakası', transform: 'scale(1.36) translate(16%, 2%)' },
-  bridge: { label: 'Yıkık Köprü Hattı', transform: 'scale(1.42) translate(-8%, -2%)' },
-  east: { label: 'Doğu Yakası', transform: 'scale(1.38) translate(-21%, 2%)' },
+  iso: { label: 'Tüm şehir', transform: 'scale(1) translate(0%, 0%)' },
+  west: { label: 'Batı yakası', transform: 'scale(1.36) translate(16%, 2%)' },
+  bridge: { label: 'Köprü', transform: 'scale(1.42) translate(-8%, -2%)' },
+  east: { label: 'Doğu yakası', transform: 'scale(1.38) translate(-21%, 2%)' },
 };
 
 const TRADER_2D_COORD = { xPct: 22, yPct: 82 };
 const CHURCH_2D_COORD = { xPct: 49, yPct: 37 };
 const BRIDGE_2D_COORD = { xPct: 63.5, yPct: 51 };
+
+/** Kamyon haritanın dışından, en kısa sokak yoluyla gelir. */
+function convoyPath(target: Pt): Pt[] {
+  let best: Pt[] = [];
+  let bl = Infinity;
+  for (const e of MAP_ENTRIES) {
+    const p = streetPath(e, target);
+    const l = pathLength(p);
+    if (l < bl) {
+      bl = l;
+      best = p;
+    }
+  }
+  return best;
+}
+
+/** Sakin sokaklarda yürüyen siviller: kuyudan su, enkazdan odun taşıyanlar. */
+const AMBIENT_WALKERS: {
+  district: DistrictId;
+  pts: Pt[];
+  kind: MapPersonKind;
+  coat: string;
+  pace: number;
+  dwell: number;
+  phase: number;
+}[] = [
+  { district: 'oldQuarter', pts: [[100, 256], [150, 287], [200, 320]], kind: 'civilian-f', coat: '#5b4a42', pace: 0.8, dwell: 7, phase: 0.1 },
+  { district: 'oldQuarter', pts: [[255, 368], [300, 398], [345, 428]], kind: 'civilian-m', coat: '#3f4650', pace: 0.9, dwell: 5, phase: 0.55 },
+  { district: 'deadEnd', pts: [[200, 405], [150, 440], [120, 461]], kind: 'civilian-m', coat: '#55503f', pace: 0.7, dwell: 9, phase: 0.3 },
+  { district: 'centralBlvd', pts: [[548, 330], [540, 385], [534, 420]], kind: 'civilian-f', coat: '#4a3f48', pace: 0.85, dwell: 6, phase: 0.75 },
+];
 
 function onlineShelterTo2D(mapX: number, mapZ: number, index: number): { xPct: number; yPct: number } {
   const presets = [
@@ -147,10 +173,7 @@ export function CityMap3DScene({
 
         <div className="scene3d-kpis">
           <span className="chip neutral" title="Keşfedilen mahalle sayısı">
-            🧭 Keşif: {scoutedCount}/{DISTRICT_IDS.length}
-          </span>
-          <span className={`chip ${state.bridgeRepaired ? 'good' : 'warn'}`}>
-            🌉 Köprü: {state.bridgeRepaired ? 'Onarıldı (Açık)' : 'Yıkık (Geçiş Kısıtlı)'}
+            Keşif {scoutedCount}/{DISTRICT_IDS.length}
           </span>
           {!state.bridgeRepaired && (
             <button
@@ -159,7 +182,7 @@ export function CityMap3DScene({
               onClick={onRepairBridge}
               title="4 Odun + 4 Hurda + 2 Mekanik Parça ile Yıkık Köprü'yü kalıcı olarak onar"
             >
-              Köprüyü onar · 4 odun, 4 hurda, 2 parça
+              Köprüyü onar
             </button>
           )}
           <button
@@ -197,6 +220,8 @@ export function CityMap3DScene({
             <SceneCanvas spec={sceneSpec} />
           </div>
 
+          {/* Çizimle birebir hizalı katman: çizim gibi "cover" ölçeklenir, böylece sokaklar ve işaretler kaymaz */}
+          <div className="city-2d-cover">
           {/* SVG Tactical Cartography Overlay: Hand-Drawn Ink Routes, Armed Patrols, Convoys, Sentries & Skirmishers */}
           <svg
             className="city-2d-svg-overlay"
@@ -211,11 +236,8 @@ export function CityMap3DScene({
               <marker id="frontHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
                 <path d="M0 0L10 5L0 10z" fill="#e5533d" />
               </marker>
-              <clipPath id="walkerClip">
-                <circle r="11" cx="0" cy="0" />
-              </clipPath>
-              <clipPath id="walkerSmallClip">
-                <circle r="7.5" cx="0" cy="0" />
+              <clipPath id="walkerBadgeClip">
+                <circle r="6" cx="0" cy="0" />
               </clipPath>
             </defs>
 
@@ -226,8 +248,7 @@ export function CityMap3DScene({
               if (fa === 'hidden' || fb === 'hidden') return null;
               const known = fa === 'scouted' && fb === 'scouted';
               const snow = roads.get(edge) ?? 'open';
-              const a = DISTRICT_ANCHORS[edge.a];
-              const b = DISTRICT_ANCHORS[edge.b];
+              const mid = pointAt(edgePoints(edge, edge.a), 0.5);
               return (
                 <g key={`road_${edge.a}_${edge.b}`} className={`city-road snow-${snow}`} data-road={edge.name}>
                   <path
@@ -254,8 +275,8 @@ export function CityMap3DScene({
                   </path>
                   {snow === 'closed' && (
                     <text
-                      x={(sx(a) + sx(b)) / 2}
-                      y={(sy(a) + sy(b)) / 2 - 10}
+                      x={mid.x}
+                      y={mid.y - 6}
                       textAnchor="middle"
                       className="city-road-snow"
                       aria-label={`${edge.name} karla kapalı`}
@@ -267,65 +288,38 @@ export function CityMap3DScene({
               );
             })}
 
-            {/* Kontrol Noktası ve Köprü Nöbetçi Askerleri (kum torbası siperi ve tarayan projektör) */}
+            {/* Kontrol noktası ve köprü başında kum torbası siperindeki nöbetçiler (gerçek ölçek) */}
             {state.districts.northFront.fog !== 'hidden' && (
-              <CheckpointSentrySvg
-                x={sx(LOCATION_2D_COORDS.checkpoint) - 24}
-                y={sy(LOCATION_2D_COORDS.checkpoint) + 18}
-                color={controllerColor(state.districts.northFront.controller)}
-              />
+              <MapSentry x={LOCATION_DOORS.checkpoint[0] - 6} y={LOCATION_DOORS.checkpoint[1] + 2} color={controllerColor(state.districts.northFront.controller)} lamp={false} />
             )}
-            <CheckpointSentrySvg
-              x={sx(BRIDGE_2D_COORD) - 18}
-              y={sy(BRIDGE_2D_COORD) - 16}
-              color={state.bridgeRepaired ? '#5f7e52' : '#7a5c43'}
-            />
+            <MapSentry x={566} y={279} color={state.bridgeRepaired ? '#5f7e52' : '#6f5a45'} lamp={false} />
 
-            {/* Sokaklarda Yürüyen Silahlı ve Fenerli Devriye Asker Mangaları */}
+            {/* Sokaklardan geçen devriyeler: üç asker tek sıra, yürüme hızında */}
             {!reduceMotion &&
-              patrols.map((edge, i) => {
-                const d = edgePath(edge, edge.a);
-                const color = controllerColor(state.districts[edge.a].controller);
-                const dur = 13 + i * 2.1;
-                return (
-                  <g key={`patrol_${edge.a}_${edge.b}`} className="city-patrol" aria-hidden="true">
-                    <g>
-                      <StreetPatrolSquadSvg color={color} />
-                      <animateMotion
-                        dur={`${dur}s`}
-                        begin={`${-i * 2.7}s`}
-                        repeatCount="indefinite"
-                        rotate="auto"
-                        path={d}
-                        keyPoints="0;1;0"
-                        keyTimes="0;0.5;1"
-                        calcMode="linear"
-                      />
-                    </g>
-                  </g>
-                );
-              })}
-
-            {/* Enkaz Arasında Malzeme Arayan Bağımsız Siviller (bilinen güvenli/orta sokaklarda) */}
-            {!reduceMotion &&
-              (['apartment', 'school', 'supermarket'] as const).map((locId, idx) => {
-                const dist = LOCATIONS[locId].district;
-                if (state.districts[dist].fog === 'hidden') return null;
-                const pos = LOCATION_2D_COORDS[locId];
-                const offsetX = idx % 2 === 0 ? -28 : 28;
-                const offsetY = 16;
-                return (
-                  <g
-                    key={`civ_${locId}`}
-                    transform={`translate(${sx(pos) + offsetX}, ${sy(pos) + offsetY})`}
-                    aria-hidden="true"
+              patrols.map((edge, i) => (
+                <g key={`patrol_${edge.a}_${edge.b}`} className="city-patrol" aria-hidden="true">
+                  <Mover
+                    pts={edgePoints(edge, edge.a)}
+                    speed={MAP_SCALE.walkSpeed}
+                    dwell={6}
+                    phase={(i * 0.37) % 1}
                   >
-                    <StreetScavengerSvg stroke="#b89f7d" searching />
-                  </g>
-                );
-              })}
+                    <MapPatrol color={controllerColor(state.districts[edge.a].controller)} lamp={false} />
+                  </Mover>
+                </g>
+              ))}
 
-            {/* Askeri Kamyon Konvoyu: aktif konvoy olayında veya ana ikmal hattında ilerleyen farlı kamyon */}
+            {/* Sokakta su ve odun taşıyan siviller (bilinen, sakin sokaklarda) */}
+            {!reduceMotion &&
+              AMBIENT_WALKERS.filter((w) => state.districts[w.district].fog !== 'hidden').map((w, i) => (
+                <g key={`civ_${i}`} className="city-civilian" aria-hidden="true">
+                  <Mover pts={w.pts} speed={MAP_SCALE.walkSpeed * w.pace} dwell={w.dwell} phase={w.phase}>
+                    <MapPerson kind={w.kind} coat={w.coat} />
+                  </Mover>
+                </g>
+              ))}
+
+            {/* Askerî ikmal kamyonu: haritanın dışından ana caddelerden gelir, boşaltır, geri döner */}
             {!reduceMotion &&
               (() => {
                 const targetLoc: LocationId =
@@ -334,28 +328,15 @@ export function CityMap3DScene({
                     : state.districts.centralBlvd.fog !== 'hidden'
                       ? 'supermarket'
                       : 'school';
-                const { d } = scoutPath(state, targetLoc);
+                const pts = convoyPath(LOCATION_DOORS[targetLoc]);
                 return (
                   <g className="city-convoy-unit" aria-hidden="true">
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke="rgba(127, 186, 232, 0.38)"
-                      strokeWidth="2.4"
-                      strokeDasharray="5 7"
-                    />
-                    <g>
-                      <MilitaryConvoyTruckSvg />
-                      <animateMotion
-                        dur="12.5s"
-                        repeatCount="indefinite"
-                        rotate="auto"
-                        path={d}
-                        keyPoints="0;1;1;0"
-                        keyTimes="0;0.45;0.55;1"
-                        calcMode="linear"
-                      />
-                    </g>
+                    {convoyLoc && (
+                      <path d={pathD(pts)} fill="none" stroke="rgba(127, 186, 232, 0.38)" strokeWidth="2" strokeDasharray="5 7" />
+                    )}
+                    <Mover pts={pts} speed={MAP_SCALE.truckSpeed} dwell={10} endDwell={8} orient="tilt">
+                      <MapTruck lights={false} />
+                    </Mover>
                   </g>
                 );
               })()}
@@ -391,9 +372,9 @@ export function CityMap3DScene({
                   {activeOff && !reduceMotion && (
                     <>
                       <circle className="front-clash-ring" cx={sx(b)} cy={sy(b)} r="16" />
-                      <FrontlineSkirmishSvg
-                        x={(sx(a) + sx(b)) / 2}
-                        y={(sy(a) + sy(b)) / 2 - 14}
+                      <MapSkirmish
+                        x={DISTRICT_DOORS[o.target][0]}
+                        y={DISTRICT_DOORS[o.target][1]}
                         attackerColor={attackerColor}
                         defenderColor={defenderColor}
                       />
@@ -411,12 +392,12 @@ export function CityMap3DScene({
                   isContested(state.districts[id]) &&
                   !(state.offensives ?? []).some((o) => o.target === id && isOffensiveActive(o, state.day)),
               ).map((id) => {
-                const anchor = DISTRICT_ANCHORS[id];
+                const door = DISTRICT_DOORS[id];
                 return (
-                  <FrontlineSkirmishSvg
+                  <MapSkirmish
                     key={`skirmish_${id}`}
-                    x={sx(anchor)}
-                    y={sy(anchor) + 22}
+                    x={door[0]}
+                    y={door[1]}
                     attackerColor="#b84b3e"
                     defenderColor={controllerColor(state.districts[id].controller)}
                   />
@@ -436,28 +417,27 @@ export function CityMap3DScene({
               />
             )}
 
-            {/* Gece Keşfine Atanan Tam Boy Sırt Çantalı Keşifçiler */}
+            {/* Gece keşfine atananlar: sığınaktan çıkıp sokaklardan hedefe yürür, arar, geri döner */}
             {scouts.map((c, idx) => {
               if (c.orders.night.kind !== 'scavenge') return null;
-              const { d, end, hops } = scoutPath(state, c.orders.night.locationId);
+              const { d, pts, end } = scoutPath(state, c.orders.night.locationId);
               return (
-                <g key={`route_${c.id}`} filter="url(#inkGlow)">
-                  <path className="city-route-active" d={d} fill="none" stroke="#ff8a47" strokeWidth="3.8" strokeDasharray="10 6" />
-                  <circle cx={sx(end)} cy={sy(end)} r="8" fill="#ff8a47" />
+                <g key={`route_${c.id}`}>
+                  <path className="city-route-active" d={d} fill="none" stroke="#ff8a47" strokeWidth="2.6" strokeDasharray="8 6" filter="url(#inkGlow)" />
+                  <circle cx={sx(end)} cy={sy(end)} r="4" fill="#ff8a47" />
                   {!reduceMotion && (
                     <g className="city-walker">
-                      <StreetScavengerSvg
-                        stroke="#ff8a47"
-                        portraitHref={ARCHETYPE_PORTRAITS[c.archetype]}
-                      />
-                      <animateMotion
-                        dur={`${5 + hops * 1.6 + idx * 0.8}s`}
-                        repeatCount="indefinite"
-                        path={d}
-                        keyPoints="0;1;1;0;0"
-                        keyTimes="0;0.42;0.5;0.92;1"
-                        calcMode="linear"
-                      />
+                      <Mover
+                        pts={pts}
+                        speed={MAP_SCALE.walkSpeed}
+                        mode="trip"
+                        dwell={4}
+                        endDwell={9}
+                        phase={idx * 0.13}
+                        badge={<ScoutBadge href={ARCHETYPE_PORTRAITS[c.archetype]} stroke="#ff8a47" clipId="walkerBadgeClip" />}
+                      >
+                        <MapPerson kind="scout" coat="#4a4038" />
+                      </Mover>
                     </g>
                   )}
                 </g>
@@ -475,14 +455,14 @@ export function CityMap3DScene({
             }}
             title={
               state.bridgeRepaired
-                ? 'Demir Köprü Onarıldı — Doğu yakası geçişi açık'
-                : 'Yıkık Köprü — Onarmak için tıkla (4 Odun, 4 Hurda, 2 Parça) veya Kürek+Levye / Fraksiyon izni kullan'
+                ? 'Demir köprü onarıldı, doğu yakasına geçiş açık'
+                : 'Yıkık köprü: onarmak için tıkla (4 odun, 4 hurda, 2 parça). Kürek+levye ya da fraksiyon izniyle de geçilir.'
             }
           >
             <span className="bridge-icon">🌉</span>
             <div className="bridge-meta">
-              <strong>{state.bridgeRepaired ? 'Demir Köprü (Açık)' : 'Yıkık Köprü (Kapalı)'}</strong>
-              <span>{state.bridgeRepaired ? 'Doğu Yakası Geçişi Aktif' : 'Onarmak İçin Tıkla'}</span>
+              <strong>{state.bridgeRepaired ? 'Demir köprü' : 'Yıkık köprü'}</strong>
+              <span>{state.bridgeRepaired ? 'Doğu yakasına geçiş açık' : 'Onarmak için tıkla'}</span>
             </div>
           </button>
 
@@ -684,6 +664,7 @@ export function CityMap3DScene({
               </button>
             );
           })}
+          </div>
         </div>
         </ScenePan>
         <div className="city-legend" aria-label="Bölge kontrolü renkleri">
@@ -708,7 +689,7 @@ export function CityMap3DScene({
           className="dock-collapse-toggle"
           onClick={() => setDockCollapsed((c) => !c)}
         >
-          {dockCollapsed ? '▲ Harita ayrıntılarını göster' : '▼ Ayrıntıları gizle'}
+          {dockCollapsed ? '▲ Ayrıntıları göster' : '▼ Ayrıntıları gizle'}
         </button>
 
         {!dockCollapsed && (
@@ -725,7 +706,7 @@ export function CityMap3DScene({
                     <strong>{selDef.name}</strong>
                     <span className="archetype-tag">{selMeta.district}</span>
                     <span className={`chip ${bridgeOk ? 'good' : 'bad'}`}>
-                      {bridgeOk ? 'Erişilebilir' : 'Köprü Kapalı (Onarım / Kürek+Levye / İzin Gerekli)'}
+                      {bridgeOk ? 'Erişilebilir' : 'Köprü kapalı: onarım, kürek+levye ya da izin gerekir'}
                     </span>
                     {selState?.lastSeenAbundance && selDistrict.fog === 'scouted' && (
                       <span className="chip neutral">

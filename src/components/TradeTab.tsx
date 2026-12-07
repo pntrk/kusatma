@@ -88,7 +88,7 @@ export function TradeTab({
           {/* Radio Frequency 104.8 MHz */}
           <div className="card">
             <div className="section-head">
-              <h4>Telsiz Frekansı [104.8 MHz]</h4>
+              <h4>Telsiz (104.8 MHz)</h4>
               <div className="callsign-box">
                 <span className="mono small muted">Çağrı Adı:</span>
                 <input
@@ -146,7 +146,7 @@ export function TradeTab({
           {/* City Open Trade Market */}
           <div className="card">
             <div className="section-head">
-              <h4>Şehir Açık Takas Pazarı</h4>
+              <h4>Açık takas pazarı</h4>
               <span className="mono small muted">{(cityState?.tradeOffers ?? []).length} aktif ilan</span>
             </div>
 
@@ -243,7 +243,7 @@ export function TradeTab({
         <div className="card" style={{ marginTop: '1rem' }}>
           <div className="section-head">
             <div>
-              <h4>Şehirdeki Diğer Oyuncu Sığınakları ve Gece Baskını</h4>
+              <h4>Diğer sığınaklar ve baskın</h4>
               <p className="muted small">
                 Koruma kalkanı olmayan sığınaklara gece baskını düzenleyebilirsin. Dikkat: Alarm ve tuzak sistemi kurulu
                 sığınaklara yapılan baskınlar deşifre olabilir ve ahlaki sicilini düşürür.
