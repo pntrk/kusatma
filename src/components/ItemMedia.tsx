@@ -57,7 +57,22 @@ export const ITEM_FLAVOR: Record<ItemId, string> = {
   weaponParts: 'Atölyede bıçak, tabanca ve tüfekleri kalıcı olarak modifiye etmek için kullanılan hassas namlu ve tetik parçaları.',
   tacticalPack: 'Kumaş, metal toka ve takviyeli askılarla dikilmiş geniş hacimli sırt çantası. Kuşanan karakterin ganimet toplama kapasitesini +3 Çanta Slotu artırır.',
   sterileKit: 'Saflaştırılmış kimyasal, temiz su ve sargı bezinden sentezlenen acil cerrahi kit. Tek kullanımda hem ağır yarayı kapatır hem enfeksiyonu temizler.',
-  shockTrapMod: 'Kapasitör ve pil devresiyle hazırlanan yüksek voltajlı tuzak modülü. Depoda bulundukça gece sığınak savunmasına +2.0 güç katar.',
+  shockTrapMod: 'Kapasitör ve pil devresiyle hazırlanan yüksek voltajlı tuzak modülü. Depoda bulundukça baskında %60 ihtimalle çakar ve saldırganların gücünü 1.8 düşürür; tükenmez.',
+  machete: 'Kalın ağızlı pala. Mermi istemez, ses yapmaz; bıçaktan belirgin güçlü (+2.4).',
+  crossbow: 'Sessiz uzak silah (+3.0). Cıvata ok ister; atılan okların çoğu geri toplanır. Baskında fark edilme riskini artırmaz.',
+  bolts: 'Tatar yayı için demir uçlu cıvata. Atıştan sonra %60 ihtimalle geri toplanır.',
+  shotgun: 'Dar koridorda yıkıcı (+4.2, sığınak savunmasında ×1.35). Saçma fişeği ister; çok gürültülü.',
+  shells: 'Pompalı tüfek için saçma fişeği.',
+  molotov: 'Tek kullanımlık yangın şişesi. Baskında barikatı yakar ya da saldırıya +1.4 katar; savunmada fırlatılırsa +1.8.',
+  riotGear: 'Kask, kalkan ve plakalı zırh. Yelekten güçlü (+2.2, hasar %40) ama sesli: baskında fark edilme riski artar.',
+  nightScope: 'Termal gece dürbünü (alet yuvası). Baskında fark edilme ihtimalini düşürür.',
+  breachCharge: 'Kapı menteşelerine yerleştirilen patlayıcı. Girişte +6 kırma gücü; kasa kapısında yarı etkili. Patlama herkesi uyandırır.',
+  bearTrap: 'Kapı önüne gömülen çelik kapan. Baskında saldırganlardan birini yakalar, yaralar ve gücünü düşürür; tetiklenince harcanır.',
+  barbedWire: 'Pencere ve geçitlere gerilen tel. Saldırganları yavaşlatır, sıyırır; harcanmaz (en çok 4 sıra işe yarar).',
+  warmCoat: 'Üç kat kumaştan dikilmiş kalın palto. Zırh yuvasına giyilir: korumaz ama ayazda gece görevinde donma olasılığını üçte birine indirir.',
+  charcoal: 'Sobada yavaşça kapalı yakılmış odun. Aynı torbada iki kat ısı taşır; suyu süzer ve barutun yarısıdır.',
+  gunpowder: 'Kömür ve kimyasalla karıştırılmış kara barut. Mermi, saçma fişeği ve kapı patlayıcısının yüreği.',
+  alcohol: 'Çiğ yiyecekten damıtılmış keskin ispirto. Yarayı temizler, molotofu tutuşturur, bir yudumu moral verir.',
 };
 
 export function ItemThumb({

@@ -1,7 +1,15 @@
 import type {
   Abundance,
+  AmmoId,
+  ArmorChoice,
+  RivalShelter,
+  WeaponChoice,
   ArchetypeDef,
   ArchetypeId,
+  BlueprintDef,
+  BlueprintId,
+  DistrictDef,
+  DistrictId,
   EngineeringBlueprint,
   FactionId,
   FactionStanding,
@@ -11,16 +19,156 @@ import type {
   ItemId,
   LocationDef,
   LocationId,
-  PendingDilemma,
+  Rarity,
   Recipe,
+  RouteDef,
+  SearchFocus,
   SpecialCondition,
   StructureDef,
   StructureId,
+  StructureUpgradeLevel,
   TraitDef,
   TraitId,
 } from './types';
 
 export const RAID_GRACE_DAYS = 5;
+
+/** Hayatta kalma ihtiyaçlarının denge sayıları. Değiştirince `npm run sim` ile etkisine bak. */
+export const SURVIVAL = {
+  hunger: {
+    dailyGain: 18,
+    athleteGain: 24,
+    retireeGain: 14,
+    /** Otomatik yemekte bu açlığın üstünde yer. */
+    eatThreshold: 20,
+    severe: 90,
+    severeHealthLoss: 15,
+    severeMoraleLoss: 10,
+    moderate: 65,
+    moderateHealthLoss: 4,
+  },
+  thirst: {
+    dailyGain: 22,
+    athleteGain: 26,
+    /** Otomatik içmede bu susuzluğun üstünde içer. */
+    drinkThreshold: 25,
+    cleanWaterRelief: 50,
+    dirtyWaterRelief: 40,
+    /** Temiz su yokken kirli su içenin hastalanma olasılığı. */
+    dirtyWaterIllnessChance: 0.3,
+    severe: 90,
+    severeHealthLoss: 18,
+    severeMoraleLoss: 8,
+    moderate: 65,
+    moderateHealthLoss: 5,
+    moderateFatigueGain: 6,
+  },
+} as const;
+
+/** Çok katmanlı kıtlık: hava, bozulma, ısınma, kuşatmanın sıkılaşması ve kirlenen su. */
+export const SCARCITY = {
+  weather: {
+    /** Kış dışı günlerde yağmur ve kapalı hava olasılıkları (kalanı kuru). */
+    rain: 0.45,
+    overcast: 0.33,
+    /** Üç günlük bir dönemin tamamen kuru geçme olasılığı. */
+    droughtChance: 0.2,
+    /** Kıştan önceki ayazlı günler. */
+    frostLeadDays: 2,
+    /** Kış günlerinde kar olasılığı (kalanı ayaz). */
+    snowChance: 0.5,
+  },
+  rainYield: {
+    rain: [2, 3] as const,
+    /** Kapalı havada toplayıcı başına 1 birim gelme olasılığı. */
+    overcastChance: 0.5,
+    /** Karlı gecede soba yanıyorsa toplayıcı başına eriyen kar. */
+    snowmelt: 1,
+  },
+  /** Bir birimin bir gecede bozulma olasılığı. */
+  spoil: { meal: 0.15, rawFood: 0.12, vegetables: 0.08 } as Partial<Record<ItemId, number>>,
+  /** Çalışan erzak dolabı ve kış soğuğu bozulmayı yavaşlatır. */
+  coolerSpoilMult: 0.25,
+  winterSpoilMult: 0.5,
+
+  /** Kuşatma uzadıkça şehirde yiyecek daha zor yenilenir. */
+  siege: { foodRegenDecayPerDay: 0.012, minFoodRegenMult: 0.4 },
+  taint: { days: 3, illnessMult: 2 },
+} as const;
+
+/**
+ * Sıcaklık ve kar: dış hava, bodrumun ısısı, sobanın ayarı, sıcaklığın sağlığa etkisi,
+ * kar birikmesi, karla kapanan yollar ve kar eritme. Değiştirince `npm run sim` ile bak.
+ */
+export const CLIMATE = {
+  /** Gece dış sıcaklığı (°C) aralıkları. Sonbahar kışa yaklaştıkça soğur. */
+  outdoor: {
+    autumnStart: [10, 17] as const,
+    autumnEnd: [2, 9] as const,
+    frostLead: [-6, -1] as const,
+    winterFrost: [-20, -9] as const,
+    winterSnow: [-10, -3] as const,
+    thaw: [1, 9] as const,
+    rainDelta: -2,
+    dryDelta: 1,
+  },
+  room: {
+    /** Toprak altındaki bodrumun kendi ısısı ve dış havadan etkilenme oranı. */
+    base: 4,
+    outdoorShare: 0.35,
+    /** Her kişinin bedeni odayı ısıtır (en çok maxCrowd kişi sayılır). */
+    perPerson: 0.8,
+    maxCrowd: 8,
+    /** Her yalıtım keçesinin odaya kattığı ısı ve yakıt verimine eklediği. */
+    insulationWarmth: 2.5,
+    insulationPerFuel: 0.5,
+    /** Bir odun değerinin odayı kaç derece ısıttığı; soba seviyesi başına ek. */
+    heatPerFuel: 3,
+    heatPerFuelPerLevel: 0.75,
+    /** Sobanın bir gecede en çok yakabileceği (odun değeri); seviye başına +1. */
+    capacity: 5,
+  },
+  /** Soba ayarlarının hedef oda sıcaklığı. */
+  targets: { off: -99, save: 10, warm: 16 } as const,
+  /** Oda sıcaklığı eşikleri: sıcak, serin, soğuk, çok soğuk (altı donuyor). */
+  bands: { warm: 15, cool: 8, cold: 3, veryCold: -2 },
+  effects: {
+    warm: { morale: 1, health: 1, illness: 0, hunger: 0 },
+    cool: { morale: 0, health: 0, illness: 0, hunger: 0 },
+    cold: { morale: -2, health: -1, illness: 0.05, hunger: 3 },
+    veryCold: { morale: -5, health: -4, illness: 0.2, hunger: 6 },
+    freezing: { morale: -7, health: -6, illness: 0.3, hunger: 8 },
+  },
+  /** effects.hunger: soğukta beden ısınmak için daha çok yakar (açlık artar). */
+  /** Yaşlı ve astımlıların soğuk algınlığı çarpanı. */
+  vulnerableMult: 1.75,
+  /** Soğuk ve kalabalık odada hastalığın yayılma olasılığı (hasta başına, kişi başına). */
+  contagion: { below: 8, minCrowd: 4, chance: 0.05 },
+  /** Sıcak odada hipotermi geçer, donmanın iyileşme olasılığı. */
+  frostbiteHealChance: 0.25,
+  frostbiteHealthLoss: 3,
+  /** Gece dışarıda olanlar: bu sıcaklığın altında her derece donma olasılığını artırır. */
+  exposure: { below: -4, perDegree: 0.025, max: 0.35, coatMult: 0.3, moraleLoss: 2 },
+  snow: {
+    /** Karlı bir gecede yağan kar (cm). */
+    fall: [6, 14] as const,
+    /** Kar her gece sıkışıp oturur: kalan oran. */
+    settle: 0.86,
+    /** Kış bittikten sonra her gece eriyen (cm); yağmurda daha çok. */
+    thawMelt: 6,
+    thawRainMelt: 12,
+    /** Yolun yarı eşiğini geçen karda yürümenin ek yorgunluğu ve riski. */
+    deepFatigue: 3,
+    deepDanger: 0.01,
+    /** Taze kar izleri örter; yerde kar varken yağmayan gecede iz kalır. */
+    freshSnowTrail: -0.06,
+    oldSnowTrail: 0.12,
+  },
+  /** Yolların karla kapandığı derinlik (cm). */
+  roadLimit: { bridge: 28, boulevard: 34, normal: 42, alley: 60 },
+  /** Kar eritme: bir odun değerine kar suyu; kaynatmak bir odun daha ister. */
+  melt: { minSnow: 4, fuel: 1, boilFuel: 1, water: 3, perDay: 2 },
+} as const;
 
 export const LEVEL_XP = [0, 35, 90, 170, 270, 400, 560, 760];
 
@@ -44,6 +192,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   seeds: { id: 'seeds', name: 'Sebze Tohumu', category: 'raw', baseValue: 5 },
   fuel: { id: 'fuel', name: 'Yakıt Bidonu', category: 'raw', baseValue: 9, powerCharge: 35 },
   weaponParts: { id: 'weaponParts', name: 'Silah Parçası', category: 'raw', baseValue: 12 },
+  charcoal: { id: 'charcoal', name: 'Odun Kömürü', category: 'raw', baseValue: 5 },
+  gunpowder: { id: 'gunpowder', name: 'Kara Barut', category: 'raw', baseValue: 8 },
 
   cleanWater: { id: 'cleanWater', name: 'Temiz Su', category: 'food', baseValue: 4 },
   canned: { id: 'canned', name: 'Konserve', category: 'food', baseValue: 9, nutrition: 35 },
@@ -57,6 +207,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   insulin: { id: 'insulin', name: 'İnsülin Dozu', category: 'medical', baseValue: 22 },
   painkillers: { id: 'painkillers', name: 'Ağrı Kesici', category: 'medical', baseValue: 12 },
   sterileKit: { id: 'sterileKit', name: 'Steril Müdahale Kiti', category: 'medical', baseValue: 24 },
+  alcohol: { id: 'alcohol', name: 'Damıtılmış Alkol', category: 'medical', baseValue: 10 },
 
   cigarettes: { id: 'cigarettes', name: 'Sigara', category: 'luxury', baseValue: 7 },
   coffee: { id: 'coffee', name: 'Kahve', category: 'luxury', baseValue: 8 },
@@ -77,14 +228,217 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   shovel: { id: 'shovel', name: 'Kürek', category: 'tool', baseValue: 13, equippable: 'tool', slotBonus: 1 },
   armorVest: { id: 'armorVest', name: 'Çelik Yelek', category: 'tool', baseValue: 26, equippable: 'armor' },
   shockTrapMod: { id: 'shockTrapMod', name: 'Şok Tuzak Modülü', category: 'tool', baseValue: 18 },
+  riotGear: { id: 'riotGear', name: 'Çevik Kuvvet Zırhı', category: 'tool', baseValue: 34, equippable: 'armor' },
+  warmCoat: { id: 'warmCoat', name: 'Kalın Palto', category: 'tool', baseValue: 14, equippable: 'armor' },
+  nightScope: { id: 'nightScope', name: 'Gece Dürbünü', category: 'tool', baseValue: 22, equippable: 'tool' },
+  breachCharge: { id: 'breachCharge', name: 'Kapı Patlayıcısı', category: 'tool', baseValue: 16 },
+  bearTrap: { id: 'bearTrap', name: 'Ayı Kapanı', category: 'tool', baseValue: 12 },
+  barbedWire: { id: 'barbedWire', name: 'Dikenli Tel', category: 'tool', baseValue: 9 },
 
   knife: { id: 'knife', name: 'Bıçak', category: 'weapon', baseValue: 10, equippable: 'weapon' },
   pistol: { id: 'pistol', name: 'Tabanca', category: 'weapon', baseValue: 24, equippable: 'weapon' },
   rifle: { id: 'rifle', name: 'Taarruz Tüfeği', category: 'weapon', baseValue: 38, equippable: 'weapon' },
   ammo: { id: 'ammo', name: 'Mermi', category: 'weapon', baseValue: 5 },
+  machete: { id: 'machete', name: 'Pala', category: 'weapon', baseValue: 16, equippable: 'weapon' },
+  crossbow: { id: 'crossbow', name: 'Tatar Yayı', category: 'weapon', baseValue: 28, equippable: 'weapon' },
+  bolts: { id: 'bolts', name: 'Cıvata Ok', category: 'weapon', baseValue: 3 },
+  shotgun: { id: 'shotgun', name: 'Pompalı Tüfek', category: 'weapon', baseValue: 32, equippable: 'weapon' },
+  shells: { id: 'shells', name: 'Saçma Fişeği', category: 'weapon', baseValue: 5 },
+  molotov: { id: 'molotov', name: 'Molotof', category: 'weapon', baseValue: 8 },
+};
+
+/**
+ * Silahların savaş değerleri. Tek kaynak: güç hesabı, silah dağıtımı, baskın ve arayüz buradan okur.
+ * - power: cephaneyle (ya da cephane istemiyorsa her zaman) savaş gücüne eklenen.
+ * - dryPower: cephanesi bitmişse (dipçik, sopa gibi kullanılır).
+ * - homeMult: sığınak savunmasında çarpan (dar koridorda pompalı daha etkili).
+ * - noise: baskında fark edilme riskine katkı (0 sessiz).
+ * - recover: atıştan sonra cephanenin geri toplanma olasılığı (cıvata).
+ * - upgrade: atölye modifikasyonunun eklediği güç.
+ */
+export interface WeaponStats {
+  name: string;
+  power: number;
+  dryPower: number;
+  ammo?: AmmoId;
+  homeMult: number;
+  noise: number;
+  recover?: number;
+  upgrade?: number;
+  /** Silah dağıtımında öncelik (büyük önce). */
+  rank: number;
+}
+
+export const WEAPONS: Record<Exclude<WeaponChoice, 'none'>, WeaponStats> = {
+  knife: { name: 'Bıçak', power: 1.6, dryPower: 1.6, homeMult: 1, noise: 0, upgrade: 0.7, rank: 1 },
+  machete: { name: 'Pala', power: 2.4, dryPower: 2.4, homeMult: 1.1, noise: 0, rank: 2 },
+  crossbow: { name: 'Tatar Yayı', power: 3.0, dryPower: 0.6, ammo: 'bolts', homeMult: 1, noise: 0, recover: 0.6, rank: 3 },
+  pistol: { name: 'Tabanca', power: 3.5, dryPower: 0.8, ammo: 'ammo', homeMult: 1, noise: 1, upgrade: 1.0, rank: 4 },
+  shotgun: { name: 'Pompalı Tüfek', power: 4.2, dryPower: 1.0, ammo: 'shells', homeMult: 1.35, noise: 2, rank: 5 },
+  rifle: { name: 'Taarruz Tüfeği', power: 5.2, dryPower: 1.0, ammo: 'ammo', homeMult: 1, noise: 2, upgrade: 1.5, rank: 6 },
+};
+
+export const WEAPON_IDS = (Object.keys(WEAPONS) as Exclude<WeaponChoice, 'none'>[]).sort(
+  (a, b) => WEAPONS[b].rank - WEAPONS[a].rank,
+);
+
+/** Zırhlar: güç katkısı, hasar çarpanı ve baskında gürültü. */
+export const ARMORS: Record<Exclude<ArmorChoice, 'none'>, { name: string; power: number; mitigation: number; noise: number }> = {
+  armorVest: { name: 'Çelik Yelek', power: 1.5, mitigation: 0.55, noise: 0 },
+  riotGear: { name: 'Çevik Kuvvet Zırhı', power: 2.2, mitigation: 0.4, noise: 1 },
+  /** Zırh değil ama ayazda gece görevinde donmayı büyük ölçüde önler (CLIMATE.exposure). */
+  warmCoat: { name: 'Kalın Palto', power: 0.2, mitigation: 0.9, noise: 0 },
 };
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
+
+/** Envanterden elle aküye bağlanabilen güç eşyaları (yakıt jeneratörde kendiliğinden yanar). */
+export const MANUAL_POWER_ITEMS: ItemId[] = ['battery', 'powerbank'];
+
+/**
+ * Bir kişiye elden verilebilen keyif eşyaları (envanterde "Kullan").
+ * Tiryakiler bunları akşam kendiliğinden tüketir; burada herkese bilerek verilir.
+ */
+export const PERSONAL_USES: Partial<Record<ItemId, { morale: number; fatigue: number; health: number; text: string }>> = {
+  coffee: { morale: 2, fatigue: -20, health: 0, text: 'yorgunluk −20, moral +2' },
+  cigarettes: { morale: 6, fatigue: 0, health: -1, text: 'moral +6, sağlık −1' },
+  alcohol: { morale: 10, fatigue: 6, health: -2, text: 'moral +10, yorgunluk +6, sağlık −2' },
+};
+
+/** Gece dürbünü takan kişinin gece görevinde karşılaşma riski çarpanı. */
+export const NIGHT_SCOPE_RISK = 0.8;
+
+/** Sobada yanan yakıtlar ve bir biriminin kaç odun yerine geçtiği. Önce kömür yakılır. */
+export const HEAT_FUEL: { item: ItemId; heat: number }[] = [
+  { item: 'charcoal', heat: 2 },
+  { item: 'wood', heat: 1 },
+];
+
+/**
+ * Söküm: elde fazla kalan ya da aşınmış eşya, atölyeye gerek olmadan parçalarına ayrılır.
+ * Kural: söküm hiçbir zaman eşyanın üretim girdisinden fazlasını geri vermez (content.test.ts denetler).
+ */
+export const SALVAGE: Partial<Record<ItemId, Partial<Record<ItemId, number>>>> = {
+  knife: { scrap: 1 },
+  machete: { scrap: 2 },
+  crossbow: { wood: 1, parts: 1, scrap: 1 },
+  pistol: { weaponParts: 1, parts: 1 },
+  shotgun: { weaponParts: 1, parts: 1, scrap: 1 },
+  rifle: { weaponParts: 2, parts: 1 },
+  crowbar: { scrap: 2 },
+  shovel: { wood: 1, scrap: 1 },
+  flashlight: { electronics: 1 },
+  nightScope: { electronics: 1, parts: 1 },
+  armorVest: { cloth: 2, scrap: 2 },
+  riotGear: { armorVest: 1, scrap: 1 },
+  warmCoat: { cloth: 2 },
+  tacticalPack: { cloth: 2, parts: 1 },
+  shockTrapMod: { electronics: 1, scrap: 1 },
+  bearTrap: { scrap: 2 },
+  breachCharge: { gunpowder: 1, scrap: 1 },
+  powerbank: { electronics: 1 },
+};
+
+/**
+ * Bulunabilirlik: her eşyanın şehirdeki nadirliği. Arama sırasında bir birimin seçilme ağırlığı
+ * (mekândaki adet × nadirlik × arama önceliği) ve mekânın bir gecede o eşyayı yenileme olasılığı
+ * buradan gelir. Yeni eşya eklenince buraya da eklenmeli (content.test denetler).
+ */
+export const ITEM_RARITY: Record<ItemId, Rarity> = {
+  wood: 'common',
+  scrap: 'common',
+  parts: 'common',
+  electronics: 'uncommon',
+  cloth: 'common',
+  chemicals: 'common',
+  dirtyWater: 'common',
+  seeds: 'common',
+  fuel: 'uncommon',
+  weaponParts: 'uncommon',
+  charcoal: 'uncommon',
+  gunpowder: 'uncommon',
+
+  cleanWater: 'common',
+  canned: 'common',
+  rawFood: 'common',
+  vegetables: 'uncommon',
+  meal: 'common',
+
+  bandage: 'common',
+  meds: 'uncommon',
+  antibiotics: 'uncommon',
+  insulin: 'uncommon',
+  painkillers: 'uncommon',
+  sterileKit: 'rare',
+  alcohol: 'uncommon',
+
+  cigarettes: 'common',
+  coffee: 'common',
+  battery: 'common',
+  powerbank: 'uncommon',
+
+  tacticalPack: 'rare',
+  crowbar: 'uncommon',
+  lockpick: 'uncommon',
+  flashlight: 'uncommon',
+  shovel: 'uncommon',
+  armorVest: 'rare',
+  shockTrapMod: 'rare',
+  riotGear: 'rare',
+  warmCoat: 'uncommon',
+  nightScope: 'rare',
+  breachCharge: 'rare',
+  bearTrap: 'uncommon',
+  barbedWire: 'uncommon',
+
+  knife: 'uncommon',
+  pistol: 'rare',
+  rifle: 'rare',
+  ammo: 'uncommon',
+  machete: 'uncommon',
+  crossbow: 'rare',
+  bolts: 'uncommon',
+  shotgun: 'rare',
+  shells: 'uncommon',
+  molotov: 'uncommon',
+};
+
+export const RARITY_LABELS: Record<Rarity, string> = {
+  common: 'Yaygın',
+  uncommon: 'Az bulunur',
+  rare: 'Nadir',
+};
+
+/** Arama öncelikleri ve kapsadıkları eşya türleri. */
+export const SEARCH_FOCUS: Record<
+  SearchFocus,
+  { label: string; short: string; categories: ItemCategory[]; extra?: ItemId[] }
+> = {
+  any: { label: 'Karışık', short: 'Karışık', categories: [] },
+  food: { label: 'Yiyecek ve su', short: 'Yiyecek', categories: ['food'], extra: ['dirtyWater', 'seeds'] },
+  medical: { label: 'İlaç ve sargı', short: 'İlaç', categories: ['medical'], extra: ['chemicals'] },
+  materials: { label: 'Malzeme ve takas', short: 'Malzeme', categories: ['raw', 'luxury'] },
+  gear: { label: 'Teçhizat ve silah', short: 'Teçhizat', categories: ['tool', 'weapon'], extra: ['weaponParts', 'gunpowder'] },
+};
+
+export const SEARCH_FOCUS_IDS = Object.keys(SEARCH_FOCUS) as SearchFocus[];
+
+/**
+ * Arama ve yenilenme ayarları. Değiştirince `npm run sim` ile bak.
+ * - weight: bir birimin seçilme ağırlığı çarpanı (nadir eşya kolay gözden kaçar).
+ * - restock: mekânda eksik eşya türünün bir gecede 1 birim yenilenme olasılığı; mekânın o eşyadan
+ *   tuttuğu en çok adede göre `restockScale` aralığında ölçeklenir (çok odun bulunan yerde odun
+ *   daha çabuk birikir, tek tüfeklik yerde tüfek nadiren gelir).
+ */
+export const LOOT = {
+  weight: { common: 1, uncommon: 0.75, rare: 0.4 } as Record<Rarity, number>,
+  restock: { common: 0.2, uncommon: 0.12, rare: 0.05 } as Record<Rarity, number>,
+  restockScale: { per: 6, min: 0.6, max: 2 },
+  /** Öncelik verilen türün ağırlığı ve ötekilerin ağırlığı. */
+  focus: { match: 3, other: 0.5 },
+  /** Gözcü notları varsa nadir ve az bulunur eşyanın yeri bilinir: ağırlık cezası kalkar. */
+  intelKnowsRare: true,
+} as const;
 
 export const STRUCTURES: Record<StructureId, StructureDef> = {
   workbench: {
@@ -125,7 +479,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   heater: {
     id: 'heater',
     name: 'Soba',
-    description: 'Kış günlerinde gece 2 odun yakarak sığınağı sıcak tutar ve hipotermiyi önler.',
+    description: 'Odun ve kömür yakarak bodrumu ayarlanan sıcaklığa çıkarır; soğuk odada insanlar hastalanır ve donar. Yakıt azsa ancak yettiği kadar ısıtır.',
     max: 1,
     room: 'dorm',
   },
@@ -179,7 +533,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   distiller: {
     id: 'distiller',
     name: 'Buharlı Damıtma Kazanı',
-    description: 'Tasarım Ev Aleti: Kirli suyu kaynatarak her gece otomatik +2 Temiz Su arıtır ve ilaç sentezini kolaylaştırır.',
+    description: 'Tasarım Ev Aleti: Kirli suyu kaynatarak her gece otomatik +2 Temiz Su arıtır; çiğ yiyecekten steril kit ve molotofa giren alkol damıtır.',
     max: 1,
     room: 'utility',
     isAppliance: true,
@@ -196,7 +550,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   cooler: {
     id: 'cooler',
     name: 'Yalıtımlı Erzak Dolabı',
-    description: 'Tasarım Ev Aleti: Gıdaların bozulmasını önler; pişirilen tüm yemeklerin doyuruculuk değerini +%25 artırır.',
+    description: 'Tasarım Ev Aleti: Enerji varken pişmiş yemek, çiğ yiyecek ve sebzenin bozulmasını dörtte bire indirir; yemeklerin doyuruculuğunu +%25 artırır.',
     max: 1,
     room: 'kitchen',
     powerDelta: -4,
@@ -211,6 +565,27 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
     powerDelta: -3,
     isAppliance: true,
   },
+  steelDoor: {
+    id: 'steelDoor',
+    name: 'Çelik Kapı',
+    description: 'Bodrum girişine kaynaklı çelik kapı. Baskıncıların kırması gereken giriş dayanıklılığını yükseltir; yükseltildikçe sağlamlaşır.',
+    max: 1,
+    room: 'entry',
+  },
+  insulation: {
+    id: 'insulation',
+    name: 'Yalıtım Keçesi',
+    description: 'Duvarlara ve tavana çakılan keçe ve tahta. Bodrumu kendiliğinden 2.5°C ısıtır ve sobanın her yakıtından daha çok ısı tutar.',
+    max: 2,
+    room: 'dorm',
+  },
+  hiddenStash: {
+    id: 'hiddenStash',
+    name: 'Gizli Zula',
+    description: 'Duvar arkasına kazılmış saklama bölmesi. Baskın başarılı olsa bile her yığının bir kısmı bulunamaz.',
+    max: 1,
+    room: 'utility',
+  },
   floodlight: {
     id: 'floodlight',
     name: 'Çevre Projektörü & Siren',
@@ -223,6 +598,133 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
 };
 
 export const RECIPES: Recipe[] = [
+  // Sığınak güvenliği
+  {
+    id: 'build_steelDoor',
+    name: 'Çelik Kapı Tak',
+    work: 4,
+    requires: 'workbench',
+    inputs: { scrap: 6, parts: 2 },
+    output: { kind: 'structure', structure: 'steelDoor' },
+  },
+  {
+    id: 'build_hiddenStash',
+    name: 'Gizli Zula Kaz',
+    work: 3,
+    inputs: { wood: 3, cloth: 2 },
+    output: { kind: 'structure', structure: 'hiddenStash' },
+  },
+  {
+    id: 'craft_bearTrap',
+    name: 'Ayı Kapanı Yap',
+    work: 2,
+    requires: 'workbench',
+    inputs: { scrap: 3, parts: 1 },
+    output: { kind: 'item', item: 'bearTrap', qty: 1 },
+  },
+  {
+    id: 'craft_barbedWire',
+    name: 'Dikenli Tel Ör',
+    work: 1,
+    requires: 'workbench',
+    inputs: { scrap: 2 },
+    output: { kind: 'item', item: 'barbedWire', qty: 1 },
+  },
+  {
+    id: 'craft_molotov',
+    name: 'Molotof Hazırla',
+    work: 1,
+    inputs: { fuel: 1, cloth: 1 },
+    output: { kind: 'item', item: 'molotov', qty: 2 },
+  },
+  {
+    id: 'craft_molotov_alcohol',
+    name: 'Alkollü Molotof Hazırla',
+    work: 1,
+    inputs: { alcohol: 1, cloth: 1 },
+    output: { kind: 'item', item: 'molotov', qty: 2 },
+  },
+  {
+    id: 'craft_breachCharge',
+    name: 'Kapı Patlayıcısı Kur',
+    work: 2,
+    requires: 'workbench',
+    inputs: { gunpowder: 2, electronics: 1, scrap: 1 },
+    output: { kind: 'item', item: 'breachCharge', qty: 1 },
+  },
+  // Silahlar
+  {
+    id: 'craft_machete',
+    name: 'Pala Döv',
+    work: 2,
+    requires: 'workbench',
+    inputs: { scrap: 3, wood: 1 },
+    output: { kind: 'item', item: 'machete', qty: 1 },
+  },
+  {
+    id: 'craft_crossbow',
+    name: 'Tatar Yayı Kur',
+    work: 4,
+    requires: 'workbench',
+    inputs: { wood: 2, parts: 2, scrap: 2, cloth: 1 },
+    output: { kind: 'item', item: 'crossbow', qty: 1 },
+  },
+  {
+    id: 'craft_bolts',
+    name: 'Cıvata Ok Yap',
+    work: 1,
+    requires: 'workbench',
+    inputs: { scrap: 1, wood: 1 },
+    output: { kind: 'item', item: 'bolts', qty: 4 },
+  },
+  {
+    id: 'craft_shotgun',
+    name: 'Pompalı Tüfek Topla',
+    work: 4,
+    requires: 'workbench',
+    inputs: { weaponParts: 2, parts: 2, scrap: 2 },
+    output: { kind: 'item', item: 'shotgun', qty: 1 },
+  },
+  {
+    id: 'craft_shells',
+    name: 'Fişek Doldur',
+    work: 1,
+    requires: 'workbench',
+    inputs: { gunpowder: 1, scrap: 1 },
+    output: { kind: 'item', item: 'shells', qty: 3 },
+  },
+  {
+    id: 'craft_ammo',
+    name: 'Mermi Doldur',
+    work: 1,
+    requires: 'workbench',
+    inputs: { gunpowder: 1, scrap: 1 },
+    output: { kind: 'item', item: 'ammo', qty: 3 },
+  },
+  {
+    id: 'craft_pistol',
+    name: 'Tabanca Topla',
+    work: 3,
+    requires: 'workbench',
+    inputs: { weaponParts: 2, parts: 1, scrap: 1 },
+    output: { kind: 'item', item: 'pistol', qty: 1 },
+  },
+  {
+    id: 'craft_riotGear',
+    name: 'Çevik Kuvvet Zırhı Diz',
+    work: 5,
+    requires: 'workbench',
+    inputs: { armorVest: 1, scrap: 3, cloth: 2 },
+    output: { kind: 'item', item: 'riotGear', qty: 1 },
+  },
+  {
+    id: 'craft_nightScope',
+    name: 'Gece Dürbünü Monte Et',
+    work: 3,
+    requires: 'workbench',
+    inputs: { electronics: 2, battery: 1, parts: 1 },
+    output: { kind: 'item', item: 'nightScope', qty: 1 },
+  },
   // Yapı tarifleri
   {
     id: 'build_stove',
@@ -258,6 +760,13 @@ export const RECIPES: Recipe[] = [
     work: 4,
     inputs: { scrap: 5, parts: 2 },
     output: { kind: 'structure', structure: 'heater' },
+  },
+  {
+    id: 'build_insulation',
+    name: 'Yalıtım Keçesi Çak',
+    work: 3,
+    inputs: { cloth: 3, wood: 2 },
+    output: { kind: 'structure', structure: 'insulation' },
   },
   {
     id: 'build_barricade',
@@ -362,6 +871,53 @@ export const RECIPES: Recipe[] = [
     output: { kind: 'item', item: 'meal', qty: 3 },
   },
   {
+    id: 'can_food',
+    name: 'Konserve Kapat',
+    work: 1,
+    requires: 'stove',
+    inputs: { rawFood: 2, cleanWater: 1, scrap: 1, wood: 1 },
+    output: { kind: 'item', item: 'canned', qty: 2 },
+  },
+  {
+    id: 'save_seeds',
+    name: 'Tohum Ayıkla',
+    work: 1,
+    inputs: { vegetables: 2 },
+    output: { kind: 'item', item: 'seeds', qty: 2 },
+  },
+  {
+    id: 'burn_charcoal',
+    name: 'Kömür Yak',
+    work: 1,
+    requires: 'stove',
+    inputs: { wood: 3 },
+    output: { kind: 'item', item: 'charcoal', qty: 2 },
+  },
+  {
+    id: 'filter_water_charcoal',
+    name: 'Kömürle Su Süz',
+    work: 1,
+    requires: 'stove',
+    inputs: { dirtyWater: 3, charcoal: 1 },
+    output: { kind: 'item', item: 'cleanWater', qty: 3 },
+  },
+  {
+    id: 'distill_alcohol',
+    name: 'Alkol Damıt',
+    work: 1,
+    requires: 'distiller',
+    inputs: { rawFood: 2, cleanWater: 1 },
+    output: { kind: 'item', item: 'alcohol', qty: 2 },
+  },
+  {
+    id: 'mix_gunpowder',
+    name: 'Kara Barut Karıştır',
+    work: 1,
+    requires: 'workbench',
+    inputs: { chemicals: 1, charcoal: 1 },
+    output: { kind: 'item', item: 'gunpowder', qty: 2 },
+  },
+  {
     id: 'filter_water',
     name: 'Temiz Su Arıt',
     work: 1,
@@ -393,6 +949,14 @@ export const RECIPES: Recipe[] = [
     work: 2,
     requires: 'workbench',
     inputs: { chemicals: 2, cleanWater: 1, cloth: 2 },
+    output: { kind: 'item', item: 'sterileKit', qty: 1 },
+  },
+  {
+    id: 'craft_sterileKit_alcohol',
+    name: 'Alkollü Steril Kit Hazırla',
+    work: 2,
+    requires: 'workbench',
+    inputs: { alcohol: 1, cloth: 2 },
     output: { kind: 'item', item: 'sterileKit', qty: 1 },
   },
   {
@@ -481,6 +1045,13 @@ export const RECIPES: Recipe[] = [
     requires: 'workbench',
     inputs: { cloth: 4, scrap: 4, parts: 2 },
     output: { kind: 'item', item: 'armorVest', qty: 1 },
+  },
+  {
+    id: 'craft_warmCoat',
+    name: 'Kalın Palto Dik',
+    work: 2,
+    inputs: { cloth: 3 },
+    output: { kind: 'item', item: 'warmCoat', qty: 1 },
   },
 ];
 
@@ -823,7 +1394,8 @@ export const SPECIAL_CONDITION_LABELS: Record<SpecialCondition, string> = {
   none: 'Normal',
   infection: 'Ağır Enfeksiyon (Antibiyotik / Steril Kit Gerekli)',
   diabeticCrisis: 'Diyabet Krizi (İnsülin Gerekli)',
-  hypothermia: 'Hipotermi (Soba & İlaç Gerekli)',
+  hypothermia: 'Hipotermi (Sıcak Oda Gerekli)',
+  frostbite: 'Donma (Bandaj ya da Sıcak Oda)',
   trauma: 'Psikolojik Travma (Ağrı Kesici & Dinlenme)',
 };
 
@@ -858,43 +1430,43 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
   apartment: {
     id: 'apartment',
     name: 'Terk Edilmiş Apartman',
-    description: 'Pencereleri kırık dört katlı bina. Molozların arkasındaki odaları açmak için kürek veya levye işe yarar.',
+    description: 'Pencereleri kırık dört katlı bina. Dolaplarda kışlık giysi, mutfak bıçakları ve ecza dolaplarında ağrı kesici kalmış olabilir; molozların arkasındaki odalar için kürek işe yarar.',
     risk: 0.12,
     hostility: 'safe',
     district: 'oldQuarter',
     recommendedTool: 'shovel',
-    stock: { wood: 14, cloth: 10, scrap: 8, canned: 4, dirtyWater: 6, rawFood: 3, seeds: 3 },
+    stock: { wood: 14, cloth: 10, scrap: 8, canned: 5, dirtyWater: 6, seeds: 2, knife: 2, warmCoat: 1, bandage: 2, painkillers: 1, battery: 2, coffee: 2 },
   },
   school: {
     id: 'school',
     name: 'Yıkık Okul',
-    description: 'Kimya laboratuvarı, kilitli revir dolapları ve bodrumdaki tohum arşivi karıştırılmayı bekliyor.',
+    description: 'Kimya laboratuvarı, kilitli revir dolapları, kantin deposu, çatıdaki su deposu ve bodrumdaki tohum arşivi. Hademe odasında bahçe küreği olabilir.',
     risk: 0.16,
     hostility: 'safe',
     district: 'oldQuarter',
     recommendedTool: 'lockpick',
-    stock: { wood: 10, cloth: 8, chemicals: 8, bandage: 4, coffee: 3, battery: 4, seeds: 4, painkillers: 2 },
+    stock: { wood: 8, cloth: 6, chemicals: 6, bandage: 4, coffee: 3, battery: 4, seeds: 5, painkillers: 2, dirtyWater: 4, shovel: 1, canned: 3 },
   },
   elderly: {
     id: 'elderly',
     name: 'Yaşlı Çiftin Evi',
-    description: 'Bodrumda erzak, insülin ve ilaçları olan savunmasız iki yaşlı. Almak kolay, vicdan yükü ağır.',
+    description: 'Bodrumda kışlık erzak, ıhlamur ve adaçayı, insülin ve kolonya olan savunmasız iki yaşlı. Almak kolay, vicdan yükü ağır.',
     risk: 0.1,
     hostility: 'vulnerable',
     district: 'deadEnd',
     controllingFaction: 'church',
-    stock: { canned: 6, vegetables: 4, meds: 5, insulin: 3, bandage: 4, wood: 6, coffee: 3 },
+    stock: { canned: 6, vegetables: 4, meds: 5, insulin: 3, bandage: 4, wood: 6, coffee: 3, warmCoat: 1, seeds: 2, rawFood: 3, painkillers: 2, alcohol: 1 },
   },
   supermarket: {
     id: 'supermarket',
     name: 'Yağmalanmış Süpermarket',
-    description: 'Karanlık depolarda hâlâ gıda, tohum ve takas malı var. El feneri aramayı hızlandırır.',
+    description: 'Karanlık depolarda hâlâ gıda, tohum, temizlik ürünleri, bitki çayları ve kolonya var. El feneri aramayı hızlandırır.',
     risk: 0.28,
     hostility: 'cautious',
     district: 'centralBlvd',
     recommendedTool: 'flashlight',
     controllingFaction: 'trader',
-    stock: { canned: 10, rawFood: 9, cleanWater: 6, cigarettes: 6, coffee: 6, seeds: 4, powerbank: 2 },
+    stock: { canned: 10, rawFood: 9, cleanWater: 6, cigarettes: 6, coffee: 6, seeds: 4, powerbank: 2, battery: 3, flashlight: 1, chemicals: 3, meds: 3, alcohol: 2 },
   },
   hospital: {
     id: 'hospital',
@@ -906,47 +1478,327 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'lockpick',
     controllingFaction: 'church',
-    stock: { meds: 8, antibiotics: 6, insulin: 5, painkillers: 5, bandage: 10, chemicals: 8, cleanWater: 5 },
+    stock: { antibiotics: 6, insulin: 5, painkillers: 7, bandage: 10, chemicals: 8, cleanWater: 5, alcohol: 3, cloth: 4, sterileKit: 2 },
   },
   factory: {
     id: 'factory',
     name: 'Eski Fabrika',
-    description: 'Nehrin doğusundaki ağır sanayi bölgesi. Hurda, mekanik parça, yakıt ve silah parçası bulunur.',
+    description: 'Nehrin doğusundaki ağır sanayi bölgesi. Hurda, mekanik parça, yakıt, silah parçası ve soğutma havuzlarında su bulunur.',
     risk: 0.32,
     hostility: 'hostile',
     district: 'industrial',
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'gang',
-    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2 },
+    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, charcoal: 4, wood: 4, dirtyWater: 4, chemicals: 3 },
   },
   mall: {
     id: 'mall',
     name: 'Merkez AVM',
-    description: 'Köprünün öte yakasındaki elektronik mağazaları ve eczane vitrinleri. Çete devriyeleri nöbet tutuyor.',
+    description: 'Köprünün öte yakasındaki elektronik mağazaları, giyim reyonları ve bir av-kamp mağazası. Çete devriyeleri nöbet tutuyor.',
     risk: 0.42,
     hostility: 'hostile',
     district: 'marketSq',
     acrossBridge: true,
     recommendedTool: 'flashlight',
     controllingFaction: 'gang',
-    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, armorVest: 2, canned: 5 },
+    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, canned: 5, nightScope: 1, warmCoat: 2, cloth: 4, flashlight: 2, tacticalPack: 1, shells: 3, gunpowder: 2 },
   },
   checkpoint: {
     id: 'checkpoint',
     name: 'Askeri Kontrol Noktası',
-    description: 'Kuzey cephe hattında terk edilmiş zırhlı araçlar. Tüfek, tabanca, mermi ve çelik yelek için en riskli nokta.',
+    description: 'Kuzey cephe hattında terk edilmiş zırhlı araçlar. Tüfek, tabanca, mermi, çelik yelek ve patlayıcı için en riskli nokta.',
     risk: 0.6,
     hostility: 'hostile',
     district: 'northFront',
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'military',
-    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4 },
+    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1, breachCharge: 1, bandage: 3 },
   },
 };
 
 export const LOCATION_IDS = Object.keys(LOCATIONS) as LocationId[];
+
+export const DISTRICTS: Record<DistrictId, DistrictDef> = {
+  oldQuarter: {
+    id: 'oldQuarter',
+    name: 'Eski Mahalle',
+    description: 'Sığınağın bulunduğu dar sokaklı mahalle. Bağımsız sivillerin direnişi ayakta tutuyor.',
+    home: true,
+    initialController: null,
+    initialHold: 50,
+  },
+  deadEnd: {
+    id: 'deadEnd',
+    name: 'Çıkmaz Sokak',
+    description: 'Cemaatin gözettiği sessiz arka sokaklar.',
+    initialController: 'church',
+    initialHold: 55,
+  },
+  centralBlvd: {
+    id: 'centralBlvd',
+    name: 'Merkez Bulvar',
+    description: 'Kaçakçıların tuttuğu geniş bulvar. Keskin nişancılar burayı sever.',
+    initialController: 'trader',
+    initialHold: 50,
+  },
+  riverbank: {
+    id: 'riverbank',
+    name: 'Nehir Kıyısı',
+    description: 'Hastanenin çevresi. Cemaat gönüllüleri koridorları korumaya çalışıyor.',
+    initialController: 'church',
+    initialHold: 55,
+  },
+  marketSq: {
+    id: 'marketSq',
+    name: 'Ticaret Meydanı',
+    description: 'Çetenin doğu yakasındaki karargâhı. Devriyeler her köşede.',
+    initialController: 'gang',
+    initialHold: 65,
+  },
+  industrial: {
+    id: 'industrial',
+    name: 'Sanayi Bölgesi',
+    description: 'Fabrikalar ve depolar; çetenin silah atölyeleri.',
+    initialController: 'gang',
+    initialHold: 70,
+  },
+  northFront: {
+    id: 'northFront',
+    name: 'Kuzey Cephe Hattı',
+    description: 'Garnizonun kontrol noktaları ve mayınlı geçitler.',
+    initialController: 'military',
+    initialHold: 80,
+  },
+};
+
+export const DISTRICT_IDS = Object.keys(DISTRICTS) as DistrictId[];
+
+export const HOME_DISTRICT: DistrictId = 'oldQuarter';
+
+/** Mahalleler arası yollar. Sığınaktan bir bölgeye en kısa yol bu ağ üzerinden bulunur. */
+export const ROUTES: RouteDef[] = [
+  { a: 'oldQuarter', b: 'deadEnd', name: 'Arka sokaklar', danger: 0.03 },
+  { a: 'oldQuarter', b: 'centralBlvd', name: 'Bulvar geçidi', danger: 0.06, boulevard: true },
+  { a: 'centralBlvd', b: 'riverbank', name: 'Yıkık Köprü (kuzey ayağı)', danger: 0.07, bridge: true },
+  { a: 'centralBlvd', b: 'marketSq', name: 'Demir Köprü', danger: 0.08, bridge: true, boulevard: true },
+  { a: 'riverbank', b: 'marketSq', name: 'Rıhtım yolu', danger: 0.05 },
+  { a: 'riverbank', b: 'northFront', name: 'Mayınlı set', danger: 0.1 },
+  { a: 'marketSq', b: 'industrial', name: 'Fabrika caddesi', danger: 0.06 },
+  { a: 'marketSq', b: 'northFront', name: 'Barikat hattı', danger: 0.09 },
+];
+
+/** Harita, yol ve bölge kontrolü ayarları. */
+export const TERRITORY = {
+  /** Her ek durak için yorgunluk (ilk durak serbest). */
+  fatiguePerExtraHop: 4,
+  winterFatiguePerHop: 2,
+  winterDangerPerHop: 0.01,
+  /** Düşman bölgeden geçmenin ek riski. */
+  hostileTransitDanger: 0.05,
+  maxRouteDanger: 0.5,
+  friendlyRep: 25,
+  hostileRep: -20,
+  /** Bilinmeyen bölgeye ilk gidiş riski çarpanı. */
+  unscoutedRisk: 1.2,
+  hostileRisk: 1.3,
+  friendlyRisk: 0.5,
+  contestedHold: 35,
+  contestedRisk: 1.15,
+  holdRegen: 1,
+  maxHold: 80,
+  pushChance: 0.28,
+  pushStartDay: 4,
+  pushDamage: [10, 22] as const,
+  captureHold: 30,
+  /** Fraksiyonların saldırganlık ağırlığı (0 = asla saldırmaz). */
+  aggression: { gang: 3, military: 2, trader: 1, church: 0 } as Record<FactionId, number>,
+  aggressiveRepLoss: 3,
+  aggressiveHoldLoss: 5,
+  supportHoldGain: 8,
+  homeRaid: { hostile: 0.06, gang: 0.03, friendly: -0.05 },
+} as const;
+
+/** Gece görev türleri, ikili çıkış, iz ve yol olayları ayarları. */
+export const NIGHT_MISSIONS = {
+  scout: {
+    /** Karşılaşma riski çarpanı (sessiz gözetleme). */
+    riskMult: 0.45,
+    fatigue: 16,
+    /** Gözcü notlarının geçerli olduğu gün sayısı. */
+    intelDays: 3,
+    dilemmaChance: 0.15,
+    /** Komşu, duyulmuş bir mahalleyi uzaktan haritaya işleme olasılığı. */
+    peekChance: 0.6,
+    routeDangerMult: 0.7,
+    xp: 6,
+  },
+  /** Gözcü notları varken yapılan arama. */
+  intel: { riskMult: 0.7, capBonus: 1 },
+  support: {
+    /** Cephede karşılaşma riski en az bu kadardır. */
+    minRisk: 0.32,
+    riskMult: 1.2,
+    fatigue: 26,
+    hold: 12,
+    defenderRep: 6,
+    attackerRep: 8,
+    rewardChance: 0.55,
+    xp: 10,
+  },
+  /** Aynı mekâna birlikte giden ekip. */
+  pair: { riskMult: 0.8, escapeBonus: 0.1, powerPerPartner: 0.6, maxPowerBonus: 1.2 },
+  trail: {
+    aggressive: 0.3,
+    /** Bu kadar ve fazla yük taşıyınca iz olasılığı artar. */
+    heavyAt: 5,
+    heavy: 0.15,
+    cautious: 0.08,
+    /** Dönüş yolunda takip edilmek. */
+    followed: 0.35,
+    /** Her iz bu gecenin baskın olasılığına eklenir. */
+    raidPerTrail: 0.12,
+    maxRaid: 0.65,
+  },
+  road: { base: 0.1, perHop: 0.05 },
+} as const;
+
+/** Yapı yükseltmeleri: 2. seviye malzemeyle, 3. seviye ayrıca şemayla. */
+export const STRUCTURE_UPGRADES: Partial<Record<StructureId, StructureUpgradeLevel[]>> = {
+  workbench: [
+    { level: 2, name: 'Mengeneli tezgâh', effect: 'Atölyedeki iş puanı +%25.', cost: { scrap: 4, parts: 2 } },
+    {
+      level: 3,
+      name: 'Makine atölyesi',
+      effect: 'Atölyedeki iş puanı +%50.',
+      cost: { parts: 3, electronics: 2 },
+      blueprint: 'bp_machineShop',
+    },
+  ],
+  heater: [
+    { level: 2, name: 'Döküm gövde', effect: 'Her yakıt odayı 0.75°C daha çok ısıtır, bir gecede 1 odun fazla yakabilir.', cost: { scrap: 5, parts: 1 } },
+    {
+      level: 3,
+      name: 'Isı borulu soba',
+      effect: 'Her yakıt odayı 1.5°C daha çok ısıtır, bir gecede 2 odun fazla yakabilir.',
+      cost: { scrap: 4, parts: 2 },
+      blueprint: 'bp_castStove',
+    },
+  ],
+  stove: [
+    { level: 2, name: 'Çift gözlü ocak', effect: 'Sıcak yemek tarifi 1 porsiyon fazla verir.', cost: { scrap: 3, wood: 2 } },
+    {
+      level: 3,
+      name: 'Sahra mutfağı',
+      effect: 'Sıcak yemek tarifi 2 porsiyon fazla verir.',
+      cost: { scrap: 3, parts: 2 },
+      blueprint: 'bp_fieldKitchen',
+    },
+  ],
+  waterFilter: [
+    { level: 2, name: 'Kum ve kömür katmanı', effect: 'Filtre her gece 1 kirli suyu kendiliğinden arıtır.', cost: { cloth: 3, chemicals: 1 } },
+    {
+      level: 3,
+      name: 'Basınçlı arıtma',
+      effect: 'Filtre her gece 2 kirli suyu kendiliğinden arıtır.',
+      cost: { chemicals: 2, parts: 2 },
+      blueprint: 'bp_waterWorks',
+    },
+  ],
+  steelDoor: [
+    { level: 2, name: 'Takviyeli kasa', effect: 'Giriş dayanıklılığı 4 → 7.', cost: { scrap: 5, parts: 2 } },
+    {
+      level: 3,
+      name: 'Kasa kapısı',
+      effect: 'Giriş dayanıklılığı 7 → 10; patlayıcı etkisi yarıya iner.',
+      cost: { scrap: 4, parts: 3, electronics: 1 },
+      blueprint: 'bp_vaultDoor',
+    },
+  ],
+  hiddenStash: [
+    { level: 2, name: 'Çift bölme', effect: 'Her yığının %35’i bulunamaz (önce %20).', cost: { wood: 3, scrap: 2 } },
+    {
+      level: 3,
+      name: 'Sahte duvar',
+      effect: 'Her yığının %50’si bulunamaz.',
+      cost: { wood: 2, scrap: 3, cloth: 2 },
+      blueprint: 'bp_falseWall',
+    },
+  ],
+  rainCollector: [
+    {
+      level: 2,
+      name: 'Geniş huni',
+      effect: 'Yağmurda toplayıcı başına 1 su fazla; kapalı havada daha sık su gelir.',
+      cost: { cloth: 2, scrap: 2 },
+    },
+    {
+      level: 3,
+      name: 'Çiy tuzağı',
+      effect: 'Kuru gecelerde de toplayıcı başına 1 su yoğuşur.',
+      cost: { scrap: 3, parts: 1, cloth: 2 },
+      blueprint: 'bp_dewTrap',
+    },
+  ],
+};
+
+export const BLUEPRINTS: Record<BlueprintId, BlueprintDef> = {
+  bp_vaultDoor: {
+    id: 'bp_vaultDoor',
+    name: 'Banka kasa kapısı çizimi',
+    description: 'Sürgülü pimleri ve menteşe yuvalarıyla bir kasa dairesi kapısının teknik çizimi.',
+    unlocks: 'steelDoor',
+    foundAt: ['mall', 'checkpoint'],
+  },
+  bp_falseWall: {
+    id: 'bp_falseWall',
+    name: 'Sahte duvar krokisi',
+    description: 'Savaş zamanı bir apartman sakininin çizdiği, sıvayla gizlenen çift duvar planı.',
+    unlocks: 'hiddenStash',
+    foundAt: ['apartment', 'elderly'],
+  },
+  bp_machineShop: {
+    id: 'bp_machineShop',
+    name: 'Makine atölyesi şeması',
+    description: 'Fabrikanın bakım ustasının yağlı defteri: tezgâha takılacak dişli düzenekleri.',
+    unlocks: 'workbench',
+    foundAt: ['factory', 'mall'],
+  },
+  bp_castStove: {
+    id: 'bp_castStove',
+    name: 'Döküm soba çizimi',
+    description: 'Isı borularıyla dumanın sıcaklığını odaya geri veren eski bir dökümhane çizimi.',
+    unlocks: 'heater',
+    foundAt: ['factory', 'apartment'],
+  },
+  bp_fieldKitchen: {
+    id: 'bp_fieldKitchen',
+    name: 'Sahra mutfağı kılavuzu',
+    description: 'Garnizonun az odunla çok kişiyi doyurma talimatnamesi.',
+    unlocks: 'stove',
+    foundAt: ['checkpoint', 'supermarket'],
+  },
+  bp_waterWorks: {
+    id: 'bp_waterWorks',
+    name: 'Belediye su arıtma planı',
+    description: 'Basınçlı filtre katmanlarını gösteren, mühürlü bir belediye planı.',
+    unlocks: 'waterFilter',
+    foundAt: ['hospital', 'school'],
+  },
+  bp_dewTrap: {
+    id: 'bp_dewTrap',
+    name: 'Çiy tuzağı notları',
+    description: 'Bir öğretmenin çocuklar için çizdiği, geceleri havadan su toplayan düzenek.',
+    unlocks: 'rainCollector',
+    foundAt: ['school', 'elderly'],
+  },
+};
+
+export const BLUEPRINT_IDS = Object.keys(BLUEPRINTS) as BlueprintId[];
+
+/** Şema bulma olasılığı (mekânda bulunmamış şema varsa). */
+export const BLUEPRINT_FIND = { search: 0.07, scout: 0.22 } as const;
 
 export const WOUND_LABELS: Record<0 | 1 | 2, string> = {
   0: 'Sağlam',
@@ -983,139 +1835,103 @@ export const CHARACTER_NAMES = Object.values(ARCHETYPES).map((a) => a.canonicalN
 
 export const BACKSTORIES = Object.values(ARCHETYPES).map((a) => a.canonicalBackstory);
 
-export const DILEMMA_TEMPLATES: Omit<PendingDilemma, 'id' | 'day' | 'charName'>[] = [
+/**
+ * Gece baskını denge sayıları. Çözümleme src/rules/raid.ts; değiştirince `npm run sim` ile bak.
+ */
+export const RAID = {
+  /** Kapı seviyesine göre giriş dayanıklılığı (0 = çelik kapı yok, ahşap kapı). */
+  doorByLevel: [1.5, 4, 7, 10],
+  barricadePerLevel: 2.5,
+  /** Kasa kapısında patlayıcının etkisi. */
+  vaultChargeMult: 0.5,
+  breach: { base: 0.6, crowbar: 2, shovel: 1, lockpick: 1.5, charge: 6, molotov: 1.5 },
+  /** Kapı aşılamazsa: açık kalan her puan saldırı gücünden bu kadar düşer; bu farkın üstündeyse geri çekilirler. */
+  breachShortfallPenalty: 0.45,
+  breachGiveUp: 6,
+  detect: { base: 0.12, perGuard: 0.14, perAlarm: 0.16, floodlight: 0.12, perNoise: 0.05, scope: 0.12, silentStep: 0.08 },
+  /** Fark edilmeden girilirse uyuyanların katkısı; fark edilirse. */
+  sleeperShare: { surprised: 0.4, alerted: 0.8 },
+  surpriseBonus: 1.1,
+  /** Tuzaklar. */
+  bearTrap: { chance: 0.55, damage: [12, 20] as const, power: 1.4 },
+  barbedWire: { power: 0.7, damage: [3, 7] as const, max: 4 },
+  shock: { chance: 0.6, power: 1.8 },
+  molotov: { attack: 1.4, defense: 1.8 },
+  floodlightPower: 3,
+  alarmPower: 1.5,
+  /** Kazanma olasılığı: a^k / (a^k + d^k). */
+  sharpness: 1.8,
+  winClamp: [0.04, 0.96] as const,
+  injury: { winner: 0.18, loser: 0.42, damage: [6, 16] as const },
+  /** Başarıda her yığının en fazla bu kadarı alınır; zula payı bunun dışında kalır. */
+  maxStackShare: 0.4,
+  hiddenShare: [0, 0.2, 0.35, 0.5],
+  /** Soyulan sığınağa tanınan koruma (gün). */
+  shieldDays: 2,
+  /** Baskın gecesi yorgunluğu. */
+  fatigue: 26,
+  scoutFatigue: 16,
+  /** Gözetlenen sığınağın savunması bu kadar gün görünür. */
+  intelDays: 3,
+  /** Kin: tanınan baskın, tanınmayan; günlük sönme. */
+  grudge: { identified: 45, anonymous: 15, decay: 4, retaliate: 50 },
+  /** Kin yüksekse ev baskını olasılığına eklenen. */
+  retaliationChance: 0.18,
+  /** Sivil sığınağı soymanın ahlak bedeli. */
+  moral: { tier1: -3, tier2: -2, tier3: -1 },
+  /** Bot sığınaklar her gece stoğa bunu ekler (kademe başına). */
+  restock: 0.35,
+} as const;
+
+/** Taşınamayan ya da yağmada dokunulmayan eşyalar (kuşanılmış silah/zırh ayrıca korunur). */
+export const RAID_UNSTEALABLE: ItemId[] = ['dirtyWater'];
+
+type RivalTemplate = Omit<RivalShelter, 'shieldUntil' | 'grudge' | 'knowsYou' | 'lastRaidedDay' | 'intelUntil'>;
+
+/** Şehirdeki bot sığınaklar. Çok oyunculuda bunların yerini gerçek oyuncuların anlık görüntüleri alır. */
+export const RIVAL_SHELTERS: RivalTemplate[] = [
   {
-    locationId: 'hospital',
-    title: 'Hastane Koridorunda Yaralı Baba',
-    description:
-      'Karanlık acil servis odasında bacağından vurulmuş bir sivil, çocuğuna götürmek üzere bulduğu son antibiyotik kutusunu göğsüne bastırıyor.',
-    choices: [
-      {
-        id: 'leave_and_bandage',
-        label: 'Sargı bezini paylaş ve ilacı ona bırak',
-        summary: 'Bandaj vererek yarasını sardın. Minnetle size gizli bir insülin zulası tarif etti.',
-        moralDelta: 2,
-        moraleDelta: 10,
-        factionId: 'church',
-        factionDelta: 12,
-        costItems: { bandage: 1 },
-        rewardItems: { insulin: 1, cleanWater: 2 },
-      },
-      {
-        id: 'split_meds',
-        label: 'Kutuyu yarı yarıya paylaşmayı teklif et',
-        summary: 'Kimseyi çaresiz bırakmadan ilaçları paylaştınız.',
-        moralDelta: 1,
-        moraleDelta: 4,
-        factionId: 'church',
-        factionDelta: 5,
-        rewardItems: { antibiotics: 1 },
-      },
-      {
-        id: 'take_by_force',
-        label: 'Antibiyotiği ve çantasını zorla al',
-        summary: 'Çaresiz adamın elinden tüm ilaçları aldın. Sığınaktakiler bu kararı kolay unutmayacak.',
-        moralDelta: -3,
-        moraleDelta: -14,
-        factionId: 'church',
-        factionDelta: -18,
-        rewardItems: { antibiotics: 2, painkillers: 1, canned: 1 },
-      },
-    ],
+    id: 'rv_bakery',
+    name: 'Fırıncının Bodrumu',
+    leader: 'Nermin',
+    district: 'deadEnd',
+    blurb: 'Bir fırıncı ailesi ve komşuları. Unları, suları var; silahları yok denecek kadar az.',
+    tier: 1,
+    crew: 3,
+    stash: { canned: 5, rawFood: 6, cleanWater: 6, wood: 6, cloth: 3, bandage: 2, coffee: 2, seeds: 3 },
+    defense: { steelDoor: 0, barricade: 1, trapAlarm: 0, floodlight: false, hiddenStash: 1, bearTrap: 0, barbedWire: 1, molotov: 0, arms: ['knife'], armor: 0 },
   },
   {
-    locationId: 'supermarket',
-    title: 'Kilitli Soğuk Hava Deposu',
-    description:
-      'Süpermarketin arka koridorunda başka bir sığınaktan iki genç, sıkışmış depo kapısını açmaya çalışıyor. İçeride konserve ve tohum kolileri var.',
-    choices: [
-      {
-        id: 'cooperate_open',
-        label: 'Birlikte açıp ganimeti eşit bölüşün',
-        summary: 'Omuz omuza verip kapıyı açtınız ve erzağı adilce paylaştınız.',
-        moralDelta: 1,
-        moraleDelta: 7,
-        factionId: 'trader',
-        factionDelta: 8,
-        rewardItems: { canned: 2, seeds: 2, vegetables: 1 },
-      },
-      {
-        id: 'scare_off',
-        label: 'Silah gösterip onları kov ve hepsini al',
-        summary: 'Gençler korkup kaçtı; depodaki tüm kolileri çantana doldurdun.',
-        moralDelta: -2,
-        moraleDelta: -10,
-        factionId: 'trader',
-        factionDelta: -10,
-        rewardItems: { canned: 4, seeds: 3, coffee: 2 },
-      },
-      {
-        id: 'retreat_quietly',
-        label: 'Risk almadan sessizce yan odaları ara',
-        summary: 'Karşılaşmadan kaçınıp yalnızca raflarda kalan ufak tefek malzemeleri topladın.',
-        moralDelta: 0,
-        moraleDelta: 0,
-        rewardItems: { rawFood: 1, dirtyWater: 2 },
-      },
-    ],
+    id: 'rv_depot',
+    name: 'Demiryolu Deposu',
+    leader: 'Kemal Usta',
+    district: 'centralBlvd',
+    blurb: 'Makinistlerin tuttuğu vagon deposu. Parça ve yakıt dolu; kapıları kaynaklı.',
+    tier: 2,
+    crew: 4,
+    stash: { scrap: 10, parts: 6, fuel: 4, electronics: 3, canned: 4, cleanWater: 4, battery: 2, ammo: 4, shells: 3 },
+    defense: { steelDoor: 2, barricade: 1, trapAlarm: 1, floodlight: false, hiddenStash: 1, bearTrap: 1, barbedWire: 2, molotov: 2, arms: ['shotgun', 'machete', 'knife'], armor: 1 },
   },
   {
-    locationId: 'checkpoint',
-    title: 'Yoldan Çıkmış Yardım Kamyonu',
-    description:
-      'Kuzey kontrol noktasının yakınında devrilmiş bir konvoy aracı var. Askerî devriye yaklaşırken içeriden yakıt ve silah sandıkları görünüyor.',
-    choices: [
-      {
-        id: 'signal_military',
-        label: 'Devriyeyi uyarıp yaralı askere yardım et',
-        summary: 'Komutan yardımlarınız karşılığında size erzak ve köprü geçiş güvencesi verdi.',
-        moralDelta: 2,
-        moraleDelta: 8,
-        factionId: 'military',
-        factionDelta: 20,
-        rewardItems: { canned: 2, antibiotics: 1, fuel: 1 },
-      },
-      {
-        id: 'grab_crates',
-        label: 'Devriye gelmeden silah sandığını kapıp kaç',
-        summary: 'Karanlıkta sandığı söküp aldın ama arkandan açılan ateş yüzünden sıyrık aldın.',
-        moralDelta: -1,
-        moraleDelta: -3,
-        factionId: 'military',
-        factionDelta: -15,
-        rewardItems: { ammo: 6, weaponParts: 2, fuel: 2 },
-        healthDelta: -10,
-      },
-    ],
+    id: 'rv_clinic',
+    name: 'Mahalle Kliniği',
+    leader: 'Dr. Selim',
+    district: 'riverbank',
+    blurb: 'Gönüllü hemşirelerin tuttuğu klinik. İlaç dolu ama yaralıları da besliyorlar.',
+    tier: 1,
+    crew: 3,
+    stash: { meds: 4, antibiotics: 2, bandage: 6, painkillers: 3, chemicals: 4, cleanWater: 5, canned: 3 },
+    defense: { steelDoor: 1, barricade: 1, trapAlarm: 1, floodlight: false, hiddenStash: 2, bearTrap: 0, barbedWire: 0, molotov: 0, arms: ['crossbow', 'knife'], armor: 0 },
   },
   {
-    locationId: 'mall',
-    title: 'Demir Köprü Çetesinin Pususu',
-    description:
-      'AVM’nin zemin katında çete gözcüsü yolunu kesti. Geçiş için ya 2 sigara/kahve haraç istiyor ya da elindeki elektroniklere göz dikiyor.',
-    choices: [
-      {
-        id: 'pay_toll',
-        label: 'Haracı ödeyip elektronik mağazasına gir',
-        summary: 'Gözcü sigarayı alıp yolu açtı; mağazadan sağlam batarya ve devre topladın.',
-        moralDelta: 0,
-        moraleDelta: 2,
-        factionId: 'gang',
-        factionDelta: 12,
-        costItems: { cigarettes: 1 },
-        rewardItems: { electronics: 3, powerbank: 1, battery: 2 },
-      },
-      {
-        id: 'fight_through',
-        label: 'Gözcüyü etkisiz hale getirip zorla geç',
-        summary: 'Kısa bir boğuşmayla gözcüyü aştın ancak çeteyle aran iyice açıldı.',
-        moralDelta: -1,
-        moraleDelta: -5,
-        factionId: 'gang',
-        factionDelta: -20,
-        rewardItems: { electronics: 2, ammo: 3, knife: 1 },
-        healthDelta: -12,
-      },
-    ],
+    id: 'rv_precinct',
+    name: 'Eski Karakol',
+    leader: 'Komiser Ayten',
+    district: 'northFront',
+    blurb: 'Dağılan polis biriminin artıkları. Silah dolabı dolu, projektörleri hiç sönmüyor.',
+    tier: 3,
+    crew: 5,
+    stash: { ammo: 12, pistol: 1, rifle: 1, armorVest: 1, canned: 8, cleanWater: 6, fuel: 3, weaponParts: 2, antibiotics: 2 },
+    defense: { steelDoor: 3, barricade: 2, trapAlarm: 2, floodlight: true, hiddenStash: 1, bearTrap: 2, barbedWire: 3, molotov: 3, arms: ['rifle', 'pistol', 'shotgun', 'pistol', 'machete'], armor: 3 },
   },
 ];

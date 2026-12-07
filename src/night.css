@@ -1,0 +1,643 @@
+/* Gece sahnesi ve sabah raporu */
+body.no-scroll {
+  overflow: hidden;
+}
+.ns {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  overflow-y: auto;
+  color: var(--text);
+  animation: fade-in 0.45s ease;
+}
+.ns-skip {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 3;
+  padding: 8px 18px;
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #e8e2d6;
+  cursor: pointer;
+}
+.ns-eyebrow {
+  margin: 0;
+  color: var(--accent-2);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+/* --- Gece --- */
+.ns-night {
+  position: relative;
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 40px 20px 90px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(214, 118, 71, calc(var(--dawn) * 0.55)) 0%, transparent 60%),
+    linear-gradient(180deg, #05070d 0%, #0b1020 55%, #141a2a 100%);
+  transition: background 0.4s linear;
+}
+.ns-stars {
+  position: absolute;
+  inset: 0;
+  opacity: calc(1 - var(--dawn) * 0.9);
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 32%, #cfd8ff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 44% 12%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 63% 26%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 78% 9%, #e9eeff 50%, transparent 51%),
+    radial-gradient(1px 1px at 88% 34%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 7% 44%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 53% 41%, #dfe6ff 50%, transparent 51%),
+    radial-gradient(1px 1px at 35% 6%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 95% 52%, #fff 50%, transparent 51%);
+  animation: twinkle 2.2s ease-in-out infinite alternate;
+}
+.ns-moon {
+  position: absolute;
+  top: 9%;
+  left: 12%;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fbf5e4, #d9cfb6 70%);
+  box-shadow: 0 0 40px rgba(251, 245, 228, 0.35);
+  transition: transform 0.35s linear;
+}
+.ns-night-inner {
+  position: relative;
+  width: min(720px, 100%);
+  display: grid;
+  gap: 22px;
+  justify-items: center;
+  text-align: center;
+}
+.ns-clock {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: clamp(2.8rem, 9vw, 4.5rem);
+  line-height: 1;
+  color: #f2ece1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 30px rgba(127, 166, 201, 0.35);
+}
+.ns-quiet {
+  color: #a8b0c4;
+  margin: 0;
+}
+.ns-lanes {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ns-lane {
+  display: grid;
+  grid-template-columns: 48px minmax(40px, 1fr) minmax(0, 260px);
+  align-items: center;
+  gap: 12px;
+  animation: rise-in 0.4s ease both;
+}
+.ns-face {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+}
+.ns-path {
+  position: relative;
+  height: 2px;
+  background-image: linear-gradient(90deg, rgba(232, 226, 214, 0.45) 50%, transparent 50%);
+  background-size: 10px 2px;
+}
+.ns-walker {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 14px var(--accent-2);
+  animation: walk 3.4s ease-in-out forwards;
+}
+.ns-dest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-size: 0.88rem;
+  color: #d8d2c6;
+}
+.ns-dest img {
+  width: 64px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  filter: brightness(0.6) saturate(0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.ns-dest strong {
+  color: #fff;
+  margin-right: 4px;
+}
+.ns-dest em {
+  display: block;
+  font-style: normal;
+  color: #8f98ad;
+  font-size: 0.78rem;
+}
+.ns-home {
+  display: flex;
+  gap: 28px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ns-group {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.ns-group-label {
+  color: #8f98ad;
+  font-size: 0.8rem;
+}
+.ns-faces {
+  display: flex;
+  gap: 10px;
+}
+.ns-guard,
+.ns-sleeper {
+  position: relative;
+}
+.ns-guard img,
+.ns-sleeper img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+}
+.ns-sleeper img {
+  filter: brightness(0.55);
+}
+.ns-lantern {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffb35c;
+  box-shadow: 0 0 16px 4px rgba(255, 179, 92, 0.6);
+  animation: flicker 0.9s steps(3) infinite alternate;
+}
+.ns-z {
+  position: absolute;
+  right: -6px;
+  top: -10px;
+  color: #a8b8d8;
+  font-weight: 700;
+  animation: zz 1.8s ease-in-out infinite;
+}
+
+/* --- Sabah --- */
+.ns-morning {
+  min-height: 100%;
+  padding: 40px 18px 60px;
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(214, 118, 71, 0.28) 0%, transparent 55%),
+    linear-gradient(180deg, #1b1714 0%, var(--bg) 60%);
+  animation: fade-in 0.5s ease;
+}
+.ns-morning-inner {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+}
+.ns-morning-head h2 {
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  line-height: 1.05;
+}
+.ns-res {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ns-res li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  animation: rise-in 0.4s ease both;
+}
+.ns-res img {
+  grid-row: span 2;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.ns-res-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.ns-res strong {
+  color: var(--text-bright);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.ns-res-d {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.ns-res-d.up,
+.ns-hp.up { color: var(--good); }
+.ns-res-d.down,
+.ns-hp.down { color: var(--bad); }
+.ns-people {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ns-people li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.84rem;
+  animation: rise-in 0.4s ease both;
+}
+.ns-people img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.ns-people li.gone img {
+  filter: grayscale(1) brightness(0.6);
+}
+.ns-people li.dead {
+  border-color: var(--bad);
+}
+.ns-person {
+  display: grid;
+  line-height: 1.2;
+}
+.ns-person strong {
+  color: var(--text-bright);
+}
+.ns-person span {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.ns-people li.dead .ns-person span {
+  color: var(--bad);
+}
+.ns-hp {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.ns-entries {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ns-entry {
+  padding: 10px 14px;
+  border-left: 3px solid var(--line-strong);
+  border-radius: 0 8px 8px 0;
+  background: var(--panel);
+  font-family: var(--serif);
+  font-size: 1.02rem;
+  line-height: 1.45;
+  animation: entry-in 0.45s ease both;
+}
+.ns-entry.good { border-left-color: var(--good); }
+.ns-entry.bad { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--panel)); }
+.ns-entry.event { border-left-color: var(--event); }
+.ns-start {
+  justify-self: center;
+  margin-top: 6px;
+  padding: 12px 32px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  color: #fff8f0;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  box-shadow: 0 6px 24px var(--accent-glow);
+}
+
+/* --- Kış: kar --- */
+.snow {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: -320px;
+  height: calc(100% + 320px);
+  will-change: transform;
+  z-index: 5;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 10% 10%, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 30% 40%, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(2.5px 2.5px at 55% 20%, rgba(255, 255, 255, 0.6) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 75% 60%, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(2px 2px at 90% 30%, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 20% 80%, rgba(255, 255, 255, 0.6) 50%, transparent 51%),
+    radial-gradient(2px 2px at 65% 90%, rgba(255, 255, 255, 0.7) 50%, transparent 51%);
+  background-size: 320px 320px;
+  animation: snowfall 14s linear infinite;
+  opacity: 0.55;
+}
+.snow.far {
+  top: -200px;
+  height: calc(100% + 200px);
+  background-size: 200px 200px;
+  animation-name: snowfall-far;
+  animation-duration: 22s;
+  opacity: 0.3;
+}
+:root[data-motion='off'] .snow {
+  animation: none;
+}
+
+@keyframes twinkle {
+  from { filter: brightness(0.8); }
+  to { filter: brightness(1.25); }
+}
+@keyframes walk {
+  0% { left: 0; opacity: 0; }
+  10% { opacity: 1; }
+  70% { left: calc(100% - 12px); opacity: 1; }
+  100% { left: calc(100% - 12px); opacity: 0.4; }
+}
+@keyframes flicker {
+  from { opacity: 0.75; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1.08); }
+}
+@keyframes zz {
+  0% { opacity: 0; transform: translate(0, 4px) scale(0.8); }
+  50% { opacity: 1; }
+  100% { opacity: 0; transform: translate(6px, -10px) scale(1.1); }
+}
+@keyframes entry-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+/* Yalnızca transform: tarayıcı katmanı her karede yeniden boyamaz. */
+@keyframes snowfall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 320px, 0); }
+}
+@keyframes snowfall-far {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 200px, 0); }
+}
+
+/* --- Etkileşimli gece kontrolleri ve taktik müdahale kartı --- */
+.ns-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ns-alert-tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(214, 92, 62, 0.24);
+  border: 1px solid rgba(235, 118, 84, 0.72);
+  color: #ffb894;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+}
+.ns-controls {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ns-ctrl-btn {
+  padding: 8px 14px;
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 8px;
+  background: rgba(10, 12, 18, 0.76);
+  color: #efe7d8;
+  font-size: 0.86rem;
+  cursor: pointer;
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+}
+.ns-ctrl-btn:hover {
+  border-color: rgba(242, 178, 110, 0.65);
+  background: rgba(22, 20, 24, 0.9);
+}
+.ns-ctrl-skip {
+  border-color: rgba(242, 178, 110, 0.45);
+}
+
+.ns-tactic-card {
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(24, 19, 16, 0.96), rgba(13, 14, 20, 0.96));
+  border: 1px solid rgba(238, 146, 86, 0.58);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+  display: grid;
+  gap: 12px;
+  animation: rise-in 0.35s ease both;
+}
+.ns-tactic-head {
+  display: grid;
+  gap: 4px;
+}
+.ns-tactic-sub {
+  color: var(--accent-2);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+}
+.ns-tactic-head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.32rem;
+  color: var(--text-bright);
+}
+.ns-tactic-head p {
+  margin: 0;
+  color: #cfc6b6;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.ns-tactic-choices {
+  display: grid;
+  gap: 8px;
+}
+.ns-tactic-btn {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 224, 188, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+}
+.ns-tactic-btn:hover:not(:disabled) {
+  border-color: var(--accent-2);
+  background: rgba(214, 118, 71, 0.14);
+  transform: translateY(-1px);
+}
+.ns-tactic-btn:disabled,
+.ns-tactic-btn.disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.ns-tactic-btn-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.ns-tactic-btn-top strong {
+  color: var(--text-bright);
+  font-size: 0.94rem;
+}
+.ns-tactic-cost {
+  font-size: 0.76rem;
+  color: #e6ba82;
+  white-space: nowrap;
+}
+.ns-tactic-btn-detail {
+  color: #b7b0a4;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.ns-tactic-feedback {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border-left: 3px solid var(--accent-2);
+  background: rgba(20, 17, 15, 0.86);
+  color: #efe4d2;
+  font-family: var(--serif);
+  font-size: 0.96rem;
+  width: 100%;
+  text-align: left;
+  animation: rise-in 0.3s ease both;
+}
+
+/* Harita üstünde kritik nokta işaretçisi ve görsel tepki */
+.ns-beacon-ring {
+  fill: none;
+  stroke: #ff9c4a;
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ns-beacon-pulse 1.5s ease-out infinite;
+}
+.ns-beacon-ring.delay {
+  animation-delay: 0.55s;
+}
+@keyframes ns-beacon-pulse {
+  from {
+    transform: scale(0.45);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+.ns-cue-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  animation: ns-cue-fade 0.95s ease-out forwards;
+}
+.ns-cue-flash.cue-floodlight {
+  background: radial-gradient(circle at 30% 50%, rgba(255, 240, 195, 0.62) 0%, transparent 65%);
+}
+.ns-cue-flash.cue-gunfire {
+  background: radial-gradient(circle at 55% 45%, rgba(255, 118, 66, 0.58) 0%, transparent 62%);
+}
+.ns-cue-flash.cue-flare {
+  background: radial-gradient(circle at 50% 25%, rgba(255, 174, 92, 0.55) 0%, transparent 68%);
+}
+.ns-cue-flash.cue-retreat {
+  background: radial-gradient(circle at 50% 50%, rgba(126, 174, 214, 0.32) 0%, transparent 70%);
+}
+@keyframes ns-cue-fade {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .ns-res {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ns-lane {
+    grid-template-columns: 40px minmax(24px, 1fr) minmax(0, 170px);
+  }
+  .ns-dest img {
+    display: none;
+  }
+  .ns-controls {
+    right: 12px;
+    bottom: 12px;
+  }
+  .ns-tactic-btn-top {
+    flex-direction: column;
+    gap: 2px;
+  }
+}

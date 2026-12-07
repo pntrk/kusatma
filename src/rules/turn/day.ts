@@ -1,11 +1,12 @@
-import { ITEMS, RECIPES_BY_ID, STRUCTURES } from '../content';
+import { DISTRICTS, DISTRICT_IDS, ITEMS, RECIPES_BY_ID, STRUCTURES } from '../content';
 import { computeAbundance, isBroken } from '../helpers';
 import { clamp, addItem } from '../internal';
+import { recipeBonus, workbenchMultiplier } from '../upgrades';
 import type { TurnContext } from './context';
 
 /** 1a. Gündüz işleri: üretim, tedavi, bahçe, telsiz, dinlenme. */
 export function dayTasksPhase(ctx: TurnContext): void {
-  const { entries, inv, structures, locations, active, xpGain } = ctx;
+  const { rng, entries, inv, structures, locations, districts, active, xpGain } = ctx;
   const { powerStorage } = ctx;
 
   // 1. GÜNDÜZ İŞLERİ (Üretim, Tedavi, Bahçe, Telsiz, Dinlenme)
@@ -50,10 +51,20 @@ export function dayTasksPhase(ctx: TurnContext): void {
       tone: 'event',
       text: 'Telsiz nöbetinde şehir frekansları tarandı; tüm bölgelerin güncel stok yoğunluğu haritaya işlendi.',
     });
+    const hidden = DISTRICT_IDS.filter((id) => districts[id].fog === 'hidden');
+    if (hidden.length > 0) {
+      const heard = rng.pick(hidden);
+      districts[heard].fog = 'rumored';
+      entries.push({
+        tone: 'event',
+        text: `Telsizde ${DISTRICTS[heard].name} bölgesinden konuşmalar yakalandı; yeri haritaya işlendi.`,
+      });
+    }
     xpGain(4);
   }
 
-  ctx.workPoints = workPoints;
+  // Yükseltilmiş tezgâh işi hızlandırır
+  ctx.workPoints = Math.round(workPoints * workbenchMultiplier({ structures, structureLevels: ctx.prevState.structureLevels }));
   ctx.doctorsTreating = doctorsTreating;
   ctx.gardenersWorking = gardenersWorking;
   ctx.radioOperators = radioOperators;
@@ -85,13 +96,14 @@ export function craftingPhase(ctx: TurnContext): void {
           entries.push({ tone: 'good', text: `Atölyede "${STRUCTURES[sid].name}" tamamlandı.` });
           xpGain(8);
         } else {
-          addItem(inv, recipe.output.item, recipe.output.qty);
+          const qty = recipe.output.qty + recipeBonus({ structures, structureLevels: ctx.prevState.structureLevels }, recipe.id);
+          addItem(inv, recipe.output.item, qty);
           if (ITEMS[recipe.output.item].equippable) {
             durability[recipe.output.item] = 100;
           }
           entries.push({
             tone: 'good',
-            text: `Atölyede ${recipe.output.qty} adet ${ITEMS[recipe.output.item].name} üretildi.`,
+            text: `Atölyede ${qty} adet ${ITEMS[recipe.output.item].name} üretildi.`,
           });
           xpGain(4);
         }

@@ -55,6 +55,16 @@ export function generateTraderStock(rng: Rng, day: number): Inventory {
   if (day >= 6 && rng.chance(0.3)) {
     stock.pistol = 1;
   }
+  if (rng.chance(0.35)) {
+    stock.shells = rng.int(2, 4);
+    stock.bolts = rng.int(3, 6);
+  }
+  if (day >= 4 && rng.chance(0.25)) {
+    stock.machete = 1;
+  }
+  if (day >= 8 && rng.chance(0.2)) {
+    stock.crossbow = 1;
+  }
   return stock;
 }
 
@@ -89,6 +99,7 @@ export function createCharacter(
     traits,
     backstory: archDef.canonicalBackstory,
     hunger: rng.int(12, 24),
+    thirst: 15,
     fatigue: rng.int(8, 20),
     health: rng.int(88, 100),
     morale: rng.int(68, 84),

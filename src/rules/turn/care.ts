@@ -1,4 +1,5 @@
-import { ITEMS } from '../content';
+import { ITEMS, SCARCITY, SURVIVAL } from '../content';
+import { waterTainted } from '../scarcity';
 import { count, isBroken } from '../helpers';
 import { clamp, removeItem } from '../internal';
 import type { TurnContext } from './context';
@@ -9,13 +10,15 @@ export function carePhase(ctx: TurnContext): void {
   const { powerStorage, doctorsTreating } = ctx;
 
   // 2. YEMEK, İLAÇ, ÖZEL HASTALIKLAR VE BAĞIMLILIKLAR
+  const tainted = waterTainted(ctx.prevState);
   for (const c of active()) {
     let ateItem: 'meal' | 'canned' | 'vegetables' | 'rawFood' | null = null;
     if (c.orders.eat === 'auto') {
-      if (c.hunger >= 20) {
+      if (c.hunger >= SURVIVAL.hunger.eatThreshold) {
+        // Önce bozulacak olanlar; konserve yedek olarak saklanır, çiğ yiyecek en son.
         if (count(inv, 'meal') > 0) ateItem = 'meal';
-        else if (count(inv, 'canned') > 0) ateItem = 'canned';
         else if (count(inv, 'vegetables') > 0) ateItem = 'vegetables';
+        else if (count(inv, 'canned') > 0) ateItem = 'canned';
         else if (count(inv, 'rawFood') > 0) ateItem = 'rawFood';
       }
     } else if (c.orders.eat !== 'none') {
@@ -38,6 +41,30 @@ export function carePhase(ctx: TurnContext): void {
       } else if (ateItem === 'rawFood' && !coolerActive && rng.chance(0.18)) {
         c.illness = Math.max(c.illness, 1) as 0 | 1 | 2;
         entries.push({ tone: 'bad', text: `${c.name} çiğ yiyecekten midesini bozdu.` });
+      }
+    }
+
+    // Su: önce temiz su, yoksa kirli su (hastalık riski)
+    if (c.thirst >= SURVIVAL.thirst.drinkThreshold) {
+      if (count(inv, 'cleanWater') > 0) {
+        removeItem(inv, 'cleanWater', 1);
+        c.thirst = clamp(c.thirst - SURVIVAL.thirst.cleanWaterRelief);
+      } else if (count(inv, 'dirtyWater') > 0) {
+        removeItem(inv, 'dirtyWater', 1);
+        c.thirst = clamp(c.thirst - SURVIVAL.thirst.dirtyWaterRelief);
+        const illness = Math.min(
+          0.9,
+          SURVIVAL.thirst.dirtyWaterIllnessChance * (tainted ? SCARCITY.taint.illnessMult : 1),
+        );
+        if (rng.chance(illness)) {
+          c.illness = Math.max(c.illness, 1) as 0 | 1 | 2;
+          entries.push({
+            tone: 'bad',
+            text: tainted
+              ? `${c.name} küllü, kirlenmiş sudan içmek zorunda kaldı ve hastalandı.`
+              : `${c.name} temiz su kalmadığı için kirli su içti ve hastalandı.`,
+          });
+        }
       }
     }
 

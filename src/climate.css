@@ -1,0 +1,50 @@
+/* Oda sıcaklığı paneli: döküm, soba ayarı, kar eritme. */
+.climate {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--cold);
+}
+.climate.band-warm { border-left-color: var(--good); }
+.climate.band-cold { border-left-color: var(--warn); }
+.climate.band-veryCold,
+.climate.band-freezing { border-left-color: var(--bad); }
+
+.climate-head { display: grid; gap: 2px; }
+.climate-temp { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.climate-temp strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.climate-label { color: var(--muted); font-size: 0.78rem; }
+.climate-hint { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.chip.climate-band.warm { color: var(--good); }
+.chip.climate-band.cool { color: var(--cold); }
+.chip.climate-band.cold { color: var(--warn); }
+.chip.climate-band.veryCold,
+.chip.climate-band.freezing { color: var(--bad); }
+
+.climate-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 14px;
+  font-size: 0.78rem;
+}
+.climate-parts li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.climate-parts .up { color: var(--text); }
+.climate-parts .down { color: var(--cold); }
+
+.climate-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.climate-melt { display: flex; gap: 6px; flex-wrap: wrap; }
+.climate .seg-btn { min-width: 64px; }
+
+.slot-panel .climate { margin: 4px 0 8px; padding: 10px 12px; }
+
+@media (max-width: 560px) {
+  .climate-parts { grid-template-columns: 1fr; }
+  .climate-melt button { flex: 1 1 100%; }
+}

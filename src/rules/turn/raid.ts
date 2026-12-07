@@ -1,0 +1,289 @@
+import { ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS } from '../content';
+import { allocateWeapons, count, homeDefense, isBroken, raidChance } from '../helpers';
+import { addItem, clamp, removeItem } from '../internal';
+import {
+  detectionChance,
+  fighterFromCharacter,
+  homeSnapshot,
+  npcRaiders,
+  resolveRaid,
+  rivalRaidBlocker,
+  rivalSnapshot,
+  rivalSquad,
+  type AttackSquad,
+  type RaidOutcome,
+} from '../raid';
+import type { Character, Inventory, ItemId, RivalShelter } from '../types';
+import type { TurnContext } from './context';
+import { spendAmmo } from './night';
+
+function itemsText(inv: Inventory): string {
+  return (Object.entries(inv) as [ItemId, number][])
+    .filter(([, q]) => q > 0)
+    .map(([id, q]) => `${q} ${ITEMS[id].name}`)
+    .join(', ');
+}
+
+function names(list: { name: string }[]): string {
+  if (list.length <= 1) return list[0]?.name ?? '';
+  return `${list
+    .slice(0, -1)
+    .map((c) => c.name)
+    .join(', ')} ve ${list[list.length - 1]!.name}`;
+}
+
+const cap = (t: string) => t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
+
+/** Hasar karaktere işlenir; ağır darbe yara bırakır. */
+function applyDamage(c: Character, dmg: number): void {
+  c.health = clamp(c.health - dmg);
+  if (dmg >= 14) c.wound = 2;
+  else if (dmg >= 7) c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
+}
+
+/** Baskının aşamalarını tek cümlelik parçalara döker (iki taraf için ortak). */
+function raidBeats(out: RaidOutcome, attackers: string, defenders: string): string[] {
+  const beats: string[] = [];
+  beats.push(out.detected ? `${defenders} yaklaşanları fark etti.` : `${attackers} fark edilmeden kapıya kadar geldi.`);
+  const door: string[] = [];
+  if (out.spent.attacker.breachCharge > 0) door.push(`${out.spent.attacker.breachCharge} patlayıcıyla kapı havaya uçuruldu`);
+  if (!out.breached) door.push(`kapı ve barikat dayandı (${out.breachPower.toFixed(1)} / ${out.entry.toFixed(1)})`);
+  else if (out.breachPower < out.entry) door.push('kapı zorla, gürültüyle açıldı');
+  if (door.length > 0) beats.push(cap(`${door.join('; ')}.`));
+  const traps: string[] = [];
+  if (out.trapped.bearTrap > 0) traps.push(`${out.trapped.bearTrap} kişi ayı kapanına bastı`);
+  if (out.trapped.wire > 0) traps.push('dikenli tel ilerlemeyi yavaşlattı');
+  if (out.trapped.shock > 0) traps.push(`şok tuzağı ${out.trapped.shock} kez çaktı`);
+  if (traps.length > 0) beats.push(cap(`${traps.join(', ')}.`));
+  if (out.spent.defender.molotov > 0) beats.push(`Savunanlar ${out.spent.defender.molotov} molotof fırlattı.`);
+  return beats;
+}
+
+/** 4b. Diğer sığınaklara baskın ve gözetleme. */
+export function raidOutPhase(ctx: TurnContext): void {
+  const { rng, day, entries, inv, durability, active, xpGain, alloc, prevState } = ctx;
+  const groups = new Map<string, Character[]>();
+  for (const c of active()) {
+    if (c.orders.night.kind !== 'raidPlayer' || isBroken(c)) continue;
+    const list = groups.get(c.orders.night.targetPlayerId) ?? [];
+    list.push(c);
+    groups.set(c.orders.night.targetPlayerId, list);
+  }
+
+  for (const [targetId, members] of groups) {
+    const rival = ctx.rivals.find((r) => r.id === targetId);
+    const who = names(members);
+    const scoutOnly = members.every((m) => m.orders.night.kind === 'raidPlayer' && m.orders.night.mode === 'scout');
+    const blocker = rivalRaidBlocker(rival, day);
+    if (!rival || (blocker && !scoutOnly)) {
+      for (const m of members) m.fatigue = clamp(m.fatigue + RAID.scoutFatigue);
+      entries.push({ tone: 'neutral', text: `${who} yola çıktı ama ${blocker}; eli boş döndü.`, tag: 'raid' });
+      continue;
+    }
+
+    const fighters = members.map((m) => {
+      const w = alloc.scavengers[m.id] ?? { weapon: 'none' as const, hasAmmo: false };
+      return fighterFromCharacter(m, w.weapon, w.hasAmmo, { ...prevState, inventory: inv });
+    });
+
+    if (scoutOnly) {
+      for (const m of members) m.fatigue = clamp(m.fatigue + RAID.scoutFatigue);
+      const squad: AttackSquad = { name: 'Gözcüler', fighters, molotov: 0, breachCharge: 0 };
+      // Gözcüler kapıya dayanmaz: fark edilme şansı yarı yarıya.
+      const seen = rng.chance(detectionChance(squad, rivalSnapshot(rival, day)) * 0.5);
+      if (seen) {
+        rival.grudge = Math.min(100, rival.grudge + 10);
+        rival.knowsYou = true;
+        entries.push({
+          tone: 'bad',
+          text: `${who}, ${rival.name} çevresinde fark edildi ve kaçtı. Artık seni tanıyorlar.`,
+          tag: 'raid',
+        });
+      } else {
+        rival.intelUntil = day + RAID.intelDays;
+        entries.push({
+          tone: 'good',
+          text: `${who}, ${rival.name} sığınağını gözetledi: kapıları, tuzakları ve nöbet düzeni not edildi (${RAID.intelDays} gün geçerli).`,
+          tag: 'raid',
+        });
+        xpGain(5);
+      }
+      continue;
+    }
+
+    // Yanlarına aldıkları tek kullanımlıklar depodan düşer; kullanılmayan geri gelir.
+    let wantMolotov = 0;
+    let wantCharge = 0;
+    for (const m of members) {
+      if (m.orders.night.kind !== 'raidPlayer') continue;
+      wantMolotov += m.orders.night.kit?.molotov ?? 0;
+      wantCharge += m.orders.night.kit?.breachCharge ?? 0;
+    }
+    const molotov = Math.min(wantMolotov, count(inv, 'molotov'));
+    const breachCharge = Math.min(wantCharge, count(inv, 'breachCharge'));
+    const squad: AttackSquad = { name: 'Ekibin', fighters, molotov, breachCharge };
+    const snap = rivalSnapshot(rival, day);
+    const out = resolveRaid(squad, snap, rng);
+    removeItem(inv, 'molotov', out.spent.attacker.molotov);
+    removeItem(inv, 'breachCharge', out.spent.attacker.breachCharge);
+
+    for (const m of members) {
+      m.fatigue = clamp(m.fatigue + RAID.fatigue);
+      const w = alloc.scavengers[m.id];
+      if (w && w.weapon !== 'none') {
+        if (out.breached) spendAmmo(ctx, w.weapon, w.hasAmmo);
+        durability[w.weapon] = Math.max(10, (durability[w.weapon] ?? 100) - rng.int(6, 12));
+      }
+      if (m.equipment.tool !== 'none') durability[m.equipment.tool] = Math.max(10, (durability[m.equipment.tool] ?? 100) - rng.int(6, 12));
+    }
+    for (const h of out.attackerHurt) {
+      const m = members.find((x) => x.id === h.id);
+      if (m) applyDamage(m, h.damage);
+    }
+
+    // Hedef sığınakta harcananlar
+    rival.defense.bearTrap = Math.max(0, rival.defense.bearTrap - out.spent.defender.bearTrap);
+    rival.defense.molotov = Math.max(0, rival.defense.molotov - out.spent.defender.molotov);
+    for (const [id, q] of Object.entries(out.spent.defender.ammo) as [ItemId, number][]) {
+      rival.stash[id] = Math.max(0, (rival.stash[id] ?? 0) - q);
+    }
+    rival.grudge = Math.min(100, rival.grudge + (out.identified ? RAID.grudge.identified : RAID.grudge.anonymous));
+    if (out.identified) rival.knowsYou = true;
+
+    const beats = raidBeats(out, who, rival.name);
+    const hurtText =
+      out.attackerHurt.length > 0 ? ` Yaralananlar: ${out.attackerHurt.map((h) => `${h.name} (-${h.damage})`).join(', ')}.` : '';
+    if (out.success) {
+      for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) {
+        rival.stash[id] = Math.max(0, (rival.stash[id] ?? 0) - q);
+        addItem(inv, id, q);
+      }
+      rival.shieldUntil = day + RAID.shieldDays;
+      rival.lastRaidedDay = day;
+      const moral = rival.tier === 1 ? RAID.moral.tier1 : rival.tier === 2 ? RAID.moral.tier2 : RAID.moral.tier3;
+      ctx.moralRecord += moral;
+      ctx.moralDeltaToday += moral;
+      for (const c of active()) {
+        if (c.traits.includes('empathetic')) c.morale = clamp(c.morale - 8);
+        else if (c.traits.includes('selfish') || c.traits.includes('cynic')) c.morale = clamp(c.morale + 3);
+      }
+      const loot = itemsText(out.loot);
+      entries.push({
+        tone: 'good',
+        text: `${who}, ${rival.name} baskınını kazandı (%${Math.round(out.winChance * 100)}). ${beats.join(' ')} Getirilen: ${loot || 'kayda değer bir şey yok'}.${out.hiddenSaved > 0 ? ' Bir kısmını bulamadılar; zulaları varmış.' : ''}${hurtText}`,
+        tag: 'raid',
+      });
+      entries.push({
+        tone: 'event',
+        text: out.identified
+          ? `${rival.leader} kimin geldiğini gördü. ${rival.name} bunu unutmayacak.`
+          : `${rival.name} saldıranların kim olduğunu bilmiyor; şimdilik.`,
+        tag: 'raid',
+      });
+      xpGain(10);
+    } else {
+      for (const m of members) m.morale = clamp(m.morale - 6);
+      entries.push({
+        tone: 'bad',
+        text: out.breached
+          ? `${who}, ${rival.name} baskınında püskürtüldü (%${Math.round(out.winChance * 100)} şansla girdiler). ${beats.join(' ')}${hurtText}`
+          : `${who}, ${rival.name} kapısını aşamadan geri çekildi. ${beats.join(' ')}${hurtText}`,
+        tag: 'raid',
+      });
+      if (out.identified) {
+        entries.push({ tone: 'event', text: `${rival.leader} saldıranları tanıdı; kin besliyorlar.`, tag: 'raid' });
+      }
+    }
+  }
+}
+
+/** 4d. Sığınağa gece baskını: şehir yağmacıları ya da kin besleyen bir sığınak. */
+export function homeRaidPhase(ctx: TurnContext): void {
+  const { rng, day, prevState, entries, inv, structures, characters, xpGain } = ctx;
+  const { powerStorage, alloc } = ctx;
+
+  const snapState = { ...prevState, characters, structures, powerStorage, inventory: inv };
+  const defense = homeDefense(snapState, alloc);
+  const nobodyHome = defense.guards.length + defense.sleepers.length === 0;
+  const baseChance = raidChance(prevState, nobodyHome);
+  // İz bırakan dönüşler bu gecenin baskın olasılığını artırır (koruma varsa etkisiz).
+  const trailBonus = baseChance > 0 ? ctx.trail * NIGHT_MISSIONS.trail.raidPerTrail : 0;
+  let rChance = trailBonus > 0 ? Math.min(NIGHT_MISSIONS.trail.maxRaid, baseChance + trailBonus) : baseChance;
+  const followed = trailBonus > 0;
+  // Kin besleyen sığınak misilleme fırsatı kollar.
+  const avenger = ctx.rivals
+    .filter((r) => r.knowsYou && r.grudge >= RAID.grudge.retaliate)
+    .sort((a, b) => b.grudge - a.grudge)[0];
+  if (avenger && baseChance > 0) rChance = Math.min(0.85, rChance + RAID.retaliationChance);
+
+  if (day > RAID_GRACE_DAYS && rng.chance(rChance)) {
+    const revenge = Boolean(avenger) && rng.chance(0.6);
+    const squad = revenge ? rivalSquad(avenger!, day) : npcRaiders(day, rng);
+    // Silah dağıtımı turun başındaki duruma göre; baskın anındaki depo ile yeniden kurulur.
+    const snap = homeSnapshot({ ...snapState, inventory: inv }, alloc ?? allocateWeapons(snapState));
+    const out = resolveRaid(squad, snap, rng);
+
+    removeItem(inv, 'bearTrap', out.spent.defender.bearTrap);
+    removeItem(inv, 'molotov', out.spent.defender.molotov);
+    for (const [id, q] of Object.entries(out.spent.defender.ammo) as [ItemId, number][]) removeItem(inv, id, q);
+    for (const h of out.defenderHurt) {
+      const c = characters.find((x) => x.id === h.id);
+      if (c) applyDamage(c, h.damage);
+    }
+
+    const attackers = revenge ? `${avenger!.name} (${avenger!.leader})` : followed ? 'İzleri sürüp gelen yağmacılar' : 'Yağmacılar';
+    const beats = raidBeats(out, attackers, 'Nöbetçiler');
+    const hurtText =
+      out.defenderHurt.length > 0 ? ` Yaralananlar: ${out.defenderHurt.map((h) => `${h.name} (-${h.damage})`).join(', ')}.` : '';
+
+    if (!out.success) {
+      entries.push({
+        tone: 'good',
+        text: out.breached
+          ? `${attackers} gece kapıya dayandı ama püskürtüldü (savunma ${out.defensePower.toFixed(1)}, saldırı ${out.attackPower.toFixed(1)}). ${beats.join(' ')}${hurtText}`
+          : `${attackers} gece kapını zorladı ama giremedi. ${beats.join(' ')}`,
+        tag: 'defense',
+      });
+      if (out.identified && !revenge && (structures.trapAlarm ?? 0) > 0) {
+        entries.push({ tone: 'event', text: 'Alarm saldırganların izini ve yüzlerini kaydetti.', tag: 'defense' });
+      }
+      xpGain(8);
+    } else {
+      for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) removeItem(inv, id, q);
+      for (const c of characters) {
+        if (c.status !== 'active' || c.id in alloc.scavengers) continue;
+        c.morale = clamp(c.morale - (c.traits.includes('coward') ? 14 : 8));
+      }
+      const stolen = itemsText(out.loot);
+      entries.push({
+        tone: 'bad',
+        text: stolen
+          ? `${attackers} savunmayı aştı! ${beats.join(' ')} Depodan çalınanlar: ${stolen}.${out.hiddenSaved > 0 ? ` Zuladaki ${out.hiddenSaved} parça bulunamadı.` : ''}${hurtText}`
+          : `${attackers} bodruma sızdı ama depoda kayda değer bir şey bulamadan kaçtı.${hurtText}`,
+        tag: 'defense',
+      });
+    }
+
+    if (revenge && avenger) {
+      avenger.grudge = Math.max(0, avenger.grudge - 35);
+      if (out.success) for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) addItem(avenger.stash, id, q);
+    }
+  }
+
+  rivalUpkeep(ctx.rivals, day, rng);
+}
+
+/** Bot sığınakların gecelik bakımı: kin söner, depo yavaşça dolar, tüketilen tuzaklar yenilenir. */
+function rivalUpkeep(rivals: RivalShelter[], day: number, rng: TurnContext['rng']): void {
+  for (const r of rivals) {
+    r.grudge = Math.max(0, r.grudge - RAID.grudge.decay);
+    if (rng.chance(RAID.restock * r.tier)) {
+      const keys = Object.keys(r.stash) as ItemId[];
+      if (keys.length > 0) addItem(r.stash, rng.pick(keys), 1);
+    }
+    if (day % 6 === 0) {
+      r.defense.bearTrap = Math.min(r.defense.bearTrap + 1, r.tier);
+      r.defense.molotov = Math.min(r.defense.molotov + 1, r.tier + 1);
+    }
+  }
+}

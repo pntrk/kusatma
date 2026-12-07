@@ -1,34 +1,99 @@
+import { MemoryLog } from './components/MemoryLog';
 import {
-  ARCHETYPES,
-  LEVEL_XP,
+  RECIPES_BY_ID,
+  STORY_CHAPTERS,
   activeCharacters,
-  count,
+  applyAction,
+  detectStoryChapter,
   isWinter,
-  levelForXp,
-  maxCharacters,
-  nextLevelXp,
-  simulateNightDefense,
-  strategicResourceRates,
+  type ChapterId,
+  type GameState,
+  type ItemId,
+  type NightTacticEvent,
 } from '@kusatma/rules';
-import { useEffect, useState } from 'react';
-import { ARCHETYPE_PORTRAITS, HUB_IMAGES, ITEM_IMAGES } from './art';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { computeAlerts, type Screen } from './alerts';
+import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, STRUCTURE_IMAGES } from './art';
+import { ShortcutHelp } from './components/ShortcutHelp';
+import { flyTo, useLatest, usePresence } from './fx';
+import { suggestPlan } from './plan';
 import { DilemmaModal } from './components/DilemmaModal';
-import { StatIcon } from './components/icons';
+import { InventoryMenu } from './components/InventoryMenu';
+import { GuideCard, GuideSpotlight, WelcomeModal, useGuide } from './components/Guide';
+import type { GuideStep, GuideView } from './guide';
 import { MapTab } from './components/MapTab';
+import { RaidTab } from './components/RaidPanels';
+import { NightSequence } from './components/NightSequence';
+import { Prologue, prologueSeen } from './components/Prologue';
+import { ChapterCinema, EndingCinema } from './components/StoryCinema';
 import { ReportList } from './components/ReportList';
 import { ShelterTab } from './components/ShelterTab';
-import { StorageTab } from './components/StorageTab';
-import { TradeTab } from './components/TradeTab';
-import { useGame } from './store';
+import { StorageTab, type WorkshopView } from './components/StorageTab';
+import { TopBar } from './components/TopBar';
+import { TradeTab, type MarketView } from './components/TradeTab';
+import { SubTabs } from './components/ui';
+import { OFFLINE, useGame, type Dispatch } from './store';
+import { MOTION_LABELS, nextMotion, setMotion, useMotion } from './scene/motion';
+import { installAudioUnlock, installUiSounds, play } from './sound';
+import { pickMood, setMusicMood } from './music';
+import { SoundButton } from './components/SoundMenu';
 
-type Tab = 'shelter' | 'map' | 'storage' | 'trade' | 'reports';
+const CHAPTERS_STORAGE_KEY = 'kusatma/chapters-v1';
+
+function loadSeenChapters(seed: number): ChapterId[] {
+  try {
+    const raw = localStorage.getItem(CHAPTERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { seed?: number; ids?: ChapterId[] };
+    return parsed.seed === seed && Array.isArray(parsed.ids) ? parsed.ids : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSeenChapters(seed: number, ids: ChapterId[]): void {
+  try {
+    localStorage.setItem(CHAPTERS_STORAGE_KEY, JSON.stringify({ seed, ids }));
+  } catch {
+    /* depolama kapalı */
+  }
+}
+
+type CityView = 'map' | 'raids' | MarketView;
+
+const SCREENS: { id: Screen; label: string }[] = [
+  { id: 'shelter', label: 'Sığınak' },
+  { id: 'city', label: 'Şehir' },
+  { id: 'workshop', label: 'Atölye' },
+];
+
+const CITY_VIEWS: { id: CityView; label: string }[] = [
+  { id: 'map', label: 'Harita' },
+  { id: 'raids', label: 'Baskın' },
+  { id: 'market', label: 'Pazar' },
+  { id: 'diplomacy', label: 'Fraksiyonlar' },
+  ...(OFFLINE ? [] : [{ id: 'online' as const, label: 'Telsiz' }]),
+];
+
+const WORKSHOP_VIEWS: { id: WorkshopView; label: string }[] = [
+  { id: 'craft', label: 'Üretim' },
+  { id: 'build', label: 'Yapılar' },
+  { id: 'design', label: 'Tasarım' },
+  { id: 'stash', label: 'Depo' },
+  { id: 'gear', label: 'Ekipman' },
+];
 
 export function App() {
   const {
     state,
+    previous,
     error,
     notice,
     dispatch,
+    dispatchMany,
+    undo,
+    canUndo,
+    notify,
     endTurn,
     restart,
     clearError,
@@ -43,249 +108,320 @@ export function App() {
     acceptCityTradeOffer,
     executePlayerRaid,
   } = useGame();
-  const [tab, setTab] = useState<Tab>('shelter');
+  const [screen, setScreen] = useState<Screen>('shelter');
+  const [cityView, setCityView] = useState<CityView>('map');
+  const [workshopView, setWorkshopView] = useState<WorkshopView>('craft');
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventoryFocus, setInventoryFocus] = useState<{ item: ItemId; nonce: number } | null>(null);
+  const inspectItem = useCallback((item: ItemId) => {
+    setInventoryFocus({ item, nonce: Date.now() });
+    setInventoryOpen(true);
+  }, []);
+  const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
+  const [seenChapters, setSeenChapters] = useState<ChapterId[]>(() => loadSeenChapters(state.seed));
+  const [activeChapter, setActiveChapter] = useState<ChapterId | null>(null);
+  const prevBridgeRef = useRef(state.bridgeRepaired);
+  const guide = useGuide(state);
+  const [guidePulse, setGuidePulse] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    setSeenChapters(loadSeenChapters(state.seed));
+    setActiveChapter(null);
+    prevBridgeRef.current = state.bridgeRepaired;
+  }, [state.seed]);
+
+  // Gündüz köprü onarılırsa dönüm noktası sinematiğini tetikle
+  useEffect(() => {
+    if (!prevBridgeRef.current && state.bridgeRepaired && !seenChapters.includes('bridgeRestored')) {
+      const next = [...seenChapters, 'bridgeRestored'] as ChapterId[];
+      setSeenChapters(next);
+      saveSeenChapters(state.seed, next);
+      setActiveChapter('bridgeRestored');
+    }
+    prevBridgeRef.current = state.bridgeRepaired;
+  }, [state.bridgeRepaired, state.seed, seenChapters]);
+  useEffect(() => {
+    if (error) play('error');
+  }, [error]);
+  useEffect(() => {
+    const off = installUiSounds();
+    const unlock = installAudioUnlock();
+    return () => {
+      off();
+      unlock();
+    };
+  }, []);
+  // Önsöz: tarayıcıda ilk kez yeni bir oyuna başlanırken kendiliğinden, sonra alt bilgiden isteğe bağlı.
+  const [prologueOpen, setPrologueOpen] = useState(() => !prologueSeen() && state.day === 1 && !state.gameOver);
+  const motion = useMotion();
+  const lastClicked = useRef<HTMLElement | null>(null);
+
+  // Görsel geri bildirim için son tıklanan düğmeyi hatırla
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      lastClicked.current = (e.target as HTMLElement | null)?.closest('button') ?? null;
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+
+  /** Eylemi uygular; başarılıysa ilgili görseli hedefine uçurur. */
+  const fxDispatch: Dispatch = (action) => {
+    const ok = applyAction(state, action).ok;
+    dispatch(action);
+    if (!ok) return;
+    const from = lastClicked.current;
+    if (action.type === 'enqueueCraft') {
+      const r = RECIPES_BY_ID[action.recipeId];
+      if (!r) return;
+      const img = r.output.kind === 'structure' ? STRUCTURE_IMAGES[r.output.structure] : ITEM_IMAGES[r.output.item];
+      if (img) flyTo(from, img, '[data-screen="workshop"]');
+    } else if (action.type === 'buy') {
+      const img = ITEM_IMAGES[action.item];
+      if (img) flyTo(from, img, '[data-screen="workshop"]');
+    } else if (action.type === 'setNightTask' && action.task.kind === 'scavenge') {
+      const c = state.characters.find((x) => x.id === action.charId);
+      const prevNight = c?.orders.night;
+      if (!c || (prevNight?.kind === 'scavenge' && prevNight.locationId === action.task.locationId)) return;
+      const pin = `[data-loc-pin="${action.task.locationId}"]`;
+      flyTo(from, ARCHETYPE_PORTRAITS[c.archetype], document.querySelector(pin) ? pin : '[data-screen="city"]');
+    }
+  };
+
+  const onAutoPlan = () => {
+    const actions = suggestPlan(state);
+    if (actions.length === 0) {
+      notify('Ekip zaten önerilen planda.');
+      return;
+    }
+    dispatchMany(actions);
+    notify('Önerilen plan uygulandı. Beğenmezsen "Geri al".');
+  };
+
+  const night = usePresence(!!nightRun, 380);
+  const shownNight = useLatest(nightRun);
+  const dilemmaOpen = !nightRun && !activeChapter && !!state.pendingDilemma;
+  const dilemma = usePresence(dilemmaOpen, 260);
+  const shownDilemma = useLatest(state.pendingDilemma);
+  const journal = usePresence(journalOpen, 240);
+  const welcome = usePresence(!guide.welcomed && !state.gameOver && !prologueOpen && !activeChapter, 300);
 
   const active = activeCharacters(state);
-  const level = levelForXp(state.xp);
-  const next = nextLevelXp(state.xp);
-  const prev = LEVEL_XP[level - 1] ?? 0;
-  const xpProgress = next ? ((state.xp - prev) / (next - prev)) * 100 : 100;
   const winter = isWinter(state);
-
-  const clampedDay = Math.min(state.day, state.seasonLength);
-  const seasonPct = Math.min(100, ((clampedDay - 1) / Math.max(1, state.seasonLength - 1)) * 100);
-  const winterStartPct = ((state.winterStart - 1) / (state.seasonLength - 1)) * 100;
-  const winterWidthPct = ((state.winterEnd - state.winterStart) / (state.seasonLength - 1)) * 100;
-
-  const rates = strategicResourceRates(state);
-  const defenseSim = simulateNightDefense(state);
-
-  const totalFood = rates.totalFood;
-  const totalMeds =
-    count(state.inventory, 'bandage') +
-    count(state.inventory, 'meds') +
-    count(state.inventory, 'antibiotics') +
-    count(state.inventory, 'insulin') +
-    count(state.inventory, 'painkillers') +
-    count(state.inventory, 'sterileKit');
-  const cleanWater = rates.cleanWater;
-  const wood = rates.wood;
-  const scoutsCount = active.filter((c) => c.orders.night.kind === 'scavenge').length;
+  const alerts = useMemo(() => computeAlerts(state), [state]);
+  const scouts = active.filter((c) => c.orders.night.kind === 'scavenge').length;
 
   useEffect(() => {
     document.body.classList.toggle('winter-theme', winter);
   }, [winter]);
 
-  const onEndTurn = () => {
-    endTurn();
-    setTab('shelter');
+  const go = (s: Screen) => {
+    setScreen(s);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const onRestart = () => {
-    restart();
-    setTab('shelter');
+  const currentView: GuideView | null =
+    screen === 'city' ? (cityView as GuideView) : screen === 'workshop' ? (workshopView as GuideView) : null;
+  // Tema müziği: açılış, önsöz, bölüm sinematiği, gece ve oyun sonunda çalar; gün içinde susar
+  const mood = pickMood({
+    prologue: prologueOpen || !!activeChapter,
+    welcome: welcome.mounted,
+    night: !!nightRun,
+    gameOver: !!state.gameOver,
+  });
+  useEffect(() => setMusicMood(mood), [mood]);
+  const modalOpen = !!nightRun || !!activeChapter || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed || prologueOpen;
+  const guideActive = !guide.hidden && guide.welcomed && !state.gameOver && !activeChapter;
+
+  const showGuideStep = (step: GuideStep) => {
+    setScreen(step.screen);
+    if (step.view === 'map' || step.view === 'market' || step.view === 'diplomacy') setCityView(step.view);
+    if (step.view === 'craft' || step.view === 'build') setWorkshopView(step.view);
+    setGuidePulse((n) => n + 1);
   };
+
+  const onEndTurn = () => {
+    setNightRun(endTurn());
+    go('shelter');
+  };
+
+  const onResolveNightTactic = (event: NightTacticEvent, choiceId: string) => {
+    dispatch({ type: 'resolveNightTactic', event, choiceId });
+    setNightRun((cur) => {
+      if (!cur) return cur;
+      const res = applyAction(cur.after, { type: 'resolveNightTactic', event, choiceId });
+      return res.ok ? { ...cur, after: res.state } : cur;
+    });
+  };
+
+  const onCloseNight = () => {
+    const run = nightRun;
+    setNightRun(null);
+    if (run) {
+      const ch = detectStoryChapter(run.before, state, seenChapters);
+      if (ch) {
+        const next = [...seenChapters, ch];
+        setSeenChapters(next);
+        saveSeenChapters(state.seed, next);
+        setActiveChapter(ch);
+      }
+    }
+  };
+
+  const onRestart = () => {
+    setActiveChapter(null);
+    restart();
+    go('shelter');
+  };
+
+  const openPrologue = () => setPrologueOpen(true);
+
+  // Klavye kısayolları
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyRef.current = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (canUndo && !modalOpen) {
+        e.preventDefault();
+        undo();
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (inventoryOpen) {
+      // Envanter kendi Esc'ini yönetir; açıkken yalnızca E/I kapatır.
+      if (e.key.toLowerCase() === 'e' || e.key.toLowerCase() === 'i') setInventoryOpen(false);
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (helpOpen) setHelpOpen(false);
+      else if (journalOpen) setJournalOpen(false);
+      return;
+    }
+    if (prologueOpen) return;
+    if (e.key === '?') {
+      setHelpOpen((v) => !v);
+      return;
+    }
+    if (modalOpen || helpOpen) return;
+    const k = e.key.toLowerCase();
+    if (k === '1') go('shelter');
+    else if (k === '2') go('city');
+    else if (k === '3') go('workshop');
+    else if (k === 'g') setJournalOpen((v) => !v);
+    else if ((k === 'e' || k === 'i') && !journalOpen) setInventoryOpen(true);
+    else if (k === 'p') onAutoPlan();
+    else if (k === 'u') canUndo && undo();
+    else if (k === 'n' && !journalOpen) onEndTurn();
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
 
   return (
     <div className={`app ${winter ? 'is-winter' : ''}`}>
-      <header className="topbar">
-        <div className="topbar-main">
-          <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              <StatIcon kind="morale" size={20} />
-            </div>
-            <div>
-              <h1>KUŞATMA</h1>
-              <span className="brand-sub">EL ÇİZİMİ TAKTİK &amp; ÇOK OYUNCULU HAYATTA KALMA STRATEJİSİ</span>
-            </div>
-          </div>
+      {winter && (
+        <>
+          <div className="snow far" aria-hidden="true" />
+          <div className="snow" aria-hidden="true" />
+        </>
+      )}
+      <TopBar
+        state={state}
+        previous={previous}
+        alerts={alerts}
+        onEndTurn={onEndTurn}
+        onGo={go}
+        canUndo={canUndo}
+        onUndo={undo}
+      />
 
-          <div className="hud-strip">
-            <button
-              type="button"
-              className="hud-pill hud-btn"
-              onClick={() => setTab('storage')}
-              title={`Gıda detayı — Pişmiş yemek: ${count(state.inventory, 'meal')}, Konserve: ${count(state.inventory, 'canned')}, Sebze: ${count(state.inventory, 'vegetables')}, Çiğ yiyecek: ${count(state.inventory, 'rawFood')}`}
-            >
-              <img className="hud-thumb" src={ITEM_IMAGES.canned} alt="" />
-              <span>Gıda</span>
-              <strong className={totalFood === 0 ? 'bad-text' : totalFood <= active.length ? 'warn-text' : ''}>
-                {totalFood}
-              </strong>
-            </button>
-            <button
-              type="button"
-              className="hud-pill hud-btn"
-              onClick={() => setTab('storage')}
-              title={`Su detayı — Temiz su: ${cleanWater}, Kirli su: ${count(state.inventory, 'dirtyWater')}`}
-            >
-              <img className="hud-thumb" src={ITEM_IMAGES.cleanWater} alt="" />
-              <span>Su</span>
-              <strong>{cleanWater}</strong>
-            </button>
-            <button
-              type="button"
-              className="hud-pill hud-btn"
-              onClick={() => setTab('storage')}
-              title={`Tıbbi detay — Bandaj: ${count(state.inventory, 'bandage')}, Steril Kit: ${count(state.inventory, 'sterileKit')}, İlaç: ${count(state.inventory, 'meds')}, Antibiyotik: ${count(state.inventory, 'antibiotics')}, İnsülin: ${count(state.inventory, 'insulin')}`}
-            >
-              <img className="hud-thumb" src={ITEM_IMAGES.meds} alt="" />
-              <span>Tıbbi</span>
-              <strong className={totalMeds === 0 ? 'muted' : ''}>{totalMeds}</strong>
-            </button>
-            <button
-              type="button"
-              className="hud-pill hud-btn"
-              onClick={() => setTab('storage')}
-              title={`Yakacak ve yapı — Odun: ${wood}, Hurda: ${count(state.inventory, 'scrap')}, Parça: ${count(state.inventory, 'parts')}`}
-            >
-              <img className="hud-thumb" src={ITEM_IMAGES.wood} alt="" />
-              <span>Odun</span>
-              <strong className={winter && wood < 2 ? 'bad-text' : ''}>{wood}</strong>
-            </button>
-            <button
-              type="button"
-              className="hud-pill hud-btn"
-              onClick={() => setTab('storage')}
-              title={`Sığınak Elektrik Şebekesi — Akü: ${state.powerStorage}/${state.maxPowerStorage} kWh`}
-            >
-              <StatIcon kind="power" size={14} />
-              <span>Enerji</span>
-              <strong className={state.powerStorage === 0 ? 'warn-text' : 'good-text'}>
-                {state.powerStorage}kWh
-              </strong>
-            </button>
-            <div className="hud-pill" title={`${state.xp} XP${next ? ` (Sonraki seviye: ${next} XP)` : ''}`}>
-              <span>Sv. {level}</span>
-              <span className="xpbar">
-                <span style={{ width: `${xpProgress}%` }} />
-              </span>
-            </div>
-            <div className="hud-pill" title="Sığınaktaki aktif kişi / kapasite">
-              <strong>
-                {active.length}/{maxCharacters(state.xp)}
-              </strong>
-              <span>kişi</span>
-            </div>
-          </div>
-
-          <button className="primary end-turn" disabled={!!state.gameOver} onClick={onEndTurn}>
-            <StatIcon kind="night" size={16} />
-            <span>Günü Bitir ({clampedDay}. Gece) →</span>
+      <nav className="nav" aria-label="Oyun bölümleri">
+        {SCREENS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            data-screen={s.id}
+            className={screen === s.id ? 'on' : ''}
+            onClick={() => go(s.id)}
+            title={`Kısayol: ${SCREENS.indexOf(s) + 1}`}
+          >
+            {s.label}
+            {s.id === 'shelter' && state.pendingNewcomer && <em className="nav-badge alert">kapıda biri var</em>}
+            {s.id === 'city' && scouts > 0 && <em className="nav-badge">{scouts} keşif</em>}
+            {s.id === 'workshop' && state.craftQueue.length > 0 && <em className="nav-badge">{state.craftQueue.length} iş</em>}
           </button>
-        </div>
-
-        <div className="season-bar" title={`Kış: ${state.winterStart}–${state.winterEnd}. günler · Ateşkes: ${state.seasonLength}. gün`}>
-          <span className="season-day mono">
-            <strong>{clampedDay}.</strong> GÜN / {state.seasonLength}
-          </span>
-          <div className="season-track">
-            <div
-              className="season-winter-zone"
-              style={{ left: `${winterStartPct}%`, width: `${winterWidthPct}%` }}
-              title="Kış dönemi"
+        ))}
+        {guide.hidden && guide.progress.current && (
+          <button type="button" className="nav-guide nav-tool" onClick={guide.show}>
+            Rehber
+          </button>
+        )}
+        <button
+          type="button"
+          className="nav-inventory nav-tool"
+          onClick={() => setInventoryOpen(true)}
+          title="Envanter (Kısayol: E)"
+        >
+          <svg className="nav-inventory-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M8 7V5.5a4 4 0 0 1 8 0V7M5 7h14l-1 13H6L5 7Zm4 4.5h6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             />
-            <div className="season-progress" style={{ width: `${seasonPct}%` }} />
-            <div className="season-cursor" style={{ left: `${seasonPct}%` }} />
-          </div>
-          <span className="season-goal mono muted">
-            {winter ? '❄ KIŞ' : `ATEŞKES: ${state.seasonLength}. GÜN`}
-          </span>
-        </div>
-
-        {/* Strategic Command Bar: Burn Rates, Weather Forecast & Night Defense vs Threat */}
-        <div className="strategic-command-bar" aria-label="Stratejik komuta göstergeleri">
-          <div className="cmd-metric">
-            <span className="cmd-label">GIDA TÜKETİM HIZI</span>
-            <span className="cmd-val mono">
-              -{rates.foodDailyUse}/gün ·{' '}
-              <strong className={rates.foodDaysRemaining <= 1 ? 'bad-text' : rates.foodDaysRemaining <= 3 ? 'warn-text' : 'good-text'}>
-                {rates.foodDaysRemaining >= 50 ? 'Bol' : `${rates.foodDaysRemaining} gün yeter`}
-              </strong>
-            </span>
-          </div>
-          <span className="cmd-sep" aria-hidden="true">·</span>
-          <div className="cmd-metric">
-            <span className="cmd-label">SU &amp; DAMITMA</span>
-            <span className="cmd-val mono">
-              Stok {rates.cleanWater} ·{' '}
-              <strong className={rates.waterDailyNet >= 0 ? 'good-text' : 'warn-text'}>
-                {rates.waterDailyNet >= 0 ? `+${rates.waterDailyNet}` : rates.waterDailyNet}/gün
-              </strong>
-            </span>
-          </div>
-          <span className="cmd-sep" aria-hidden="true">·</span>
-          <div className="cmd-metric">
-            <span className="cmd-label">ENERJİ DENGESİ</span>
-            <span className="cmd-val mono">
-              <strong className={rates.powerDailyNet >= 0 ? 'good-text' : 'bad-text'}>
-                {rates.powerDailyNet >= 0 ? `+${rates.powerDailyNet}` : rates.powerDailyNet} kWh/gün
-              </strong>
-            </span>
-          </div>
-          <span className="cmd-sep" aria-hidden="true">·</span>
-          <div className="cmd-metric">
-            <span className="cmd-label">HAVA &amp; MEVSİM</span>
-            <span className="cmd-val mono">
-              <strong>{rates.tempCelsius}°C</strong> · {rates.weatherSummary}
-              {!winter && rates.daysUntilWinter > 0 ? ` (Kışa ${rates.daysUntilWinter}g)` : ''}
-            </span>
-          </div>
-          <span className="cmd-sep" aria-hidden="true">·</span>
-          <div className="cmd-metric">
-            <span className="cmd-label">GECE SAVUNMA SİMÜLASYONU</span>
-            <span className="cmd-val mono">
-              Güç <strong>{defenseSim.defenseScore}</strong> vs Tehdit {defenseSim.threatMin}–{defenseSim.threatMax} · Püskürtme{' '}
-              <strong
-                className={
-                  defenseSim.repelSuccessPct >= 75
-                    ? 'good-text'
-                    : defenseSim.repelSuccessPct >= 50
-                      ? 'warn-text'
-                      : 'bad-text'
-                }
-              >
-                %{defenseSim.repelSuccessPct}
-              </strong>
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <nav className="tabs" aria-label="Oyun bölümleri">
-        <button className={tab === 'shelter' ? 'active' : ''} onClick={() => setTab('shelter')}>
-          <span>Sığınak Kesiti</span>
-          {state.pendingNewcomer ? (
-            <em className="tab-badge alert">Kapıda biri var!</em>
-          ) : (
-            <em className="tab-badge">{active.length}</em>
-          )}
+          </svg>
+          Envanter
         </button>
-
-        <button className={tab === 'map' ? 'active' : ''} onClick={() => setTab('map')}>
-          <span>Şehir Haritası</span>
-          {scoutsCount > 0 && <em className="tab-badge accent">{scoutsCount} keşif</em>}
+        <button type="button" className="nav-journal nav-tool" onClick={() => setJournalOpen(true)} title="Günlük (Kısayol: G)">
+          <svg className="nav-tool-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Zm0 12.5a3 3 0 0 1 3-3h9.5M9 8.5h5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          Günlük
         </button>
-
-        <button className={tab === 'storage' ? 'active' : ''} onClick={() => setTab('storage')}>
-          <span>Mühendislik, Depo &amp; Atölye</span>
-          {state.craftQueue.length > 0 && <em className="tab-badge">{state.craftQueue.length} iş</em>}
+        <button
+          type="button"
+          className="nav-motion nav-tool"
+          data-level={motion}
+          onClick={() => setMotion(nextMotion(motion))}
+          title="Canlı sahneler: yağmur, duman, ışık ve bombardıman hareketi. Tıkla: Tam → Azaltılmış → Kapalı"
+          aria-label={`Sahne hareketi: ${MOTION_LABELS[motion]}`}
+        >
+          <span className="motion-dot" aria-hidden="true" />
+          <span className="motion-text">Hareket: {MOTION_LABELS[motion]}</span>
         </button>
-
-        <button className={tab === 'trade' ? 'active' : ''} onClick={() => setTab('trade')}>
-          <span>Takas, Diplomasi ve Online Şehir</span>
-          <em className="tab-badge warn">{state.tradeCredit} kr</em>
-        </button>
-
-        <button className={tab === 'reports' ? 'active' : ''} onClick={() => setTab('reports')}>
-          <span>Günlük</span>
-          <em className="tab-badge">{state.reports.length}</em>
+        <SoundButton />
+        <button type="button" className="nav-help nav-tool" onClick={() => setHelpOpen(true)} aria-label="Kısayollar" title="Kısayollar (?)">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+            <path
+              d="M3.5 7.5A1.5 1.5 0 0 1 5 6h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5v-9ZM7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
       </nav>
 
       {error && (
         <div className="toast" role="alert" onClick={clearError}>
+          <span className="toast-icon" aria-hidden="true">!</span>
           <span>{error}</span>
           <span className="small muted">✕</span>
         </div>
@@ -293,120 +429,152 @@ export function App() {
 
       {notice && !error && (
         <div className="toast notice-toast" role="status" onClick={clearNotice}>
+          <span className="toast-icon" aria-hidden="true">✓</span>
           <span>{notice}</span>
           <span className="small muted">✕</span>
         </div>
       )}
 
-      <main className="main-content">
-        {tab === 'shelter' && (
+      <main className="main-content screen-enter" key={`${screen}-${currentView ?? ''}`}>
+        {screen === 'shelter' && (
           <ShelterTab
             state={state}
-            dispatch={dispatch}
-            onOpenWorkshop={() => setTab('storage')}
-            onOpenMap={() => setTab('map')}
+            dispatch={fxDispatch}
+            onOpenWorkshop={() => go('workshop')}
+            onOpenMap={() => go('city')}
+            onOpenRaids={() => {
+              setCityView('raids');
+              go('city');
+            }}
+            onAutoPlan={onAutoPlan}
+            previous={previous}
           />
         )}
-        {tab === 'map' && (
-          <MapTab
-            state={state}
-            cityState={cityState}
-            dispatch={dispatch}
-            onJumpToMultiplayer={() => setTab('trade')}
-          />
+
+        {screen === 'city' && (
+          <>
+            <SubTabs value={cityView} options={CITY_VIEWS} onChange={setCityView} />
+            {cityView === 'raids' ? (
+              <RaidTab state={state} dispatchMany={dispatchMany} />
+            ) : cityView === 'map' ? (
+              <MapTab
+                state={state}
+                previous={previous}
+                cityState={cityState}
+                dispatch={fxDispatch}
+                onJumpToMultiplayer={() => setCityView(OFFLINE ? 'market' : 'online')}
+                onOpenShelter={() => go('shelter')}
+                onOpenMarket={() => setCityView('market')}
+              />
+            ) : (
+              <TradeTab
+                view={cityView}
+                state={state}
+                dispatch={fxDispatch}
+                playerId={playerId}
+                playerName={playerName}
+                setPlayerName={setPlayerName}
+                cityState={cityState}
+                wsConnected={wsConnected}
+                sendRadioMessage={sendRadioMessage}
+                createCityTradeOffer={createCityTradeOffer}
+                acceptCityTradeOffer={acceptCityTradeOffer}
+                executePlayerRaid={executePlayerRaid}
+              />
+            )}
+          </>
         )}
-        {tab === 'storage' && <StorageTab state={state} dispatch={dispatch} onJumpToMap={() => setTab('map')} />}
-        {tab === 'trade' && (
-          <TradeTab
-            state={state}
-            dispatch={dispatch}
-            playerId={playerId}
-            playerName={playerName}
-            setPlayerName={setPlayerName}
-            cityState={cityState}
-            wsConnected={wsConnected}
-            sendRadioMessage={sendRadioMessage}
-            createCityTradeOffer={createCityTradeOffer}
-            acceptCityTradeOffer={acceptCityTradeOffer}
-            executePlayerRaid={executePlayerRaid}
-          />
+
+        {screen === 'workshop' && (
+          <>
+            <SubTabs value={workshopView} options={WORKSHOP_VIEWS} onChange={setWorkshopView} />
+            <StorageTab state={state} dispatch={fxDispatch} view={workshopView} onJumpToMap={() => go('city')} onInspectItem={inspectItem} />
+          </>
         )}
-        {tab === 'reports' && <ReportList reports={state.reports} />}
       </main>
 
-      {/* Interactive Moral Dilemma Modal */}
-      {state.pendingDilemma && (
-        <DilemmaModal state={state} dispatch={dispatch} />
-      )}
-
-      {state.gameOver && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal">
-            <img
-              className="gameover-banner"
-              src={state.gameOver.reason === 'ceasefire' ? HUB_IMAGES.shelter : HUB_IMAGES.shelterWinter}
-              alt=""
-            />
-            <div className="gameover-eyebrow mono">
-              {state.gameOver.reason === 'ceasefire' ? `${state.seasonLength}. GÜN` : `${state.day}. GÜN`}
-            </div>
-            <h2>{state.gameOver.reason === 'ceasefire' ? 'Ateşkes İlan Edildi' : 'Sığınak Sessizliğe Büründü'}</h2>
-            <p>
-              {state.gameOver.reason === 'ceasefire'
-                ? `${state.seasonLength} günlük kuşatmanın ardından uluslararası gözlemciler şehre girdi. Sığınakta ${active.length} kişi hayatta kaldı.`
-                : 'Sığınakta kimse hayatta kalamadı. Kuşatma bir bodrumu daha yuttu.'}
-            </p>
-            <div className="score-grid">
-              <div>
-                <span className="muted small">Hayatta kalan</span>
-                <strong>{active.length}</strong>
-              </div>
-              <div>
-                <span className="muted small">Yardım edilen</span>
-                <strong>{state.helped}</strong>
-              </div>
-              <div>
-                <span className="muted small">Vicdan kaydı</span>
-                <strong className={state.moralRecord >= 0 ? 'good-text' : 'bad-text'}>
-                  {state.moralRecord >= 0 ? `+${state.moralRecord}` : state.moralRecord}
-                </strong>
-              </div>
-              <div>
-                <span className="muted small">Sezon puanı</span>
-                <strong>{state.gameOver.score}</strong>
-              </div>
-            </div>
-
-            {state.characters.length > 0 && (
-              <div className="gameover-roster">
-                {state.characters.map((c) => (
-                  <div key={c.id} className={`gameover-person ${c.status}`}>
-                    <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                    <div>
-                      <strong>{c.name}</strong>
-                      <span className="small muted">
-                        {ARCHETYPES[c.archetype].name} ·{' '}
-                        {c.status === 'active'
-                          ? 'Hayatta kaldı'
-                          : c.status === 'dead'
-                            ? `${c.endedDay}. gün öldü`
-                            : `${c.endedDay}. gün terk etti`}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <button className="primary" onClick={onRestart}>
-              Yeni Sezon Başlat
+      {journal.mounted && (
+        <div className={`drawer-backdrop ${journal.closing ? 'is-closing' : ''}`} onClick={() => setJournalOpen(false)}>
+          <aside className="drawer" role="dialog" aria-modal="true" aria-label="Günlük" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="drawer-close" onClick={() => setJournalOpen(false)} aria-label="Kapat">
+              ✕
             </button>
-          </div>
+            <h2 className="drawer-title">Günlük</h2>
+            {seenChapters.length > 0 && (
+              <>
+                <h3 className="journal-sub">Hikâye bölümleri</h3>
+                <div className="journal-chapters">
+                  {seenChapters.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="small"
+                      onClick={() => {
+                        setJournalOpen(false);
+                        setActiveChapter(id);
+                      }}
+                    >
+                      ▶ {STORY_CHAPTERS[id].title}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <h3 className="journal-sub">Kararlar ve izleri</h3>
+            <MemoryLog memories={state.memories ?? []} />
+            <h3 className="journal-sub">Gece raporları</h3>
+            <ReportList reports={state.reports} />
+          </aside>
         </div>
       )}
 
+      <InventoryMenu
+        open={inventoryOpen && !modalOpen}
+        state={state}
+        dispatch={fxDispatch}
+        onClose={() => setInventoryOpen(false)}
+        focusItem={inventoryFocus}
+      />
+
+      {guideActive && !nightRun && (
+        <GuideCard progress={guide.progress} onShow={showGuideStep} onHide={guide.hide} />
+      )}
+      {guideActive && !modalOpen && !journalOpen && (
+        <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
+      )}
+      {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
+      {activeChapter && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
+      {welcome.mounted && <WelcomeModal onStart={guide.welcome} closing={welcome.closing} />}
+
+      {night.mounted && shownNight && (
+        <NightSequence
+          before={shownNight.before}
+          after={shownNight.after}
+          closing={night.closing}
+          onResolveTactic={onResolveNightTactic}
+          onClose={onCloseNight}
+        />
+      )}
+
+      {dilemma.mounted && shownDilemma && (
+        <DilemmaModal
+          state={{ ...state, pendingDilemma: shownDilemma }}
+          dispatch={dispatch}
+          closing={dilemma.closing}
+        />
+      )}
+
+      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+
+      {!nightRun && !activeChapter && state.gameOver && (
+        <EndingCinema state={state} onRestart={onRestart} />
+      )}
+
       <footer className="footer muted small">
-        <span>KUŞATMA · 2D El Çizimi Taktik &amp; Çok Oyunculu Hayatta Kalma Stratejisi</span>
+        <span>Kuşatma</span>
+        <button className="link" onClick={openPrologue}>
+          Önsözü izle
+        </button>
         <button className="link" onClick={onRestart}>
           Yeni sezon başlat
         </button>

@@ -1,16 +1,27 @@
 import { allocateWeapons } from '../helpers';
+import { cloneDistricts, initialDistricts } from '../territory';
 import { Rng } from '../rng';
+import { cloneRival, initialRivals } from '../rivals';
 import type {
+  BlueprintId,
   Character,
   CharacterRelationship,
   CityEvent,
   CraftJob,
+  DistrictId,
+  DistrictState,
+  FactionId,
+  FactionStanding,
   EquipmentDurability,
+  FactionOffensive,
+  FactionRequest,
   GameState,
   Inventory,
   LocationState,
+  Memory,
   PendingDilemma,
   ReportEntry,
+  RivalShelter,
   StructureId,
   TraderState,
   WeaponAllocation,
@@ -30,6 +41,8 @@ export interface TurnContext {
   readonly structures: Partial<Record<StructureId, number>>;
   readonly characters: Character[];
   readonly locations: LocationState[];
+  readonly districts: Record<DistrictId, DistrictState>;
+  readonly factions: Record<FactionId, FactionStanding>;
   /** Şu an aktif (ölmemiş, ayrılmamış) karakterler. */
   readonly active: () => Character[];
   /** XP ekler; grupta öğrenci varsa %25 bonus uygular. */
@@ -54,6 +67,19 @@ export interface TurnContext {
   activeEvents: CityEvent[];
   hasSniperEvent: boolean;
   hasEpidemicEvent: boolean;
+  /** Bu gece sığınağa taşınan iz sayısı (baskın olasılığını artırır). */
+  trail: number;
+  /** Bulunan şemalar (gece keşfinde eklenir). */
+  blueprints: BlueprintId[];
+  /** Şehirdeki diğer sığınaklar (baskın hedefleri ve misilleme kaynakları). */
+  rivals: RivalShelter[];
+
+  /** Kararların izleri (geri dönen sonuçlar burada işaretlenir). */
+  memories: Memory[];
+
+  /** Fraksiyon saldırıları ve istekleri (bölge aşamasında güncellenir). */
+  offensives: FactionOffensive[];
+  factionRequests: FactionRequest[];
 
   // İhtiyaçlar ve dünya aşamaları
   relationships: CharacterRelationship[];
@@ -86,6 +112,10 @@ export function createTurnContext(prevState: GameState): TurnContext {
     structures: { ...prevState.structures },
     characters,
     locations: prevState.locations.map((l) => ({ ...l, stock: { ...l.stock } })),
+    districts: cloneDistricts(prevState.districts ?? initialDistricts()),
+    factions: Object.fromEntries(
+      Object.entries(prevState.factions).map(([k, v]) => [k, { ...v }]),
+    ) as Record<FactionId, FactionStanding>,
     active: () => characters.filter((c) => c.status === 'active'),
     xpGain: (base: number) => {
       const hasStudent = ctx.active().some((c) => c.archetype === 'student');
@@ -106,9 +136,15 @@ export function createTurnContext(prevState: GameState): TurnContext {
 
     alloc: allocateWeapons(prevState),
     triggeredDilemma: prevState.pendingDilemma,
+    memories: (prevState.memories ?? []).map((m) => ({ ...m })),
+    offensives: (prevState.offensives ?? []).map((o) => ({ ...o })),
+    factionRequests: (prevState.factionRequests ?? []).map((r) => ({ ...r })),
     activeEvents,
     hasSniperEvent: activeEvents.some((e) => e.kind === 'sniperCurfew'),
     hasEpidemicEvent: activeEvents.some((e) => e.kind === 'epidemic'),
+    trail: 0,
+    blueprints: [...(prevState.blueprints ?? [])],
+    rivals: (prevState.rivals ?? initialRivals()).map(cloneRival),
 
     relationships: prevState.relationships ?? [],
     nextEvents: [],

@@ -1,15 +1,13 @@
 import {
-  CATEGORY_NAMES,
   INITIAL_FACTIONS,
   ITEMS,
   ITEM_IDS,
+  DISTRICTS,
   activeCharacters,
-  buyPrice,
+  districtsOf,
   combatPower,
   count,
-  hasActiveArchetype,
   isBroken,
-  sellPrice,
   type CityTradeOffer,
   type FactionId,
   type GameState,
@@ -17,17 +15,14 @@ import {
   type MultiplayerCityState,
 } from '@kusatma/rules';
 import { useState } from 'react';
-import { HUB_IMAGES } from '../art';
 import type { Dispatch } from '../store';
-import { ITEM_FLAVOR, ItemThumb } from './ItemMedia';
+import { ItemThumb } from './ItemMedia';
 import { Chip, Section } from './ui';
+import { ChurchShelter, FactionActions, TraderStall } from './HubPanels';
+import { FactionRequestList } from './FactionRequests';
 
-const FACTION_DISTRICTS: Record<FactionId, string> = {
-  trader: 'Merkez Bulvarı',
-  church: 'Eski Mahalle',
-  gang: 'Sanayi & AVM',
-  military: 'Kuzey Cephe Hattı',
-};
+
+export type MarketView = 'market' | 'diplomacy' | 'online';
 
 export function TradeTab({
   state,
@@ -41,7 +36,9 @@ export function TradeTab({
   createCityTradeOffer,
   acceptCityTradeOffer,
   executePlayerRaid,
+  view,
 }: {
+  view: MarketView;
   state: GameState;
   dispatch: Dispatch;
   cityState: MultiplayerCityState | null;
@@ -54,11 +51,7 @@ export function TradeTab({
   acceptCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
   executePlayerRaid: (targetPlayerId: string, characterId: string) => Promise<void>;
 }) {
-  const traderItems = ITEM_IDS.filter((id) => count(state.trader.stock, id) > 0);
   const ownItems = ITEM_IDS.filter((id) => count(state.inventory, id) > 0);
-  const donatable = ownItems.filter((id) => ITEMS[id].category === 'food' || ITEMS[id].category === 'medical');
-  const hasMerchant = hasActiveArchetype(state, 'merchant');
-  const hasEngineer = hasActiveArchetype(state, 'engineer');
 
   const active = activeCharacters(state).filter((c) => !isBroken(c));
   const [selectedRaiderId, setSelectedRaiderId] = useState<string>(active[0]?.id ?? '');
@@ -76,8 +69,9 @@ export function TradeTab({
   return (
     <div className="stack">
       {/* MULTIPLAYER ONLINE SHARED CITY HUB */}
+      {(view === 'online') && (
       <Section
-        title="Çok Oyunculu Ortak Şehir — Telsiz, Açık Pazar ve Sığınak Baskınları"
+        title="Telsiz ve diğer sığınaklar"
         subtitle="Aynı kuşatma altındaki diğer sığınaklarla 104.8 MHz frekansından haberleş, açık takas ilanları ver veya gece baskını düzenle."
         aside={
           <div className="chips">
@@ -94,7 +88,7 @@ export function TradeTab({
           {/* Radio Frequency 104.8 MHz */}
           <div className="card">
             <div className="section-head">
-              <h4>Telsiz Frekansı [104.8 MHz]</h4>
+              <h4>Telsiz (104.8 MHz)</h4>
               <div className="callsign-box">
                 <span className="mono small muted">Çağrı Adı:</span>
                 <input
@@ -152,7 +146,7 @@ export function TradeTab({
           {/* City Open Trade Market */}
           <div className="card">
             <div className="section-head">
-              <h4>Şehir Açık Takas Pazarı</h4>
+              <h4>Açık takas pazarı</h4>
               <span className="mono small muted">{(cityState?.tradeOffers ?? []).length} aktif ilan</span>
             </div>
 
@@ -249,7 +243,7 @@ export function TradeTab({
         <div className="card" style={{ marginTop: '1rem' }}>
           <div className="section-head">
             <div>
-              <h4>Şehirdeki Diğer Oyuncu Sığınakları ve Gece Baskını</h4>
+              <h4>Diğer sığınaklar ve baskın</h4>
               <p className="muted small">
                 Koruma kalkanı olmayan sığınaklara gece baskını düzenleyebilirsin. Dikkat: Alarm ve tuzak sistemi kurulu
                 sığınaklara yapılan baskınlar deşifre olabilir ve ahlaki sicilini düşürür.
@@ -320,11 +314,22 @@ export function TradeTab({
           )}
         </div>
       </Section>
+      )}
 
       {/* REGIONAL FACTIONS & DIPLOMACY */}
+      {view === 'diplomacy' && (
+        <Section
+          title="Açık istekler"
+          subtitle="Fraksiyonlar senden malzeme ya da savunma desteği istiyor. Teslim edersen ödül alırsın ama rakipleri bundan hoşlanmaz; süresi geçen istek itibar kaybettirir."
+        >
+          <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests ?? []} empty="Şu an kimse senden bir şey istemiyor." />
+        </Section>
+      )}
+
+      {(view === 'diplomacy') && (
       <Section
-        title="Bölgesel Fraksiyonlar ve Diplomasi"
-        subtitle="Şehrin farklı mahallelerini kontrol eden gruplarla ilişkilerini yönet. İtibarın fiyatlara, köprü geçişlerine ve gece güvenliğine doğrudan etki eder."
+        title="Fraksiyonlar"
+        subtitle="Mahalleleri tutan gruplarla ilişkini yönet. Dost (+25) bölgelerde risk yarıya iner, düşman (-20) bölgeler ve geçişler tehlikelidir. Her destek fraksiyonun en zayıf bölgesini güçlendirir; istihbarat bölgelerini haritaya ekler."
       >
         <div className="grid two">
           {(Object.keys(INITIAL_FACTIONS) as FactionId[]).map((fId) => {
@@ -337,74 +342,30 @@ export function TradeTab({
                 <div className="facility-head">
                   <div>
                     <strong>{standing.name}</strong>
-                    <div className="muted small mono">Bölge: {FACTION_DISTRICTS[fId]}</div>
+                    <div className="muted small mono">
+                      Bölgeler:{' '}
+                      {districtsOf(state, fId)
+                        .map((d) => (state.districts[d].fog === 'hidden' ? '?' : DISTRICTS[d].name))
+                        .join(', ') || 'yok'}
+                    </div>
                   </div>
                   <Chip tone={repTone}>
                     {repLabel} ({rep >= 0 ? `+${rep}` : rep})
                   </Chip>
                 </div>
                 <p className="muted small">{standing.description}</p>
-                <div className="faction-actions">
-                  {fId === 'trader' && (
-                    <button
-                      type="button"
-                      className="small"
-                      disabled={count(state.inventory, 'cigarettes') < 2 && count(state.inventory, 'coffee') < 2}
-                      onClick={() => dispatch({ type: 'factionAction', factionId: 'trader', actionKind: 'bribe' })}
-                    >
-                      İkram Gönder (2 Sigara/Kahve · +10 İtibar)
-                    </button>
-                  )}
-                  {fId === 'church' && (
-                    <button
-                      type="button"
-                      className="small"
-                      disabled={count(state.inventory, 'canned') < 1 && count(state.inventory, 'bandage') < 1}
-                      onClick={() => dispatch({ type: 'factionAction', factionId: 'church', actionKind: 'aid' })}
-                    >
-                      Yardım Kolisi Gönder (+12 İtibar · +Moral)
-                    </button>
-                  )}
-                  {fId === 'gang' && (
-                    <>
-                      <button
-                        type="button"
-                        className="small"
-                        disabled={count(state.inventory, 'cigarettes') < 2 && count(state.inventory, 'coffee') < 2}
-                        onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'bribe' })}
-                      >
-                        Haraç / Sigara Ver (+10 İtibar)
-                      </button>
-                      <button
-                        type="button"
-                        className="small primary"
-                        disabled={Boolean(standing.bridgePassGranted) || state.tradeCredit < 12}
-                        onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'pass' })}
-                      >
-                        {standing.bridgePassGranted ? 'Köprü Geçiş İzni Alındı' : 'Köprü Geçiş İzni Al (-12 kr)'}
-                      </button>
-                    </>
-                  )}
-                  {fId === 'military' && (
-                    <button
-                      type="button"
-                      className="small"
-                      disabled={(state.structures.radio ?? 0) === 0 || state.powerStorage < 8}
-                      onClick={() => dispatch({ type: 'factionAction', factionId: 'military', actionKind: 'intel' })}
-                    >
-                      Telsiz İstihbaratı Paylaş (-8 kWh · +14 İtibar · +6 kr)
-                    </button>
-                  )}
-                </div>
+                <FactionActions state={state} dispatch={dispatch} factionId={fId} />
               </div>
             );
           })}
         </div>
       </Section>
+      )}
 
       {/* BLACK MARKET TRADER */}
+      {(view === 'market') && (
       <Section
-        title="Kara Borsa Tüccarı"
+        title="Kara borsa"
         aside={
           <div className="chips">
             <Chip tone="warn">Takas Bakiyesi: {state.tradeCredit}</Chip>
@@ -412,107 +373,14 @@ export function TradeTab({
           </div>
         }
       >
-        <div className="hub-banner card">
-          <div className="hub-banner-art">
-            <img src={HUB_IMAGES.trader} alt="Sokak köşesindeki kara borsa tüccarı" />
-          </div>
-          <div className="hub-banner-body">
-            <h3>Kemer Altındaki Takas Tezgahı</h3>
-            <p className="muted">
-              Sokağın köşesindeki tüccar her 4 günde bir şehre sızan yeni mallar getirir (sıradaki yenilenme:{' '}
-              <strong>{state.trader.restockDay}. gün</strong>). Fazla malzemeni satarak takas bakiyesi biriktir, eksik erzak ve
-              mühimmatı al.
-            </p>
-            <div className="chips">
-              {hasMerchant && <Chip tone="good">Esnaf avantajı aktif (daha uygun alış/satış)</Chip>}
-              {hasEngineer && <Chip tone="good">Mühendis avantajı aktif (elektronik ve pil ×2 değere satılır)</Chip>}
-              {!hasMerchant && !hasEngineer && (
-                <Chip tone="neutral">Para geçmiyor; yalnızca mal karşılığı takas kredisi işliyor.</Chip>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid two">
-          <div className="card">
-            <div className="section-head">
-              <h4>Tüccarın Tezgahı</h4>
-              <span className="muted small mono">{traderItems.length} kalem mal</span>
-            </div>
-            {traderItems.length === 0 ? (
-              <p className="muted small">Tezgahta hiçbir şey kalmadı. {state.trader.restockDay}. günü bekle.</p>
-            ) : (
-              <ul className="trade-visual-list">
-                {traderItems.map((id) => {
-                  const price = buyPrice(state, id);
-                  const canAfford = state.tradeCredit >= price;
-                  const qty = count(state.trader.stock, id);
-                  return (
-                    <li key={id} className="trade-visual-row" title={ITEM_FLAVOR[id]}>
-                      <div className="trade-item-left">
-                        <ItemThumb item={id} size={46} qty={qty} />
-                        <div>
-                          <strong>{ITEMS[id].name}</strong>
-                          <div className="muted small">
-                            {CATEGORY_NAMES[ITEMS[id].category]}
-                            {ITEMS[id].nutrition ? ` · +${ITEMS[id].nutrition} tok` : ''}
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        className={canAfford ? 'small primary' : 'small'}
-                        disabled={!canAfford}
-                        onClick={() => dispatch({ type: 'buy', item: id })}
-                      >
-                        Al · {price} kr
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          <div className="card">
-            <div className="section-head">
-              <h4>Sığınaktaki Malların</h4>
-              <span className="muted small mono">Bakiye: {state.tradeCredit} kr</span>
-            </div>
-            {ownItems.length === 0 ? (
-              <p className="muted small">Deponda takas edilecek bir şey kalmadı.</p>
-            ) : (
-              <ul className="trade-visual-list">
-                {ownItems.map((id) => {
-                  const price = sellPrice(state, id);
-                  const qty = count(state.inventory, id);
-                  const isBoosted = hasEngineer && (id === 'electronics' || id === 'battery');
-                  return (
-                    <li key={id} className="trade-visual-row" title={ITEM_FLAVOR[id]}>
-                      <div className="trade-item-left">
-                        <ItemThumb item={id} size={46} qty={qty} />
-                        <div>
-                          <strong>{ITEMS[id].name}</strong>
-                          <div className="muted small">
-                            {CATEGORY_NAMES[ITEMS[id].category]}
-                            {isBoosted && <span className="good-text"> · ×2 Mühendis fiyatı</span>}
-                          </div>
-                        </div>
-                      </div>
-                      <button className="small" onClick={() => dispatch({ type: 'sell', item: id })}>
-                        Sat · +{price} kr
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        </div>
+        <TraderStall state={state} dispatch={dispatch} />
       </Section>
+      )}
 
       {/* CHURCH BASEMENT DONATION */}
+      {(view === 'market') && (
       <Section
-        title="Kilise Bodrumundaki Aileler"
+        title="Kilisedeki aileler"
         aside={
           <div className="chips">
             <Chip tone="good">Yardım edilen: {state.helped}</Chip>
@@ -520,41 +388,9 @@ export function TradeTab({
           </div>
         }
       >
-        <div className="hub-banner card">
-          <div className="hub-banner-art">
-            <img src={HUB_IMAGES.church} alt="Kilise bodrumunda sığınan aileler" />
-          </div>
-          <div className="hub-banner-body">
-            <h3>Aziz Nikola Kilisesi Mahzeni</h3>
-            <p className="muted">
-              Yıkık kilisenin taş mahzeninde çocuklu aileler ve yaşlılar barınıyor. Yiyecek ya da ilaç paylaşmak hem sezon
-              sonundaki insani sicilini yükseltir hem de sığınaktakilerin moralini ayakta tutar (moral artışı günde bir kez
-              uygulanır).
-            </p>
-            <div className="chips">
-              <Chip tone={state.donatedToday ? 'good' : 'neutral'}>
-                {state.donatedToday ? 'Bugün sığınaktakilerin morali bağışla yükseldi' : 'Bugün henüz moral artışı alınmadı'}
-              </Chip>
-            </div>
-
-            {donatable.length === 0 ? (
-              <p className="muted small">Deponda bağışlanabilecek gıda veya tıbbi malzeme yok.</p>
-            ) : (
-              <div className="donate-cards">
-                {donatable.map((id) => (
-                  <button key={id} className="donate-parcel" onClick={() => dispatch({ type: 'donate', item: id })}>
-                    <ItemThumb item={id} size={44} qty={count(state.inventory, id)} />
-                    <div className="donate-parcel-info">
-                      <strong>1 {ITEMS[id].name} bağışla</strong>
-                      <span className="muted small mono">+1 Yardım · +1 Sicil · +4 XP</span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <ChurchShelter state={state} dispatch={dispatch} />
       </Section>
+      )}
     </div>
   );
 }

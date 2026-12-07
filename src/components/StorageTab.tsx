@@ -22,10 +22,17 @@ import {
   type Recipe,
   type StructureId,
 } from '@kusatma/rules';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useLatest } from '../fx';
 import { STRUCTURE_IMAGES } from '../art';
+import { expectedWork } from '../plan';
+import { itemUses } from '../inventory';
+import { itemLinks, itemTier, recipeOutputName } from '../itemGraph';
 import type { Dispatch } from '../store';
 import { CategoryIcon } from './icons';
+import { Drawer } from './Drawer';
+import { SlotPanel } from './SlotPanel';
+import { BlueprintShelf, LevelBadge, UpgradeBlock } from './Upgrades';
 import {
   ITEM_FLAVOR,
   ItemThumb,
@@ -36,11 +43,6 @@ import {
 } from './ItemMedia';
 import { Chip, Segmented, Section } from './ui';
 
-function expectedWork(state: GameState): number {
-  return activeCharacters(state)
-    .filter((c) => c.orders.day.kind === 'craft' && !isBroken(c))
-    .reduce((sum, c) => sum + 2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0), 0);
-}
 
 type RecipeFilter = 'all' | 'appliances' | 'structures' | 'provisions' | 'gear';
 
@@ -52,33 +54,30 @@ function matchRecipeFilter(r: Recipe, f: RecipeFilter): boolean {
   if (f === 'structures') {
     return r.output.kind === 'structure' && !STRUCTURES[r.output.structure]?.isAppliance;
   }
-  if (f === 'provisions')
-    return (
-      r.output.kind === 'item' &&
-      (r.output.item === 'meal' ||
-        r.output.item === 'cleanWater' ||
-        r.output.item === 'vegetables' ||
-        r.output.item === 'cigarettes')
-    );
-  return (
-    r.output.kind === 'item' &&
-    r.output.item !== 'meal' &&
-    r.output.item !== 'cleanWater' &&
-    r.output.item !== 'vegetables' &&
-    r.output.item !== 'cigarettes'
-  );
+  const provision = r.output.kind === 'item' && PROVISION_OUTPUTS.includes(r.output.item);
+  if (f === 'provisions') return provision;
+  return r.output.kind === 'item' && !provision;
 }
+
+/** "Gıda, su ve yakıt" süzgecine giren tarif çıktıları. */
+const PROVISION_OUTPUTS: ItemId[] = ['meal', 'cleanWater', 'vegetables', 'canned', 'seeds', 'charcoal', 'alcohol'];
 
 const DURABLE_EQUIPMENT: ItemId[] = [
   'tacticalPack',
   'knife',
+  'machete',
+  'crossbow',
   'pistol',
+  'shotgun',
   'rifle',
   'armorVest',
+  'riotGear',
+  'warmCoat',
   'crowbar',
   'lockpick',
   'flashlight',
   'shovel',
+  'nightScope',
 ];
 
 const COMBINABLE_COMPONENTS: ItemId[] = [
@@ -98,14 +97,21 @@ const UPGRADEABLE_WEAPONS: { id: 'knife' | 'pistol' | 'rifle'; label: string; bo
   { id: 'rifle', label: 'Tüfek Modifikasyonu', bonusDesc: 'Dürbün ve dengeleyici kundak (+1.5 Savaş Gücü)' },
 ];
 
+export type WorkshopView = 'craft' | 'build' | 'design' | 'stash' | 'gear';
+
 export function StorageTab({
   state,
   dispatch,
   onJumpToMap,
+  view,
+  onInspectItem,
 }: {
   state: GameState;
   dispatch: Dispatch;
   onJumpToMap?: () => void;
+  view: WorkshopView;
+  /** Malzemeye basınca envanteri o eşyanın zinciriyle açar. */
+  onInspectItem?: (item: ItemId) => void;
 }) {
   const [showEmpty, setShowEmpty] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ItemId>('tacticalPack');
@@ -113,6 +119,9 @@ export function StorageTab({
   const [slotA, setSlotA] = useState<ItemId>('cloth');
   const [slotB, setSlotB] = useState<ItemId>('parts');
   const [slotC, setSlotC] = useState<ItemId>('scrap');
+  const [inspectedStructure, setInspectedStructure] = useState<StructureId | null>(null);
+  const shownStructure = useLatest(inspectedStructure);
+  const closeStructure = useCallback(() => setInspectedStructure(null), []);
 
   const categories = Object.keys(CATEGORY_NAMES) as ItemCategory[];
   const work = expectedWork(state);
@@ -143,8 +152,9 @@ export function StorageTab({
   return (
     <div className="stack">
       {/* Strategic Engineering, Component Combiner & Home Appliance Design Lab */}
+      {(view === 'design') && (
       <Section
-        title="Stratejik Mühendislik, Parça Birleştirme ve Ev Aletleri Tasarım Laboratuvarı"
+        title="Tasarım tezgâhı"
         subtitle="Eldeki ham maddeleri ve mekanik/elektronik parçaları birleştirerek sığınak için yeni ev aletleri, çanta genişletmeleri ve taktik cihazlar tasarla."
         aside={
           <div className="chips">
@@ -159,7 +169,7 @@ export function StorageTab({
           {/* Left: Interactive 3-Slot Component Combiner */}
           <div className="card combiner-card">
             <div className="section-head">
-              <h4>Parça Birleştirme Tezgahı (3 Bileşen Seç)</h4>
+              <h4>Parça birleştirme (3 bileşen seç)</h4>
               <span className="mono small muted">Kombinasyon Analizi</span>
             </div>
             <p className="muted small">
@@ -289,7 +299,7 @@ export function StorageTab({
                       </span>
                       <button
                         type="button"
-                        className={blocker ? 'small' : 'small primary'}
+                        className={blocker ? 'small' : 'small soft'}
                         disabled={!!blocker}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -306,9 +316,11 @@ export function StorageTab({
           </div>
         </div>
       </Section>
+      )}
 
+      {(view === 'stash') && (
       <Section
-        title="Sığınak Deposu ve Eşya Rehberi"
+        title="Depo"
         subtitle="Detaylarını, hangi gece bölgelerinde bulunduğunu ve tariflerini görmek için bir eşyaya tıkla."
         aside={
           <div className="row no-margin">
@@ -448,10 +460,12 @@ export function StorageTab({
           })}
         </div>
       </Section>
+      )}
 
       {/* Equipment Durability, Repair & Weapon Modifications */}
+      {(view === 'gear') && (
       <Section
-        title="Ekipman Bakımı, Onarım ve Silah Modifikasyonları"
+        title="Ekipman bakımı"
         subtitle="Gece keşiflerinde ve baskın savunmasında kullanılan silah, zırh, çanta ve aletler zamanla aşınır. Atölye tezgahında onarabilir veya silahları geliştirebilirsin."
         aside={
           <div className="chips">
@@ -467,7 +481,7 @@ export function StorageTab({
         <div className="grid two">
           <div className="card">
             <div className="section-head">
-              <h4>Ekipman Dayanıklılığı ve Onarım</h4>
+              <h4>Ekipman dayanıklılığı ve onarım</h4>
               <span className="mono small muted">{ownedEquipment.length} ekipman</span>
             </div>
             {ownedEquipment.length === 0 ? (
@@ -519,7 +533,7 @@ export function StorageTab({
 
           <div className="card">
             <div className="section-head">
-              <h4>Silah Modifikasyon Tezgahı</h4>
+              <h4>Silah modifikasyonu</h4>
               <span className="mono small muted">{hasWorkbench ? 'Atölye Aktif' : 'Atölye Gerekli'}</span>
             </div>
             <ul className="trade-visual-list">
@@ -568,10 +582,12 @@ export function StorageTab({
           </div>
         </div>
       </Section>
+      )}
 
       {/* Shelter Structures, Home Appliances & Power Grid Summary */}
+      {(view === 'build') && (
       <Section
-        title="Sığınak Yapıları, Ev Aletleri ve Enerji Şebekesi"
+        title="Yapılar"
         subtitle="Bodrumda kurulu istasyonlar, tasarlanan ev aletleri (Buhar Kazanı, Dinamo, Erzak Dolabı, Hava Filtresi, Projektör) ve savunma tahkimatı."
         aside={
           <div className="chips">
@@ -591,14 +607,28 @@ export function StorageTab({
             const buildRecipe = RECIPES.find((r) => r.output.kind === 'structure' && r.output.structure === id);
             const blocker = buildRecipe ? craftBlocker(state, buildRecipe.id) : null;
             return (
-              <article key={id} className={`card facility-card-illustrated ${n > 0 ? 'built' : 'unbuilt'}`}>
-                <StructureThumb id={id} dimmed={n === 0} />
+              <article
+                key={id}
+                data-guide={`build-${id}`}
+                className={`card facility-card-illustrated ${n > 0 ? 'built' : 'unbuilt'}`}
+              >
+                <button
+                  type="button"
+                  className="struct-open"
+                  data-struct-open={id}
+                  onClick={() => setInspectedStructure(id)}
+                  aria-label={`${def.name} panelini aç`}
+                >
+                  <StructureThumb id={id} dimmed={n === 0} />
+                  <span className="struct-open-hint">Ayrıntı ›</span>
+                </button>
                 <div className="facility-card-body">
                   <div className="facility-head">
                     <strong>{def.name}</strong>
                     <Chip tone={n > 0 ? 'good' : 'neutral'}>
                       {n}/{def.max}
                     </Chip>
+                    <LevelBadge state={state} id={id} />
                   </div>
                   <p className="muted small">{def.description}</p>
                   {def.powerDelta !== undefined && def.powerDelta !== 0 && (
@@ -609,7 +639,7 @@ export function StorageTab({
                   {buildRecipe && n < def.max && (
                     <button
                       type="button"
-                      className={blocker ? 'small' : 'small primary'}
+                      className={blocker ? 'small' : 'small soft'}
                       disabled={!!blocker}
                       title={blocker ?? ''}
                       onClick={() => dispatch({ type: 'enqueueCraft', recipeId: buildRecipe.id })}
@@ -617,15 +647,19 @@ export function StorageTab({
                       {blocker ?? `+ İnşa et (${buildRecipe.work} iş)`}
                     </button>
                   )}
+                  <UpgradeBlock state={state} id={id} dispatch={dispatch} compact />
                 </div>
               </article>
             );
           })}
         </div>
+        <BlueprintShelf state={state} />
       </Section>
+      )}
 
+      {(view === 'craft' || view === 'build') && (
       <Section
-        title="Üretim Kuyruğu"
+        title="Üretim kuyruğu"
         subtitle={
           crafters.length > 0
             ? `Gündüz atölyede çalışanlar: ${crafters.map((c) => c.name).join(', ')}.`
@@ -638,7 +672,7 @@ export function StorageTab({
             Üretim kuyruğu boş. Yukarıdaki Parça Birleştirme Tezgahından veya aşağıdaki tariflerden iş ekleyebilirsin.
           </div>
         ) : (
-          <ol className="queue-cards">
+          <ol className="queue-cards" data-fly="queue">
             {state.craftQueue.map((job, i) => {
               const r = RECIPES_BY_ID[job.recipeId]!;
               const pct = Math.min(100, Math.round((job.progress / r.work) * 100));
@@ -673,9 +707,11 @@ export function StorageTab({
           <p className="warning">Kimse gündüz "Atölye" görevinde değil! Kuyruktaki işler yarın ilerlemeyecek.</p>
         )}
       </Section>
+      )}
 
+      {(view === 'craft') && (
       <Section
-        title="Atölye, Ev Aletleri ve Ocak Tarifleri"
+        title="Tarifler"
         subtitle="Yeşil çerçeveli malzemeler depoda yeterli, kırmızı olanlar eksik."
         aside={
           <Segmented<RecipeFilter>
@@ -692,7 +728,7 @@ export function StorageTab({
               },
               {
                 value: 'provisions',
-                label: `Gıda & Su (${RECIPES.filter((r) => matchRecipeFilter(r, 'provisions')).length})`,
+                label: `Gıda, Su & Yakıt (${RECIPES.filter((r) => matchRecipeFilter(r, 'provisions')).length})`,
               },
               {
                 value: 'gear',
@@ -711,7 +747,14 @@ export function StorageTab({
               <div key={r.id} className={`card recipe-card ${blocker ? 'blocked' : 'craftable'}`}>
                 <div className="recipe-top">
                   {r.output.kind === 'structure' ? (
-                    <img className="recipe-struct-art" src={STRUCTURE_IMAGES[r.output.structure]} alt={r.name} />
+                    <button
+                      type="button"
+                      className="struct-open recipe-struct-btn"
+                      onClick={() => r.output.kind === 'structure' && setInspectedStructure(r.output.structure)}
+                      aria-label={`${r.name}: yapı panelini aç`}
+                    >
+                      <img className="recipe-struct-art" src={STRUCTURE_IMAGES[r.output.structure]} alt={r.name} />
+                    </button>
                   ) : (
                     <ItemThumb item={r.output.item} size={58} qty={r.output.qty} />
                   )}
@@ -725,6 +768,9 @@ export function StorageTab({
                         ? STRUCTURES[r.output.structure].description
                         : `Sonuç: ${r.output.qty} adet ${ITEMS[r.output.item].name}`}
                     </p>
+                    {r.output.kind === 'item' && (
+                      <RecipeOutputHint item={r.output.item} onInspect={onInspectItem} />
+                    )}
                     {r.requires && (
                       <div className="small muted">
                         İstasyon:{' '}
@@ -745,8 +791,8 @@ export function StorageTab({
                         key={itemId}
                         type="button"
                         className={`ingredient-chip ${ok ? 'ok' : 'missing'}`}
-                        onClick={() => setSelectedItem(itemId)}
-                        title={`${ITEMS[itemId].name}: Depoda ${have} adet var, ${need} adet gerekiyor.`}
+                        onClick={() => (onInspectItem ? onInspectItem(itemId) : setSelectedItem(itemId))}
+                        title={`${ITEMS[itemId].name}: Depoda ${have} adet var, ${need} adet gerekiyor. Nereden bulunur, neye yarar: tıkla.`}
                       >
                         <ItemThumb item={itemId} size={30} />
                         <span>
@@ -761,7 +807,8 @@ export function StorageTab({
                 </div>
 
                 <button
-                  className={blocker ? 'small' : 'small primary'}
+                  className={blocker ? 'small' : 'small soft'}
+                  data-guide={blocker ? undefined : 'craft-ready'}
                   disabled={!!blocker}
                   title={blocker ?? ''}
                   onClick={() => dispatch({ type: 'enqueueCraft', recipeId: r.id })}
@@ -773,6 +820,34 @@ export function StorageTab({
           })}
         </div>
       </Section>
+      )}
+      <Drawer open={!!inspectedStructure} onClose={closeStructure} label={shownStructure ? STRUCTURES[shownStructure].name : 'Yapı'}>
+        {shownStructure && (
+          <SlotPanel state={state} id={shownStructure} dispatch={dispatch} onOpenWorkshop={closeStructure} />
+        )}
+      </Drawer>
     </div>
+  );
+}
+
+/** Tarif kartında çıktının zincirdeki yeri: ara ürünse neye girdiği, son ürünse ne işe yaradığı. */
+function RecipeOutputHint({ item, onInspect }: { item: ItemId; onInspect?: (item: ItemId) => void }) {
+  const tier = itemTier(item);
+  const next = itemLinks(item).usedIn;
+  const text =
+    tier === 'intermediate'
+      ? `Ara ürün → ${[...new Set(next.map(recipeOutputName))].slice(0, 3).join(', ')}${next.length > 3 ? '…' : ''}`
+      : (itemUses(item)[0] ?? '');
+  if (!text) return null;
+  return (
+    <p className={`small recipe-hint tier-${tier}`}>
+      {onInspect ? (
+        <button type="button" className="text-btn" onClick={() => onInspect(item)}>
+          {text}
+        </button>
+      ) : (
+        text
+      )}
+    </p>
   );
 }

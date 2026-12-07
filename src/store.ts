@@ -2,10 +2,13 @@ import {
   ITEMS,
   activeCharacters,
   allocateWeapons,
+  ammoOf,
   applyAction,
-  combatPower,
   count,
+  defenseTier,
+  fighterFromCharacter,
   homeDefense,
+  homeSnapshot,
   newGame,
   normalizeGameState,
   resolveTurn,
@@ -16,6 +19,9 @@ import {
   type MultiplayerCityState,
 } from '@kusatma/rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+/** Sunucusuz (tek oyunculu, statik) derlemede çok oyunculu ağ çağrıları kapatılır. */
+export const OFFLINE = import.meta.env.VITE_OFFLINE === 'true';
 
 const SAVE_KEY = 'kusatma/save-v2';
 const PLAYER_ID_KEY = 'kusatma/player-id';
@@ -60,6 +66,10 @@ export type Dispatch = (action: GameAction) => void;
 
 export function useGame() {
   const [state, setState] = useState<GameState>(() => load() ?? newGame(randomSeed()));
+  /** Bir önceki günün durumu: kaynak değişimlerini göstermek için (kaydedilmez). */
+  const [previous, setPrevious] = useState<GameState | null>(null);
+  /** Gün içindeki eylemlerin geri alma yığını (gece başlayınca temizlenir). */
+  const [undoStack, setUndoStack] = useState<GameState[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [playerId] = useState<string>(getOrInitPlayerId);
@@ -78,12 +88,13 @@ export function useGame() {
 
   const syncShelterToServer = useCallback(
     async (currentState: GameState, nameOverride?: string) => {
+      if (OFFLINE) return;
       try {
         const active = activeCharacters(currentState);
         const alloc = allocateWeapons(currentState);
         const def = homeDefense(currentState, alloc);
-        const defEst =
-          def.total >= 10 ? 'Tahkimatlı' : def.total >= 6.5 ? 'Yüksek' : def.total >= 3.5 ? 'Orta' : 'Düşük';
+        const snapshot = homeSnapshot(currentState, alloc, `${nameOverride ?? playerName} Bodrumu`);
+        const defEst = defenseTier(snapshot);
         const moralTier =
           currentState.moralRecord >= 3 ? 'İnsancıl' : currentState.moralRecord <= -3 ? 'Acımasız' : 'Temkinli';
 
@@ -104,6 +115,7 @@ export function useGame() {
             moralTier,
             protectedUntilDay: Math.max(5, currentState.day <= 5 ? 5 : 0),
             hasTrapAlarm: (currentState.structures.trapAlarm ?? 0) > 0,
+            snapshot,
             stashPreview: {
               canned: count(currentState.inventory, 'canned'),
               wood: count(currentState.inventory, 'wood'),
@@ -129,6 +141,7 @@ export function useGame() {
     let reconnectTimer: number | undefined;
 
     function connect() {
+      if (OFFLINE) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${window.location.host}`);
       wsRef.current = ws;
@@ -178,14 +191,52 @@ export function useGame() {
     syncShelterToServer(state, clean);
   };
 
+  // Bilgi bildirimleri kendiliğinden kapanır
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  const pushUndo = (s: GameState) => setUndoStack((stack) => [...stack.slice(-29), s]);
+
   const dispatch: Dispatch = (action) => {
     const res = applyAction(state, action);
     if (res.ok) {
+      pushUndo(state);
       setState(res.state);
       setError(null);
     } else {
       setError(res.error);
     }
+  };
+
+  /** Birden çok eylemi sırayla uygular (tek geri alma adımı). Başarısız eylemler atlanır. */
+  const dispatchMany = (actions: GameAction[]): number => {
+    let next = state;
+    let applied = 0;
+    for (const a of actions) {
+      const res = applyAction(next, a);
+      if (res.ok) {
+        next = res.state;
+        applied++;
+      }
+    }
+    if (applied > 0) {
+      pushUndo(state);
+      setState(next);
+      setError(null);
+    }
+    return applied;
+  };
+
+  const undo = () => {
+    const last = undoStack[undoStack.length - 1];
+    if (!last) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    setState(last);
+    setError(null);
+    setNotice('Son işlem geri alındı.');
   };
 
   const sendRadioMessage = async (text: string) => {
@@ -280,9 +331,11 @@ export function useGame() {
       setError('Baskın için geçerli bir karakter seçilmeli.');
       return;
     }
-    const hasAmmo = count(state.inventory, 'ammo') > 0;
     const weapon = char.equipment.weapon;
-    const pwr = combatPower(char, weapon, hasAmmo, state);
+    const ammoItem = ammoOf(weapon);
+    const hasAmmo = ammoItem ? count(state.inventory, ammoItem) > 0 : false;
+    const usable = weapon !== 'none' && count(state.inventory, weapon) > 0 ? weapon : 'none';
+    const squad = { name: playerName, fighters: [fighterFromCharacter(char, usable, hasAmmo, state)], molotov: 0, breachCharge: 0 };
 
     try {
       const res = await fetch('/api/city/raid', {
@@ -292,7 +345,7 @@ export function useGame() {
           attackerId: playerId,
           attackerName: playerName,
           targetPlayerId,
-          attackerPower: pwr,
+          squad,
           currentDay: state.day,
         }),
       });
@@ -308,9 +361,9 @@ export function useGame() {
 
       const raid = data.raid;
       const inv = { ...state.inventory };
-      if ((weapon === 'pistol' || weapon === 'rifle') && hasAmmo) {
-        inv.ammo = Math.max(0, (inv.ammo ?? 1) - 1);
-        if (inv.ammo === 0) delete inv.ammo;
+      if (ammoItem && hasAmmo) {
+        inv[ammoItem] = Math.max(0, (inv[ammoItem] ?? 1) - 1);
+        if (inv[ammoItem] === 0) delete inv[ammoItem];
       }
       for (const [k, q] of Object.entries(raid.loot) as [ItemId, number][]) {
         inv[k] = (inv[k] ?? 0) + q;
@@ -359,6 +412,8 @@ export function useGame() {
 
   const endTurn = () => {
     const next = resolveTurn(state);
+    setUndoStack([]);
+    setPrevious(state);
     setState(next);
     setError(null);
     syncShelterToServer(next);
@@ -372,10 +427,13 @@ export function useGame() {
         }),
       );
     }
+    return { before: state, after: next };
   };
 
   const restart = () => {
     const fresh = newGame(randomSeed());
+    setUndoStack([]);
+    setPrevious(null);
     setState(fresh);
     setError(null);
     syncShelterToServer(fresh);
@@ -383,6 +441,7 @@ export function useGame() {
 
   return {
     state,
+    previous,
     error,
     notice,
     playerId,
@@ -391,6 +450,9 @@ export function useGame() {
     cityState,
     wsConnected,
     dispatch,
+    dispatchMany,
+    undo,
+    canUndo: undoStack.length > 0,
     sendRadioMessage,
     createCityTradeOffer,
     acceptCityTradeOffer,
@@ -399,5 +461,6 @@ export function useGame() {
     restart,
     clearError: () => setError(null),
     clearNotice: () => setNotice(null),
+    notify: (text: string) => setNotice(text),
   };
 }

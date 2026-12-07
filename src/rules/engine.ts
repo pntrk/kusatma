@@ -1,14 +1,27 @@
-import { ARCHETYPES, INITIAL_FACTIONS, ITEMS, LOCATIONS, LOCATION_IDS, RECIPES_BY_ID } from './content';
-import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, maxCharacters, sellPrice } from './helpers';
+import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
+import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
-import type { ActionResult, ArchetypeId, ArmorChoice, Character, GameAction, GameState, Inventory, ItemId, PackChoice, ToolChoice, WeaponChoice } from './types';
+import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
+import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
+import { meltSnowBlocker, meltSnowCost, routeOpenTo } from './climate';
+import { burnHeat } from './scarcity';
+import { initialRivals } from './rivals';
+import { rivalRaidBlocker } from './raid';
+import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
+import { rivalPenalties } from './factionWar';
+import { canSupportAt } from './nightMissions';
+import { applyNightTacticChoice } from './nightTactics';
+import { nextUpgrade, upgradeBlocker } from './upgrades';
+import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
 import { dayTasksPhase, craftingPhase } from './turn/day';
 import { carePhase } from './turn/care';
 import { passiveProductionPhase } from './turn/passive';
-import { scavengePhase, sleepPhase, homeRaidPhase } from './turn/night';
+import { spoilagePhase } from './turn/spoilage';
+import { scavengePhase, sleepPhase } from './turn/night';
+import { homeRaidPhase, raidOutPhase } from './turn/raid';
 import { winterPhase } from './turn/winter';
 import { needsPhase } from './turn/needs';
 import { worldPhase } from './turn/world';
@@ -100,6 +113,14 @@ export function newGame(seed: number): GameState {
     relationships: initialRelationships,
     pendingNewcomer: null,
     pendingDilemma: null,
+    memories: [],
+    seenDilemmas: [],
+    offensives: [],
+    factionRequests: [],
+    raidShieldUntil: 0,
+    structureLevels: {},
+    blueprints: [],
+    rivals: initialRivals(),
     cityEvents: [
       {
         id: 'ev_init_convoy',
@@ -112,6 +133,7 @@ export function newGame(seed: number): GameState {
     ],
     factions: structuredClone(INITIAL_FACTIONS),
     locations,
+    districts: initialDistricts(),
     trader: {
       stock: generateTraderStock(rng, 1),
       restockDay: 5,
@@ -167,11 +189,32 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if ((action.task.kind === 'scavenge' || action.task.kind === 'raidPlayer') && isBroken(char)) {
         return { ok: false, error: `${char.name} morali çöktüğü için gece operasyonuna çıkamaz.` };
       }
-      if (action.task.kind === 'scavenge' && !isBridgeAccessible(state, action.task.locationId)) {
+      if (action.task.kind === 'scavenge' && !isLocationKnown(state, action.task.locationId)) {
+        return {
+          ok: false,
+          error: 'Bu bölge henüz sisin içinde. Önce komşu mahalleyi keşfet, telsizden dinle ya da fraksiyonlardan istihbarat al.',
+        };
+      }
+      if (action.task.kind === 'scavenge' && action.task.mission !== 'scout' && !isBridgeAccessible(state, action.task.locationId)) {
         return {
           ok: false,
           error: `${LOCATIONS[action.task.locationId].name} Yıkık Köprü'nün öte yakasında. Köprüyü onarmalı, kürek+levye bulundurmalı veya Askerî/Çete geçiş izni almalısın.`,
         };
+      }
+      if (action.task.kind === 'scavenge' && !routeOpenTo(state, action.task.locationId)) {
+        return {
+          ok: false,
+          error: `${LOCATIONS[action.task.locationId].name} yolu karla kapandı. Kar oturunca ya da başka yoldan açılabilir.`,
+        };
+      }
+      if (action.task.kind === 'raidPlayer') {
+        const rival = (state.rivals ?? []).find((r) => r.id === (action.task as { targetPlayerId: string }).targetPlayerId);
+        const blocker = rivalRaidBlocker(rival, state.day);
+        if (blocker && action.task.mode !== 'scout') return { ok: false, error: `Baskın yapılamaz: ${blocker}.` };
+        if (!rival) return { ok: false, error: 'Hedef sığınak bulunamadı.' };
+      }
+      if (action.task.kind === 'scavenge' && action.task.mission === 'support' && !canSupportAt(state, action.task.locationId)) {
+        return { ok: false, error: 'Bu mahallede süren ya da hazırlanan bir saldırı yok; cepheye destek gönderilemez.' };
       }
       const characters = state.characters.map((c, i) =>
         i === idx ? { ...c, orders: { ...c.orders, night: action.task } } : c,
@@ -200,6 +243,9 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     case 'setEquipment': {
       const idx = state.characters.findIndex((c) => c.id === action.charId && c.status === 'active');
       if (idx === -1) return { ok: false, error: 'Karakter bulunamadı.' };
+      if (action.value !== 'none' && ITEMS[action.value as ItemId]?.equippable !== action.slot) {
+        return { ok: false, error: 'Bu eşya o yuvaya takılamaz.' };
+      }
       if (action.value !== 'none' && count(state.inventory, action.value as ItemId) <= 0) {
         return { ok: false, error: `Depoda ${ITEMS[action.value as ItemId]?.name ?? action.value} yok.` };
       }
@@ -208,7 +254,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         const equipment = { ...c.equipment };
         if (action.slot === 'weapon') {
           equipment.weapon = action.value as WeaponChoice;
-          if (c.orders.night.kind === 'scavenge') {
+          if (c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') {
             return {
               ...c,
               equipment,
@@ -274,6 +320,23 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       };
     }
 
+    case 'upgradeStructure': {
+      const blocker = upgradeBlocker(state, action.structure);
+      if (blocker) return { ok: false, error: blocker };
+      const next = nextUpgrade(state, action.structure)!;
+      const inv: Inventory = { ...state.inventory };
+      for (const [item, n] of Object.entries(next.cost) as [ItemId, number][]) removeItem(inv, item, n);
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: inv,
+          structureLevels: { ...(state.structureLevels ?? {}), [action.structure]: next.level },
+          xp: state.xp + 5 * next.level,
+        },
+      };
+    }
+
     case 'clearBridge': {
       if (state.bridgeRepaired) return { ok: false, error: 'Yıkık Köprü geçidi zaten açıldı.' };
       if (count(state.inventory, 'wood') < 3 || count(state.inventory, 'scrap') < 3) {
@@ -301,6 +364,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (!choice) return { ok: false, error: 'Geçersiz seçim.' };
 
       const inv: Inventory = { ...state.inventory };
+      const summary = fillChar(choice.summary, dilemma.charName);
       if (choice.costItems) {
         for (const [itemId, need] of Object.entries(choice.costItems) as [ItemId, number][]) {
           if (count(inv, itemId) < need) {
@@ -309,6 +373,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         }
         for (const [itemId, need] of Object.entries(choice.costItems) as [ItemId, number][]) {
           removeItem(inv, itemId, need);
+        }
+      }
+      // Zorla alınanlar: depoda ne varsa gider, seçimi engellemez.
+      if (choice.takeItems) {
+        for (const [itemId, qty] of Object.entries(choice.takeItems) as [ItemId, number][]) {
+          removeItem(inv, itemId, Math.min(qty, count(inv, itemId)));
         }
       }
       if (choice.rewardItems) {
@@ -344,7 +414,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
               entries: [
                 {
                   tone: choice.moralDelta >= 0 ? ('good' as const) : ('bad' as const),
-                  text: `[${dilemma.title}] ${choice.summary}`,
+                  text: `[${dilemma.title}] ${summary}`,
                 },
                 ...latestReport.entries,
               ],
@@ -365,6 +435,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           xp: state.xp + 6,
           pendingDilemma: null,
           reports: updatedReports,
+          ...rememberChoice(state, dilemma, choice, summary),
         },
       };
     }
@@ -420,6 +491,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           reputation: Math.max(25, faction.reputation + 10),
           bridgePassGranted: true,
         };
+        applyRivalPenalties(factions, action.factionId, 0.5);
         return {
           ok: true,
           state: {
@@ -431,16 +503,84 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         };
       }
 
+      applyRivalPenalties(factions, action.factionId, 0.5);
+
+      // Fraksiyonu desteklemek en zayıf bölgesini güçlendirir; istihbarat bölgelerini haritaya ekler.
+      const districts = cloneDistricts(state.districts);
+      supportFaction(districts, action.factionId);
+      if (action.actionKind === 'intel') {
+        for (const id of districtsOf({ districts }, action.factionId)) {
+          if (districts[id].fog === 'hidden') districts[id].fog = 'rumored';
+          for (const n of neighbors(id)) {
+            if (districts[n].fog === 'hidden' && districts[n].controller === action.factionId) districts[n].fog = 'rumored';
+          }
+        }
+      }
+
       return {
         ok: true,
         state: {
           ...state,
           inventory: inv,
           factions,
+          districts,
           powerStorage,
           moralRecord,
           helped,
           xp: state.xp + 5,
+        },
+      };
+    }
+
+    case 'fulfillRequest': {
+      const req = (state.factionRequests ?? []).find((r) => r.id === action.requestId);
+      if (!req) return { ok: false, error: 'Bu istek artık geçerli değil.' };
+      for (const [id, need] of Object.entries(req.items) as [ItemId, number][]) {
+        if (count(state.inventory, id) < need) return { ok: false, error: `Yeterli ${ITEMS[id].name} yok (${count(state.inventory, id)}/${need}).` };
+      }
+      const inv: Inventory = { ...state.inventory };
+      for (const [id, need] of Object.entries(req.items) as [ItemId, number][]) removeItem(inv, id, need);
+      for (const [id, qty] of Object.entries(req.reward.items ?? {}) as [ItemId, number][]) addItem(inv, id, qty);
+
+      const factions = { ...state.factions };
+      const f = factions[req.faction] ?? INITIAL_FACTIONS[req.faction];
+      factions[req.faction] = { ...f, reputation: clamp(f.reputation + req.reward.rep, -100, 100) };
+      applyRivalPenalties(factions, req.faction, 1);
+      if (req.kind === 'defend') {
+        const off = (state.offensives ?? []).find((o) => req.id === `req_def_${o.id}`);
+        if (off) applyRepLoss(factions, off.attacker, 6);
+      }
+
+      const districts = cloneDistricts(state.districts);
+      if (req.reward.hold && req.district) {
+        districts[req.district].hold = Math.min(TERRITORY.maxHold, districts[req.district].hold + req.reward.hold);
+      }
+      if (req.reward.intel) {
+        for (const id of districtsOf({ districts }, req.faction)) {
+          if (districts[id].fog === 'hidden') districts[id].fog = 'rumored';
+        }
+      }
+
+      const characters = req.reward.morale
+        ? state.characters.map((c) => (c.status === 'active' ? { ...c, morale: clamp(c.morale + req.reward.morale!) } : c))
+        : state.characters;
+      const charitable = req.faction === 'church' || req.kind === 'defend';
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: inv,
+          factions,
+          districts,
+          characters,
+          tradeCredit: state.tradeCredit + (req.reward.credit ?? 0),
+          raidShieldUntil: req.reward.raidShieldDays
+            ? Math.max(state.raidShieldUntil ?? 0, state.day + req.reward.raidShieldDays - 1)
+            : (state.raidShieldUntil ?? 0),
+          factionRequests: state.factionRequests.filter((r) => r.id !== req.id),
+          moralRecord: state.moralRecord + (charitable ? 1 : 0),
+          helped: state.helped + (charitable ? 1 : 0),
+          xp: state.xp + 6,
         },
       };
     }
@@ -520,6 +660,83 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       };
     }
 
+    case 'setHeaterMode': {
+      if (!['off', 'save', 'warm'].includes(action.mode)) return { ok: false, error: 'Geçersiz soba ayarı.' };
+      return { ok: true, state: { ...state, heaterMode: action.mode } };
+    }
+
+    case 'meltSnow': {
+      const blocker = meltSnowBlocker(state, action.boil);
+      if (blocker) return { ok: false, error: blocker };
+      const inv: Inventory = { ...state.inventory };
+      burnHeat(inv, meltSnowCost(action.boil));
+      addItem(inv, action.boil ? 'cleanWater' : 'dirtyWater', CLIMATE.melt.water);
+      return {
+        ok: true,
+        state: { ...state, inventory: inv, snowMeltedToday: (state.snowMeltedToday ?? 0) + 1 },
+      };
+    }
+
+    case 'useItem': {
+      const def = ITEMS[action.item];
+      if (!def) return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
+      if (count(state.inventory, action.item) <= 0) {
+        return { ok: false, error: `Depoda ${def.name} kalmadı.` };
+      }
+      const personal = PERSONAL_USES[action.item];
+      if (personal) {
+        const target = activeCharacters(state).find((c) => c.id === action.charId);
+        if (!target) return { ok: false, error: `${def.name} kime verilecek?` };
+        const inv: Inventory = { ...state.inventory };
+        removeItem(inv, action.item, 1);
+        return {
+          ok: true,
+          state: {
+            ...state,
+            inventory: inv,
+            characters: state.characters.map((c) =>
+              c.id === target.id
+                ? {
+                    ...c,
+                    morale: clamp(c.morale + personal.morale),
+                    fatigue: clamp(c.fatigue + personal.fatigue),
+                    health: clamp(c.health + personal.health),
+                  }
+                : c,
+            ),
+          },
+        };
+      }
+      if (!def.powerCharge || !MANUAL_POWER_ITEMS.includes(action.item)) {
+        return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
+      }
+      if (state.powerStorage >= state.maxPowerStorage) {
+        return { ok: false, error: 'Akü zaten dolu.' };
+      }
+      const inv: Inventory = { ...state.inventory };
+      removeItem(inv, action.item, 1);
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: inv,
+          powerStorage: Math.min(state.maxPowerStorage, state.powerStorage + def.powerCharge),
+        },
+      };
+    }
+
+    case 'salvageItem': {
+      const blocker = salvageBlocker(state, action.item);
+      if (blocker) return { ok: false, error: blocker };
+      const yields = SALVAGE[action.item]!;
+      const inv: Inventory = { ...state.inventory };
+      removeItem(inv, action.item, 1);
+      for (const [id, n] of Object.entries(yields) as [ItemId, number][]) addItem(inv, id, n);
+      const durability = { ...state.durability };
+      if (count(inv, action.item) === 0) delete durability[action.item];
+      return { ok: true, state: { ...state, inventory: inv, durability } };
+    }
+
     case 'donate': {
       const def = ITEMS[action.item];
       if (def.category !== 'food' && def.category !== 'medical') {
@@ -580,6 +797,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         traits: newcomer.traits,
         backstory: newcomer.backstory,
         hunger: 35,
+        thirst: 40,
         fatigue: 30,
         health: 85,
         morale: 62,
@@ -667,6 +885,10 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         },
       };
     }
+
+    case 'resolveNightTactic': {
+      return applyNightTacticChoice(state, action.event, action.choiceId);
+    }
   }
 }
 
@@ -682,11 +904,75 @@ export function resolveTurn(prevState: GameState): GameState {
   craftingPhase(ctx);
   carePhase(ctx);
   passiveProductionPhase(ctx);
+  spoilagePhase(ctx);
   scavengePhase(ctx);
+  raidOutPhase(ctx);
   sleepPhase(ctx);
   homeRaidPhase(ctx);
   winterPhase(ctx);
   needsPhase(ctx);
   worldPhase(ctx);
+  territoryPhase(ctx);
   return finishPhase(ctx);
+}
+
+/**
+ * Kararı hafızaya yazar, geri dönecekse gününü belirler; çözülen sahne bir
+ * geri dönüşse asıl kaydın sonucunu işler. Deterministiktir (karma ile).
+ */
+function rememberChoice(
+  state: GameState,
+  dilemma: PendingDilemma,
+  choice: DilemmaChoice,
+  summary: string,
+): Pick<GameState, 'memories' | 'seenDilemmas'> {
+  let memories = (state.memories ?? []).map((m) => ({ ...m }));
+  const seenDilemmas = [...(state.seenDilemmas ?? [])];
+  const tplId = dilemma.templateId;
+
+  if (tplId && ECHO_SCENES[tplId]) {
+    // Geri dönen sahne çözüldü: asıl kararın sonucunu yaz.
+    const origin = memories.find((m) => m.echoScene === tplId && m.returnedDay !== undefined && !m.outcome);
+    if (origin) origin.outcome = summary;
+  } else if (tplId && !seenDilemmas.includes(tplId)) {
+    seenDilemmas.push(tplId);
+  }
+
+  if (choice.memory || choice.echo) {
+    const id = `m_${state.day}_${tplId ?? dilemma.id}_${choice.id}`;
+    const h = hashString(`${state.seed}:${id}`);
+    let echoScene: string | undefined;
+    let dueDay: number | undefined;
+    if (choice.echo && ECHO_SCENES[choice.echo.scene]) {
+      const chance = choice.echo.chance ?? 1;
+      if ((h % 1000) / 1000 < chance) {
+        const span = Math.max(0, choice.echo.maxDays - choice.echo.minDays);
+        echoScene = choice.echo.scene;
+        dueDay = state.day + choice.echo.minDays + ((h >>> 10) % (span + 1));
+      }
+    }
+    memories = [
+      ...memories,
+      {
+        id,
+        day: state.day,
+        text: fillChar(choice.memory ?? summary, dilemma.charName),
+        tone: memoryTone(choice.moralDelta),
+        charName: dilemma.charName,
+        echoScene,
+        dueDay,
+      },
+    ];
+  }
+  return { memories, seenDilemmas };
+}
+
+function applyRepLoss(factions: Record<FactionId, FactionStanding>, f: FactionId, loss: number): void {
+  const cur = factions[f] ?? INITIAL_FACTIONS[f];
+  factions[f] = { ...cur, reputation: clamp(cur.reputation - loss, -100, 100) };
+}
+
+/** Bir fraksiyona yardım, rakiplerinin itibarını düşürür (factions yerinde güncellenir). */
+function applyRivalPenalties(factions: Record<FactionId, FactionStanding>, helped: FactionId, scale: number): void {
+  for (const { faction, loss } of rivalPenalties(helped, scale)) applyRepLoss(factions, faction, loss);
 }

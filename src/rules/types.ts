@@ -36,7 +36,22 @@ export type ItemId =
   | 'weaponParts'
   | 'tacticalPack'
   | 'sterileKit'
-  | 'shockTrapMod';
+  | 'shockTrapMod'
+  | 'machete'
+  | 'crossbow'
+  | 'bolts'
+  | 'shotgun'
+  | 'shells'
+  | 'molotov'
+  | 'riotGear'
+  | 'nightScope'
+  | 'breachCharge'
+  | 'bearTrap'
+  | 'barbedWire'
+  | 'charcoal'
+  | 'gunpowder'
+  | 'alcohol'
+  | 'warmCoat';
 
 export type StructureId =
   | 'workbench'
@@ -55,7 +70,10 @@ export type StructureId =
   | 'dynamo'
   | 'cooler'
   | 'airPurifier'
-  | 'floodlight';
+  | 'floodlight'
+  | 'steelDoor'
+  | 'hiddenStash'
+  | 'insulation';
 
 export type ArchetypeId =
   | 'doctor'
@@ -102,20 +120,55 @@ export type FactionId = 'trader' | 'church' | 'gang' | 'military';
 export type Hostility = 'safe' | 'vulnerable' | 'cautious' | 'hostile';
 export type Abundance = 'rich' | 'medium' | 'scarce' | 'empty';
 export type Stance = 'cautious' | 'aggressive';
-export type WeaponChoice = 'none' | 'knife' | 'pistol' | 'rifle';
-export type ArmorChoice = 'none' | 'armorVest';
-export type ToolChoice = 'none' | 'crowbar' | 'lockpick' | 'flashlight' | 'shovel';
+/** Bir eşyanın şehirde ne kadar kolay bulunduğu: seçilme ağırlığını ve yenilenme hızını belirler. */
+export type Rarity = 'common' | 'uncommon' | 'rare';
+/** Aramada neye öncelik verileceği: arayan o türü daha çok, ötekileri daha az toplar. */
+export type SearchFocus = 'any' | 'food' | 'medical' | 'materials' | 'gear';
+export type WeaponChoice = 'none' | 'knife' | 'machete' | 'crossbow' | 'pistol' | 'shotgun' | 'rifle';
+/** Mermi isteyen silahların cephanesi. */
+export type AmmoId = 'ammo' | 'bolts' | 'shells';
+export type ArmorChoice = 'none' | 'armorVest' | 'riotGear' | 'warmCoat';
+export type ToolChoice = 'none' | 'crowbar' | 'lockpick' | 'flashlight' | 'shovel' | 'nightScope';
 export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
 export type MedicineChoice = 'auto' | 'none';
 
 export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' };
 
+/**
+ * Gece görevinin türü:
+ * - search: mekânı ara, ganimetle dön (varsayılan).
+ * - scout: ganimet yok; sessizce gözetle, mekânın istihbaratını ve komşu sokakları çıkar.
+ * - support: saldırı altındaki mahallenin savunmasına destek ol.
+ */
+export type NightMission = 'search' | 'scout' | 'support';
+
 export type NightTask =
   | { kind: 'sleep' }
   | { kind: 'guard' }
-  | { kind: 'scavenge'; locationId: LocationId; stance: Stance; weapon: WeaponChoice }
-  | { kind: 'raidPlayer'; targetPlayerId: string; weapon: WeaponChoice };
+  | {
+      kind: 'scavenge';
+      locationId: LocationId;
+      stance: Stance;
+      weapon: WeaponChoice;
+      mission?: NightMission;
+      /** Yalnızca arama görevinde: neye öncelik verilecek (yoksa karışık). */
+      focus?: SearchFocus;
+    }
+  | {
+      kind: 'raidPlayer';
+      targetPlayerId: string;
+      weapon: WeaponChoice;
+      kit?: RaidKit;
+      /** scout: sessizce gözetle, savunmasını çıkar (ganimet yok). Varsayılan raid. */
+      mode?: 'raid' | 'scout';
+    };
+
+/** Baskına giden kişinin yanına aldığı tek kullanımlık malzeme. */
+export interface RaidKit {
+  molotov?: number;
+  breachCharge?: number;
+}
 
 export interface CharacterEquipment {
   weapon: WeaponChoice;
@@ -132,7 +185,10 @@ export interface CharacterOrders {
   medicine: MedicineChoice;
 }
 
-export type SpecialCondition = 'none' | 'infection' | 'diabeticCrisis' | 'hypothermia' | 'trauma';
+export type SpecialCondition = 'none' | 'infection' | 'diabeticCrisis' | 'hypothermia' | 'trauma' | 'frostbite';
+
+/** Soba ayarı: kapalı, idareli (serin tutar) ya da sıcak (konfor, daha çok yakıt). */
+export type HeaterMode = 'off' | 'save' | 'warm';
 
 export interface Character {
   id: string;
@@ -145,6 +201,8 @@ export interface Character {
   traits: TraitId[];
   backstory: string;
   hunger: number;
+  /** 0 = susuz değil, 100 = ağır susuzluk. */
+  thirst: number;
   fatigue: number;
   health: number;
   morale: number;
@@ -206,6 +264,34 @@ export interface Recipe {
   output: { kind: 'item'; item: ItemId; qty: number } | { kind: 'structure'; structure: StructureId };
 }
 
+export type BlueprintId =
+  | 'bp_machineShop'
+  | 'bp_castStove'
+  | 'bp_fieldKitchen'
+  | 'bp_waterWorks'
+  | 'bp_dewTrap'
+  | 'bp_vaultDoor'
+  | 'bp_falseWall';
+
+/** Şehirde bulunan bir şema: bir yapının 3. seviyesini açar. */
+export interface BlueprintDef {
+  id: BlueprintId;
+  name: string;
+  description: string;
+  /** Hangi yapının 3. seviyesini açar. */
+  unlocks: StructureId;
+  /** Bulunabileceği mekânlar. */
+  foundAt: LocationId[];
+}
+
+export interface StructureUpgradeLevel {
+  level: 2 | 3;
+  name: string;
+  effect: string;
+  cost: Partial<Record<ItemId, number>>;
+  blueprint?: BlueprintId;
+}
+
 export interface EngineeringBlueprint {
   id: string;
   name: string;
@@ -253,12 +339,48 @@ export interface LocationDef {
   stock: Partial<Record<ItemId, number>>;
 }
 
+/** Sis seviyesi: gizli (haritada yok), duyulan (yeri biliniyor), keşfedilmiş. */
+export type FogLevel = 'hidden' | 'rumored' | 'scouted';
+
+export interface DistrictDef {
+  id: DistrictId;
+  name: string;
+  description: string;
+  /** Oyuncunun sığınağının bulunduğu mahalle. */
+  home?: boolean;
+  initialController: FactionId | null;
+  initialHold: number;
+}
+
+/** İki mahalle arasındaki yol. */
+export interface RouteDef {
+  a: DistrictId;
+  b: DistrictId;
+  name: string;
+  /** Yolculuk başına temel olay olasılığı. */
+  danger: number;
+  bridge?: boolean;
+  /** Keskin nişancı ablukasında iki kat tehlikeli bulvar hattı. */
+  boulevard?: boolean;
+}
+
+export interface DistrictState {
+  id: DistrictId;
+  fog: FogLevel;
+  /** Bölgeyi tutan fraksiyon; null = bağımsız sivil mahalle. */
+  controller: FactionId | null;
+  /** 0..100 hakimiyet gücü; düşükse bölge çekişmeli. */
+  hold: number;
+}
+
 export interface LocationState {
   id: LocationId;
   stock: Partial<Record<ItemId, number>>;
   lastSeenAbundance: Abundance | null;
   lastVisitDay: number | null;
   bridgeCleared?: boolean;
+  /** Gözcü notları bu güne kadar (dahil) geçerli: aramalar daha güvenli ve verimli. */
+  intelUntil?: number;
 }
 
 export interface CraftJob {
@@ -269,6 +391,8 @@ export interface CraftJob {
 export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
+  /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow';
 }
 
 export interface TurnReport {
@@ -283,7 +407,7 @@ export interface TraderState {
 
 export interface CityEvent {
   id: string;
-  kind: 'epidemic' | 'convoy' | 'gridSpark' | 'sniperCurfew';
+  kind: 'epidemic' | 'convoy' | 'gridSpark' | 'sniperCurfew' | 'waterTaint';
   title: string;
   description: string;
   targetLocation?: LocationId;
@@ -300,17 +424,65 @@ export interface DilemmaChoice {
   factionDelta?: number;
   rewardItems?: Partial<Record<ItemId, number>>;
   costItems?: Partial<Record<ItemId, number>>;
+  /** Zorla alınanlar: depoda ne varsa (en fazla bu kadar) gider, seçimi engellemez. */
+  takeItems?: Partial<Record<ItemId, number>>;
   healthDelta?: number;
+  /** Bu karar hafızaya yazılır (günlükte görünür). {char} karar verenin adıdır. */
+  memory?: string;
+  /** Bu karar günler sonra yeni bir sahne olarak geri döner. */
+  echo?: DilemmaEcho;
+}
+
+export interface DilemmaEcho {
+  /** ECHO_SCENES içindeki sahne. */
+  scene: string;
+  minDays: number;
+  maxDays: number;
+  /** Geri dönme ihtimali (varsayılan 1). */
+  chance?: number;
+}
+
+/** "home": sahne sığınağın kapısında geçer. */
+export type DilemmaPlace = LocationId | 'home';
+
+export interface DilemmaTemplate {
+  id: string;
+  locationId: DilemmaPlace;
+  title: string;
+  description: string;
+  choices: DilemmaChoice[];
+  /** Bu günden önce çıkmaz. */
+  minDay?: number;
 }
 
 export interface PendingDilemma {
   id: string;
   day: number;
-  locationId: LocationId;
+  locationId: DilemmaPlace;
   charName: string;
   title: string;
   description: string;
   choices: DilemmaChoice[];
+  /** Hangi şablondan/sahneden geldiği. */
+  templateId?: string;
+  /** Geri dönen bir sonuçsa: geçmişte ne olduğunu hatırlatan satır. */
+  recall?: string;
+}
+
+/** Oyuncunun verdiği bir kararın izi. */
+export interface Memory {
+  id: string;
+  day: number;
+  /** Günlükte görünen cümle. */
+  text: string;
+  tone: 'kind' | 'cruel' | 'neutral';
+  charName: string;
+  /** Geri dönecekse sahnesi ve günü. */
+  echoScene?: string;
+  dueDay?: number;
+  /** Geri döndüyse hangi gün ve ne oldu. */
+  returnedDay?: number;
+  outcome?: string;
 }
 
 export interface FactionStanding {
@@ -319,6 +491,85 @@ export interface FactionStanding {
   description: string;
   reputation: number; // -100 .. +100
   bridgePassGranted?: boolean;
+}
+
+/** Bir fraksiyonun birkaç gün süren bölge saldırısı. Başlamadan önce söylenti olarak duyulur. */
+export interface FactionOffensive {
+  id: string;
+  attacker: FactionId;
+  target: DistrictId;
+  /** Saldırının ilk günü (öncesi yalnızca hazırlık söylentisi). */
+  startDay: number;
+  /** Son gün (dahil). */
+  endDay: number;
+}
+
+export interface FactionRequestReward {
+  rep: number;
+  credit?: number;
+  items?: Partial<Record<ItemId, number>>;
+  /** defend: hedef mahallenin hakimiyetine eklenir. */
+  hold?: number;
+  /** Fraksiyonun bölgelerini haritada açar. */
+  intel?: boolean;
+  /** Bu kadar gün sığınağa baskın olmaz (çete koruması). */
+  raidShieldDays?: number;
+  /** Sığınaktakilerin moraline eklenir. */
+  morale?: number;
+}
+
+/** Fraksiyonun senden istediği iş: malzeme getir ya da bir mahallenin savunmasına destek ol. */
+export interface FactionRequest {
+  id: string;
+  faction: FactionId;
+  kind: 'supply' | 'defend';
+  /** defend: savunulacak mahalle. */
+  district?: DistrictId;
+  title: string;
+  text: string;
+  items: Partial<Record<ItemId, number>>;
+  reward: FactionRequestReward;
+  postedDay: number;
+  /** Bu günün sonuna kadar teslim edilmeli. */
+  dueDay: number;
+}
+
+/** Bot ya da başka bir oyuncunun sığınağı: baskın hedefi ve olası misilleme kaynağı. */
+export interface RivalShelter {
+  id: string;
+  name: string;
+  /** Lider adı (raporlarda). */
+  leader: string;
+  district: DistrictId;
+  /** Kısa tanıtım. */
+  blurb: string;
+  /** 1 zayıf sivil grup … 3 silahlı ve tahkimatlı. */
+  tier: 1 | 2 | 3;
+  crew: number;
+  stash: Inventory;
+  /** Savunma kurulumu (kendi sığınağındaki karşılıklarıyla aynı ölçek). */
+  defense: {
+    steelDoor: number;
+    barricade: number;
+    trapAlarm: number;
+    floodlight: boolean;
+    hiddenStash: number;
+    bearTrap: number;
+    barbedWire: number;
+    molotov: number;
+    /** Nöbetçi/uyuyanların silahları, güçlüden zayıfa. */
+    arms: WeaponChoice[];
+    armor: number;
+  };
+  /** Bu güne kadar (dahil) yeniden baskın yapılamaz. */
+  shieldUntil: number;
+  /** 0..100: sana olan kini; yüksekse misilleme gelir. */
+  grudge: number;
+  /** Seni tanıyorlar mı (alarm ya da tanık). */
+  knowsYou: boolean;
+  lastRaidedDay: number | null;
+  /** Gözcüyle izlendiyse savunması bu güne kadar görünür. */
+  intelUntil?: number;
 }
 
 export interface GameOverState {
@@ -351,13 +602,36 @@ export interface GameState {
   relationships: CharacterRelationship[];
   pendingNewcomer: Newcomer | null;
   pendingDilemma: PendingDilemma | null;
+  /** Verilen kararların izleri; bazıları günler sonra geri döner. */
+  memories: Memory[];
+  /** Görülmüş ikilem şablonları (tekrar etmesin diye). */
+  seenDilemmas: string[];
+  /** Uygulanmış gece taktik müdahaleleri (aynı müdahale iki kez işlenmesin diye). */
+  resolvedTactics?: string[];
   cityEvents: CityEvent[];
   factions: Record<FactionId, FactionStanding>;
+  /** Süren ve hazırlanan fraksiyon saldırıları. */
+  offensives: FactionOffensive[];
+  /** Kurulu yapıların seviyesi (yoksa 1). */
+  structureLevels: Partial<Record<StructureId, number>>;
+  /** Keşifte bulunan şemalar. */
+  blueprints: BlueprintId[];
+  /** Fraksiyonların açık istekleri. */
+  factionRequests: FactionRequest[];
+  /** Bu güne kadar (dahil) sığınağa baskın olmaz. */
+  raidShieldUntil: number;
+  /** Şehirdeki diğer sığınaklar (şimdilik botlar; çok oyunculuda gerçek oyuncular). */
+  rivals: RivalShelter[];
   locations: LocationState[];
+  districts: Record<DistrictId, DistrictState>;
   trader: TraderState;
   reports: TurnReport[];
   gameOver: GameOverState | null;
   nextCharSeq: number;
+  /** Soba ayarı (yoksa idareli). */
+  heaterMode?: HeaterMode;
+  /** Bugün kaç kez kar eritildi. */
+  snowMeltedToday?: number;
 }
 
 export type GameAction =
@@ -368,16 +642,30 @@ export type GameAction =
   | { type: 'setEquipment'; charId: string; slot: 'weapon' | 'armor' | 'tool' | 'pack'; value: string }
   | { type: 'repairEquipment'; item: ItemId }
   | { type: 'upgradeWeapon'; weapon: 'knife' | 'pistol' | 'rifle' }
+  | { type: 'upgradeStructure'; structure: StructureId }
   | { type: 'clearBridge' }
   | { type: 'resolveDilemma'; choiceId: string }
   | { type: 'factionAction'; factionId: FactionId; actionKind: 'bribe' | 'aid' | 'intel' | 'pass' }
+  | { type: 'fulfillRequest'; requestId: string }
   | { type: 'enqueueCraft'; recipeId: string }
   | { type: 'cancelCraft'; index: number }
   | { type: 'buy'; item: ItemId }
   | { type: 'sell'; item: ItemId }
   | { type: 'donate'; item: ItemId }
+  /**
+   * Envanterden doğrudan kullanılan eşya. Pil ve powerbank aküyü doldurur (charId gerekmez);
+   * kahve, sigara ve alkol bir kişiye verilir (charId gerekir, content PERSONAL_USES).
+   */
+  | { type: 'useItem'; item: ItemId; charId?: string }
+  /** Eşyayı söküp parçalarına ayırır (content SALVAGE). */
+  | { type: 'salvageItem'; item: ItemId }
+  /** Soba ayarı: yakıt ile sıcaklık arasındaki denge. */
+  | { type: 'setHeaterMode'; mode: HeaterMode }
+  /** Kapı önündeki karı sobada eritir; boil ise kaynatıp temiz su yapar. */
+  | { type: 'meltSnow'; boil: boolean }
   | { type: 'acceptNewcomer' }
-  | { type: 'rejectNewcomer' };
+  | { type: 'rejectNewcomer' }
+  | { type: 'resolveNightTactic'; event: import('./nightTactics').NightTacticEvent; choiceId: string };
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: string };
 

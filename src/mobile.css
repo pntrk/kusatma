@@ -1,0 +1,294 @@
+/* ---------- Telefon düzeni ----------
+   Geniş ekranda sahne kaydırıcısı görünmez bir sarmalayıcıdır. Dar ekranda
+   sığınak kesiti ve şehir haritası kendi en-boy oranında kalır ve yatay
+   kaydırılır; böylece yuvalar, pinler ve ekip kartları üst üste binmez. */
+
+.scene-pan {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 760px) {
+  .shelter-2d-viewport,
+  .city-2d-viewport {
+    --scene-h: clamp(330px, 58vh, 420px);
+    aspect-ratio: auto;
+    height: var(--scene-h);
+    min-height: 0;
+    max-height: none;
+    container-type: normal;
+  }
+
+  .scene-pan {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  }
+
+  /* Sahne, masaüstündeki oranında (≈16:9) çizilir; genişliği yükseklikten gelir */
+  .shelter-2d-stage,
+  .city-2d-stage {
+    width: max(100%, calc(var(--scene-h) * 1.95));
+    height: 100%;
+    container-type: inline-size;
+  }
+  .city-2d-stage {
+    container-type: size;
+  }
+
+  /* Kaydırılabildiğini kenarlarda hafif bir gölge söyler */
+  .shelter-2d-viewport::after,
+  .city-2d-viewport::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(6, 7, 9, 0.55), transparent 22px),
+      linear-gradient(270deg, rgba(6, 7, 9, 0.55), transparent 22px);
+  }
+
+  /* Yuvalar sahneye göre küçük kalır; uzun adlar kısaltılır (tam ad panelde) */
+  .shelter-2d-hotspot .hotspot-art-frame {
+    width: 50px;
+    height: auto;
+    aspect-ratio: 68 / 50;
+  }
+  .shelter-2d-hotspot .hotspot-caption {
+    font-size: 0.6rem;
+    max-width: 78px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shelter-2d-hotspot .hotspot-count-badge,
+  .shelter-2d-hotspot .hotspot-unbuilt-tag,
+  .shelter-2d-hotspot .hotspot-queued-tag {
+    font-size: 0.5rem;
+  }
+
+  .shelter-2d-zone-tag {
+    font-size: 0.52rem;
+    padding: 0.1rem 0.36rem;
+    white-space: nowrap;
+  }
+
+  /* Ekip kartı: portre + kısa ad; ayrıntı alttaki panelde */
+  .shelter-2d-char-token {
+    gap: 0.28rem;
+    padding: 0.16rem 0.36rem 0.16rem 0.18rem;
+  }
+  .char-token-portrait {
+    width: 28px;
+    height: 28px;
+  }
+  .char-token-meta strong {
+    font-size: 0.7rem;
+  }
+  .char-token-meta span {
+    display: none;
+  }
+
+  /* Şehir pinleri sahneye oranla masaüstündeki boyutlarında */
+  .city-2d-viewport .loc-pin-vignette {
+    width: 58px;
+    height: 39px;
+  }
+  .city-2d-viewport .loc-pin-caption {
+    padding: 1px 5px;
+  }
+  .city-2d-viewport .loc-pin-caption strong {
+    font-size: 0.6rem;
+    max-width: 104px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .city-2d-viewport .loc-pin-caption span {
+    font-size: 0.5rem;
+  }
+  .city-2d-viewport .hub-medallion {
+    width: 50px;
+    height: 36px;
+  }
+  .city-2d-viewport .hub-medallion.small {
+    width: 42px;
+    height: 31px;
+  }
+  .city-2d-viewport .hub-label {
+    font-size: 0.54rem;
+    padding: 1px 5px;
+  }
+
+  .city-legend {
+    font-size: 0.62rem;
+    gap: 2px 8px;
+    z-index: 9;
+  }
+}
+
+/* Üst gezinme: üstte küçük araç düğmeleri, altta eşit genişlikte üç ekran sekmesi */
+@media (max-width: 600px) {
+  .nav {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    overflow: visible;
+    border-bottom: 0;
+  }
+  .nav::before {
+    content: '';
+    order: 0;
+    flex-basis: 100%;
+  }
+  .nav .nav-guide,
+  .nav .nav-journal,
+  .nav .nav-motion,
+  .nav .nav-sound,
+  .nav .nav-help {
+    order: -1;
+    min-height: 34px;
+    padding: 4px 10px !important;
+    font-size: 0.88rem !important;
+  }
+  .nav button[data-screen] {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 4px;
+    border-radius: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .nav button[data-screen] .nav-badge {
+    font-size: 0.62rem;
+    padding: 0 6px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 600px) and (min-width: 340px) {
+  .nav .nav-motion .motion-text {
+    display: inline;
+    font-size: 0.82rem;
+  }
+  .nav .nav-motion .motion-dot {
+    margin-right: 0.3rem;
+  }
+}
+
+/* Telefonda klavye kısayolu düğmesi işe yaramaz */
+@media (max-width: 600px) {
+  .nav .nav-help {
+    display: none;
+  }
+}
+
+/* Üst bar telefonda tek satırda başlar (ad, geri al, Geceyi başlat); yapışkan
+   olduğu için olabildiğince alçak tutulur. */
+@media (max-width: 600px) {
+  .tb {
+    padding-top: 8px;
+    padding-bottom: 6px;
+  }
+  .tb-row {
+    gap: 8px 8px;
+  }
+  .tb-name {
+    font-size: 1.05rem;
+  }
+  .tb-end {
+    padding: 8px 12px;
+    font-size: 0.9rem;
+  }
+  .tb-undo {
+    width: 38px;
+    height: 38px;
+  }
+  .tb-res {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .tb-pill {
+    padding: 3px 8px 3px 4px;
+  }
+  .nav {
+    margin: 8px 0 12px;
+  }
+}
+
+/* Dokunmatik ekranda basılan sekme gri kutu olarak kalmasın */
+@media (hover: none) {
+  .nav button:hover:not(:disabled) {
+    background: none;
+  }
+}
+
+/* Uzun modal kısa ekranda ortalanırken üst kısmı kaydırılamaz alana taşmasın */
+.modal-backdrop,
+.overlay {
+  place-items: start center;
+}
+.modal-backdrop > .modal,
+.overlay > .card {
+  margin-block: auto;
+}
+@media (max-width: 600px) {
+  .modal-backdrop {
+    padding: 0.75rem;
+  }
+  .modal {
+    padding: 1.1rem 1rem;
+  }
+  .overlay {
+    padding: 0.75rem;
+  }
+  /* Uzun başlık banner resminin üstüne taşmasın: banner yazıya göre uzar */
+  .gameover-banner {
+    height: auto;
+    min-height: 150px;
+    display: flex;
+    align-items: flex-end;
+  }
+  .gameover-banner img {
+    position: absolute;
+    inset: 0;
+  }
+  .gameover-title {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    padding: 3.5rem 1rem 0.75rem;
+  }
+  .gameover-title h2 {
+    font-size: 1.45rem;
+  }
+  .gameover-body {
+    padding: 0.85rem 1rem 1.1rem;
+  }
+}
+
+/* İkilem seçenekleri: başlık ile sicil/moral ayrı durur, eşya satırı sarılır */
+.dilemma-choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.dilemma-items-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 4px;
+}

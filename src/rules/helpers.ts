@@ -1,4 +1,9 @@
-import { ARCHETYPES, ITEMS, LEVEL_XP, LOCATIONS, RECIPES_BY_ID, STRUCTURES, TRAITS } from './content';
+import { formatTemp, roomClimate, routeOpenTo } from './climate';
+import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
+import { initialRivals } from './rivals';
+import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
+import { defensePower, homeSnapshot, previewRaid, typicalRaiders } from './raid';
+import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -7,6 +12,7 @@ import type {
   Inventory,
   ItemId,
   LocationId,
+  NightMission,
   Stance,
   StructureId,
   WeaponAllocation,
@@ -61,6 +67,13 @@ export function hungerLabel(v: number): string {
   if (v < 50) return 'Aç';
   if (v < 75) return 'Çok aç';
   return 'Açlıktan bitkin';
+}
+
+export function thirstLabel(v: number): string {
+  if (v < 25) return 'Susuz değil';
+  if (v < 50) return 'Susamış';
+  if (v < 75) return 'Çok susamış';
+  return 'Susuzluktan bitkin';
 }
 
 export function fatigueLabel(v: number): string {
@@ -122,6 +135,29 @@ export function isBridgeAccessible(state: GameState, locationId: LocationId): bo
   return false;
 }
 
+/** Bölge haritada mı (sis tamamen kalkmasa da yeri biliniyor mu)? */
+export function isLocationKnown(state: GameState, locationId: LocationId): boolean {
+  const fog = state.districts?.[LOCATIONS[locationId].district]?.fog;
+  return fog === undefined || fog !== 'hidden';
+}
+
+export function isLocationScouted(state: GameState, locationId: LocationId): boolean {
+  const fog = state.districts?.[LOCATIONS[locationId].district]?.fog;
+  return fog === undefined || fog === 'scouted';
+}
+
+/**
+ * Bu gece keşfe gönderilebilir mi: haritada biliniyor ve köprü engeli yok.
+ * Gözcü yük taşımadığı için yıkık köprünün molozları üzerinden tek başına geçebilir.
+ */
+export function canTargetLocation(state: GameState, locationId: LocationId, mission: NightMission = 'search'): boolean {
+  return (
+    isLocationKnown(state, locationId) &&
+    (mission === 'scout' || isBridgeAccessible(state, locationId)) &&
+    routeOpenTo(state, locationId)
+  );
+}
+
 export interface BackpackSlotBreakdown {
   baseSlots: number;
   traitBonus: number;
@@ -150,6 +186,7 @@ export function backpackSlotBreakdown(c: Character, state?: GameState): Backpack
   let penaltySlots = 0;
   if (c.fatigue >= 70) penaltySlots += 1;
   if (c.hunger >= 75) penaltySlots += 1;
+  if (c.thirst >= 75) penaltySlots += 1;
   if (c.wound >= 2) penaltySlots += 2;
   else if (c.wound === 1) penaltySlots += 1;
 
@@ -195,25 +232,16 @@ export function characterPowerBreakdown(
   if (c.traits.includes('strongBack')) traitBonus += 0.5;
   if (c.traits.includes('coward')) traitBonus -= 0.8;
 
-  let weaponBonus = 0;
-  if (weapon === 'knife') {
-    weaponBonus += 1.6;
-    if (state?.weaponUpgrades?.knife) weaponBonus += 0.7;
-  } else if (weapon === 'pistol') {
-    weaponBonus += hasAmmo ? 3.5 : 0.8;
-    if (hasAmmo && state?.weaponUpgrades?.pistol) weaponBonus += 1.0;
-  } else if (weapon === 'rifle') {
-    weaponBonus += hasAmmo ? 5.2 : 1.0;
-    if (hasAmmo && state?.weaponUpgrades?.rifle) weaponBonus += 1.5;
-  }
-
-  const armorBonus = c.equipment?.armor === 'armorVest' ? 1.5 : 0;
+  const weaponBonus = weaponPower(weapon, hasAmmo, state);
+  const armor = c.equipment?.armor;
+  const armorBonus = armor && armor !== 'none' ? (ARMORS[armor]?.power ?? 0) : 0;
 
   let penalty = 0;
   if (c.wound === 1) penalty += 0.7;
   if (c.wound >= 2) penalty += 1.6;
   if (c.fatigue >= 75) penalty += 0.7;
   if (c.hunger >= 75) penalty += 0.6;
+  if (c.thirst >= 75) penalty += 0.8;
 
   const equippedPower10 = Math.max(1.0, Number((basePower10 + traitBonus + weaponBonus + armorBonus - penalty).toFixed(1)));
   const combatScore = Math.max(
@@ -236,11 +264,41 @@ export function combatPower(c: Character, weapon: WeaponChoice, hasAmmo: boolean
   return characterPowerBreakdown(c, weapon, hasAmmo, state).combatScore;
 }
 
+/** Silahın savaş gücüne katkısı (cephane ve atölye modifikasyonu dahil). */
+export function weaponPower(weapon: WeaponChoice, hasAmmo: boolean, state?: Pick<GameState, 'weaponUpgrades'>): number {
+  if (weapon === 'none') return 0;
+  const w = WEAPONS[weapon];
+  const loaded = !w.ammo || hasAmmo;
+  let p = loaded ? w.power : w.dryPower;
+  const upgraded = state?.weaponUpgrades?.[weapon as 'knife' | 'pistol' | 'rifle'];
+  if (loaded && upgraded && w.upgrade) p += w.upgrade;
+  return p;
+}
+
+/** Giyilen zırhın hasar çarpanı (zırh yoksa 1). */
+export function armorMitigationOf(c: Pick<Character, 'equipment'>): number {
+  const a = c.equipment?.armor;
+  return a && a !== 'none' ? (ARMORS[a]?.mitigation ?? 1) : 1;
+}
+
+/** Silahın cephanesi (yoksa undefined). */
+export function ammoOf(weapon: WeaponChoice): ItemId | undefined {
+  return weapon === 'none' ? undefined : WEAPONS[weapon].ammo;
+}
+
+/**
+ * Gece silah dağıtımı: önce dışarı çıkanlar istedikleri silahı (yoksa bir alt kademesini) alır,
+ * kalan silahlar evdekilere en güçlüden başlayarak (önce nöbetçilere) dağıtılır.
+ */
 export function allocateWeapons(state: GameState): WeaponAllocation {
-  let knives = count(state.inventory, 'knife');
-  let pistols = count(state.inventory, 'pistol');
-  let rifles = count(state.inventory, 'rifle');
-  let ammo = count(state.inventory, 'ammo');
+  const left: Partial<Record<ItemId, number>> = {};
+  for (const w of WEAPON_IDS) left[w] = count(state.inventory, w);
+  for (const a of ['ammo', 'bolts', 'shells'] as const) left[a] = count(state.inventory, a);
+  const take = (id: ItemId): boolean => {
+    if ((left[id] ?? 0) <= 0) return false;
+    left[id] = (left[id] ?? 0) - 1;
+    return true;
+  };
 
   const scavengers: WeaponAllocation['scavengers'] = {};
   const defenders: WeaponAllocation['defenders'] = {};
@@ -249,46 +307,19 @@ export function allocateWeapons(state: GameState): WeaponAllocation {
 
   for (const c of active) {
     if ((c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') && !isBroken(c)) {
-      let chosen: WeaponChoice = c.orders.night.weapon;
+      const wanted = c.orders.night.weapon;
+      let chosen: WeaponChoice = 'none';
       let usedAmmo = false;
-      if (chosen === 'rifle') {
-        if (rifles > 0) {
-          rifles--;
-          if (ammo > 0) {
-            ammo--;
-            usedAmmo = true;
+      if (wanted !== 'none') {
+        // İstenen silah yoksa sırayla daha zayıf olanlara düşülür.
+        const fallbacks = WEAPON_IDS.filter((w) => WEAPONS[w].rank <= (WEAPONS[wanted]?.rank ?? 0));
+        for (const w of fallbacks) {
+          if (take(w)) {
+            chosen = w;
+            const ammo = WEAPONS[w].ammo;
+            if (ammo) usedAmmo = take(ammo);
+            break;
           }
-        } else if (pistols > 0) {
-          chosen = 'pistol';
-          pistols--;
-          if (ammo > 0) {
-            ammo--;
-            usedAmmo = true;
-          }
-        } else if (knives > 0) {
-          chosen = 'knife';
-          knives--;
-        } else {
-          chosen = 'none';
-        }
-      } else if (chosen === 'pistol') {
-        if (pistols > 0) {
-          pistols--;
-          if (ammo > 0) {
-            ammo--;
-            usedAmmo = true;
-          }
-        } else if (knives > 0) {
-          chosen = 'knife';
-          knives--;
-        } else {
-          chosen = 'none';
-        }
-      } else if (chosen === 'knife') {
-        if (knives > 0) {
-          knives--;
-        } else {
-          chosen = 'none';
         }
       }
       scavengers[c.id] = { weapon: chosen, hasAmmo: usedAmmo };
@@ -304,38 +335,37 @@ export function allocateWeapons(state: GameState): WeaponAllocation {
     });
 
   for (const c of homeChars) {
-    if (rifles > 0 && ammo > 0) {
-      rifles--;
-      ammo--;
-      defenders[c.id] = { weapon: 'rifle', hasAmmo: true };
-    } else if (pistols > 0 && ammo > 0) {
-      pistols--;
-      ammo--;
-      defenders[c.id] = { weapon: 'pistol', hasAmmo: true };
-    } else if (knives > 0) {
-      knives--;
-      defenders[c.id] = { weapon: 'knife', hasAmmo: false };
-    } else if (rifles > 0) {
-      rifles--;
-      defenders[c.id] = { weapon: 'rifle', hasAmmo: false };
-    } else if (pistols > 0) {
-      pistols--;
-      defenders[c.id] = { weapon: 'pistol', hasAmmo: false };
-    } else {
-      defenders[c.id] = { weapon: 'none', hasAmmo: false };
+    // Evde: cephanesi olan en güçlü silah; yoksa cephanesiz kullanılabilenlerin en iyisi.
+    let best: { w: WeaponChoice; ammo: boolean; p: number } = { w: 'none', ammo: false, p: 0 };
+    for (const w of WEAPON_IDS) {
+      if ((left[w] ?? 0) <= 0) continue;
+      const ammo = WEAPONS[w].ammo;
+      const hasAmmo = !ammo || (left[ammo] ?? 0) > 0;
+      const p = weaponPower(w, hasAmmo, state) * WEAPONS[w].homeMult;
+      if (p > best.p) best = { w, ammo: Boolean(ammo) && hasAmmo, p };
     }
+    if (best.w !== 'none') {
+      take(best.w);
+      const ammo = WEAPONS[best.w].ammo;
+      if (best.ammo && ammo) take(ammo);
+    }
+    defenders[c.id] = { weapon: best.w, hasAmmo: best.ammo };
   }
 
   return {
     scavengers,
     defenders,
-    remainingKnives: knives,
-    remainingPistols: pistols,
-    remainingRifles: rifles,
-    remainingAmmo: ammo,
+    remainingKnives: left.knife ?? 0,
+    remainingPistols: left.pistol ?? 0,
+    remainingRifles: left.rifle ?? 0,
+    remainingAmmo: left.ammo ?? 0,
   };
 }
 
+/**
+ * Evdeki savunma: nöbetçiler, uyuyanlar ve sabit savunma. total, baskın fark edildiğinde
+ * (herkes uyanıkken) karşı koyabilecek güçtür; ayrıntı src/rules/raid.ts.
+ */
 export function homeDefense(
   state: GameState,
   alloc: WeaponAllocation,
@@ -343,32 +373,14 @@ export function homeDefense(
   const active = activeCharacters(state);
   const guards = active.filter((c) => !(c.id in alloc.scavengers) && c.orders.night.kind === 'guard' && !isBroken(c));
   const sleepers = active.filter((c) => !(c.id in alloc.scavengers) && !guards.some((g) => g.id === c.id));
-
-  const alarmOnline = (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= 5;
-  const floodlightOnline = (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5;
-  const shockMods = count(state.inventory, 'shockTrapMod') * 2.0;
-
-  let total =
-    (state.structures.barricade ?? 0) * 2.5 +
-    (alarmOnline ? (state.structures.trapAlarm ?? 0) * 3.5 : (state.structures.trapAlarm ?? 0) * 1.5) +
-    (floodlightOnline ? 3.0 : 0) +
-    shockMods;
-
-  for (const g of guards) {
-    const w = alloc.defenders[g.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
-    total += combatPower(g, w.weapon, w.hasAmmo, state);
-  }
-  for (const s of sleepers) {
-    if (isBroken(s)) continue;
-    const w = alloc.defenders[s.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
-    total += combatPower(s, w.weapon, w.hasAmmo, state) * 0.45;
-  }
-
+  const snap = homeSnapshot(state, alloc);
+  const total = defensePower(snap, true) + Math.min(snap.molotov, snap.defenders.length) * RAID.molotov.defense;
   return { total, guards, sleepers };
 }
 
 export function raidChance(state: GameState, nobodyHome: boolean): number {
   if (state.day <= 5) return 0;
+  if ((state.raidShieldUntil ?? 0) >= state.day) return 0;
   let base = 0.16 + Math.min(0.24, (state.day - 5) * 0.008);
   const barricades = state.structures.barricade ?? 0;
   const alarms = state.structures.trapAlarm ?? 0;
@@ -376,6 +388,7 @@ export function raidChance(state: GameState, nobodyHome: boolean): number {
   base -= barricades * 0.03 + alarms * 0.04;
   if (floodlightActive) base *= 0.75;
   if (state.factions?.gang?.reputation >= 20) base -= 0.06;
+  base += homeRaidModifier(state);
   if (nobodyHome) base += 0.25;
   return Math.max(0.05, Math.min(0.65, base));
 }
@@ -395,56 +408,84 @@ export interface ScavengeSimulationResult {
   injuryRiskPct: number;
   overallSuccessPct: number;
   hasRecommendedTool: boolean;
+  routeRiskPct: number;
+  route: RoutePlan;
+  mission: NightMission;
+  /** Gözcü notları geçerli mi (yalnızca arama için). */
+  intel: boolean;
+  /** Aynı mekâna aynı görevle giden ekip arkadaşı sayısı. */
+  partners: number;
 }
 
 export function simulateScavenge(
   state: GameState,
   c: Character,
   locationId: LocationId,
-  stance: Stance,
+  stanceIn: Stance,
   weapon: WeaponChoice,
+  mission: NightMission = 'search',
 ): ScavengeSimulationResult {
   const locDef = LOCATIONS[locationId];
+  const stance: Stance = mission === 'scout' ? 'cautious' : stanceIn;
   const hasAmmo = count(state.inventory, 'ammo') > 0;
   const slots = backpackSlotBreakdown(c, state);
   const hasRecommendedTool = Boolean(locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool);
+  const loc = state.locations.find((l) => l.id === locationId);
+  const intel = mission === 'search' && (loc?.intelUntil ?? -1) >= state.day;
   const toolBonusSlots = hasRecommendedTool ? 2 : 0;
-  const effectiveSlots = slots.totalSlots + toolBonusSlots;
+  const effectiveSlots = slots.totalSlots + toolBonusSlots + (intel ? NIGHT_MISSIONS.intel.capBonus : 0);
+  const partners = state.characters.filter(
+    (o) =>
+      o.id !== c.id &&
+      o.status === 'active' &&
+      o.orders.night.kind === 'scavenge' &&
+      o.orders.night.locationId === locationId &&
+      (o.orders.night.mission ?? 'search') === mission,
+  ).length;
 
-  const expectedLootMin = stance === 'aggressive' ? Math.min(effectiveSlots, 5) : Math.min(effectiveSlots, 3);
-  const expectedLootMax = stance === 'aggressive' ? effectiveSlots : Math.max(4, effectiveSlots - 1);
+  const looting = mission === 'search';
+  const expectedLootMin = !looting ? 0 : stance === 'aggressive' ? Math.min(effectiveSlots, 5) : Math.min(effectiveSlots, 3);
+  const expectedLootMax = !looting ? 0 : stance === 'aggressive' ? effectiveSlots : Math.max(4, effectiveSlots - 1);
 
   const pwr = characterPowerBreakdown(c, weapon, hasAmmo, state);
-  const enemyThreatScore = Number((2.2 + locDef.risk * 5).toFixed(1));
+  const frontRisk = Math.max(locDef.risk, NIGHT_MISSIONS.support.minRisk);
+  const enemyThreatScore = Number((mission === 'support' ? 2.7 + frontRisk * 5 : 2.2 + locDef.risk * 5).toFixed(1));
 
-  let encounterRisk = locDef.risk;
+  let encounterRisk = mission === 'support' ? frontRisk * NIGHT_MISSIONS.support.riskMult : locDef.risk;
   if (c.traits.includes('silentStep') || c.archetype === 'student') encounterRisk *= 0.7;
   if (c.equipment.tool === 'flashlight') encounterRisk *= 0.85;
+  if (c.equipment.tool === 'nightScope') encounterRisk *= NIGHT_SCOPE_RISK;
   if (c.archetype === 'journalist') encounterRisk *= 1.15;
   if (state.cityEvents?.some((e) => e.kind === 'sniperCurfew')) encounterRisk *= 1.25;
   if (stance === 'aggressive') encounterRisk *= 1.35;
   if (stance === 'cautious') encounterRisk *= 0.75;
-  if (locDef.controllingFaction && (state.factions[locDef.controllingFaction]?.reputation ?? 0) >= 25) {
-    encounterRisk *= 0.5;
-  }
+  if (mission === 'scout') encounterRisk *= NIGHT_MISSIONS.scout.riskMult;
+  if (intel) encounterRisk *= NIGHT_MISSIONS.intel.riskMult;
+  if (partners > 0) encounterRisk *= NIGHT_MISSIONS.pair.riskMult;
+  encounterRisk *= territoryRiskFactor(state, locationId);
   encounterRisk = Math.max(0.04, Math.min(0.92, encounterRisk));
+  const route = planRoute(state, locationId);
 
   const encounterRiskPct = Math.round(encounterRisk * 100);
   const stealthSuccessPct = 100 - encounterRiskPct;
 
-  const powerDiff = pwr.combatScore + 0.7 - enemyThreatScore;
+  const partnerPower = Math.min(NIGHT_MISSIONS.pair.maxPowerBonus, partners * NIGHT_MISSIONS.pair.powerPerPartner);
+  const powerDiff = pwr.combatScore + partnerPower + 0.7 - enemyThreatScore;
   const rawWin = 0.55 + powerDiff * 0.14;
   const combatWinPct = Math.round(Math.max(0.12, Math.min(0.96, rawWin)) * 100);
 
-  const escapeChance = c.archetype === 'athlete' ? 0.85 : 0.68;
+  const escapeChance = (c.archetype === 'athlete' ? 0.85 : 0.68) + (partners > 0 ? NIGHT_MISSIONS.pair.escapeBonus : 0);
   const injuryGivenEncounter =
-    locDef.hostility === 'safe' || locDef.hostility === 'vulnerable'
-      ? 0.45
-      : stance === 'cautious'
-        ? 1 - escapeChance
-        : 1 - combatWinPct / 100 * 0.75;
+    mission === 'support'
+      ? 1 - (combatWinPct / 100) * 0.75
+      : locDef.hostility === 'safe' || locDef.hostility === 'vulnerable'
+        ? 0.45
+        : stance === 'cautious'
+          ? 1 - escapeChance
+          : 1 - (combatWinPct / 100) * 0.75;
   const injuryRiskPct = Math.round(Math.max(4, Math.min(88, encounterRisk * injuryGivenEncounter * 100)));
-  const overallSuccessPct = Math.round(Math.max(15, Math.min(98, 100 - injuryRiskPct * 0.85)));
+  const routeRiskPct = Math.round(route.danger * (mission === 'scout' ? NIGHT_MISSIONS.scout.routeDangerMult : 1) * 100);
+  const overallSuccessPct = Math.round(Math.max(15, Math.min(98, 100 - injuryRiskPct * 0.85 - routeRiskPct * 0.5)));
 
   return {
     backpackSlots: slots.totalSlots,
@@ -461,6 +502,11 @@ export function simulateScavenge(
     injuryRiskPct,
     overallSuccessPct,
     hasRecommendedTool,
+    routeRiskPct,
+    route,
+    mission,
+    intel,
+    partners,
   };
 }
 
@@ -474,6 +520,14 @@ export interface NightDefenseSimulation {
   sleeperCount: number;
   floodlightOnline: boolean;
   alarmOnline: boolean;
+  /** Kapı + barikat dayanıklılığı. */
+  entry: number;
+  /** Ortalama yağmacının kapıyı kırma gücü. */
+  raiderBreach: number;
+  /** Ortalama yağmacının fark edilme olasılığı. */
+  detectPct: number;
+  /** Zulada saklanan pay (%). */
+  hiddenPct: number;
 }
 
 export function simulateNightDefense(state: GameState): NightDefenseSimulation {
@@ -481,22 +535,26 @@ export function simulateNightDefense(state: GameState): NightDefenseSimulation {
   const def = homeDefense(state, alloc);
   const nobodyHome = def.guards.length + def.sleepers.length === 0;
   const rChancePct = Math.round(raidChance(state, nobodyHome) * 100);
-  const threatMin = 2.0;
-  const threatMax = Number((5 + Math.floor(state.day / 8)).toFixed(1));
-  const avgThreat = (threatMin + threatMax) / 2;
-  const ratio = def.total >= threatMax ? 0.96 : def.total / Math.max(1, avgThreat) * 0.62;
-  const repelSuccessPct = state.day <= 5 ? 100 : Math.round(Math.max(8, Math.min(98, ratio * 100)));
+  const snap = homeSnapshot(state, alloc);
+  const raiders = typicalRaiders(state.day);
+  const preview = previewRaid(raiders, snap);
+  const attack = raiders.fighters.reduce((s, f) => s + f.power, 0);
+  const repelSuccessPct = state.day <= 5 ? 100 : Math.max(2, Math.min(98, 100 - preview.winPct));
 
   return {
     defenseScore: Number(def.total.toFixed(1)),
-    threatMin,
-    threatMax,
+    threatMin: Number((attack * 0.7).toFixed(1)),
+    threatMax: Number((attack * 1.35).toFixed(1)),
     raidChancePct: rChancePct,
     repelSuccessPct,
     guardCount: def.guards.length,
     sleeperCount: def.sleepers.length,
-    floodlightOnline: (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5,
-    alarmOnline: (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= 5,
+    floodlightOnline: snap.floodlight,
+    alarmOnline: snap.alarmOnline,
+    entry: preview.entry,
+    raiderBreach: preview.breach,
+    detectPct: preview.detectPct,
+    hiddenPct: Math.round(RAID.hiddenShare[snap.hiddenStash]! * 100),
   };
 }
 
@@ -527,27 +585,18 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
 
   const cleanWater = count(state.inventory, 'cleanWater');
   const distillerPassive = (state.structures.distiller ?? 0) * 2;
-  const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * 0.5));
+  const waterPerPerson = SURVIVAL.thirst.dailyGain / SURVIVAL.thirst.cleanWaterRelief;
+  const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * waterPerPerson));
 
-  const winter = isWinter(state);
-  const wood = count(state.inventory, 'wood');
-  const woodNightlyUse = winter && (state.structures.heater ?? 0) > 0 ? 2 : 0;
+  const wood = heatStock(state.inventory);
+  const room = roomClimate(state);
+  const woodNightlyUse = room.need;
 
   const pBal = dailyPowerBalance(state);
   const daysUntilWinter = Math.max(0, state.winterStart - state.day);
 
-  const tempCelsius = winter
-    ? -6 - (state.day % 4)
-    : daysUntilWinter <= 4
-      ? 2 + (state.day % 3)
-      : 9 - Math.floor(state.day / 4);
-  const weatherSummary = winter
-    ? 'Kar Tipisi ve Dondurucu Soğuk'
-    : daysUntilWinter <= 4
-      ? 'Soğuk Kırağı · Kış Yaklaşıyor'
-      : state.day % 3 === 0
-        ? 'Yağmurlu ve Kapalı'
-        : 'Parçalı Bulutlu';
+  const tempCelsius = room.outdoor;
+  const weatherSummary = `${WEATHER_LABELS[weatherOn(state, state.day)]} · dışarısı ${formatTemp(room.outdoor)}, bodrum ${formatTemp(room.temp)}`;
 
   return {
     totalFood,
@@ -594,7 +643,7 @@ export function normalizeGameState(state: GameState): GameState {
       if (replacement) arch = replacement;
     }
     seenArchetypes.add(arch);
-    return normalizeCharacterIdentity({ ...c, archetype: arch });
+    return normalizeCharacterIdentity({ ...c, archetype: arch, thirst: c.thirst ?? 20 });
   });
 
   let pendingNewcomer = state.pendingNewcomer;
@@ -618,6 +667,15 @@ export function normalizeGameState(state: GameState): GameState {
     ...state,
     characters,
     pendingNewcomer,
+    districts: state.districts ?? initialDistricts(),
+    memories: state.memories ?? [],
+    seenDilemmas: state.seenDilemmas ?? [],
+    offensives: state.offensives ?? [],
+    factionRequests: state.factionRequests ?? [],
+    raidShieldUntil: state.raidShieldUntil ?? 0,
+    structureLevels: state.structureLevels ?? {},
+    blueprints: state.blueprints ?? [],
+    rivals: state.rivals ?? initialRivals(),
   };
 }
 
@@ -646,6 +704,22 @@ export function buyPrice(state: GameState, item: ItemId): number {
     price = Math.max(2, Math.floor(price * 0.85));
   }
   return price;
+}
+
+/** Bu eşyanın kaç tanesi şu an ekipte takılı (söküm ve satışta ayrılır). */
+export function equippedCount(state: GameState, item: ItemId): number {
+  const slot = ITEMS[item]?.equippable;
+  if (!slot) return 0;
+  return activeCharacters(state).filter((c) => (c.equipment[slot] ?? 'none') === item).length;
+}
+
+/** Söküm yapılamıyorsa nedeni; yapılabiliyorsa null. */
+export function salvageBlocker(state: GameState, item: ItemId): string | null {
+  if (!SALVAGE[item]) return 'Bu eşya sökülemez';
+  const have = count(state.inventory, item);
+  if (have <= 0) return 'Stokta yok';
+  if (have - equippedCount(state, item) <= 0) return 'Hepsi kullanımda';
+  return null;
 }
 
 export function craftBlocker(state: GameState, recipeId: string): string | null {
