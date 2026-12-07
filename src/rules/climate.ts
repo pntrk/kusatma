@@ -210,7 +210,9 @@ export function exposureChance(outdoor: number, c: Pick<Character, 'equipment'>)
   const E = CLIMATE.exposure;
   if (outdoor >= E.below) return 0;
   const p = Math.min(E.max, (E.below - outdoor) * E.perDegree);
-  return c.equipment.armor === 'warmCoat' ? p * E.coatMult : p;
+  if (c.equipment.armor === 'warmCoat') return p * E.coatMult;
+  if (c.equipment.armor === 'motoJacket') return p * E.jacketMult;
+  return p;
 }
 
 /** Kar izleri: yerde kar varken yağmayan gecede ayak izi kalır, yağan kar izleri örter. */

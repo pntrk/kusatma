@@ -61,6 +61,7 @@ export function ItemIcon({ item, size = 16, className }: { item: ItemId; size?: 
       );
     case 'cloth':
     case 'armorVest':
+    case 'motoJacket':
       return (
         <BaseSvg size={size} className={className}>
           <path d="M5 7c3-2 5 2 8 0s4-2 6 0v10c-2 2-3-2-6 0s-5 2-8 0V7z" />

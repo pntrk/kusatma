@@ -257,10 +257,13 @@ describe('bot sığınaklara baskın', () => {
       const c = s.characters[0]!;
       const res = applyAction(s, { type: 'setNightTask', charId: c.id, task: { kind: 'raidPlayer', targetPlayerId: 'rv_depot', weapon: 'none', mode: 'scout' } });
       if (res.ok) s = res.state;
-      const r = resolveTurn(s).rivals.find((x) => x.id === 'rv_depot')!;
+      const next = resolveTurn(s);
+      const r = next.rivals.find((x) => x.id === 'rv_depot')!;
       if ((r.intelUntil ?? 0) >= s.day) intel++;
       if (r.knowsYou) seen++;
-      expect(r.lastRaidedDay).toBeNull();
+      // Gözetleme baskın değildir (o gece başka biri basmadıysa depo yağmalanmamış olmalı).
+      const hitByOthers = next.nightLog?.rivalRaids.some((x) => x.targetId === 'rv_depot' && x.success);
+      if (!hitByOthers) expect(r.lastRaidedDay).toBeNull();
     }
     expect(intel + seen).toBe(20);
     expect(intel).toBeGreaterThan(seen);

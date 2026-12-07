@@ -148,7 +148,7 @@ export const CLIMATE = {
   frostbiteHealChance: 0.25,
   frostbiteHealthLoss: 3,
   /** Gece dışarıda olanlar: bu sıcaklığın altında her derece donma olasılığını artırır. */
-  exposure: { below: -4, perDegree: 0.025, max: 0.35, coatMult: 0.3, moraleLoss: 2 },
+  exposure: { below: -4, perDegree: 0.025, max: 0.35, coatMult: 0.3, jacketMult: 0.65, moraleLoss: 2 },
   snow: {
     /** Karlı bir gecede yağan kar (cm). */
     fall: [6, 14] as const,
@@ -230,6 +230,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   shockTrapMod: { id: 'shockTrapMod', name: 'Şok Tuzak Modülü', category: 'tool', baseValue: 18 },
   riotGear: { id: 'riotGear', name: 'Çevik Kuvvet Zırhı', category: 'tool', baseValue: 34, equippable: 'armor' },
   warmCoat: { id: 'warmCoat', name: 'Kalın Palto', category: 'tool', baseValue: 14, equippable: 'armor' },
+  motoJacket: { id: 'motoJacket', name: 'Korumalı Motor Montu', category: 'tool', baseValue: 18, equippable: 'armor' },
   nightScope: { id: 'nightScope', name: 'Gece Dürbünü', category: 'tool', baseValue: 22, equippable: 'tool' },
   breachCharge: { id: 'breachCharge', name: 'Kapı Patlayıcısı', category: 'tool', baseValue: 16 },
   bearTrap: { id: 'bearTrap', name: 'Ayı Kapanı', category: 'tool', baseValue: 12 },
@@ -288,6 +289,8 @@ export const ARMORS: Record<Exclude<ArmorChoice, 'none'>, { name: string; power:
   riotGear: { name: 'Çevik Kuvvet Zırhı', power: 2.2, mitigation: 0.4, noise: 1 },
   /** Zırh değil ama ayazda gece görevinde donmayı büyük ölçüde önler (CLIMATE.exposure). */
   warmCoat: { name: 'Kalın Palto', power: 0.2, mitigation: 0.9, noise: 0 },
+  /** Kurye ve motorcu montu: dirsek, omuz, sırt korumalı. Yelek kadar değil ama hafif ve sessiz. */
+  motoJacket: { name: 'Korumalı Motor Montu', power: 0.6, mitigation: 0.72, noise: 0 },
 };
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
@@ -332,6 +335,7 @@ export const SALVAGE: Partial<Record<ItemId, Partial<Record<ItemId, number>>>> =
   armorVest: { cloth: 2, scrap: 2 },
   riotGear: { armorVest: 1, scrap: 1 },
   warmCoat: { cloth: 2 },
+  motoJacket: { cloth: 1, scrap: 1 },
   tacticalPack: { cloth: 2, parts: 1 },
   shockTrapMod: { electronics: 1, scrap: 1 },
   bearTrap: { scrap: 2 },
@@ -386,6 +390,7 @@ export const ITEM_RARITY: Record<ItemId, Rarity> = {
   shockTrapMod: 'rare',
   riotGear: 'rare',
   warmCoat: 'uncommon',
+  motoJacket: 'uncommon',
   nightScope: 'rare',
   breachCharge: 'rare',
   bearTrap: 'uncommon',
@@ -1435,7 +1440,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     hostility: 'safe',
     district: 'oldQuarter',
     recommendedTool: 'shovel',
-    stock: { wood: 14, cloth: 10, scrap: 8, canned: 5, dirtyWater: 6, seeds: 2, knife: 2, warmCoat: 1, bandage: 2, painkillers: 1, battery: 2, coffee: 2 },
+    stock: { wood: 14, cloth: 10, scrap: 8, canned: 5, dirtyWater: 6, seeds: 2, knife: 2, warmCoat: 1, motoJacket: 1, bandage: 2, painkillers: 1, battery: 2, coffee: 2 },
   },
   school: {
     id: 'school',
@@ -1490,7 +1495,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'gang',
-    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, charcoal: 4, wood: 4, dirtyWater: 4, chemicals: 3 },
+    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, motoJacket: 2, charcoal: 4, wood: 4, dirtyWater: 4, chemicals: 3 },
   },
   mall: {
     id: 'mall',
@@ -1502,7 +1507,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'flashlight',
     controllingFaction: 'gang',
-    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, canned: 5, nightScope: 1, warmCoat: 2, cloth: 4, flashlight: 2, tacticalPack: 1, shells: 3, gunpowder: 2 },
+    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, canned: 5, nightScope: 1, warmCoat: 2, motoJacket: 1, cloth: 4, flashlight: 2, tacticalPack: 1, shells: 3, gunpowder: 2 },
   },
   checkpoint: {
     id: 'checkpoint',
@@ -1881,6 +1886,8 @@ export const RAID = {
   moral: { tier1: -3, tier2: -2, tier3: -1 },
   /** Bot sığınaklar her gece stoğa bunu ekler (kademe başına). */
   restock: 0.35,
+  /** Bot sığınaklar arası gece baskını olasılığı: taban + gece tehdidi seviyesi başına; yağmacı payı. */
+  rivalWar: { base: 0.08, perThreat: 0.04, npcShare: 0.6 },
 } as const;
 
 /** Taşınamayan ya da yağmada dokunulmayan eşyalar (kuşanılmış silah/zırh ayrıca korunur). */

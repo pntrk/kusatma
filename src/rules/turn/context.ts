@@ -1,4 +1,5 @@
 import { allocateWeapons } from '../helpers';
+import { nightThreat } from '../nightThreat';
 import { cloneDistricts, initialDistricts } from '../territory';
 import { Rng } from '../rng';
 import { cloneRival, initialRivals } from '../rivals';
@@ -16,6 +17,7 @@ import type {
   FactionOffensive,
   FactionRequest,
   GameState,
+  NightLog,
   Inventory,
   LocationState,
   Memory,
@@ -73,6 +75,8 @@ export interface TurnContext {
   blueprints: BlueprintId[];
   /** Şehirdeki diğer sığınaklar (baskın hedefleri ve misilleme kaynakları). */
   rivals: RivalShelter[];
+  /** Gecenin animasyon özeti. */
+  nightLog: NightLog;
 
   /** Kararların izleri (geri dönen sonuçlar burada işaretlenir). */
   memories: Memory[];
@@ -146,6 +150,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     trail: 0,
     blueprints: [...(prevState.blueprints ?? [])],
     rivals: (prevState.rivals ?? initialRivals()).map(cloneRival),
+    nightLog: { day: prevState.day, threat: nightThreat(prevState.day).level, encounters: [], homeRaid: null, rivalRaids: [] },
 
     relationships: prevState.relationships ?? [],
     nextEvents: [],

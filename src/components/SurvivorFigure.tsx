@@ -494,7 +494,10 @@ export function SurvivorActorFigure({
 }) {
   const look = figureLook(character);
   const b = bodyFrame(look);
-  const armor = character.equipment.armor === 'armorVest' || character.equipment.armor === 'riotGear';
+  const armor =
+    character.equipment.armor === 'armorVest' ||
+    character.equipment.armor === 'riotGear' ||
+    character.equipment.armor === 'motoJacket';
   const warm = character.equipment.armor === 'warmCoat' || winter;
   const pack =
     look.extras.includes('backpack') ||

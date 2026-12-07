@@ -1,4 +1,5 @@
 import { MASTERY, skillRank } from './mastery';
+import { gearReadiness, threatModifiers } from './nightThreat';
 import { formatTemp, roomClimate, routeOpenTo } from './climate';
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
 import { initialRivals } from './rivals';
@@ -420,6 +421,12 @@ export interface ScavengeSimulationResult {
   intel: boolean;
   /** Aynı mekâna aynı görevle giden ekip arkadaşı sayısı. */
   partners: number;
+  /** Gece tehdidi (1–5) ve önerilen donanıma uygunluk. */
+  threatLevel: number;
+  weaponOk: boolean;
+  armorOk: boolean;
+  needWeapon: string | null;
+  needArmor: string | null;
 }
 
 export function simulateScavenge(
@@ -454,7 +461,9 @@ export function simulateScavenge(
 
   const pwr = characterPowerBreakdown(c, weapon, hasAmmo, state);
   const frontRisk = Math.max(locDef.risk, NIGHT_MISSIONS.support.minRisk);
-  const enemyThreatScore = Number((mission === 'support' ? 2.7 + frontRisk * 5 : 2.2 + locDef.risk * 5).toFixed(1));
+  const tm = threatModifiers(state.day, c, weapon);
+  const readiness = gearReadiness(state.day, c, weapon);
+  const enemyThreatScore = Number(((mission === 'support' ? 2.7 + frontRisk * 5 : 2.2 + locDef.risk * 5) + tm.enemy).toFixed(1));
 
   let encounterRisk = mission === 'support' ? frontRisk * NIGHT_MISSIONS.support.riskMult : locDef.risk;
   if (c.traits.includes('silentStep') || c.archetype === 'student') encounterRisk *= 0.7;
@@ -469,6 +478,7 @@ export function simulateScavenge(
   if (intel) encounterRisk *= NIGHT_MISSIONS.intel.riskMult;
   if (partners > 0) encounterRisk *= NIGHT_MISSIONS.pair.riskMult;
   encounterRisk *= territoryRiskFactor(state, locationId);
+  encounterRisk *= tm.risk;
   encounterRisk = Math.max(0.04, Math.min(0.92, encounterRisk));
   const route = planRoute(state, locationId);
 
@@ -480,7 +490,8 @@ export function simulateScavenge(
   const rawWin = 0.55 + powerDiff * 0.14;
   const combatWinPct = Math.round(Math.max(0.12, Math.min(0.96, rawWin)) * 100);
 
-  const escapeChance = (c.archetype === 'athlete' ? 0.85 : 0.68) + (partners > 0 ? NIGHT_MISSIONS.pair.escapeBonus : 0);
+  const escapeChance =
+    (c.archetype === 'athlete' ? 0.85 : 0.68) + (partners > 0 ? NIGHT_MISSIONS.pair.escapeBonus : 0) - tm.escape;
   const injuryGivenEncounter =
     mission === 'support'
       ? 1 - (combatWinPct / 100) * 0.75
@@ -513,6 +524,11 @@ export function simulateScavenge(
     mission,
     intel,
     partners,
+    threatLevel: readiness.threat.level,
+    weaponOk: readiness.weaponOk,
+    armorOk: readiness.armorOk,
+    needWeapon: readiness.needWeapon,
+    needArmor: readiness.needArmor,
   };
 }
 

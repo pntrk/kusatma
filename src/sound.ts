@@ -2,7 +2,7 @@
 // Karakalem/kuşatma havasına uysun diye "dijital bip" yerine kâğıt tıkı, ahşap
 // tok sesi ve alçak çan tınısı kullanılır. Ayar localStorage'da saklanır.
 
-export type SoundCue = 'tick' | 'confirm' | 'toggle' | 'error' | 'night' | 'dawn' | 'open';
+export type SoundCue = 'tick' | 'confirm' | 'toggle' | 'error' | 'night' | 'dawn' | 'open' | 'bang' | 'shots' | 'distant';
 
 const KEY = 'kusatma/sound';
 const VOLUME_KEY = 'kusatma/sound-volume';
@@ -193,6 +193,21 @@ export function play(cue: SoundCue): void {
     case 'dawn':
       tone(ac, t, 392, 0.9, 0.04, 'sine');
       tone(ac, t + 0.14, 523, 1.1, 0.035, 'sine');
+      break;
+    case 'bang':
+      // Kapıya vurulan levye: üç tok darbe
+      for (let i = 0; i < 3; i++) {
+        noiseBurst(ac, t + i * 0.22, 0.12, 180, 0.32);
+        tone(ac, t + i * 0.22, 70, 0.18, 0.09, 'sine', 50);
+      }
+      break;
+    case 'shots':
+      // Yakın atışlar: kuru, kısa patlamalar
+      for (const d of [0, 0.16, 0.5, 0.62, 0.95]) noiseBurst(ac, t + d, 0.07, 1400, 0.3);
+      break;
+    case 'distant':
+      // Uzak mahallede çatışma
+      for (const d of [0, 0.35, 0.48, 1.1]) noiseBurst(ac, t + d, 0.1, 600, 0.06);
       break;
   }
 }

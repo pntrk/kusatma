@@ -102,6 +102,10 @@ function playOne(seed: number): SeasonResult {
   let homeRaidsLost = 0;
   let retaliations = 0;
   let outRaids = 0;
+  let rivalWars = 0;
+  let nightFights = 0;
+  let nightHurts = 0;
+  let lateHurts = 0;
   let outRaidWins = 0;
   for (let i = 0; i < 200 && !s.gameOver; i++) {
     const planned = planDay(s);
@@ -145,6 +149,14 @@ function playOne(seed: number): SeasonResult {
       if (defenseEntry.tone === 'bad') homeRaidsLost++;
       if ((next.rivals ?? []).some((r) => defenseEntry.text.startsWith(r.name))) retaliations++;
     }
+    const log = next.nightLog;
+    if (log) {
+      rivalWars += log.rivalRaids.length;
+      nightFights += log.encounters.length;
+      const hurt = log.encounters.filter((e) => e.kind === 'lost' || e.kind === 'ambushed' || e.kind === 'shot' || e.kind === 'rubble').length;
+      nightHurts += hurt;
+      if (log.threat >= 4) lateHurts += hurt;
+    }
     outRaids += todays.filter((e) => e.tag === 'raid' && (e.text.includes('baskınını kazandı') || e.text.includes('püskürtüldü') || e.text.includes('geri çekildi'))).length;
     outRaidWins += todays.filter((e) => e.tag === 'raid' && e.text.includes('baskınını kazandı')).length;
     for (const c of activeCharacters(planned)) {
@@ -158,6 +170,10 @@ function playOne(seed: number): SeasonResult {
   }
   return {
     seed,
+    rivalWars,
+    nightFights,
+    nightHurts,
+    lateHurts,
     outcome: s.gameOver?.reason ?? 'allDead',
     lastDay: s.day - 1,
     score: s.gameOver?.score ?? 0,
@@ -286,6 +302,8 @@ if (asJson) {
   console.log(`Bulunan şema / yükseltme  : ${avg((r) => r.blueprints)} / ${avg((r) => r.upgradeLevels)} sezon sonunda`);
   console.log(`Eve baskın / kaybedilen   : ${summary.avgHomeRaids} / ${summary.avgHomeRaidsLost} sezon başına (misilleme ${summary.avgRetaliations})`);
   console.log(`Yapılan baskın / kazanılan: ${summary.avgOutRaids} / ${summary.avgOutRaidWins} sezon başına`);
+  console.log(`Sığınaklar arası baskın    : ${avg((r) => r.rivalWars)} sezon başına`);
+  console.log(`Gece karşılaşması / yaralı: ${avg((r) => r.nightFights)} / ${avg((r) => r.nightHurts)} sezon başına (tehdit 4+: ${avg((r) => r.lateHurts)})`);
   console.log(`Savunma yapısı (kapı+zula+barikat): ${summary.avgDefenseBuilt} sezon sonunda`);
   console.log('\nÖlüm nedenleri (tahmini):');
   for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {

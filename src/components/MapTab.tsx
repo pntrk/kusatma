@@ -1,3 +1,4 @@
+import { GearWarning } from './NightThreat';
 import {
   ABUNDANCE_LABELS,
   ARCHETYPES,
@@ -380,6 +381,7 @@ export function MapTab({
                             onChange={(weapon) => patchScavenger(c.id, { weapon })}
                           />
 
+                          <GearWarning sim={sim} />
                           {/* Live Tactical Scavenge & Backpack Simulator */}
                           <div className="tactical-sim-box">
                             <div className="tactical-sim-head">
