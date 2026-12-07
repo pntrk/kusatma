@@ -237,10 +237,11 @@ export const PROLOGUE: PrologueScene[] = [
   {
     id: 'before',
     eyebrow: 'ÖNCE',
-    title: 'Sıradan bir akşam',
+    title: 'Sıradan bir salı',
     lines: [
-      'Bu şehirde akşamlar tramvay zilleriyle biterdi.',
-      'Fırınların ışığı nehre düşer, köprülerde kimse acele etmezdi.',
+      'Akşam yedi tramvayı her zamanki gibi doluydu. Çocuklar okul çantalarıyla, kadınlar pazar fileleriyle eve dönüyordu.',
+      'Arka sırada bir genç annesini aradı: "Yarın gelirim."',
+      'O yarın hiç gelmedi.',
     ],
   },
   {
@@ -248,41 +249,43 @@ export const PROLOGUE: PrologueScene[] = [
     eyebrow: 'İLK GECE',
     title: 'Köprüler çöktü',
     lines: [
-      'Bir sonbahar gecesi köprüler birer birer çöktü. Elektrik gitti, telefonlar sustu.',
-      'Sabah olduğunda şehir dört bir yandan kuşatılmıştı.',
+      'Patlamalar gece yarısından sonra başladı. Sabah nehrin üstünde tek köprü kalmamıştı.',
+      'Babalar işte, kızlar yurtta, anneler hastanede karşı yakada kaldı. Telefonlar bir gün daha çaldı, sonra sustu.',
     ],
   },
   {
     id: 'soldiers',
     eyebrow: 'KUŞATMA',
-    title: 'Her köşede asker',
+    title: 'Koşarak geçilen sokak',
     lines: [
-      'Bulvarlar kontrol noktasına, çatılar gözetleme yerine döndü.',
-      'Gündüz sokağa çıkan, bir dürbünün içine çıkardı. Yollar artık gece yürünür.',
+      'Artık karşıya geçmek bir karar. İnsanlar köşede durur, nefes alır ve koşar.',
+      'Kaldırımda tebeşirle yazılmış: "DİKKAT, NİŞANCI." Koşamayan yaşlılar artık evden çıkmıyor.',
     ],
   },
   {
     id: 'scarcity',
     eyebrow: 'KITLIK',
-    title: 'Su kuyruktan gelir',
+    title: 'Gece üçte su kuyruğu',
     lines: [
-      'Bir bidon su için saatlerce beklenir. Ekmek karneyle, ilaç ancak tanıdıkla bulunur.',
-      'Kış yaklaşıyor ve odun, çoktan paradan değerli.',
+      'Tanker sabah beşte gelir, kuyruk gece üçte başlar. Bidonlar sıraya dizilir, sahipleri duvar dibinde titreyerek bekler.',
+      'Ekmek karneyle verilir. Anneler paylarını çocuklarına bölüp "Ben yedim," der.',
     ],
   },
   {
     id: 'shelter',
     eyebrow: 'SIĞINAK',
     title: 'Eski Mahalle, bir bodrum',
-    lines: ['Yıkık bir apartmanın bodrumunda, birbirini tanımayan insanlar aynı sobanın başında buluştu.'],
+    lines: [
+      'Pencereler naylonla kapandı, sobada kapı kanatları yanıyor. Birbirini tanımayan insanlar artık aynı battaniyeyi paylaşıyor.',
+    ],
   },
   {
     id: 'radio',
     eyebrow: '1. GÜN',
     title: 'Kırk beş gün',
     lines: [
-      'Telsizde cızırtılı bir ses: ateşkes görüşmeleri başlamış. Belki kırk beş gün sürer, belki hiç bitmez.',
-      'Bu bodrumdaki herkes bir sabaha daha uyanmalı. Kararlar artık senin.',
+      'Telsizde cızırtılı bir ses önce ölenlerin adlarını okuyor, sonra ateşkes görüşmelerinin başladığını söylüyor.',
+      'Duvara kömürle ilk çentiği atıyorsun. Kırk beş gün dayanmanız gerek. Kararlar artık senin.',
     ],
   },
 ];
