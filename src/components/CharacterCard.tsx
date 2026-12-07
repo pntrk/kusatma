@@ -31,6 +31,7 @@ import {
   type LocationId,
   type PackChoice,
   type Stance,
+  type SearchFocus,
   type ToolChoice,
   type WeaponChoice,
   ammoOf,
@@ -42,6 +43,7 @@ import type { Dispatch } from '../store';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { MissionPicker } from './MissionPicker';
+import { SearchFocusPicker } from './SearchFocusPicker';
 import { useStory } from './CharacterStory';
 import { retargetForMission } from '../plan';
 import { Chip, Meter, Segmented } from './ui';
@@ -114,6 +116,7 @@ export function CharacterCard({
           locationId: prev?.locationId ?? 'apartment',
           stance: prev?.stance ?? 'cautious',
           weapon: prev?.weapon ?? defaultWeapon,
+          focus: prev?.focus,
         },
       });
     } else {
@@ -121,7 +124,7 @@ export function CharacterCard({
     }
   };
 
-  const patchScavenge = (patch: Partial<{ locationId: LocationId; stance: Stance; weapon: WeaponChoice }>) => {
+  const patchScavenge = (patch: Partial<{ locationId: LocationId; stance: Stance; weapon: WeaponChoice; focus: SearchFocus }>) => {
     if (night.kind !== 'scavenge') return;
     dispatch({ type: 'setNightTask', charId: c.id, task: { ...night, ...patch } });
   };
@@ -472,6 +475,16 @@ export function CharacterCard({
                   { value: 'aggressive', label: 'Agresif duruş' },
                 ]}
                 onChange={(stance) => patchScavenge({ stance })}
+              />
+            )}
+
+            {mission === 'search' && (
+              <SearchFocusPicker
+                state={state}
+                locationId={night.locationId}
+                value={night.focus ?? 'any'}
+                intel={scavengeSim?.intel ?? false}
+                onChange={(focus) => patchScavenge({ focus })}
               />
             )}
 

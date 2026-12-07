@@ -19,8 +19,10 @@ import type {
   ItemId,
   LocationDef,
   LocationId,
+  Rarity,
   Recipe,
   RouteDef,
+  SearchFocus,
   SpecialCondition,
   StructureDef,
   StructureId,
@@ -60,11 +62,6 @@ export const SURVIVAL = {
     moderate: 65,
     moderateHealthLoss: 5,
     moderateFatigueGain: 6,
-  },
-  /** Bölgelerde eksik her eşya türünün bir gecede 1 birim yenilenme olasılığı. */
-  regen: {
-    food: 0.18,
-    other: 0.18,
   },
 } as const;
 
@@ -341,6 +338,107 @@ export const SALVAGE: Partial<Record<ItemId, Partial<Record<ItemId, number>>>> =
   breachCharge: { gunpowder: 1, scrap: 1 },
   powerbank: { electronics: 1 },
 };
+
+/**
+ * Bulunabilirlik: her eşyanın şehirdeki nadirliği. Arama sırasında bir birimin seçilme ağırlığı
+ * (mekândaki adet × nadirlik × arama önceliği) ve mekânın bir gecede o eşyayı yenileme olasılığı
+ * buradan gelir. Yeni eşya eklenince buraya da eklenmeli (content.test denetler).
+ */
+export const ITEM_RARITY: Record<ItemId, Rarity> = {
+  wood: 'common',
+  scrap: 'common',
+  parts: 'common',
+  electronics: 'uncommon',
+  cloth: 'common',
+  chemicals: 'common',
+  dirtyWater: 'common',
+  seeds: 'common',
+  fuel: 'uncommon',
+  weaponParts: 'uncommon',
+  charcoal: 'uncommon',
+  gunpowder: 'uncommon',
+
+  cleanWater: 'common',
+  canned: 'common',
+  rawFood: 'common',
+  vegetables: 'uncommon',
+  meal: 'common',
+
+  bandage: 'common',
+  meds: 'uncommon',
+  antibiotics: 'uncommon',
+  insulin: 'uncommon',
+  painkillers: 'uncommon',
+  sterileKit: 'rare',
+  alcohol: 'uncommon',
+
+  cigarettes: 'common',
+  coffee: 'common',
+  battery: 'common',
+  powerbank: 'uncommon',
+
+  tacticalPack: 'rare',
+  crowbar: 'uncommon',
+  lockpick: 'uncommon',
+  flashlight: 'uncommon',
+  shovel: 'uncommon',
+  armorVest: 'rare',
+  shockTrapMod: 'rare',
+  riotGear: 'rare',
+  warmCoat: 'uncommon',
+  nightScope: 'rare',
+  breachCharge: 'rare',
+  bearTrap: 'uncommon',
+  barbedWire: 'uncommon',
+
+  knife: 'uncommon',
+  pistol: 'rare',
+  rifle: 'rare',
+  ammo: 'uncommon',
+  machete: 'uncommon',
+  crossbow: 'rare',
+  bolts: 'uncommon',
+  shotgun: 'rare',
+  shells: 'uncommon',
+  molotov: 'uncommon',
+};
+
+export const RARITY_LABELS: Record<Rarity, string> = {
+  common: 'Yaygın',
+  uncommon: 'Az bulunur',
+  rare: 'Nadir',
+};
+
+/** Arama öncelikleri ve kapsadıkları eşya türleri. */
+export const SEARCH_FOCUS: Record<
+  SearchFocus,
+  { label: string; short: string; categories: ItemCategory[]; extra?: ItemId[] }
+> = {
+  any: { label: 'Karışık', short: 'Karışık', categories: [] },
+  food: { label: 'Yiyecek ve su', short: 'Yiyecek', categories: ['food'], extra: ['dirtyWater', 'seeds'] },
+  medical: { label: 'İlaç ve sargı', short: 'İlaç', categories: ['medical'], extra: ['chemicals'] },
+  materials: { label: 'Malzeme ve takas', short: 'Malzeme', categories: ['raw', 'luxury'] },
+  gear: { label: 'Teçhizat ve silah', short: 'Teçhizat', categories: ['tool', 'weapon'], extra: ['weaponParts', 'gunpowder'] },
+};
+
+export const SEARCH_FOCUS_IDS = Object.keys(SEARCH_FOCUS) as SearchFocus[];
+
+/**
+ * Arama ve yenilenme ayarları. Değiştirince `npm run sim` ile bak.
+ * - weight: bir birimin seçilme ağırlığı çarpanı (nadir eşya kolay gözden kaçar).
+ * - restock: mekânda eksik eşya türünün bir gecede 1 birim yenilenme olasılığı; mekânın o eşyadan
+ *   tuttuğu en çok adede göre `restockScale` aralığında ölçeklenir (çok odun bulunan yerde odun
+ *   daha çabuk birikir, tek tüfeklik yerde tüfek nadiren gelir).
+ */
+export const LOOT = {
+  weight: { common: 1, uncommon: 0.75, rare: 0.4 } as Record<Rarity, number>,
+  restock: { common: 0.2, uncommon: 0.12, rare: 0.05 } as Record<Rarity, number>,
+  restockScale: { per: 6, min: 0.6, max: 2 },
+  /** Öncelik verilen türün ağırlığı ve ötekilerin ağırlığı. */
+  focus: { match: 3, other: 0.5 },
+  /** Gözcü notları varsa nadir ve az bulunur eşyanın yeri bilinir: ağırlık cezası kalkar. */
+  intelKnowsRare: true,
+} as const;
 
 export const STRUCTURES: Record<StructureId, StructureDef> = {
   workbench: {
@@ -1332,22 +1430,22 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
   apartment: {
     id: 'apartment',
     name: 'Terk Edilmiş Apartman',
-    description: 'Pencereleri kırık dört katlı bina. Molozların arkasındaki odaları açmak için kürek veya levye işe yarar.',
+    description: 'Pencereleri kırık dört katlı bina. Dolaplarda kışlık giysi ve mutfak bıçakları kalmış olabilir; molozların arkasındaki odalar için kürek işe yarar.',
     risk: 0.12,
     hostility: 'safe',
     district: 'oldQuarter',
     recommendedTool: 'shovel',
-    stock: { wood: 14, cloth: 10, scrap: 8, canned: 4, dirtyWater: 6, rawFood: 3, seeds: 3 },
+    stock: { wood: 14, cloth: 10, scrap: 8, canned: 5, dirtyWater: 6, seeds: 3, knife: 2, warmCoat: 1 },
   },
   school: {
     id: 'school',
     name: 'Yıkık Okul',
-    description: 'Kimya laboratuvarı, kilitli revir dolapları ve bodrumdaki tohum arşivi karıştırılmayı bekliyor.',
+    description: 'Kimya laboratuvarı, kilitli revir dolapları, çatıdaki su deposu ve bodrumdaki tohum arşivi karıştırılmayı bekliyor.',
     risk: 0.16,
     hostility: 'safe',
     district: 'oldQuarter',
     recommendedTool: 'lockpick',
-    stock: { wood: 10, cloth: 8, chemicals: 8, bandage: 4, coffee: 3, battery: 4, seeds: 4, painkillers: 2 },
+    stock: { wood: 8, cloth: 6, chemicals: 8, bandage: 4, coffee: 3, battery: 4, seeds: 4, painkillers: 2, dirtyWater: 4, lockpick: 1 },
   },
   elderly: {
     id: 'elderly',
@@ -1357,7 +1455,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     hostility: 'vulnerable',
     district: 'deadEnd',
     controllingFaction: 'church',
-    stock: { canned: 6, vegetables: 4, meds: 5, insulin: 3, bandage: 4, wood: 6, coffee: 3 },
+    stock: { canned: 6, vegetables: 4, meds: 5, insulin: 3, bandage: 4, wood: 6, coffee: 3, warmCoat: 1, seeds: 2 },
   },
   supermarket: {
     id: 'supermarket',
@@ -1368,7 +1466,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     district: 'centralBlvd',
     recommendedTool: 'flashlight',
     controllingFaction: 'trader',
-    stock: { canned: 10, rawFood: 9, cleanWater: 6, cigarettes: 6, coffee: 6, seeds: 4, powerbank: 2 },
+    stock: { canned: 10, rawFood: 9, cleanWater: 6, cigarettes: 6, coffee: 6, seeds: 4, powerbank: 2, battery: 3, flashlight: 1 },
   },
   hospital: {
     id: 'hospital',
@@ -1380,31 +1478,31 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'lockpick',
     controllingFaction: 'church',
-    stock: { meds: 8, antibiotics: 6, insulin: 5, painkillers: 5, bandage: 10, chemicals: 8, cleanWater: 5, alcohol: 3 },
+    stock: { meds: 8, antibiotics: 6, insulin: 5, painkillers: 5, bandage: 10, chemicals: 8, cleanWater: 5, alcohol: 3, cloth: 4, sterileKit: 1 },
   },
   factory: {
     id: 'factory',
     name: 'Eski Fabrika',
-    description: 'Nehrin doğusundaki ağır sanayi bölgesi. Hurda, mekanik parça, yakıt ve silah parçası bulunur.',
+    description: 'Nehrin doğusundaki ağır sanayi bölgesi. Hurda, mekanik parça, yakıt, silah parçası ve soğutma havuzlarında su bulunur.',
     risk: 0.32,
     hostility: 'hostile',
     district: 'industrial',
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'gang',
-    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, breachCharge: 1, charcoal: 4 },
+    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, breachCharge: 1, charcoal: 4, wood: 4, dirtyWater: 4 },
   },
   mall: {
     id: 'mall',
     name: 'Merkez AVM',
-    description: 'Köprünün öte yakasındaki elektronik mağazaları ve eczane vitrinleri. Çete devriyeleri nöbet tutuyor.',
+    description: 'Köprünün öte yakasındaki elektronik mağazaları, giyim reyonları ve bir spor mağazası. Çete devriyeleri nöbet tutuyor.',
     risk: 0.42,
     hostility: 'hostile',
     district: 'marketSq',
     acrossBridge: true,
     recommendedTool: 'flashlight',
     controllingFaction: 'gang',
-    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, armorVest: 2, canned: 5, nightScope: 1 },
+    stock: { electronics: 10, battery: 8, powerbank: 4, cigarettes: 7, coffee: 6, armorVest: 1, canned: 5, nightScope: 1, warmCoat: 2, cloth: 4, flashlight: 2, tacticalPack: 1, bolts: 6, crossbow: 1 },
   },
   checkpoint: {
     id: 'checkpoint',
@@ -1416,7 +1514,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'military',
-    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1, gunpowder: 3 },
+    stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1, gunpowder: 3, bandage: 3, tacticalPack: 1 },
   },
 };
 

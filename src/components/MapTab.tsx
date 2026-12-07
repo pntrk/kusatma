@@ -42,7 +42,10 @@ import {
   type MultiplayerCityState,
   type NightMission,
   type Stance,
+  type SearchFocus,
   type WeaponChoice,
+  ITEM_RARITY,
+  RARITY_LABELS,
 } from '@kusatma/rules';
 import { useCallback, useState } from 'react';
 import { useLatest } from '../fx';
@@ -54,6 +57,7 @@ import { Drawer } from './Drawer';
 import { CityPlacePanel, cityPlaceLabel, type CityPlace } from './HubPanels';
 import { FactionRequestList } from './FactionRequests';
 import { MISSION_ICONS, MissionPicker } from './MissionPicker';
+import { SearchFocusPicker } from './SearchFocusPicker';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section, Segmented } from './ui';
@@ -143,6 +147,7 @@ export function MapTab({
         stance: mission === 'scout' ? 'cautious' : (prev?.stance ?? 'cautious'),
         weapon: prev?.weapon ?? defaultWeapon,
         mission,
+        focus: prev?.focus,
       },
     });
   };
@@ -153,7 +158,7 @@ export function MapTab({
 
   const patchScavenger = (
     charId: string,
-    patch: Partial<{ stance: Stance; weapon: WeaponChoice; mission: NightMission }>,
+    patch: Partial<{ stance: Stance; weapon: WeaponChoice; mission: NightMission; focus: SearchFocus }>,
   ) => {
     const c = active.find((x) => x.id === charId);
     if (!c || c.orders.night.kind !== 'scavenge') return;
@@ -254,9 +259,18 @@ export function MapTab({
                 ) : (
                   <div className="loot-thumbs-row">
                     {selectedLootIds.map((itemId) => (
-                      <div key={itemId} className="loot-thumb-card">
+                      <div
+                        key={itemId}
+                        className={`loot-thumb-card rarity-${ITEM_RARITY[itemId]}`}
+                        title={RARITY_LABELS[ITEM_RARITY[itemId]]}
+                      >
                         <ItemThumb item={itemId} size={36} />
-                        <span className="small">{ITEMS[itemId].name}</span>
+                        <span className="loot-name">
+                          <span className="small">{ITEMS[itemId].name}</span>
+                          {ITEM_RARITY[itemId] !== 'common' && (
+                            <span className="loot-rarity">{RARITY_LABELS[ITEM_RARITY[itemId]]}</span>
+                          )}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -347,6 +361,15 @@ export function MapTab({
                                 { value: 'aggressive', label: STANCE_LABELS.aggressive },
                               ]}
                               onChange={(nextStance) => patchScavenger(c.id, { stance: nextStance })}
+                            />
+                          )}
+                          {rowMission === 'search' && (
+                            <SearchFocusPicker
+                              state={state}
+                              locationId={selectedId}
+                              value={c.orders.night.focus ?? 'any'}
+                              intel={sim.intel}
+                              onChange={(focus) => patchScavenger(c.id, { focus })}
                             />
                           )}
                           <Segmented<WeaponChoice>

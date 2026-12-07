@@ -13,6 +13,8 @@ import {
   type Character,
   type GameState,
   type NightMission,
+  SEARCH_FOCUS,
+  SEARCH_FOCUS_IDS,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -242,6 +244,26 @@ function TargetPicker({
               </button>
             ))}
           </div>
+          {mission === 'search' && (
+            <div className="tp-missions tp-focus" role="radiogroup" aria-label="Arama önceliği">
+              {SEARCH_FOCUS_IDS.map((f) => {
+                const on = (night.focus ?? 'any') === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className={on ? 'on' : ''}
+                    title={`Öncelik: ${SEARCH_FOCUS[f].label}`}
+                    onClick={() => dispatch({ type: 'setNightTask', charId: c.id, task: { ...night, focus: f } })}
+                  >
+                    {SEARCH_FOCUS[f].short}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div role="listbox" aria-label={`${c.name} keşif hedefi`}>
           {options.map((o) => (
             <button

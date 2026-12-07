@@ -11,3 +11,4 @@ export * from './climate';
 export * from './upgrades';
 export * from './raid';
 export * from './rivals';
+export * from './loot';

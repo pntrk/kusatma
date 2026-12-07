@@ -19,6 +19,7 @@ import {
   isLocationScouted,
   planRoute,
   simulateScavenge,
+  suggestSearchFocus,
   workbenchMultiplier,
   type Abundance,
   type Character,
@@ -146,7 +147,13 @@ export function suggestPlan(state: GameState): GameAction[] {
         actions.push({
           type: 'setNightTask',
           charId: c.id,
-          task: { kind: 'scavenge', locationId: target, stance: 'cautious', weapon: defaultWeapon(state, c) },
+          task: {
+            kind: 'scavenge',
+            locationId: target,
+            stance: 'cautious',
+            weapon: defaultWeapon(state, c),
+            focus: suggestSearchFocus(state),
+          },
         });
         continue;
       }

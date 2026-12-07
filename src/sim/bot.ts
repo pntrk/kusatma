@@ -9,6 +9,8 @@ import {
   ITEM_IDS,
   LOCATION_IDS,
   RECIPES,
+  SEARCH_FOCUS_IDS,
+  suggestSearchFocus,
   activeCharacters,
   applyAction,
   computeAbundance,
@@ -312,7 +314,7 @@ export function planDay(input: GameState): GameState {
         charId: c.id,
         task: scout
           ? { kind: 'scavenge', locationId: scout, stance: 'cautious', weapon: c.equipment.weapon, mission: 'scout' }
-          : { kind: 'scavenge', locationId: target!, stance: 'cautious', weapon: c.equipment.weapon },
+          : { kind: 'scavenge', locationId: target!, stance: 'cautious', weapon: c.equipment.weapon, focus: suggestSearchFocus(state) },
       });
     } else if (i === 1 && front && !tired && !isBroken(c)) {
       state = act(state, {
@@ -391,6 +393,7 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
             stance: rng.chance(0.5) ? 'aggressive' : 'cautious',
             weapon: rng.pick(weapons),
             mission: rng.pick(['search', 'search', 'scout', 'support'] as const),
+            focus: rng.pick(SEARCH_FOCUS_IDS),
           },
         };
         break;

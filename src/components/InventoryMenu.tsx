@@ -12,6 +12,8 @@ import {
   type GameState,
   type ItemId,
   type Recipe,
+  ITEM_RARITY,
+  RARITY_LABELS,
 } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -379,7 +381,7 @@ function ItemDetail({
         <h4 className="inv-sub">Nereden gelir?</h4>
         {links.foundAt.length > 0 && (
           <p className="small">
-            <span className="muted">Bulunur: </span>
+            <span className="muted">Bulunur ({RARITY_LABELS[ITEM_RARITY[item]].toLocaleLowerCase('tr')}): </span>
             {links.foundAt.map((l) => l.name).join(', ')}
           </p>
         )}

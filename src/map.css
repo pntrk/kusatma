@@ -467,3 +467,74 @@
 }
 .route-snow { color: var(--cold); }
 .route-snow.closed { color: var(--warn); }
+
+/* Arama önceliği ve muhtemel buluntular (SearchFocusPicker) */
+.search-focus {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.15rem 0 0.35rem;
+}
+.search-focus .segmented button {
+  white-space: nowrap;
+}
+.search-focus-label {
+  letter-spacing: 0.04em;
+}
+.search-odds {
+  display: grid;
+  gap: 0.25rem;
+}
+.search-odds ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.search-odds li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.12rem 0.4rem 0.12rem 0.15rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(12, 13, 16, 0.5);
+  font-size: 0.78rem;
+}
+.search-odds li.rarity-uncommon {
+  border-color: color-mix(in srgb, #7fb0d8 55%, var(--line));
+}
+.search-odds li.rarity-rare {
+  border-color: color-mix(in srgb, #e0b45c 70%, var(--line));
+  background: color-mix(in srgb, #e0b45c 10%, rgba(12, 13, 16, 0.5));
+}
+.search-odds-name {
+  white-space: nowrap;
+}
+.tp-focus {
+  flex-wrap: wrap;
+  padding-top: 0.2rem;
+}
+.tp-focus button {
+  font-size: 0.7rem;
+  padding: 0.22rem 0.3rem;
+}
+.loot-thumb-card.rarity-uncommon {
+  border-color: color-mix(in srgb, #7fb0d8 55%, var(--line));
+}
+.loot-thumb-card.rarity-rare {
+  border-color: color-mix(in srgb, #e0b45c 70%, var(--line));
+}
+.loot-rarity {
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.loot-thumb-card.rarity-rare .loot-rarity {
+  color: #e0b45c;
+}
+.loot-name {
+  display: grid;
+  line-height: 1.15;
+}

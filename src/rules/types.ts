@@ -120,6 +120,10 @@ export type FactionId = 'trader' | 'church' | 'gang' | 'military';
 export type Hostility = 'safe' | 'vulnerable' | 'cautious' | 'hostile';
 export type Abundance = 'rich' | 'medium' | 'scarce' | 'empty';
 export type Stance = 'cautious' | 'aggressive';
+/** Bir eşyanın şehirde ne kadar kolay bulunduğu: seçilme ağırlığını ve yenilenme hızını belirler. */
+export type Rarity = 'common' | 'uncommon' | 'rare';
+/** Aramada neye öncelik verileceği: arayan o türü daha çok, ötekileri daha az toplar. */
+export type SearchFocus = 'any' | 'food' | 'medical' | 'materials' | 'gear';
 export type WeaponChoice = 'none' | 'knife' | 'machete' | 'crossbow' | 'pistol' | 'shotgun' | 'rifle';
 /** Mermi isteyen silahların cephanesi. */
 export type AmmoId = 'ammo' | 'bolts' | 'shells';
@@ -142,7 +146,15 @@ export type NightMission = 'search' | 'scout' | 'support';
 export type NightTask =
   | { kind: 'sleep' }
   | { kind: 'guard' }
-  | { kind: 'scavenge'; locationId: LocationId; stance: Stance; weapon: WeaponChoice; mission?: NightMission }
+  | {
+      kind: 'scavenge';
+      locationId: LocationId;
+      stance: Stance;
+      weapon: WeaponChoice;
+      mission?: NightMission;
+      /** Yalnızca arama görevinde: neye öncelik verilecek (yoksa karışık). */
+      focus?: SearchFocus;
+    }
   | {
       kind: 'raidPlayer';
       targetPlayerId: string;

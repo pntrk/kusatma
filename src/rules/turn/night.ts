@@ -12,6 +12,7 @@ import {
   NIGHT_SCOPE_RISK,
 } from '../content';
 import { blueprintsAt } from '../upgrades';
+import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, snowTrailDelta } from '../climate';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
 import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isBroken } from '../helpers';
@@ -130,20 +131,14 @@ export function scavengePhase(ctx: TurnContext): void {
       const targetLootCount =
         stance === 'aggressive' ? Math.min(cap, rng.int(4, cap)) : Math.min(cap, rng.int(2, Math.max(2, cap - 2)));
 
-      const availableIds = (Object.keys(locState.stock) as ItemId[]).filter((id) => (locState.stock[id] ?? 0) > 0);
-
-      if (availableIds.length > 0) {
-        let guard = 0;
-        while (carried < targetLootCount && guard < 40) {
-          guard++;
-          const pickPool = availableIds.filter((id) => (locState.stock[id] ?? 0) > 0);
-          if (pickPool.length === 0) break;
-          const item = rng.pick(pickPool);
-          locState.stock[item] = (locState.stock[item] ?? 1) - 1;
-          addItem(inv, item, 1);
-          found[item] = (found[item] ?? 0) + 1;
-          carried++;
-        }
+      const focus = task.focus ?? 'any';
+      while (carried < targetLootCount) {
+        const item = pickLoot(rng, locState.stock, focus, intel);
+        if (!item) break;
+        locState.stock[item] = (locState.stock[item] ?? 1) - 1;
+        addItem(inv, item, 1);
+        found[item] = (found[item] ?? 0) + 1;
+        carried++;
       }
 
       if (c.traits.includes('resourceful') && carried > 0 && rng.chance(0.45)) {
