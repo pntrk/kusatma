@@ -1,8 +1,5 @@
 import {
-  CATEGORY_NAMES,
-  ENGINEERING_BLUEPRINTS,
   ITEMS,
-  ITEM_IDS,
   RECIPES,
   RECIPES_BY_ID,
   STRUCTURES,
@@ -13,11 +10,7 @@ import {
   isBroken,
   itemDurability,
   riskLabel,
-  sellPrice,
-  totalUnits,
-  type EngineeringBlueprint,
   type GameState,
-  type ItemCategory,
   type ItemId,
   type Recipe,
   type StructureId,
@@ -26,20 +19,17 @@ import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import { useLatest } from '../fx';
 import { STRUCTURE_IMAGES } from '../art';
 import { expectedWork, recipeReadiness, type RecipeReadiness } from '../plan';
-import { itemUses } from '../inventory';
+import { foldText, itemUses } from '../inventory';
 import { itemLinks, itemTier, recipeOutputName } from '../itemGraph';
 import type { Dispatch } from '../store';
-import { CategoryIcon } from './icons';
 import { Drawer } from './Drawer';
 import { SlotPanel } from './SlotPanel';
 import { BlueprintShelf, LevelBadge, UpgradeBlock } from './Upgrades';
 import {
-  ITEM_FLAVOR,
   ItemThumb,
   StructureThumb,
   findItemSources,
   findRecipesProducing,
-  findRecipesUsing,
 } from './ItemMedia';
 import { Chip, Segmented, Section } from './ui';
 
@@ -57,6 +47,20 @@ function matchRecipeFilter(r: Recipe, f: RecipeFilter): boolean {
   const provision = r.output.kind === 'item' && PROVISION_OUTPUTS.includes(r.output.item);
   if (f === 'provisions') return provision;
   return r.output.kind === 'item' && !provision;
+}
+
+/** Tarif adı, sonucu ya da malzemelerinden biri aramayla eşleşiyor mu. */
+export function matchRecipeQuery(r: Recipe, query: string): boolean {
+  const q = foldText(query.trim());
+  if (!q) return true;
+  const out = r.output.kind === 'structure' ? STRUCTURES[r.output.structure].name : ITEMS[r.output.item].name;
+  const words = [r.name, out, ...Object.keys(r.inputs).map((id) => ITEMS[id as ItemId].name)];
+  return q.split(/\s+/).every((part) => words.some((w) => foldText(w).includes(part)));
+}
+
+/** Tarif bu eşyayı üretiyor ya da kullanıyor mu. */
+export function recipeTouches(r: Recipe, item: ItemId): boolean {
+  return (r.inputs[item] ?? 0) > 0 || (r.output.kind === 'item' && r.output.item === item);
 }
 
 /** "Gıda, su ve yakıt" süzgecine giren tarif çıktıları. */
@@ -80,24 +84,13 @@ const DURABLE_EQUIPMENT: ItemId[] = [
   'nightScope',
 ];
 
-const COMBINABLE_COMPONENTS: ItemId[] = [
-  'scrap',
-  'parts',
-  'electronics',
-  'cloth',
-  'chemicals',
-  'wood',
-  'battery',
-  'cleanWater',
-];
-
 const UPGRADEABLE_WEAPONS: { id: 'knife' | 'pistol' | 'rifle'; label: string; bonusDesc: string }[] = [
   { id: 'knife', label: 'Bıçak Modifikasyonu', bonusDesc: 'Sertleştirilmiş çelik ağız (+0.7 Savaş Gücü)' },
   { id: 'pistol', label: 'Tabanca Modifikasyonu', bonusDesc: 'Gece nişangahı ve tetik ayarı (+1.0 Savaş Gücü)' },
   { id: 'rifle', label: 'Tüfek Modifikasyonu', bonusDesc: 'Dürbün ve dengeleyici kundak (+1.5 Savaş Gücü)' },
 ];
 
-export type WorkshopView = 'craft' | 'build' | 'design' | 'stash' | 'gear';
+export type WorkshopView = 'craft' | 'build' | 'gear';
 
 export function StorageTab({
   state,
@@ -113,355 +106,35 @@ export function StorageTab({
   /** Malzemeye basınca envanteri o eşyanın zinciriyle açar. */
   onInspectItem?: (item: ItemId) => void;
 }) {
-  const [showEmpty, setShowEmpty] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<ItemId>('tacticalPack');
   const [recipeFilter, setRecipeFilter] = useState<RecipeFilter>('all');
-  const [slotA, setSlotA] = useState<ItemId>('cloth');
-  const [slotB, setSlotB] = useState<ItemId>('parts');
-  const [slotC, setSlotC] = useState<ItemId>('scrap');
+  const [query, setQuery] = useState('');
+  /** Bağlantılı malzeme: seçilince yalnız o eşyayı üreten ya da kullanan tarifler görünür. */
+  const [focusItem, setFocusItem] = useState<ItemId | null>(null);
   const [inspectedStructure, setInspectedStructure] = useState<StructureId | null>(null);
   const shownStructure = useLatest(inspectedStructure);
   const closeStructure = useCallback(() => setInspectedStructure(null), []);
 
-  const categories = Object.keys(CATEGORY_NAMES) as ItemCategory[];
   const work = expectedWork(state);
   const crafters = activeCharacters(state).filter((c) => c.orders.day.kind === 'craft' && !isBroken(c));
 
-  const inspectedDef = ITEMS[selectedItem];
-  const inspectedQty = count(state.inventory, selectedItem);
-  const inspectedSources = findItemSources(selectedItem);
-  const usedIn = findRecipesUsing(selectedItem);
-  const producedBy = findRecipesProducing(selectedItem);
-
-  const visibleRecipes = RECIPES.filter((r) => matchRecipeFilter(r, recipeFilter));
+  const searching = query.trim().length > 0 || !!focusItem;
+  const visibleRecipes = RECIPES.filter(
+    (r) =>
+      (searching || matchRecipeFilter(r, recipeFilter)) &&
+      matchRecipeQuery(r, query) &&
+      (!focusItem || recipeTouches(r, focusItem)),
+  );
   const powerBalance = dailyPowerBalance(state);
   const ownedEquipment = DURABLE_EQUIPMENT.filter((id) => count(state.inventory, id) > 0);
   const hasWorkbench = (state.structures.workbench ?? 0) > 0;
 
-  // Component Combiner matching logic
-  const selectedSet = new Set<ItemId>([slotA, slotB, slotC]);
-  const matchedBlueprint: EngineeringBlueprint | null =
-    ENGINEERING_BLUEPRINTS.find((bp) => bp.components.every((c) => selectedSet.has(c))) ?? null;
-
-  const loadBlueprintIntoCombiner = (bp: EngineeringBlueprint) => {
-    setSlotA(bp.components[0]);
-    setSlotB(bp.components[1]);
-    setSlotC(bp.components[2]);
+  const focusOn = (item: ItemId) => {
+    setFocusItem(item);
+    setQuery('');
   };
 
   return (
     <div className="stack">
-      {/* Strategic Engineering, Component Combiner & Home Appliance Design Lab */}
-      {(view === 'design') && (
-      <Section
-        title="Tasarım tezgâhı"
-        subtitle="Eldeki ham maddeleri ve mekanik/elektronik parçaları birleştirerek sığınak için yeni ev aletleri, çanta genişletmeleri ve taktik cihazlar tasarla."
-        aside={
-          <div className="chips">
-            <Chip tone={hasWorkbench ? 'good' : 'bad'}>
-              {hasWorkbench ? 'Atölye Tezgahı Hazır' : 'Atölye Tezgahı Gerekli'}
-            </Chip>
-            <Chip tone={work > 0 ? 'good' : 'warn'}>Günlük Mühendislik Gücü: {work} iş puanı</Chip>
-          </div>
-        }
-      >
-        <div className="engineering-lab-layout">
-          {/* Left: Interactive 3-Slot Component Combiner */}
-          <div className="card combiner-card">
-            <div className="section-head">
-              <h4>Parça birleştirme (3 bileşen seç)</h4>
-              <span className="mono small muted">Kombinasyon Analizi</span>
-            </div>
-            <p className="muted small">
-              Üç bileşen slotuna malzeme yerleştirerek hangi ev aleti veya taktik ekipmanın üretilebileceğini test et; ya da sağdaki şemalardan birine tıklayarak parçaları otomatik diz.
-            </p>
-
-            <div className="combiner-slots-row">
-              {[
-                { label: '1. Parça / Madde', value: slotA, setValue: setSlotA },
-                { label: '2. Parça / Madde', value: slotB, setValue: setSlotB },
-                { label: '3. Parça / Madde', value: slotC, setValue: setSlotC },
-              ].map((s, idx) => (
-                <div key={idx} className="combiner-slot-box">
-                  <span className="mono small muted">{s.label}</span>
-                  <div className="combiner-slot-visual">
-                    <ItemThumb item={s.value} size={46} qty={count(state.inventory, s.value)} dimmed={count(state.inventory, s.value) === 0} />
-                    <select value={s.value} onChange={(e) => s.setValue(e.target.value as ItemId)}>
-                      {COMBINABLE_COMPONENTS.map((cid) => (
-                        <option key={cid} value={cid}>
-                          {ITEMS[cid].name} (Stok: {count(state.inventory, cid)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {matchedBlueprint ? (
-              <div className="combiner-result-box matched">
-                <div className="combiner-result-art">
-                  {RECIPES_BY_ID[matchedBlueprint.recipeId]?.output.kind === 'structure' ? (
-                    <img
-                      src={
-                        STRUCTURE_IMAGES[
-                          (RECIPES_BY_ID[matchedBlueprint.recipeId]!.output as { kind: 'structure'; structure: StructureId })
-                            .structure
-                        ]
-                      }
-                      alt={matchedBlueprint.name}
-                    />
-                  ) : (
-                    <ItemThumb
-                      item={
-                        (RECIPES_BY_ID[matchedBlueprint.recipeId]!.output as { kind: 'item'; item: ItemId; qty: number })
-                          .item
-                      }
-                      size={68}
-                    />
-                  )}
-                </div>
-                <div className="combiner-result-body">
-                  <span className="mono small accent-text">EŞLEŞEN TASARIM ŞEMASI BULUNDU</span>
-                  <h4>{matchedBlueprint.name}</h4>
-                  <p className="small muted">{matchedBlueprint.summary}</p>
-                  <div className="small good-text">Stratejik Etki: {matchedBlueprint.strategicRole}</div>
-                  <div className="recipe-ingredients">
-                    {(Object.entries(matchedBlueprint.inputs) as [ItemId, number][]).map(([iid, need]) => {
-                      const have = count(state.inventory, iid);
-                      return (
-                        <span key={iid} className={`ingredient-chip ${have >= need ? 'ok' : 'missing'}`}>
-                          <ItemThumb item={iid} size={24} />
-                          <span>
-                            {ITEMS[iid].name} <strong className="mono">{have}/{need}</strong>
-                          </span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="combiner-result-cta">
-                  {(() => {
-                    const blocker = craftBlocker(state, matchedBlueprint.recipeId);
-                    return (
-                      <button
-                        type="button"
-                        className={blocker ? 'small' : 'primary'}
-                        disabled={!!blocker}
-                        onClick={() => dispatch({ type: 'enqueueCraft', recipeId: matchedBlueprint.recipeId })}
-                      >
-                        {blocker ?? '+ Tasarımı Üretim Kuyruğuna Ekle'}
-                      </button>
-                    );
-                  })()}
-                </div>
-              </div>
-            ) : (
-              <div className="combiner-result-box empty">
-                <span className="muted small">
-                  Seçilen 3 bileşen ({ITEMS[slotA].name} + {ITEMS[slotB].name} + {ITEMS[slotC].name}) için doğrudan bir mühendislik şeması yok. Sağdaki şemalardan birini seçerek gerekli parçaları yükleyebilirsin.
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Right: 8 Engineering & Home Appliance Blueprints */}
-          <div className="card blueprints-catalog-card">
-            <div className="section-head">
-              <h4>Ev Aletleri ve Taktik Ekipman Şemaları ({ENGINEERING_BLUEPRINTS.length})</h4>
-              <span className="mono small muted">Şemaya tıkla → Tezgaha yükle</span>
-            </div>
-            <div className="blueprint-grid">
-              {ENGINEERING_BLUEPRINTS.map((bp) => {
-                const recipe = RECIPES_BY_ID[bp.recipeId]!;
-                const blocker = craftBlocker(state, bp.recipeId);
-                const isSelected = matchedBlueprint?.id === bp.id;
-                const isBuiltStructure =
-                  recipe.output.kind === 'structure' &&
-                  (state.structures[recipe.output.structure] ?? 0) >= STRUCTURES[recipe.output.structure].max;
-
-                return (
-                  <div
-                    key={bp.id}
-                    className={`blueprint-item ${isSelected ? 'selected' : ''} ${isBuiltStructure ? 'completed' : ''}`}
-                    onClick={() => loadBlueprintIntoCombiner(bp)}
-                  >
-                    <div className="blueprint-item-head">
-                      <strong>{bp.name}</strong>
-                      <Chip tone={isBuiltStructure ? 'good' : blocker ? 'neutral' : 'warn'}>
-                        {isBuiltStructure ? 'Kurulu' : blocker ? 'Parça Eksik' : 'Üretilebilir'}
-                      </Chip>
-                    </div>
-                    <div className="small good-text">{bp.strategicRole}</div>
-                    <div className="blueprint-item-foot">
-                      <span className="mono small muted">
-                        Bileşenler: {bp.components.map((c) => ITEMS[c].name).join(' + ')}
-                      </span>
-                      <button
-                        type="button"
-                        className={blocker ? 'small' : 'small soft'}
-                        disabled={!!blocker}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          dispatch({ type: 'enqueueCraft', recipeId: bp.recipeId });
-                        }}
-                      >
-                        {isBuiltStructure ? 'Tamamlandı' : blocker ?? '+ Üret'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </Section>
-      )}
-
-      {(view === 'stash') && (
-      <Section
-        title="Depo"
-        subtitle="Detaylarını, hangi gece bölgelerinde bulunduğunu ve tariflerini görmek için bir eşyaya tıkla."
-        aside={
-          <div className="row no-margin">
-            <span className="mono muted small">Toplam {totalUnits(state.inventory)} birim</span>
-            <button type="button" className="small" onClick={() => setShowEmpty((v) => !v)}>
-              {showEmpty ? 'Sadece stoktakiler' : `Tüm eşyaları göster (${ITEM_IDS.length})`}
-            </button>
-          </div>
-        }
-      >
-        {/* Selected Item Field Guide Inspector */}
-        <div className="card item-inspector">
-          <ItemThumb item={selectedItem} size={84} qty={inspectedQty} dimmed={inspectedQty === 0} />
-
-          <div className="item-inspector-body">
-            <div className="item-inspector-head">
-              <div>
-                <h3>{inspectedDef.name}</h3>
-                <span className="muted small">{CATEGORY_NAMES[inspectedDef.category]}</span>
-              </div>
-              <div className="chips">
-                <Chip tone={inspectedQty > 0 ? 'good' : 'neutral'}>Stok: {inspectedQty}</Chip>
-                <Chip tone="warn">Takas değeri: +{sellPrice(state, selectedItem)}</Chip>
-                {inspectedDef.nutrition && <Chip tone="good">Doyuruculuk: +{inspectedDef.nutrition}</Chip>}
-                {inspectedDef.slotBonus && <Chip tone="good">Çanta Kapasitesi: +{inspectedDef.slotBonus} Slot</Chip>}
-                {DURABLE_EQUIPMENT.includes(selectedItem) && (
-                  <Chip tone={itemDurability(state, selectedItem) >= 50 ? 'good' : 'warn'}>
-                    Dayanıklılık: %{itemDurability(state, selectedItem)}
-                  </Chip>
-                )}
-              </div>
-            </div>
-
-            <p className="muted small">{ITEM_FLAVOR[selectedItem]}</p>
-
-            <div className="item-inspector-links">
-              <div>
-                <span className="mono small muted">BULUNDUĞU BÖLGELER: </span>
-                {inspectedSources.length === 0 ? (
-                  <span className="small muted">Yalnızca sığınakta üretilir / tasarlanır</span>
-                ) : (
-                  inspectedSources.map((loc, idx) => (
-                    <span key={loc.id} className="small">
-                      {idx > 0 && ' · '}
-                      <button type="button" className="text-btn" onClick={onJumpToMap}>
-                        {loc.name}
-                      </button>{' '}
-                      <span className="muted">({riskLabel(loc.risk).toLowerCase()})</span>
-                    </span>
-                  ))
-                )}
-              </div>
-
-              {(producedBy.length > 0 || usedIn.length > 0) && (
-                <div className="small">
-                  {producedBy.length > 0 && (
-                    <span>
-                      <span className="mono muted">ÜRETİM: </span>
-                      {producedBy.map((r) => {
-                        const blocker = craftBlocker(state, r.id);
-                        return (
-                          <button
-                            key={r.id}
-                            type="button"
-                            className="small"
-                            disabled={!!blocker}
-                            title={blocker ?? 'Hemen kuyruğa ekle'}
-                            onClick={() => dispatch({ type: 'enqueueCraft', recipeId: r.id })}
-                          >
-                            + {r.name} ({r.work} iş)
-                          </button>
-                        );
-                      })}
-                    </span>
-                  )}
-                  {usedIn.length > 0 && (
-                    <span className="muted">
-                      {producedBy.length > 0 ? ' · ' : ''}
-                      <span className="mono">KULLANILDIĞI TARİFLER: </span>
-                      {usedIn.map((r) => r.name).join(', ')}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Categorized Illustrated Inventory Grid */}
-        <div className="stash-categories">
-          {categories.map((cat) => {
-            const catItems = ITEM_IDS.filter(
-              (id) => ITEMS[id].category === cat && (showEmpty || count(state.inventory, id) > 0),
-            );
-            return (
-              <div key={cat} className="card category-card">
-                <header className="category-head">
-                  <CategoryIcon category={cat} size={16} />
-                  <h4>{CATEGORY_NAMES[cat]}</h4>
-                </header>
-                {catItems.length === 0 ? (
-                  <p className="muted small">Stokta yok</p>
-                ) : (
-                  <div className="stash-slots">
-                    {catItems.map((id) => {
-                      const qty = count(state.inventory, id);
-                      const isSel = id === selectedItem;
-                      const isDurable = DURABLE_EQUIPMENT.includes(id);
-                      const dur = isDurable ? itemDurability(state, id) : 100;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          className={`stash-slot ${isSel ? 'selected' : ''} ${qty === 0 ? 'empty' : ''}`}
-                          onClick={() => setSelectedItem(id)}
-                        >
-                          <ItemThumb item={id} size={48} qty={qty} dimmed={qty === 0} />
-                          <div className="stash-slot-meta">
-                            <strong>{ITEMS[id].name}</strong>
-                            <span className="muted small mono">
-                              {ITEMS[id].slotBonus
-                                ? `+${ITEMS[id].slotBonus} Çanta Slotu`
-                                : ITEMS[id].nutrition
-                                  ? `+${ITEMS[id].nutrition} tok`
-                                  : isDurable
-                                    ? `Dayanım %${dur}`
-                                    : `Değer ${sellPrice(state, id)}`}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </Section>
-      )}
-
       {/* Equipment Durability, Repair & Weapon Modifications */}
       {(view === 'gear') && (
       <Section
@@ -668,9 +341,7 @@ export function StorageTab({
         aside={<Chip tone={work > 0 ? 'good' : 'warn'}>Yarınki iş gücü: {work} puan</Chip>}
       >
         {state.craftQueue.length === 0 ? (
-          <div className="card empty-queue muted">
-            Üretim kuyruğu boş. Yukarıdaki Parça Birleştirme Tezgahından veya aşağıdaki tariflerden iş ekleyebilirsin.
-          </div>
+          <p className="muted small empty-queue-line">Kuyruk boş. Aşağıdaki tariflerden iş ekle.</p>
         ) : (
           <ol className="queue-cards" data-fly="queue">
             {state.craftQueue.map((job, i) => {
@@ -714,6 +385,7 @@ export function StorageTab({
         title="Tarifler"
         subtitle="Yeşil çerçeveli malzemeler depoda yeterli, kırmızı olanlar eksik."
         aside={
+          <div className="recipe-filter">
           <Segmented<RecipeFilter>
             value={recipeFilter}
             options={[
@@ -735,13 +407,56 @@ export function StorageTab({
                 label: `Çanta & Ekipman (${RECIPES.filter((r) => matchRecipeFilter(r, 'gear')).length})`,
               },
             ]}
-            onChange={setRecipeFilter}
+            onChange={(f) => {
+              setRecipeFilter(f);
+              setQuery('');
+              setFocusItem(null);
+            }}
           />
+          </div>
         }
       >
+        <div className="recipe-toolbar">
+          <input
+            type="search"
+            className="recipe-search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setFocusItem(null);
+            }}
+            placeholder="Ara: tarif, malzeme ya da sonuç (ör. su, pil, bıçak)"
+            aria-label="Tariflerde ara"
+          />
+          {searching && (
+            <span className="small muted">
+              {visibleRecipes.length} tarif
+              {query && (
+                <button type="button" className="text-btn" onClick={() => setQuery('')}>
+                  {' '}
+                  · temizle
+                </button>
+              )}
+            </span>
+          )}
+        </div>
+        {focusItem && (
+          <FocusBanner
+            state={state}
+            item={focusItem}
+            dispatch={dispatch}
+            onClear={() => setFocusItem(null)}
+            onInspectItem={onInspectItem}
+            onJumpToMap={onJumpToMap}
+          />
+        )}
+        {searching && visibleRecipes.length === 0 && (
+          <p className="muted small recipe-empty">Bu aramayla eşleşen tarif yok. Eşyayı envanterde aramayı dene.</p>
+        )}
         <RecipeGroups
           recipes={visibleRecipes}
           state={state}
+          openAll={searching}
           render={(r) => {
             const blocker = craftBlocker(state, r.id);
             const inputs = Object.entries(r.inputs) as [ItemId, number][];
@@ -792,9 +507,9 @@ export function StorageTab({
                       <button
                         key={itemId}
                         type="button"
-                        className={`ingredient-chip ${ok ? 'ok' : 'missing'}`}
-                        onClick={() => (onInspectItem ? onInspectItem(itemId) : setSelectedItem(itemId))}
-                        title={`${ITEMS[itemId].name}: Depoda ${have} adet var, ${need} adet gerekiyor. Nereden bulunur, neye yarar: tıkla.`}
+                        className={`ingredient-chip ${ok ? 'ok' : 'missing'} ${focusItem === itemId ? 'is-focus' : ''}`}
+                        onClick={() => focusOn(itemId)}
+                        title={`${ITEMS[itemId].name}: depoda ${have}, gereken ${need}. Tıkla: bu malzemeyi yapan ve kullanan tarifler, nerede bulunduğu.`}
                       >
                         <ItemThumb item={itemId} size={30} />
                         <span>
@@ -807,6 +522,25 @@ export function StorageTab({
                     );
                   })}
                 </div>
+
+                {(() => {
+                  // Köprü: eksik malzeme atölyede şimdi yapılabiliyorsa tek tıkla önce onu kuyruğa ekle.
+                  const bridge = inputs
+                    .filter(([id, need]) => count(state.inventory, id) < need)
+                    .map(([id]) => ({ id, recipe: findRecipesProducing(id).find((p) => !craftBlocker(state, p.id)) }))
+                    .find((x) => x.recipe);
+                  if (!bridge?.recipe) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="small soft recipe-bridge"
+                      onClick={() => dispatch({ type: 'enqueueCraft', recipeId: bridge.recipe!.id })}
+                      title={`${ITEMS[bridge.id].name} eksik; atölyede şimdi yapılabilir.`}
+                    >
+                      ↳ Önce yap: {bridge.recipe.name}
+                    </button>
+                  );
+                })()}
 
                 <button
                   className={blocker ? 'small' : 'small soft'}
@@ -866,10 +600,13 @@ function RecipeGroups({
   recipes,
   state,
   render,
+  openAll = false,
 }: {
   recipes: Recipe[];
   state: GameState;
   render: (r: Recipe) => ReactNode;
+  /** Aramada eşleşen her şey görünsün diye tüm gruplar açık. */
+  openAll?: boolean;
 }) {
   const byGroup = new Map<RecipeReadiness, Recipe[]>();
   for (const r of recipes) {
@@ -881,7 +618,7 @@ function RecipeGroups({
       {READINESS_GROUPS.map((g) => {
         const list = byGroup.get(g.id) ?? [];
         if (list.length === 0) {
-          return g.id === 'ready' ? (
+          return g.id === 'ready' && !openAll ? (
             <p key={g.id} className="muted small recipe-empty">
               Şu an elindeki malzemeyle yapılabilecek bir tarif yok. Aşağıda tek eksiği kalanlara bak.
             </p>
@@ -891,7 +628,7 @@ function RecipeGroups({
           <details
             key={g.id}
             className={`recipe-group group-${g.id}`}
-            open={g.id === 'near' ? (byGroup.get('ready') ?? []).length === 0 : g.open}
+            open={openAll || (g.id === 'near' ? (byGroup.get('ready') ?? []).length === 0 : g.open)}
           >
             <summary>
               <strong>{g.title}</strong> <span className="mono small muted">({list.length})</span>
@@ -901,6 +638,83 @@ function RecipeGroups({
           </details>
         );
       })}
+    </div>
+  );
+}
+
+/** Seçili malzemenin özeti: stok, nerede bulunur, nasıl yapılır; envanterdeki zincire ve haritaya köprü. */
+function FocusBanner({
+  state,
+  item,
+  dispatch,
+  onClear,
+  onInspectItem,
+  onJumpToMap,
+}: {
+  state: GameState;
+  item: ItemId;
+  dispatch: Dispatch;
+  onClear: () => void;
+  onInspectItem?: (item: ItemId) => void;
+  onJumpToMap?: () => void;
+}) {
+  const have = count(state.inventory, item);
+  const sources = findItemSources(item);
+  const makers = findRecipesProducing(item);
+  return (
+    <div className="card focus-banner" role="status">
+      <ItemThumb item={item} size={52} qty={have} dimmed={have === 0} />
+      <div className="focus-body">
+        <div className="focus-head">
+          <strong>{ITEMS[item].name}</strong>
+          <span className="small muted">depoda {have} · aşağıda bunu yapan ve kullanan tarifler</span>
+        </div>
+        <div className="small focus-line">
+          <span className="muted">Bulunur: </span>
+          {sources.length === 0
+            ? 'yalnız atölyede yapılır'
+            : sources.slice(0, 4).map((loc, i) => (
+                <span key={loc.id}>
+                  {i > 0 && ', '}
+                  <button type="button" className="text-btn" onClick={onJumpToMap}>
+                    {loc.name}
+                  </button>{' '}
+                  <span className="muted">({riskLabel(loc.risk).toLocaleLowerCase('tr')})</span>
+                </span>
+              ))}
+          {sources.length > 4 && <span className="muted"> +{sources.length - 4}</span>}
+        </div>
+        {makers.length > 0 && (
+          <div className="focus-makers">
+            {makers.map((r) => {
+              const blocker = craftBlocker(state, r.id);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={blocker ? 'small' : 'small soft'}
+                  disabled={!!blocker}
+                  title={blocker ?? 'Kuyruğa ekle'}
+                  onClick={() => dispatch({ type: 'enqueueCraft', recipeId: r.id })}
+                >
+                  + {r.name}
+                  {blocker ? ` (${blocker.toLocaleLowerCase('tr')})` : ''}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="focus-actions">
+        {onInspectItem && (
+          <button type="button" className="small" onClick={() => onInspectItem(item)}>
+            Envanterde aç
+          </button>
+        )}
+        <button type="button" className="small" onClick={onClear} aria-label="Seçimi kaldır">
+          ✕
+        </button>
+      </div>
     </div>
   );
 }

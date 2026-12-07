@@ -149,3 +149,101 @@
     display: none;
   }
 }
+
+/* Atölye araması ve bağlantılı malzeme şeridi */
+.recipe-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.recipe-search,
+.inv-search {
+  flex: 1;
+  min-width: 0;
+  max-width: 520px;
+  padding: 9px 12px;
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--r-md, 10px);
+}
+.recipe-search:focus,
+.inv-search:focus {
+  outline: none;
+  border-color: var(--accent, #d9783f);
+  box-shadow: var(--focus, 0 0 0 3px rgba(217, 120, 63, 0.25));
+}
+.focus-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-color: rgba(217, 120, 63, 0.45);
+  background: rgba(217, 120, 63, 0.06);
+}
+.focus-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.focus-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.focus-makers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.focus-actions {
+  display: flex;
+  gap: 6px;
+}
+.recipe-bridge {
+  margin-bottom: 6px;
+  text-align: left;
+}
+@media (max-width: 600px) {
+  .focus-banner {
+    flex-wrap: wrap;
+  }
+  .focus-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+.inv-searchbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 10px;
+}
+.inv-filters.is-muted {
+  opacity: 0.55;
+}
+.ingredient-chip.is-focus {
+  box-shadow: 0 0 0 2px var(--accent, #d9783f);
+}
+.empty-queue-line {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .recipe-filter {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .recipe-filter .segmented {
+    flex-wrap: nowrap;
+    width: max-content;
+  }
+  .recipe-filter .segmented button {
+    white-space: nowrap;
+  }
+}

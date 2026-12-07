@@ -5,6 +5,7 @@
  */
 import {
   ARMORS,
+  CATEGORY_NAMES,
   ITEMS,
   ITEM_IDS,
   HEAT_FUEL,
@@ -274,4 +275,19 @@ export function filterItems(state: GameState, filter: InventoryFilter): ItemId[]
     if (filter === 'usable') return isUsable(id);
     return !f.categories || f.categories.includes(ITEMS[id].category);
   });
+}
+
+/** Aramada Türkçe harf ve büyük/küçük farkı önemsenmez: "su" "Su Filtresi"ni, "cakmak" "Çakmak"ı bulur. */
+export function foldText(t: string): string {
+  return t
+    .toLocaleLowerCase('tr')
+    .replace(/[çğıöşüâîû]/g, (ch) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[ch] ?? ch);
+}
+
+/** Eşya adı ya da türü aramayla eşleşiyor mu. */
+export function matchItemQuery(item: ItemId, query: string): boolean {
+  const q = foldText(query.trim());
+  if (!q) return true;
+  const hay = foldText(`${ITEMS[item].name} ${CATEGORY_NAMES[ITEMS[item].category]}`);
+  return q.split(/\s+/).every((part) => hay.includes(part));
 }
