@@ -1,0 +1,249 @@
+/* Sadeleştirme turu (7 Ara 2026): gruplanmış tarifler, sıradaki adım, ekip ustalığı. */
+
+.recipe-groups {
+  display: grid;
+  gap: var(--sp-4, 16px);
+}
+.recipe-group > summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  cursor: pointer;
+  padding: 8px 2px;
+  list-style: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 12px;
+}
+.recipe-group > summary::-webkit-details-marker {
+  display: none;
+}
+.recipe-group > summary::before {
+  content: '▸';
+  color: var(--muted, #9aa);
+  transition: transform 0.15s ease;
+}
+.recipe-group[open] > summary::before {
+  transform: rotate(90deg);
+}
+.recipe-group-hint {
+  margin-left: auto;
+}
+.recipe-group.group-ready > summary strong {
+  color: var(--good, #8fbf7a);
+}
+.recipe-group.group-far .recipe-card,
+.recipe-group.group-done .recipe-card {
+  opacity: 0.75;
+}
+.recipe-empty {
+  padding: 8px 2px;
+}
+
+.territory-fog-summary {
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  border-style: dashed;
+}
+
+/* Ekip ustalığı: görev düğmelerindeki basamak noktaları ve isim altındaki rozet */
+.skill-pips {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 5px;
+  vertical-align: middle;
+}
+.skill-pips i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent, #d9783f);
+  opacity: 0.9;
+}
+.skill-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #e9c79a;
+  background: rgba(217, 120, 63, 0.14);
+  border: 1px solid rgba(217, 120, 63, 0.35);
+}
+.skill-badge.rank-3 {
+  color: #ffd9a8;
+  background: rgba(217, 120, 63, 0.26);
+}
+
+.mastery-block {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: var(--r-md, 10px);
+  background: rgba(255, 255, 255, 0.02);
+}
+.mastery-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.mastery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.mastery-row {
+  display: grid;
+  grid-template-columns: 64px 58px minmax(60px, 120px) 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+.mastery-rank {
+  color: var(--muted, #9aa);
+}
+.mastery-row.rank-2 .mastery-rank,
+.mastery-row.rank-3 .mastery-rank {
+  color: #e9c79a;
+  font-weight: 600;
+}
+.mastery-track {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.mastery-track i {
+  display: block;
+  height: 100%;
+  background: var(--accent, #d9783f);
+}
+@media (max-width: 520px) {
+  .mastery-row {
+    grid-template-columns: 60px 54px 1fr;
+  }
+  .mastery-perk {
+    grid-column: 1 / -1;
+  }
+}
+
+.tactical-pills > span {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .drawer .dossier-title-row {
+    padding-right: 44px;
+  }
+}
+
+/* Telefonda sahne zaten kaydırılıyor; oda odak düğmeleri yer kaplamasın. */
+@media (max-width: 760px) {
+  .dock-camera-strip {
+    display: none;
+  }
+}
+
+/* Atölye araması ve bağlantılı malzeme şeridi */
+.recipe-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.recipe-search,
+.inv-search {
+  flex: 1;
+  min-width: 0;
+  max-width: 520px;
+  padding: 9px 12px;
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--r-md, 10px);
+}
+.recipe-search:focus,
+.inv-search:focus {
+  outline: none;
+  border-color: var(--accent, #d9783f);
+  box-shadow: var(--focus, 0 0 0 3px rgba(217, 120, 63, 0.25));
+}
+.focus-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-color: rgba(217, 120, 63, 0.45);
+  background: rgba(217, 120, 63, 0.06);
+}
+.focus-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.focus-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.focus-makers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.focus-actions {
+  display: flex;
+  gap: 6px;
+}
+.recipe-bridge {
+  margin-bottom: 6px;
+  text-align: left;
+}
+@media (max-width: 600px) {
+  .focus-banner {
+    flex-wrap: wrap;
+  }
+  .focus-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+.inv-searchbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 10px;
+}
+.inv-filters.is-muted {
+  opacity: 0.55;
+}
+.ingredient-chip.is-focus {
+  box-shadow: 0 0 0 2px var(--accent, #d9783f);
+}
+.empty-queue-line {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .recipe-filter {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .recipe-filter .segmented {
+    flex-wrap: nowrap;
+    width: max-content;
+  }
+  .recipe-filter .segmented button {
+    white-space: nowrap;
+  }
+}

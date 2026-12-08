@@ -111,6 +111,8 @@ export function MapTab({
   const visibleOffensives = (state.offensives ?? []).filter((o) => state.districts[o.target].fog !== 'hidden');
   const journalist = hasActiveArchetype(state, 'journalist');
   const active = activeCharacters(state);
+  const hiddenDistricts = DISTRICT_IDS.filter((id) => state.districts[id].fog === 'hidden');
+  const hiddenLocations = state.locations.filter((l) => state.districts[LOCATIONS[l.id].district].fog === 'hidden').length;
   const inv = state.inventory;
   const hasAmmo = count(inv, 'ammo') > 0;
 
@@ -546,9 +548,9 @@ export function MapTab({
         <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests ?? []} compact />
       </Section>
 
-      <Section title="Bölgeler" subtitle="Mahalleleri kim tutuyor? Hakimiyet 35'in altına düşerse bölge çekişmeli olur.">
+      <Section title="Bölgeler ve mekânlar" subtitle="Mahalleleri kim tutuyor? Hakimiyet 35'in altına düşerse bölge çekişmeli olur.">
         <div className="territory-strip">
-          {DISTRICT_IDS.map((id) => {
+          {DISTRICT_IDS.filter((id) => state.districts[id].fog !== 'hidden').map((id) => {
             const d = state.districts[id];
             const hidden = d.fog === 'hidden';
             const att = factionAttitude(state, d.controller);
@@ -578,30 +580,23 @@ export function MapTab({
               </div>
             );
           })}
+          {hiddenDistricts.length > 0 && (
+            <button
+              type="button"
+              className="territory-cell hidden-fog territory-fog-summary"
+              onClick={() => setHiddenDistrict(hiddenDistricts[0]!)}
+              title="Sisli mahalleler: komşu mahalleyi keşfet, telsizi dinle ya da fraksiyonlardan istihbarat al"
+            >
+              <strong>{hiddenDistricts.length} mahalle sisin içinde</strong>
+              <span className="muted">{hiddenLocations} mekân bilinmiyor · nasıl açılır?</span>
+            </button>
+          )}
         </div>
         <div className="grid">
           {state.locations.map((loc) => {
             const def = LOCATIONS[loc.id];
             const fog = state.districts[def.district].fog;
-            if (fog === 'hidden') {
-              return (
-                <article
-                  key={loc.id}
-                  className="card location-card fogged"
-                  onClick={() => setHiddenDistrict(def.district)}
-                >
-                  <div className="location-card-art">
-                    <img src={LOCATION_IMAGES[loc.id]} alt="" loading="lazy" />
-                  </div>
-                  <div className="location-card-body">
-                    <h3>Bilinmeyen bölge</h3>
-                    <p className="muted small">
-                      Sisin içinde. Komşu mahalleyi keşfet, telsizi dinle ya da fraksiyonlardan istihbarat al.
-                    </p>
-                  </div>
-                </article>
-              );
-            }
+            if (fog === 'hidden') return null;
             const going = active.filter((c) => c.orders.night.kind === 'scavenge' && c.orders.night.locationId === loc.id);
             const risk = riskLabel(def.risk);
             const lootPreview = (Object.keys(def.stock) as ItemId[]).slice(0, 6);

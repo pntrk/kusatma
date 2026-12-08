@@ -15,6 +15,13 @@ import {
   type NightMission,
   SEARCH_FOCUS,
   SEARCH_FOCUS_IDS,
+  MASTERY,
+  SKILLS,
+  rankProgress,
+  skillPerk,
+  skillRank,
+  topSkill,
+  type SkillId,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -42,6 +49,40 @@ const NIGHT_TASKS: { value: NightKind; label: string }[] = [
   { value: 'guard', label: 'Nöbet' },
   { value: 'scavenge', label: 'Keşif' },
 ];
+
+const TASK_SKILL: Partial<Record<string, SkillId>> = {
+  craft: 'craft',
+  treat: 'treat',
+  garden: 'garden',
+  guard: 'guard',
+  scavenge: 'scout',
+};
+
+/** Görev düğmesinin ustalık işareti ve açıklaması: kaçıncı basamak, ne kazandırıyor, kimden öğrenir. */
+function skillHint(state: GameState, c: Character, skill: SkillId): { pips: number; title: string } {
+  const rank = skillRank(c, skill);
+  const prog = rankProgress(c, skill);
+  const mentor = activeCharacters(state).find(
+    (o) => o.id !== c.id && skillRank(o, skill) >= MASTERY.mentorRank && skillRank(o, skill) > rank,
+  );
+  const parts = [
+    `${SKILLS[skill].name} ustalığı: ${MASTERY.rankNames[rank]}${rank > 0 ? ` (${skillPerk(skill, rank)})` : ''}`,
+    prog ? `Sonraki basamağa ${prog.need - prog.have} gün/gece daha` : 'En üst basamakta',
+    mentor ? `${mentor.name} da aynı işi yaparsa iki kat hızlı öğrenir` : '',
+  ].filter(Boolean);
+  return { pips: rank, title: parts.join(' · ') };
+}
+
+function Pips({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span className="skill-pips" aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => (
+        <i key={i} />
+      ))}
+    </span>
+  );
+}
 
 const NEEDS = [
   { key: 'hunger', label: 'Açlık', invert: true },
@@ -125,7 +166,17 @@ function CrewRow({
         </span>
         <span className="crew-name">
           <strong>{c.name}</strong>
-          <span>{ARCHETYPES[c.archetype].name}</span>
+          <span>
+            {ARCHETYPES[c.archetype].name}
+            {(() => {
+              const top = topSkill(c);
+              return top ? (
+                <b className={`skill-badge rank-${top.rank}`}>
+                  {MASTERY.rankNames[top.rank]} · {SKILLS[top.id].name.toLocaleLowerCase('tr')}
+                </b>
+              ) : null;
+            })()}
+          </span>
           {conditions.length > 0 && <em>{conditions.join(' · ')}</em>}
         </span>
       </button>
@@ -141,33 +192,45 @@ function CrewRow({
           <span className="seg-label">
             <StatIcon kind="day" size={13} />
           </span>
-          {DAY_TASKS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              className={c.orders.day.kind === t.value ? 'on' : ''}
-              disabled={!!t.needs && (state.structures[t.needs] ?? 0) === 0}
-              onClick={() => dispatch({ type: 'setDayTask', charId: c.id, task: { kind: t.value } })}
-            >
-              {t.label}
-            </button>
-          ))}
+          {DAY_TASKS.map((t) => {
+            const skill = TASK_SKILL[t.value];
+            const hint = skill ? skillHint(state, c, skill) : null;
+            return (
+              <button
+                key={t.value}
+                type="button"
+                className={c.orders.day.kind === t.value ? 'on' : ''}
+                disabled={!!t.needs && (state.structures[t.needs] ?? 0) === 0}
+                title={hint?.title}
+                onClick={() => dispatch({ type: 'setDayTask', charId: c.id, task: { kind: t.value } })}
+              >
+                {t.label}
+                {hint && <Pips n={hint.pips} />}
+              </button>
+            );
+          })}
         </div>
         <div className="seg" role="group" aria-label={`${c.name} gece görevi`}>
           <span className="seg-label">
             <StatIcon kind="night" size={13} />
           </span>
-          {NIGHT_TASKS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              className={nightKind === t.value ? 'on' : ''}
-              disabled={t.value === 'scavenge' && broken}
-              onClick={() => setNight(t.value)}
-            >
-              {t.label}
-            </button>
-          ))}
+          {NIGHT_TASKS.map((t) => {
+            const skill = TASK_SKILL[t.value];
+            const hint = skill ? skillHint(state, c, skill) : null;
+            return (
+              <button
+                key={t.value}
+                type="button"
+                className={nightKind === t.value ? 'on' : ''}
+                disabled={t.value === 'scavenge' && broken}
+                title={hint?.title}
+                onClick={() => setNight(t.value)}
+              >
+                {t.label}
+                {hint && <Pips n={hint.pips} />}
+              </button>
+            );
+          })}
           {night.kind === 'scavenge' && (
             <TargetPicker state={state} c={c} dispatch={dispatch} onOpenMap={onPickTarget} />
           )}

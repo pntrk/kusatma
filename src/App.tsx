@@ -78,8 +78,6 @@ const CITY_VIEWS: { id: CityView; label: string }[] = [
 const WORKSHOP_VIEWS: { id: WorkshopView; label: string }[] = [
   { id: 'craft', label: 'Üretim' },
   { id: 'build', label: 'Yapılar' },
-  { id: 'design', label: 'Tasarım' },
-  { id: 'stash', label: 'Depo' },
   { id: 'gear', label: 'Ekipman' },
 ];
 

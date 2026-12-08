@@ -25,6 +25,7 @@ import {
   equippedBy,
   filterItems,
   isUsable,
+  matchItemQuery,
   itemActions,
   itemUses,
   salvageInfo,
@@ -95,6 +96,7 @@ export function InventoryMenu({
   const { mounted, closing } = usePresence(open, 220);
   const [filter, setFilter] = useState<InventoryFilter>('all');
   const [selected, setSelected] = useState<ItemId | null>(null);
+  const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -125,7 +127,11 @@ export function InventoryMenu({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusItem]);
 
-  const items = useMemo(() => filterItems(state, filter), [state, filter]);
+  // Aramada elde olmayan eşyalar da çıkar: "nerede bulurum, nasıl yaparım" sorusu için.
+  const items = useMemo(
+    () => (query.trim() ? filterItems(state, 'catalog').filter((id) => matchItemQuery(id, query)) : filterItems(state, filter)),
+    [state, filter, query],
+  );
   const counts = useMemo(
     () => Object.fromEntries(INVENTORY_FILTERS.map((f) => [f.id, filterItems(state, f.id).length])),
     [state],
@@ -174,16 +180,30 @@ export function InventoryMenu({
           </button>
         </header>
 
-        <div className="inv-filters" role="tablist" aria-label="Eşya türü">
+        <div className="inv-searchbar">
+          <input
+            type="search"
+            className="inv-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Eşya ara (ör. pil, kumaş, ilaç); elinde olmayanlar da çıkar"
+            aria-label="Envanterde ara"
+          />
+          {query.trim() && <span className="small muted">{items.length} eşya</span>}
+        </div>
+        <div className={`inv-filters ${query.trim() ? 'is-muted' : ''}`} role="tablist" aria-label="Eşya türü">
           {INVENTORY_FILTERS.map((f) => (
             <button
               key={f.id}
               type="button"
               role="tab"
-              aria-selected={filter === f.id}
-              className={filter === f.id ? 'on' : ''}
+              aria-selected={!query.trim() && filter === f.id}
+              className={!query.trim() && filter === f.id ? 'on' : ''}
               disabled={counts[f.id] === 0 && f.id !== 'all'}
-              onClick={() => setFilter(f.id)}
+              onClick={() => {
+                setFilter(f.id);
+                setQuery('');
+              }}
             >
               {f.label}
               <em>{counts[f.id]}</em>

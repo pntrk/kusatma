@@ -21,6 +21,7 @@ import { carePhase } from './turn/care';
 import { passiveProductionPhase } from './turn/passive';
 import { spoilagePhase } from './turn/spoilage';
 import { scavengePhase, sleepPhase } from './turn/night';
+import { gainMastery } from './mastery';
 import { homeRaidPhase, raidOutPhase } from './turn/raid';
 import { winterPhase } from './turn/winter';
 import { needsPhase } from './turn/needs';
@@ -909,6 +910,7 @@ export function resolveTurn(prevState: GameState): GameState {
   raidOutPhase(ctx);
   sleepPhase(ctx);
   homeRaidPhase(ctx);
+  gainMastery(ctx.characters, isBroken, ctx.entries);
   winterPhase(ctx);
   needsPhase(ctx);
   worldPhase(ctx);

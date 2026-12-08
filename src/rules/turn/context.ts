@@ -93,6 +93,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     ...c,
     traits: [...c.traits],
     equipment: { ...c.equipment },
+    ...(c.skills ? { skills: { ...c.skills } } : {}),
     orders: {
       ...c.orders,
       day: { ...c.orders.day },
