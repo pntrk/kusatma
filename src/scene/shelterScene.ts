@@ -1,6 +1,6 @@
 // Sığınak kesitinin canlı katmanı: oyun durumundan sahne tarifine.
 // Konumlar public/art/scenes/shelterCutaway.jpg (1280x714) üzerindeki piksellerdir.
-import { HOME_DISTRICT, activeCharacters, count, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
+import { HOME_DISTRICT, activeCharacters, generatorRuns, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
 import type { BeamSpec, DripSpec, EmberSpec, LightSpec, RadioWaveSpec, Rect, SceneSpec, SmokeSpec } from './engine';
 
 export const SHELTER_ART = { width: 1280, height: 714 } as const;
@@ -75,7 +75,7 @@ export function shelterInput(state: GameState, night: boolean): ShelterSceneInpu
     winter: isWinter(state),
     heaterLit: roomClimate(state).burn > 0,
     stoveBuilt: (state.structures.stove ?? 0) > 0,
-    generatorRunning: (state.structures.generator ?? 0) > 0 && count(state.inventory, 'fuel') > 0,
+    generatorRunning: generatorRuns(state),
     blackout,
     night,
     shelling: s.intensity,
@@ -101,16 +101,13 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
       power: input.blackout ? 0 : 0.4 * lightBoost,
     })),
   ];
-  const fireLit = input.heaterLit || input.stoveBuilt;
+  // Soba ateşi yalnız soba yanarken; tüp ocak kendi küçük alevini verir.
+  const fireLit = input.heaterLit;
   if (fireLit) {
-    lights.push({
-      x: 546,
-      y: 512,
-      radius: 115,
-      color: FIRE,
-      power: input.heaterLit ? 0.75 : 0.45,
-      flicker: 1,
-    });
+    lights.push({ x: 546, y: 512, radius: 115, color: FIRE, power: 0.75, flicker: 1 });
+  }
+  if (input.stoveBuilt) {
+    lights.push({ x: 616, y: 506, radius: 40, color: [140, 170, 255], power: 0.35, flicker: 0.5 });
   }
 
   const smoke: SmokeSpec[] = [
@@ -163,9 +160,10 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
     });
   }
   if (input.generatorRunning) {
+    // Egzoz hortumu yüzeye çıkar: duman dışarıda.
     smoke.push({
-      x: 268,
-      y: 505,
+      x: 184,
+      y: 234,
       rate: 1.6,
       size: 8,
       rise: 12,
@@ -178,8 +176,8 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
 
   if (input.distillerActive) {
     smoke.push({
-      x: 960,
-      y: 560,
+      x: 926,
+      y: 380,
       rate: 1.5,
       size: 12,
       rise: 16,
@@ -195,7 +193,7 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
         {
           x: 546,
           y: 508,
-          rate: input.heaterLit ? 2.2 : 1,
+          rate: 2.2,
           spread: 9,
           rise: 26,
           life: 1.1,
@@ -205,8 +203,8 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
 
   if (input.craftingActive) {
     embers.push({
-      x: 398,
-      y: 410,
+      x: 1052,
+      y: 552,
       rate: 2.8,
       spread: 14,
       rise: 22,
@@ -216,24 +214,24 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
 
   const drips: DripSpec[] = [];
   if (input.waterActive) {
-    drips.push({ x: 962, y: 455, fall: 54, rate: 1.4 });
+    drips.push({ x: 884, y: 410, fall: 12, rate: 1.4 });
   }
   if (input.distillerActive) {
-    drips.push({ x: 956, y: 585, fall: 42, rate: 1.8 });
+    drips.push({ x: 950, y: 405, fall: 10, rate: 1.8 });
   }
 
   const radioWaves: RadioWaveSpec[] = input.radioActive
-    ? [{ x: 936, y: 318, radius: 52, color: [130, 212, 168] }]
+    ? [{ x: 1190, y: 140, radius: 52, color: [130, 212, 168] }]
     : [];
 
   const beams: BeamSpec[] = input.floodlightActive
     ? [
         {
-          x: 108,
-          y: 268,
+          x: 90,
+          y: 194,
           length: 230,
           spread: 0.34,
-          angle: 0.62,
+          angle: 2.75,
           sweep: 0.26,
           speed: 0.55,
           color: [255, 228, 178],

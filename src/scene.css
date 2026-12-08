@@ -966,3 +966,167 @@
   color: var(--accent-2, #f0a258) !important;
   text-align: center;
 }
+
+/* ---------- Sığınak kesiti: çizimle hizalı katman ve yapılar ----------
+   Çizim object-fit: cover ile kırpılır; yapılar, oda adları ve karakterler aynı oranla (1280x714)
+   kırpılan bu katmanda durur ki zemine otursunlar ve ekran boyu değişince kaymasınlar. */
+.shelter-2d-stage {
+  container-type: size;
+}
+.shelter-2d-cover {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100cqw, 179.27cqh);
+  height: max(100cqh, 55.78cqw);
+  transform: translate(-50%, -50%);
+}
+.shelter-props-decor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.shelter-prop-cover {
+  position: absolute;
+  pointer-events: none;
+}
+.shelter-prop-cover svg,
+.shelter-prop svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.shelter-prop {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: none;
+  min-height: 0;
+  min-width: 0;
+}
+.shelter-prop:active:not(:disabled) {
+  transform: none;
+}
+.shelter-prop.built svg {
+  filter: brightness(0.92) saturate(0.9) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
+  transition: filter 0.15s ease;
+}
+.shelter-prop.built:hover svg,
+.shelter-prop.built:focus-visible svg,
+.shelter-prop.built.selected svg {
+  filter: brightness(1.1) drop-shadow(0 0 3px rgba(255, 196, 120, 0.85));
+}
+.shelter-prop.upper {
+  z-index: 2;
+}
+.shelter-prop.prop-heater.built {
+  /* boyalı soba: yalnız tıklama alanı */
+  border-radius: 6px;
+}
+.shelter-prop.prop-heater.built:hover,
+.shelter-prop.prop-heater.built.selected {
+  box-shadow: 0 0 0 1px rgba(255, 196, 120, 0.7), 0 0 12px rgba(255, 160, 80, 0.4);
+}
+.shelter-prop.ghost {
+  border: 1px dashed rgba(240, 220, 190, 0.55);
+  background: rgba(10, 10, 12, 0.28);
+}
+.shelter-prop.ghost:hover,
+.shelter-prop.ghost.selected {
+  border-color: var(--accent-2, #e8a15c);
+  background: rgba(232, 161, 92, 0.14);
+}
+.shelter-prop.ghost.queued {
+  border-style: solid;
+  border-color: rgba(232, 161, 92, 0.8);
+}
+.shelter-prop-ghost-tag {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: var(--mono, monospace);
+  font-size: 0.56rem;
+  color: #f0dcc0;
+  text-shadow: 0 1px 2px #000;
+}
+.shelter-prop-caption {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 3px);
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(12, 11, 10, 0.82);
+  color: #eadbc4;
+  font-size: 0.6rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 4;
+}
+.shelter-prop:hover .shelter-prop-caption,
+.shelter-prop:focus-visible .shelter-prop-caption,
+.shelter-prop.selected .shelter-prop-caption,
+.shelter-prop.just-built .shelter-prop-caption {
+  opacity: 1;
+}
+.shelter-prop .hotspot-ping {
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+.shelter-prop.just-built svg {
+  animation: prop-built 1.3s ease-out 2;
+}
+@keyframes prop-built {
+  0%,
+  100% { filter: brightness(1); }
+  40% { filter: brightness(1.6) drop-shadow(0 0 6px rgba(140, 220, 120, 0.9)); }
+}
+.prop-fan {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: prop-spin 1.6s linear infinite;
+}
+.prop-crank {
+  animation: prop-spin 4s linear infinite;
+}
+@keyframes prop-spin {
+  to { transform: rotate(360deg); }
+}
+.scene2d-shell.night-mode .shelter-prop svg,
+.scene2d-shell.night-mode .shelter-prop-cover svg,
+.scene2d-shell.power-blackout .shelter-prop svg {
+  filter: brightness(0.62) saturate(0.85);
+}
+/* Figürler çizim ölçeğinde: kapı ~90, insan ~100 çizim pikseli */
+.shelter-2d-cover .shelter-2d-actor-btn .actor-svg {
+  width: calc(60px * var(--figk, 0.96));
+  height: calc(99px * var(--figk, 0.96));
+}
+@media (prefers-reduced-motion: reduce) {
+  .prop-fan,
+  .prop-crank,
+  .shelter-prop.just-built svg {
+    animation: none;
+  }
+}
+.dorm-curtain {
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}

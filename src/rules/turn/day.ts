@@ -1,4 +1,5 @@
-import { DISTRICTS, DISTRICT_IDS, ITEMS, RECIPES_BY_ID, SLEEP, STRUCTURES } from '../content';
+import { DISTRICTS, DISTRICT_IDS, GARDEN, ITEMS, RECIPES_BY_ID, SLEEP, STRUCTURES } from '../content';
+import { weatherOn } from '../scarcity';
 import { computeAbundance, isBroken } from '../helpers';
 import { clamp, addItem } from '../internal';
 import { recipeBonus, workbenchMultiplier } from '../upgrades';
@@ -52,9 +53,17 @@ export function dayTasksPhase(ctx: TurnContext): void {
   }
 
   if (gardenersWorking > 0 && (structures.garden ?? 0) > 0) {
-    const harvest = Math.min(3, gardenersWorking + (structures.garden ?? 1)) + gardenMastery;
-    addItem(inv, 'vegetables', harvest);
-    entries.push({ tone: 'good', text: `Sebze bahçesinde yapılan bakımla ${harvest} adet Taze Sebze hasat edildi.` });
+    const base = Math.min(3, gardenersWorking + (structures.garden ?? 1)) + gardenMastery;
+    // Avlu bahçesi açıkta: ayazda ve karda naylonun altında bile az büyür.
+    const weather = weatherOn(ctx.prevState, ctx.day);
+    const cold = weather === 'frost' || weather === 'snow';
+    const harvest = cold ? Math.floor(base * GARDEN.coldYield) : base;
+    if (harvest > 0) addItem(inv, 'vegetables', harvest);
+    entries.push(
+      harvest > 0
+        ? { tone: 'good', text: `Avlu bahçesinde yapılan bakımla ${harvest} adet taze sebze toplandı${cold ? ' (soğuk vurdu, verim yarıya düştü)' : ''}.` }
+        : { tone: 'neutral', text: 'Avlu bahçesi ayazda dondu; bugün toplanacak sebze çıkmadı.' },
+    );
     xpGain(4);
   }
 

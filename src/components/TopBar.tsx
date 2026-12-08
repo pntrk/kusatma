@@ -109,9 +109,9 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       icon: <StatIcon kind="power" size={15} />,
       value: state.powerStorage,
       prev: previous ? previous.powerStorage : null,
-      unit: 'kWh',
+      unit: 'Ah',
       tone: state.powerStorage === 0 ? 'warn' : undefined,
-      title: `Akü ${state.powerStorage}/${state.maxPowerStorage} kWh`,
+      title: `Akü ${state.powerStorage}/${state.maxPowerStorage} Ah`,
     },
   ];
 }

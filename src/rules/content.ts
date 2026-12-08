@@ -211,8 +211,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
 
   cigarettes: { id: 'cigarettes', name: 'Sigara', category: 'luxury', baseValue: 7 },
   coffee: { id: 'coffee', name: 'Kahve', category: 'luxury', baseValue: 8 },
-  battery: { id: 'battery', name: 'Pil', category: 'luxury', baseValue: 9, powerCharge: 15 },
-  powerbank: { id: 'powerbank', name: 'Şarjlı Powerbank', category: 'luxury', baseValue: 16, powerCharge: 30 },
+  battery: { id: 'battery', name: 'Pil', category: 'luxury', baseValue: 9, powerCharge: 2 },
+  powerbank: { id: 'powerbank', name: 'Şarjlı Powerbank', category: 'luxury', baseValue: 16, powerCharge: 8 },
 
   tacticalPack: {
     id: 'tacticalPack',
@@ -481,6 +481,13 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
     max: 1,
     room: 'kitchen',
   },
+  batteryBank: {
+    id: 'batteryBank',
+    name: 'Akü Grubu',
+    description: 'Hurda arabalardan sökülmüş iki araç aküsü ve küçük bir invertör. Panelin, jeneratörün ve dinamonun ürettiği elektrik ancak burada birikir: her grup 50 Ah tutar.',
+    max: 4,
+    room: 'utility',
+  },
   waterFilter: {
     id: 'waterFilter',
     name: 'Su Filtresi',
@@ -498,7 +505,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   heater: {
     id: 'heater',
     name: 'Soba',
-    description: 'Odun ve kömür yakarak bodrumu ayarlanan sıcaklığa çıkarır; soğuk odada insanlar hastalanır ve donar. Yakıt azsa ancak yettiği kadar ısıtır.',
+    description: 'Bodrumdaki eski kuzine soba; onarılıp borusu dışarı çıkarılınca yanar. Odun ve kömür yakarak bodrumu ayarlanan sıcaklığa çıkarır; soğuk odada insanlar hastalanır ve donar. Yakıt azsa ancak yettiği kadar ısıtır.',
     max: 1,
     room: 'dorm',
   },
@@ -512,15 +519,14 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   garden: {
     id: 'garden',
     name: 'Sebze Bahçesi',
-    description: 'Bodrumda UV aydınlatmalı yetiştirme kasaları. Tohum ve su ile düzenli taze sebze sağlar.',
+    description: 'Apartman avlusunda, naylon örtülü toprak kasalar. Güneş alır, elektrik istemez; tohum ve su ile taze sebze verir. Ayazda ve karda verim yarıya düşer.',
     max: 2,
-    room: 'garden',
-    powerDelta: -8,
+    room: 'surface',
   },
   radio: {
     id: 'radio',
     name: 'Telsiz İstasyonu',
-    description: 'Diğer oyuncu sığınaklarıyla haberleşmeyi, fraksiyon istihbaratını ve konvoy sinyallerini açar.',
+    description: 'Üst kattaki küçük odada telsiz masası; anteni yıkık binanın tepesine çıkarılmış. Diğer sığınaklarla haberleşmeyi, fraksiyon istihbaratını ve konvoy sinyallerini açar.',
     max: 1,
     room: 'comms',
     powerDelta: -6,
@@ -528,17 +534,17 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   solarPanel: {
     id: 'solarPanel',
     name: 'Güneş Paneli',
-    description: 'Çatıya gizlenmiş fotovoltaik panel. Her gün sığınak bataryasına pasif elektrik (+14 kWh) üretir.',
+    description: 'Yıkık binanın açıkta kalan döşemesine kurulmuş panel; kablosu bodrumdaki akülere iner. Açık havada günde +14 Ah, bulutta ve yağmurda daha az, kar örtünce neredeyse hiç üretmez.',
     max: 2,
-    room: 'comms',
+    room: 'surface',
     powerDelta: 14,
   },
   generator: {
     id: 'generator',
     name: 'Yakıt Jeneratörü',
-    description: 'Kışın veya bulutlu günlerde yakıt yakarak yüksek elektrik (+28 kWh) sağlar.',
+    description: 'Giriş koridorunda, egzozu hortumla dışarı verilmiş jeneratör (kapalı bodrumda çalıştırmak zehirler). Aküler dolmamışsa günde 1 yakıt yakıp +28 Ah şarj eder; dolu akü için yakıt harcamaz.',
     max: 1,
-    room: 'utility',
+    room: 'entry',
     powerDelta: 28,
   },
   trapAlarm: {
@@ -560,7 +566,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   dynamo: {
     id: 'dynamo',
     name: 'El Kranklı Şarj Dinamosu',
-    description: 'Tasarım Ev Aleti: Yakıt veya güneş olmadığında bile atölye vardiyasıyla aküye her gün +10 kWh acil elektrik üretir.',
+    description: 'Tasarım Ev Aleti: Yakıt veya güneş olmadığında bile atölye vardiyasıyla aküye her gün +10 Ah acil elektrik üretir.',
     max: 1,
     room: 'workshop',
     powerDelta: 10,
@@ -774,6 +780,13 @@ export const RECIPES: Recipe[] = [
     output: { kind: 'structure', structure: 'tableChairs' },
   },
   {
+    id: 'build_batteryBank',
+    name: 'Akü Grubu Bağla',
+    work: 3,
+    inputs: { scrap: 2, electronics: 2, parts: 1 },
+    output: { kind: 'structure', structure: 'batteryBank' },
+  },
+  {
     id: 'build_waterFilter',
     name: 'Su Filtresi Kur',
     work: 3,
@@ -789,7 +802,7 @@ export const RECIPES: Recipe[] = [
   },
   {
     id: 'build_heater',
-    name: 'Soba Kur',
+    name: 'Sobayı Onar ve Boruyu Çıkar',
     work: 4,
     inputs: { scrap: 5, parts: 2 },
     output: { kind: 'structure', structure: 'heater' },
@@ -1115,8 +1128,8 @@ export const ENGINEERING_BLUEPRINTS: EngineeringBlueprint[] = [
     id: 'bp_dynamo',
     name: 'El Kranklı Şarj Dinamosu (Ev Aleti)',
     category: 'appliance',
-    summary: 'Mekanik dişliler ve bakır sargılarla güneş veya yakıt yokken bile sığınak aküsüne +10 kWh/gün elektrik basar.',
-    strategicRole: 'Kesintisiz +10 kWh/gün Acil Elektrik Üretimi',
+    summary: 'Mekanik dişliler ve bakır sargılarla güneş veya yakıt yokken bile sığınak aküsüne +10 Ah/gün elektrik basar.',
+    strategicRole: 'Kesintisiz +10 Ah/gün Acil Elektrik Üretimi',
     components: ['parts', 'electronics', 'scrap'],
     inputs: { parts: 3, electronics: 2, scrap: 2 },
     recipeId: 'build_dynamo',
@@ -1998,4 +2011,24 @@ export const SLEEP = {
     table: { fatigue: 11, health: 2 },
     floor: { fatigue: 10, health: 1 },
   },
+} as const;
+
+/**
+ * Elektrik: üretim (panel, jeneratör, dinamo) ancak akülerde birikir. Birim Ah (12 V araç aküsü).
+ * Güneş paneli havaya bağlıdır; kar panelleri örter.
+ */
+export const POWER = {
+  /** Bir akü grubunun tuttuğu enerji. */
+  batteryCapacity: 50,
+  solarPerPanel: 14,
+  solarWeather: { dry: 1, overcast: 0.55, rain: 0.35, frost: 0.85, snow: 0.2 } as Record<'dry' | 'overcast' | 'rain' | 'frost' | 'snow', number>,
+  generator: 28,
+  dynamo: 10,
+  /** Elle aküye bağlanan powerbank, akü kritik düşünce. */
+  powerbankAuto: 8,
+} as const;
+
+/** Avlu bahçesi: ayaz ve karda verim çarpanı. */
+export const GARDEN = {
+  coldYield: 0.5,
 } as const;

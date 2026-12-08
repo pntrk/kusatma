@@ -31,6 +31,7 @@ import {
 } from './LivingActors';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
+import { ART_H, ART_W, FLOORS, PROP_SLOTS, PropArt, PropCover, PropDecor, artPct, slotStyle } from './ShelterProps';
 import {
   ARCHETYPE_PORTRAITS,
   HUB_IMAGES,
@@ -47,70 +48,43 @@ const ROOM_PRESETS: Record<
   overview: {
     label: 'Genel Kesit',
     transform: 'scale(1) translate(0%, 0%)',
-    description: 'Yıkık apartmanın tüm bodrum kemerleri, çatı enerji hattı, ev aletleri ve savunma girişi.',
+    description: 'Yıkık apartmanın bodrumu: giriş ve enerji, mutfak ve oturma, koğuş, su odası, atölye ve üstte avlu.',
   },
   entry: {
-    label: 'Giriş & Savunma',
+    label: 'Giriş & Enerji',
     transform: 'scale(1.38) translate(22%, -4%)',
-    description: 'Sol kemer giriş koridoru, kapı barikatı, çevre projektörü ve tuzaklı erken uyarı alarm hattı.',
+    description: 'Sol kemer: çelik kapı, barikat, tuzak hattı, egzozu dışarı verilen jeneratör ve akü rafı.',
   },
   workshop: {
-    label: 'Atölye & Enerji',
-    transform: 'scale(1.35) translate(12%, 2%)',
-    description: 'Atölye tezgahı, el kranklı şarj dinamosu, çatı güneş paneli bağlantısı ve benzinli jeneratör.',
+    label: 'Atölye & Telsiz',
+    transform: 'scale(1.36) translate(-21%, -2%)',
+    description: 'En sağdaki boru odası: atölye tezgâhı, el dinamosu ve anteni yüzeye çıkan telsiz.',
   },
   dorm: {
     label: 'Mutfak & Koğuş',
-    transform: 'scale(1.35) translate(0%, -4%)',
-    description: 'Orta kemer mutfak ocağı, yalıtımlı erzak dolabı, hava filtresi, odun sobası ve dinlenme ranzaları.',
+    transform: 'scale(1.35) translate(-4%, -4%)',
+    description: 'Orta kemerde soba, tüp ocak, masa ve çekyatlar; sağdaki odada yataklar ve ranzalar.',
   },
   garden: {
-    label: 'Bahçe & Telsiz',
-    transform: 'scale(1.36) translate(-21%, -2%)',
-    description: 'Sağ mahzen buharlı damıtma kazanı, su arıtma hattı, UV sebze bahçesi ve 104.8 MHz telsiz istasyonu.',
+    label: 'Avlu & Su',
+    transform: 'scale(1.4) translate(-10%, 16%)',
+    description: 'Yüzeyde naylon örtülü bahçe kasaları, güneş panelleri ve yağmur fıçıları; borusu alttaki su odasına iner.',
   },
 };
 
-interface StructureHotspotMeta {
-  id: StructureId;
-  xPct: number; // 0..100 horizontal position on 2D cutaway
-  yPct: number; // 0..100 vertical position on 2D cutaway
-  room: ShelterRoomFocus;
-}
+/** Oda adları (çizim pikselinde). */
+const ZONE_TAGS = [
+  { label: 'Avlu', x: 170, y: 176 },
+  { label: 'Giriş ve enerji', x: 262, y: 312 },
+  { label: 'Mutfak ve oturma', x: 548, y: 312 },
+  { label: 'Su', x: 912, y: 300 },
+  { label: 'Koğuş', x: 880, y: 462 },
+  { label: 'Atölye ve telsiz', x: 1082, y: 300 },
+  { label: 'Güneş ve yağmur', x: 1060, y: 176 },
+] as const;
 
-/**
- * Carefully spaced 2D coordinates mapped directly onto the architectural rooms
- * of `shelter_cutaway_backdrop` so no two hotspots ever overlap (17 total: 12 structures + 5 home appliances).
- */
-const STRUCTURE_HOTSPOTS: StructureHotspotMeta[] = [
-  // Roof / Upper Ruined Floor Level
-  { id: 'solarPanel', xPct: 26, yPct: 22, room: 'workshop' },
-  { id: 'rainCollector', xPct: 77, yPct: 22, room: 'garden' },
-
-  // Left Vaulted Archway (Entry & Defense + Generator)
-  { id: 'floodlight', xPct: 8, yPct: 38, room: 'entry' },
-  { id: 'barricade', xPct: 11, yPct: 57, room: 'entry' },
-  { id: 'trapAlarm', xPct: 11, yPct: 77, room: 'entry' },
-  { id: 'generator', xPct: 21, yPct: 77, room: 'workshop' },
-
-  // Central Vaulted Hall (Workshop, Dynamo, Kitchen, Cooler, Heater, Air Purifier, Beds)
-  { id: 'workbench', xPct: 31, yPct: 57, room: 'workshop' },
-  { id: 'dynamo', xPct: 31, yPct: 77, room: 'workshop' },
-  { id: 'stove', xPct: 42, yPct: 57, room: 'dorm' },
-  { id: 'cooler', xPct: 42, yPct: 77, room: 'dorm' },
-  { id: 'heater', xPct: 53, yPct: 57, room: 'dorm' },
-  { id: 'airPurifier', xPct: 53, yPct: 77, room: 'dorm' },
-  { id: 'bed', xPct: 64, yPct: 72, room: 'dorm' },
-  { id: 'sofa', xPct: 21, yPct: 57, room: 'dorm' },
-  { id: 'tableChairs', xPct: 37, yPct: 41, room: 'dorm' },
-  { id: 'insulation', xPct: 63, yPct: 52, room: 'dorm' },
-
-  // Right Upper & Lower Cellar Chambers (Radio, Water Filter, Steam Distiller, UV Garden)
-  { id: 'radio', xPct: 73, yPct: 46, room: 'garden' },
-  { id: 'waterFilter', xPct: 75, yPct: 66, room: 'garden' },
-  { id: 'distiller', xPct: 75, yPct: 83, room: 'garden' },
-  { id: 'garden', xPct: 89, yPct: 68, room: 'garden' },
-];
+/** Tek çizimle sayısını gösteren yapılar (barikat kademesi, akü rafı, alarm hattı). */
+const SINGLE_ART = new Set<StructureId>(['barricade', 'batteryBank', 'trapAlarm']);
 
 const DAY_TASK_LABELS: Record<Character['orders']['day']['kind'], string> = {
   rest: 'Dinleniyor',
@@ -127,144 +101,43 @@ const NIGHT_TASK_LABELS: Record<Character['orders']['night']['kind'], string> = 
   raidPlayer: 'Baskında',
 };
 
-function getCharacter2DPosition(c: Character, index: number, totalInGroup: number): { xPct: number; yPct: number } {
-  const spread = (index - (totalInGroup - 1) / 2) * 5.2;
-  const task = c.orders.day.kind;
-  if (task === 'rest' && c.orders.night.kind === 'guard') {
-    return { xPct: 16 + index * 4.5, yPct: 85 };
-  }
-  if (task === 'craft') {
-    return { xPct: 33 + spread, yPct: 85 };
-  }
-  if (task === 'treat') {
-    return { xPct: 58 + spread, yPct: 85 };
-  }
-  if (task === 'garden') {
-    return { xPct: 86 + spread * 0.7, yPct: 85 };
-  }
-  if (task === 'radio') {
-    return { xPct: 73 + spread * 0.6, yPct: 54 };
-  }
-  return { xPct: 49 + spread, yPct: 85 };
-}
+type Waypoint = { xPct: number; yPct: number; working: boolean };
+const wp = (x: number, y: number, working: boolean): Waypoint => ({ ...artPct(x, y), working });
 
-/** Karakterin görevine göre sığınak odaları arasında gezindiği yürüyüş noktaları */
-function getCharacterWaypoints(
-  c: Character,
-  index: number,
-  totalInGroup: number,
-): ReadonlyArray<{ xPct: number; yPct: number; working: boolean }> {
-  const base = getCharacter2DPosition(c, index, totalInGroup);
+/**
+ * Karakterin gündüz işine göre sığınakta gezindiği noktalar (çizim pikselinde, ayakların bastığı zemin).
+ * Atölye en sağdaki odada, bahçe yüzeyde avluda, revir koğuşta, dinlenme orta kemerde.
+ * Gündüz dinlenen nöbetçi giriş kemerinde kapıyı kollar.
+ */
+function getCharacterWaypoints(c: Character, index: number, totalInGroup: number): ReadonlyArray<Waypoint> {
+  const k = index - (totalInGroup - 1) / 2;
   const task = c.orders.day.kind;
-  // Gündüz işi olan herkes işinin başında; yalnız gündüz dinlenen nöbetçi kapıyı kollar.
-  if (task === 'rest' && c.orders.night.kind === 'guard') {
-    return [
-      { xPct: 14, yPct: 85, working: true },
-      { xPct: 23, yPct: 85, working: false },
-      { xPct: 11, yPct: 84, working: true },
-      { xPct: 19, yPct: 85, working: false },
-    ];
+  if (task === 'rest' && (c.orders.night.kind === 'guard' || c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer')) {
+    const x = 250 + k * 14;
+    return [wp(x, FLOORS.left, true), wp(x + 34, FLOORS.left, false), wp(x - 20, FLOORS.left, true), wp(x + 14, FLOORS.left, false)];
   }
   if (task === 'craft') {
-    return [
-      { xPct: 31, yPct: 85, working: true },
-      { xPct: 38, yPct: 85, working: false },
-      { xPct: 31, yPct: 85, working: true },
-      { xPct: 25, yPct: 85, working: false },
-    ];
+    const x = 1030 + k * 16;
+    return [wp(x, FLOORS.shop, true), wp(x + 40, FLOORS.shop, false), wp(x, FLOORS.shop, true), wp(x - 16, FLOORS.shop, false)];
   }
   if (task === 'garden') {
-    return [
-      { xPct: 87, yPct: 85, working: true },
-      { xPct: 77, yPct: 85, working: false },
-      { xPct: 89, yPct: 84, working: true },
-      { xPct: 82, yPct: 85, working: false },
-    ];
+    const x = 196 + k * 22;
+    return [wp(x, FLOORS.surface, true), wp(x + 50, FLOORS.surface, false), wp(x - 30, FLOORS.surface, true), wp(x + 20, FLOORS.surface, false)];
   }
   if (task === 'radio') {
-    return [
-      { xPct: 73, yPct: 54, working: true },
-      { xPct: 68, yPct: 55, working: false },
-      { xPct: 74, yPct: 54, working: true },
-      { xPct: 70, yPct: 54, working: true },
-    ];
+    return [wp(1150, FLOORS.shop, true), wp(1132, FLOORS.shop, false), wp(1152, FLOORS.shop, true), wp(1140, FLOORS.shop, true)];
   }
   if (task === 'treat') {
-    return [
-      { xPct: 59, yPct: 85, working: true },
-      { xPct: 64, yPct: 84, working: false },
-      { xPct: 55, yPct: 85, working: true },
-      { xPct: 50, yPct: 85, working: false },
-    ];
+    const x = 868 + k * 18;
+    return [wp(x, FLOORS.dorm, true), wp(x + 30, FLOORS.dorm, false), wp(x - 26, FLOORS.dorm, true), wp(x, FLOORS.dorm, false)];
   }
+  const x = 560 + k * 46;
   return [
-    { xPct: Math.max(38, base.xPct - 7), yPct: 85, working: true },
-    { xPct: Math.min(66, base.xPct + 8), yPct: 85, working: false },
-    { xPct: 52, yPct: 85, working: true },
-    { xPct: Math.max(41, Math.min(63, base.xPct)), yPct: 84, working: false },
+    wp(Math.max(450, x - 30), FLOORS.center, true),
+    wp(Math.min(690, x + 40), FLOORS.center, false),
+    wp(560, FLOORS.center, true),
+    wp(Math.max(470, Math.min(670, x)), FLOORS.center, false),
   ];
-}
-
-/** Çalışan yapı ve ev aletleri için hafif SVG hareketli mekanik katman */
-function MachineAnimOverlay({
-  id,
-  active,
-  day,
-}: {
-  id: StructureId;
-  active: boolean;
-  day: number;
-}) {
-  if (!active) return null;
-  if (id === 'dynamo' || id === 'generator' || id === 'airPurifier') {
-    return (
-      <span className={`machine-fx machine-gear ${id === 'airPurifier' ? 'slow' : ''}`} aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="16" height="16">
-          <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" strokeWidth="2.2" />
-          <path
-            d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
-      </span>
-    );
-  }
-  if (id === 'waterFilter' || id === 'distiller' || id === 'rainCollector') {
-    return (
-      <span className="machine-fx machine-drip" aria-hidden="true">
-        <svg viewBox="0 0 18 22" width="13" height="16">
-          <path d="M9 2 C9 2 14 9 14 13 A5 5 0 0 1 4 13 C4 9 9 2 9 2 Z" fill="currentColor" />
-        </svg>
-      </span>
-    );
-  }
-  if (id === 'garden') {
-    const stage = Math.min(3, 1 + Math.floor((day % 6) / 2));
-    return (
-      <span className={`machine-fx machine-sprout stage-${stage}`} aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="16" height="16">
-          <path d="M12 20V10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          <path d="M12 14 C8 13 6 10 7 7 C10 7 12 9 12 14 Z" fill="currentColor" />
-          <path d="M12 12 C16 11 18 8 17 5 C14 5 12 7 12 12 Z" fill="currentColor" />
-        </svg>
-      </span>
-    );
-  }
-  if (id === 'radio') {
-    return (
-      <span className="machine-fx machine-radio" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
-    );
-  }
-  if (id === 'floodlight') {
-    return <span className="machine-fx machine-beacon" aria-hidden="true" />;
-  }
-  return null;
 }
 
 export function Shelter3DScene({
@@ -312,6 +185,16 @@ export function Shelter3DScene({
     if (!quickRingCharId) setPinned(null);
   }, [quickRingCharId]);
   const motion = useMotion();
+  // Figürler çizimle aynı ölçekte küçülüp büyür: kesit katmanının genişliği / 1280.
+  const coverRef = useRef<HTMLDivElement | null>(null);
+  const [figK, setFigK] = useState(0.96);
+  useEffect(() => {
+    const el = coverRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setFigK(Math.round((el.clientWidth / ART_W) * 1000) / 1000 || 0.96));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const closeSlot = useCallback(() => setInspectedStructure(null), []);
   const shownSlot = useLatest(inspectedStructure);
 
@@ -340,7 +223,6 @@ export function Shelter3DScene({
   const active = activeCharacters(state);
   const power = dailyPowerBalance(state);
   const heaterLit = roomClimate(state).burn > 0;
-  const floodlightActive = (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5;
   const powerBlackout = state.powerStorage <= 0;
   const totalStructures = Object.keys(STRUCTURES).length;
   const builtCount = (Object.keys(STRUCTURES) as StructureId[]).filter((k) => (state.structures[k] ?? 0) > 0).length;
@@ -428,7 +310,7 @@ export function Shelter3DScene({
             className={`chip ${state.powerStorage > 15 ? 'good' : state.powerStorage > 0 ? 'warn' : 'bad'}`}
             title="Depodaki elektrik ve günlük net değişim"
           >
-            ⚡ {state.powerStorage}/{state.maxPowerStorage} kWh · {power.net >= 0 ? `+${power.net}` : power.net}/gün
+            ⚡ {state.powerStorage}/{state.maxPowerStorage} Ah · {power.net >= 0 ? `+${power.net}` : power.net}/gün
           </span>
           <button
             type="button"
@@ -483,110 +365,92 @@ export function Shelter3DScene({
             )}
             {(nightPreview || powerBlackout) && <div className="shelter-2d-night-overlay" />}
 
-            {/* Entrance Floodlight Beam when Perimeter Floodlight is Active */}
-            {floodlightActive && (
-              <div className="shelter-2d-warm-glow" style={{ left: '10%', top: '46%' }} />
-            )}
-
-            {/* Warm Firelight Pool when Stove or Heater is Active */}
-            {(heaterLit || (state.structures.stove ?? 0) > 0) && (
-              <div className="shelter-2d-warm-glow" style={{ left: '50%', top: '66%' }} />
-            )}
-
-            {/* UV Grow Lamp Pool when Vegetable Garden is Built */}
-            {(state.structures.garden ?? 0) > 0 && !powerBlackout && (
-              <div className="shelter-2d-uv-glow" style={{ left: '88%', top: '64%' }} />
-            )}
+            {/* Soba yanarken ateşin sıcak halkası (ışıklar ve projektör tuval sahnesinde) */}
+            {heaterLit && <div className="shelter-2d-warm-glow" style={{ left: '43%', top: '70%' }} />}
             <SceneCanvas spec={sceneSpec} shakeTarget={artRef} />
           </div>
 
-          {/* Architectural Room Labels on the Cross-Section */}
-          <div className="shelter-2d-zone-tag" style={{ left: '16%', top: '39%' }}>
-            Giriş ve savunma
-          </div>
-          <div className="shelter-2d-zone-tag" style={{ left: '48%', top: '39%' }}>
-            Atölye ve koğuş
-          </div>
-          <div className="shelter-2d-zone-tag" style={{ left: '82%', top: '39%' }}>
-            Su, bahçe ve telsiz
-          </div>
+          {/* Çizimle hizalı katman: yapılar, oda adları ve karakterler çizimdeki gerçek yerinde durur */}
+          <div className="shelter-2d-cover" ref={coverRef} style={{ ['--figk' as string]: figK }}>
+          <PropDecor built={(id) => state.structures[id] ?? 0} />
+          {ZONE_TAGS.map((z) => (
+            <div key={z.label} className="shelter-2d-zone-tag" style={{ left: `${(z.x / ART_W) * 100}%`, top: `${(z.y / ART_H) * 100}%` }}>
+              {z.label}
+            </div>
+          ))}
 
-          {/* 17 Interactive 2D Hand-Drawn Structure & Home Appliance Vignettes */}
-          {STRUCTURE_HOTSPOTS.map((spot) => {
-            const countBuilt = state.structures[spot.id] ?? 0;
-            const isBuilt = countBuilt > 0;
-            const def = STRUCTURES[spot.id];
-            const recipeForSpot = RECIPES.find((x) => x.output.kind === 'structure' && x.output.structure === spot.id);
-            const queuedAny = state.craftQueue.some((q) => {
-              const r = RECIPES.find((x) => x.id === q.recipeId);
-              return r?.output.kind === 'structure' && r.output.structure === spot.id;
-            });
-            // Sade görünüm: kurulu yapılar, kuyruktakiler ve şu an kurulabilenler. Gerisi "Tüm yuvalar" ile.
-            const buildableNow = !!recipeForSpot && !craftBlocker(state, recipeForSpot.id);
-            if (!isBuilt && !showUnbuilt && !queuedAny && !buildableNow) return null;
-
-            const isSelected = inspectedStructure === spot.id;
+          {/* Yapılar: kurulu olan çizimdeki yerinde bir nesne; kurulmamış yuvalar kesik çizgili taslak */}
+          {PROP_SLOTS.map((slot) => {
+            const def = STRUCTURES[slot.id];
+            const countBuilt = state.structures[slot.id] ?? 0;
+            const multi = !SINGLE_ART.has(slot.id);
+            const unitBuilt = multi ? slot.unit < countBuilt : countBuilt > 0;
+            const recipeForSpot = RECIPES.find((x) => x.output.kind === 'structure' && x.output.structure === slot.id);
             const queuedJob = state.craftQueue.find((q) => {
               const r = RECIPES.find((x) => x.id === q.recipeId);
-              return r?.output.kind === 'structure' && r.output.structure === spot.id;
+              return r?.output.kind === 'structure' && r.output.structure === slot.id;
             });
+            const buildableNow = !!recipeForSpot && !craftBlocker(state, recipeForSpot.id);
+            // Taslak yalnız sıradaki boş birim için: kuyrukta, şimdi kurulabilir ya da "Tüm yuvalar" açık.
+            const nextUnit = multi ? slot.unit === countBuilt : countBuilt === 0;
+            const showGhost =
+              !unitBuilt && nextUnit && countBuilt < def.max && (showUnbuilt || !!queuedJob || buildableNow);
+            const cover = !unitBuilt ? PropCover({ slot }) : null;
+            if (!unitBuilt && !showGhost && !cover) return null;
+            const isSelected = inspectedStructure === slot.id;
             const queuedRecipe = queuedJob ? RECIPES.find((x) => x.id === queuedJob.recipeId) : null;
             const queuedPct = queuedJob && queuedRecipe ? Math.round((queuedJob.progress / queuedRecipe.work) * 100) : 0;
             const justBuilt =
-              !!previous && previous.day === state.day - 1 && countBuilt > (previous.structures[spot.id] ?? 0);
-
+              !!previous &&
+              previous.day === state.day - 1 &&
+              unitBuilt &&
+              (multi ? slot.unit >= (previous.structures[slot.id] ?? 0) : (previous.structures[slot.id] ?? 0) === 0);
+            const open = (e: React.MouseEvent) => {
+              e.stopPropagation();
+              setQuickRingCharId(null);
+              setInspectedStructure((cur) => (cur === slot.id ? null : slot.id));
+              setPingKey((k) => k + 1);
+              setDockCollapsed(false);
+            };
+            const firstUnit = slot.unit === 0;
             return (
-              <button
-                key={spot.id}
-                type="button"
-                className={`shelter-2d-hotspot ${isBuilt ? 'built' : 'unbuilt'} ${def.isAppliance ? 'appliance-node' : ''} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''}`}
-                style={{ left: `${spot.xPct}%`, top: `${spot.yPct}%` }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setQuickRingCharId(null);
-                  setInspectedStructure((cur) => (cur === spot.id ? null : spot.id));
-                  setPingKey((k) => k + 1);
-                  setDockCollapsed(false);
-                }}
-                aria-expanded={isSelected}
-                title={`${def.name} (${countBuilt}/${def.max})`}
-              >
-                {isSelected && <span key={pingKey} className="hotspot-ping" aria-hidden="true" />}
-                <div className="hotspot-art-frame">
-                  <img src={STRUCTURE_IMAGES[spot.id]} alt={def.name} draggable={false} />
-                  {motion !== 'off' && (
-                    <MachineAnimOverlay
-                      id={spot.id}
-                      active={
-                        isBuilt &&
-                        (spot.id === 'waterFilter' ||
-                          spot.id === 'distiller' ||
-                          spot.id === 'rainCollector' ||
-                          spot.id === 'dynamo' ||
-                          (spot.id === 'generator' && count(state.inventory, 'fuel') > 0) ||
-                          (spot.id === 'garden' && !powerBlackout) ||
-                          (spot.id === 'radio' && !powerBlackout) ||
-                          (spot.id === 'airPurifier' && !powerBlackout) ||
-                          (spot.id === 'floodlight' && floodlightActive))
-                      }
-                      day={state.day}
-                    />
-                  )}
-                  {queuedJob && (
-                    <span className="hotspot-queued-tag" style={{ ['--pct' as string]: `${queuedPct}%` }}>
-                      ⚒ %{queuedPct}
-                    </span>
-                  )}
-                  {isBuilt ? (
-                    <span className="hotspot-count-badge">
-                      {countBuilt}/{def.max}
-                    </span>
-                  ) : queuedJob ? null : (
-                    <span className="hotspot-unbuilt-tag">{def.isAppliance ? '+ Tasarla' : '+ Kur'}</span>
-                  )}
-                </div>
-                <span className="hotspot-caption">{def.name}</span>
-              </button>
+              <div key={`${slot.id}_${slot.unit}`} className="shelter-prop-wrap">
+                {cover && (
+                  <span className="shelter-prop-cover" style={slotStyle(cover)} aria-hidden="true">
+                    <svg viewBox={`0 0 ${cover.w} ${cover.h}`} preserveAspectRatio="none">
+                      {cover.node}
+                    </svg>
+                  </span>
+                )}
+                {(unitBuilt || showGhost) && (
+                  <button
+                    type="button"
+                    className={`shelter-prop ${unitBuilt ? 'built' : 'ghost'} prop-${slot.id} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''} ${slot.id === 'bed' && slot.unit >= 2 ? 'upper' : ''}`}
+                    style={slotStyle(slot)}
+                    onClick={open}
+                    aria-expanded={isSelected}
+                    aria-label={`${def.name} (${countBuilt}/${def.max})`}
+                    title={`${def.name} (${countBuilt}/${def.max})`}
+                  >
+                    {isSelected && firstUnit && <span key={pingKey} className="hotspot-ping" aria-hidden="true" />}
+                    {unitBuilt ? (
+                      <svg viewBox={`0 0 ${slot.w} ${slot.h}`} preserveAspectRatio="none" aria-hidden="true">
+                        <PropArt slot={slot} count={countBuilt} />
+                      </svg>
+                    ) : (
+                      <span className="shelter-prop-ghost-tag">
+                        {queuedJob ? `⚒ %${queuedPct}` : def.isAppliance ? '+ Tasarla' : '+ Kur'}
+                      </span>
+                    )}
+                    {(firstUnit || !unitBuilt) && (
+                      <span className="shelter-prop-caption">
+                        {def.name}
+                        {unitBuilt && def.max > 1 ? ` ${countBuilt}/${def.max}` : ''}
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
             );
           })}
 
@@ -698,6 +562,7 @@ export function Shelter3DScene({
               </div>
             );
           })}
+          </div>
         </div>
         </ScenePan>
 
@@ -747,7 +612,7 @@ export function Shelter3DScene({
                       {activeStructDef.powerDelta !== undefined && activeStructDef.powerDelta !== 0 && (
                         <span className={`chip ${activeStructDef.powerDelta > 0 ? 'good' : 'neutral'}`}>
                           Enerji: {activeStructDef.powerDelta > 0 ? `+${activeStructDef.powerDelta}` : activeStructDef.powerDelta}{' '}
-                          kWh/gün
+                          Ah/gün
                         </span>
                       )}
                       {activeStructCount < activeStructDef.max && (

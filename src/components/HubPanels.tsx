@@ -104,7 +104,7 @@ export function FactionActions({ state, dispatch, factionId }: { state: GameStat
           disabled={(state.structures.radio ?? 0) === 0 || state.powerStorage < 8}
           onClick={() => dispatch({ type: 'factionAction', factionId: 'military', actionKind: 'intel' })}
         >
-          Telsiz İstihbaratı Paylaş (-8 kWh · +14 İtibar · +6 kr)
+          Telsiz İstihbaratı Paylaş (-8 Ah · +14 İtibar · +6 kr)
         </button>
       )}
     </div>
@@ -372,7 +372,7 @@ function HomePanel({
         <div><span>Odun</span><strong>{wood}</strong></div>
         <div><span>Savunma</span><strong>{defense.toFixed(1)}</strong></div>
         <div><span>Baskın riski</span><strong>%{Math.round(raid * 100)}</strong></div>
-        <div><span>Enerji</span><strong>{power.net >= 0 ? `+${power.net}` : power.net} kWh</strong></div>
+        <div><span>Enerji</span><strong>{power.net >= 0 ? `+${power.net}` : power.net} Ah</strong></div>
       </div>
       <h5 className="hd-sub">İçeridekiler</h5>
       <ul className="hp-crew">

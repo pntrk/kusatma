@@ -266,10 +266,10 @@ export function StorageTab({
         aside={
           <div className="chips">
             <Chip tone={state.powerStorage > 15 ? 'good' : 'warn'}>
-              Akü Deposu: {state.powerStorage}/{state.maxPowerStorage} kWh
+              Akü Deposu: {state.powerStorage}/{state.maxPowerStorage} Ah
             </Chip>
             <Chip tone={powerBalance.net >= 0 ? 'good' : 'bad'}>
-              Günlük Enerji Dengesi: {powerBalance.net >= 0 ? `+${powerBalance.net}` : powerBalance.net} kWh/gün
+              Günlük Enerji Dengesi: {powerBalance.net >= 0 ? `+${powerBalance.net}` : powerBalance.net} Ah/gün
             </Chip>
           </div>
         }
@@ -307,7 +307,7 @@ export function StorageTab({
                   <p className="muted small">{def.description}</p>
                   {def.powerDelta !== undefined && def.powerDelta !== 0 && (
                     <span className={`mono small ${def.powerDelta > 0 ? 'good-text' : 'warn-text'}`}>
-                      Enerji: {def.powerDelta > 0 ? `+${def.powerDelta}` : def.powerDelta} kWh/gün
+                      Enerji: {def.powerDelta > 0 ? `+${def.powerDelta}` : def.powerDelta} Ah/gün
                     </span>
                   )}
                   {buildRecipe && n < def.max && (
