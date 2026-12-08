@@ -1,5 +1,5 @@
 import { maxCharacters } from '../helpers';
-import { createNewcomer, computeSeasonScore } from '../internal';
+import { createNewcomer, computeSeasonScore, releaseMissingEquipment } from '../internal';
 import { DILEMMA_TEMPLATES, ECHO_SCENES, fillChar } from '../dilemmas';
 import type { GameState, PendingDilemma } from '../types';
 import type { TurnContext } from './context';
@@ -10,13 +10,20 @@ export function finishPhase(ctx: TurnContext): GameState {
   const { xp, moralRecord, helped, powerStorage, craftQueue, relationships, nextEvents, nextDay, trader, memories } = ctx;
   let { triggeredDilemma } = ctx;
 
+  // Gece ikilemi, o gece ölen ya da ayrılan birine düştüyse sabah kimse o kararı veremez.
+  const isActiveName = (name: string) => active().some((c) => c.name === name);
+  if (triggeredDilemma && !isActiveName(triggeredDilemma.charName)) triggeredDilemma = null;
+
   // GERİ DÖNEN SONUÇLAR ve KAPIDAKİ SAHNELER
   // Gece başka bir ikilem çıkmadıysa: vadesi gelen bir geçmiş karar kapıya döner;
   // o da yoksa küçük bir ihtimalle sığınağın kapısında yeni bir sahne yaşanır.
   if (!triggeredDilemma && active().length > 0) {
-    const due = memories
+    const dueList = memories
       .filter((m) => m.echoScene && m.dueDay !== undefined && m.dueDay <= nextDay && m.returnedDay === undefined)
-      .sort((a, b) => (a.dueDay ?? 0) - (b.dueDay ?? 0))[0];
+      .sort((a, b) => (a.dueDay ?? 0) - (b.dueDay ?? 0));
+    // Kararı veren artık aramızda değilse o hikâye kapıya dönmez: sonuç onunla birlikte kapanır.
+    for (const m of dueList) if (!isActiveName(m.charName)) m.returnedDay = nextDay;
+    const due = dueList.find((m) => m.returnedDay === undefined);
     const scene = due?.echoScene ? ECHO_SCENES[due.echoScene] : undefined;
     if (due && scene) {
       due.returnedDay = nextDay;
@@ -59,7 +66,8 @@ export function finishPhase(ctx: TurnContext): GameState {
   let pendingNewcomer = prevState.pendingNewcomer;
   if (!pendingNewcomer && survivors.length > 0 && nextDay <= prevState.seasonLength) {
     const roomAvailable = survivors.length < maxCharacters(xp);
-    if ((roomAvailable && rng.chance(0.32)) || (nextDay % 5 === 0 && rng.chance(0.65))) {
+    // Yer yoksa kapıya kimse gelmez: içeri alınamayacak biri kapıda bekleyip yenilerini de tıkamasın.
+    if (roomAvailable && (rng.chance(0.32) || (nextDay % 5 === 0 && rng.chance(0.65)))) {
       pendingNewcomer = createNewcomer(rng, { ...prevState, day: nextDay, characters });
       entries.push({
         tone: 'event',
@@ -82,7 +90,7 @@ export function finishPhase(ctx: TurnContext): GameState {
     durability,
     structures,
     craftQueue,
-    characters,
+    characters: releaseMissingEquipment(characters, inv),
     relationships,
     pendingNewcomer,
     pendingDilemma: triggeredDilemma,
@@ -111,6 +119,11 @@ export function finishPhase(ctx: TurnContext): GameState {
       reason: 'ceasefire',
       score: computeSeasonScore(nextState),
     };
+  }
+  // Oyun bittiyse açıkta karar kalmaz: son ekranın arkasında ikilem açılıp sonu değiştiremez.
+  if (nextState.gameOver) {
+    nextState.pendingDilemma = null;
+    nextState.pendingNewcomer = null;
   }
 
   return nextState;

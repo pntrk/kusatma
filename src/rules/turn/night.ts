@@ -40,7 +40,10 @@ export function scavengePhase(ctx: TurnContext): void {
   let { moralRecord, moralDeltaToday } = ctx;
 
   // 4. GECE: SİLAH TAHSİSİ, KEŞİF, İKİLEMLER, NÖBET VE BASKIN
-  const alloc = allocateWeapons(prevState);
+  // Kimin çıkacağı ve neyle çıkacağı bu anki duruma göre bir kez belirlenir (gündüz moral/sağlık
+  // değişmiş olabilir); döngü içindeki moral düşüşleri yola çıkmış birini geri çağırmaz.
+  const alloc = allocateWeapons({ ...prevState, characters, inventory: inv });
+  ctx.alloc = alloc;
   let triggeredDilemma: PendingDilemma | null = prevState.pendingDilemma;
 
   const activeEvents = prevState.cityEvents ?? [];
@@ -51,7 +54,7 @@ export function scavengePhase(ctx: TurnContext): void {
   const snowTrail = snowTrailDelta(prevState, day);
 
   for (const c of active()) {
-    if (c.orders.night.kind !== 'scavenge' || isBroken(c)) continue;
+    if (c.orders.night.kind !== 'scavenge' || !(c.id in alloc.scavengers)) continue;
     const task = c.orders.night;
     const locState = locations.find((l) => l.id === task.locationId)!;
     const locDef = LOCATIONS[task.locationId];
@@ -329,6 +332,7 @@ export function scavengePhase(ctx: TurnContext): void {
       factions,
       route,
       passed: route.districts.slice(1),
+      weapon: weaponInfo.weapon,
     });
     if (road) {
       entries.push(road.entry);
@@ -530,20 +534,24 @@ const ABUNDANCE_TEXT: Record<Abundance, string> = {
 export function sleepPhase(ctx: TurnContext): void {
   const { structures, active, characters, entries, inv, prevState } = ctx;
 
-  const spots = assignSleepSpots(characters, structures);
+  // Uyku yerleri gecenin başındaki (arayüzün de gösterdiği) duruma göre dağıtılır.
+  const spots = assignSleepSpots(prevState.characters.filter((c) => characters.some((x) => x.id === c.id && x.status === 'active')), structures);
   const sleeperCount = Object.keys(spots).length;
-  const room = sleeperCount > 0 ? roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: sleeperCount }) : null;
+  // Oda sıcaklığı kış aşamasıyla aynı sayılır: geceyi içeride geçiren herkes (nöbetçiler dahil).
+  const indoors = active().filter((c) => !(c.id in ctx.alloc.scavengers)).length;
+  const room = sleeperCount > 0 ? roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: indoors }) : null;
   const coldRoom = !!room && room.band !== 'warm' && room.band !== 'cool';
   const rough: Partial<Record<SleepSpot, string[]>> = {};
   for (const c of active()) {
-    if (c.orders.night.kind === 'guard') {
-      c.fatigue = clamp(c.fatigue + 18);
-    } else if (c.orders.night.kind === 'sleep') {
+    if (c.id in ctx.alloc.scavengers) continue;
+    if (c.id in spots) {
       const spot = spots[c.id] ?? 'floor';
       const r = sleepRecovery(c, spot, coldRoom);
       c.fatigue = clamp(c.fatigue - r.fatigue);
       c.health = clamp(c.health + r.health);
       if (spot === 'table' || spot === 'floor') (rough[spot] ??= []).push(c.name.replace(/^Dr\. /, '').split(' ')[0]!);
+    } else if (c.orders.night.kind === 'guard') {
+      c.fatigue = clamp(c.fatigue + 18);
     }
   }
   const parts: string[] = [];

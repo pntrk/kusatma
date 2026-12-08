@@ -359,8 +359,12 @@ export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng): R
     let capacity = Math.floor(squad.fighters.reduce((sum, f) => sum + f.carry, 0) * capacityShare);
     const share = hiddenShare(s.hiddenStash);
     const open: Partial<Record<ItemId, number>> = {};
+    // Savunmada kullanılan kapan, molotof ve mermi artık depoda değil: çalınamaz.
+    const used = out.spent.defender;
+    const spentOf = (id: ItemId): number =>
+      id === 'bearTrap' ? used.bearTrap : id === 'molotov' ? used.molotov : (used.ammo[id] ?? 0);
     for (const id of ITEM_IDS) {
-      const qty = s.stash[id] ?? 0;
+      const qty = Math.max(0, (s.stash[id] ?? 0) - spentOf(id));
       if (qty <= 0 || RAID_UNSTEALABLE.includes(id)) continue;
       const hidden = Math.floor(qty * share);
       const free = qty - hidden - (s.reserved[id] ?? 0);
@@ -463,9 +467,22 @@ export function homeSnapshot(state: GameState, alloc: WeaponAllocation, name = '
     const w = alloc.defenders[c.id]?.weapon;
     if (w && w !== 'none') reserved[w] = (reserved[w] ?? 0) + 1;
   }
+  // Gece dışarıda olanların silahı ve mermisi yanlarında: depodan çalınamaz.
+  for (const w of Object.values(alloc.scavengers)) {
+    if (!w || w.weapon === 'none') continue;
+    reserved[w.weapon] = (reserved[w.weapon] ?? 0) + 1;
+    const ammo = WEAPONS[w.weapon].ammo;
+    if (w.hasAmmo && ammo) reserved[ammo] = (reserved[ammo] ?? 0) + 1;
+  }
+  // Takılı zırh, alet ve çanta kişinin üstünde.
   for (const c of active) {
-    const a = c.equipment.armor;
-    if (a && a !== 'none') reserved[a] = Math.min(state.inventory[a] ?? 0, (reserved[a] ?? 0) + 1);
+    for (const slot of ['armor', 'tool', 'pack'] as const) {
+      const it = c.equipment[slot];
+      if (it && it !== 'none') reserved[it] = (reserved[it] ?? 0) + 1;
+    }
+  }
+  for (const id of Object.keys(reserved) as ItemId[]) {
+    reserved[id] = Math.min(state.inventory[id] ?? 0, reserved[id] ?? 0);
   }
   const powered = state.powerStorage >= 5;
   const level = (id: 'steelDoor' | 'hiddenStash') => ((state.structures[id] ?? 0) > 0 ? (state.structureLevels?.[id] ?? 1) : 0);

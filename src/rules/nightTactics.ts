@@ -2,7 +2,7 @@
 // Gece sahnesi sırasında kritik bir baskın, keşif teması veya cephe sıkışması oluştuğunda
 // oyuncuya kaynak/risk dengeli anlık müdahale seçenekleri sunar ve sonucu oyun durumuna işler.
 import { ITEMS, LOCATIONS } from './content';
-import { activeCharacters, count } from './helpers';
+import { activeCharacters, count, isBroken } from './helpers';
 import { addItem, clamp, removeItem } from './internal';
 import type { ActionResult, GameState, Inventory, ItemId, LocationId } from './types';
 
@@ -83,6 +83,8 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
         (e) => e.tag === 'raid' || /baskın|kapıyı zorladı|yağmacı|sığınağa saldırdı/i.test(e.text),
       );
   if (raidEntry) {
+    // Baskın kaybedildiyse (depo yağmalandıysa) müdahale onu geri çeviremez; yalnızca kaçışı karşılar.
+    const lost = log?.homeRaid?.success ?? false;
     const hasLight = (before.structures.floodlight ?? 0) > 0 || (before.structures.trapAlarm ?? 0) > 0;
     const ammoId: ItemId | null =
       count(after.inventory, 'ammo') > 0
@@ -104,20 +106,26 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
         moraleAll: 6,
         xp: 6,
         resultTone: 'good',
-        resultText: 'Taktik müdahale: Girişteki ani ışık ve siren baskıncıları dağıttı; nöbetçiler mevziyi korudu.',
+        resultText: lost
+          ? 'Taktik müdahale: Ani ışık ve siren kaçan baskıncıların peşini bıraktırdı; çalınan gitti ama içeride kimse kaybolmadı.'
+          : 'Taktik müdahale: Girişteki ani ışık ve siren baskıncıları dağıttı; nöbetçiler mevziyi korudu.',
         visualCue: 'floodlight',
       },
       {
         id: 'suppressing_fire',
         label: 'Barikattan Bastırma Ateşi Aç',
-        detail: 'Saldırganları geri püskürtüp kaçarken düşürdükleri malzemeyi topla.',
+        detail: lost
+          ? 'Kaçan baskıncıların ardından ateş aç; telaşla düşürdüklerinden bir kısmını kurtar.'
+          : 'Saldırganları geri püskürtüp kaçarken düşürdükleri malzemeyi topla.',
         costLabel: ammoId ? `−1 ${ITEMS[ammoId].name}` : '−1 Cephane (yok)',
         costItems: ammoId ? { [ammoId]: 1 } : { ammo: 1 },
         healAllGuards: 8,
-        rewardItems: { scrap: 2, cloth: 1 },
+        rewardItems: lost ? { cloth: 1 } : { scrap: 2, cloth: 1 },
         xp: 8,
         resultTone: 'event',
-        resultText: 'Taktik müdahale: Barikat arkasından açılan kontrollü ateş baskını kırdı; kapı önünde malzeme kaldı.',
+        resultText: lost
+          ? 'Taktik müdahale: Kaçanların ardından açılan ateşle merdivende düşürülmüş bir bohça kaldı.'
+          : 'Taktik müdahale: Barikat arkasından açılan kontrollü ateş baskını kırdı; kapı önünde malzeme kaldı.',
         visualCue: 'gunfire',
       },
       {
@@ -148,8 +156,10 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
   }
 
   // 2. Gece keşfinde bir karakter yaralandı mı ya da yüksek riskli temasa girdi mi?
+  // Yalnızca gerçekten yola çıkanlar: morali çökenler evde kalır, kapalı yoldan dönen hiç varmaz.
+  const metSomething = new Set((log?.encounters ?? []).map((e) => e.charId));
   const scoutsBefore = before.characters.filter(
-    (c) => c.status === 'active' && c.orders.night.kind === 'scavenge',
+    (c) => c.status === 'active' && c.orders.night.kind === 'scavenge' && !isBroken(c),
   );
   const hurtScout = scoutsBefore
     .map((b) => {
@@ -164,7 +174,8 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
     const locId = hurtScout.before.orders.night.locationId;
     const locDef = LOCATIONS[locId];
     const tookHit = hurtScout.hpDrop >= 4;
-    const riskyLoc = locDef.risk >= 0.22;
+    // Riskli bölgede bir şeyle karşılaşmadıysa geri dönüş koridorunda ayak sesi de yok.
+    const riskyLoc = locDef.risk >= 0.22 && (log ? metSomething.has(hurtScout.before.id) : hurtScout.hpDrop > 0);
 
     if (tookHit || riskyLoc) {
       const c = hurtScout.after;

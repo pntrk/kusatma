@@ -312,7 +312,7 @@ export function allocateWeapons(state: GameState): WeaponAllocation {
   const active = activeCharacters(state);
 
   for (const c of active) {
-    if ((c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') && !isBroken(c)) {
+    if ((c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') && !isBroken(c) && c.health > 0) {
       const wanted = c.orders.night.weapon;
       let chosen: WeaponChoice = 'none';
       let usedAmmo = false;
@@ -606,7 +606,9 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
   const foodDaysRemaining = foodDailyUse > 0 ? Math.floor(totalFood / foodDailyUse) : 99;
 
   const cleanWater = count(state.inventory, 'cleanWater');
-  const distillerPassive = (state.structures.distiller ?? 0) * 2;
+  // Kazan sayısından bağımsız: kirli su varsa en çok 2'sini arıtır, yoksa yoğuşmadan 1 verir (turn/passive.ts).
+  const dirtyStock = count(state.inventory, 'dirtyWater');
+  const distillerPassive = (state.structures.distiller ?? 0) > 0 ? (dirtyStock > 0 ? Math.min(2, dirtyStock) : 1) : 0;
   const waterPerPerson = SURVIVAL.thirst.dailyGain / SURVIVAL.thirst.cleanWaterRelief;
   const waterDailyNet = distillerPassive - Math.max(1, Math.ceil(active.length * waterPerPerson));
 

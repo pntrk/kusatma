@@ -24,6 +24,31 @@ export function removeItem(inv: Inventory, item: ItemId, qty = 1): boolean {
   return true;
 }
 
+/**
+ * Zırh, alet ve çanta kişiye takılı tek bir eşyadır: stokta kalandan fazla kişide takılı olamaz.
+ * Satış, baskın ya da ikilemde eşya giderse fazlası (listenin sonundakilerden başlayarak) çıkarılır.
+ * Silahlar burada değil, gece silah dağıtımında stoka göre paylaştırılır.
+ */
+export function releaseMissingEquipment(characters: Character[], inv: Inventory): Character[] {
+  const used: Partial<Record<ItemId, number>> = {};
+  return characters.map((c) => {
+    if (c.status !== 'active') return c;
+    let equipment = c.equipment;
+    for (const slot of ['armor', 'tool', 'pack'] as const) {
+      const item = equipment[slot];
+      if (!item || item === 'none') continue;
+      const id = item as ItemId;
+      const n = (used[id] ?? 0) + 1;
+      if (n > (inv[id] ?? 0)) {
+        equipment = { ...equipment, [slot]: 'none' };
+      } else {
+        used[id] = n;
+      }
+    }
+    return equipment === c.equipment ? c : { ...c, equipment };
+  });
+}
+
 export function generateTraderStock(rng: Rng, day: number): Inventory {
   const stock: Inventory = {
     canned: rng.int(2, 4),

@@ -1,14 +1,18 @@
 // Uyku yerleri: kim nerede uyur? Yatak > çekyat > masa başı > yer.
 // Kurallar (gece aşaması) ve arayüz (gece sahnesi, karakter kartı) aynı dağıtımı kullanır.
 import { SLEEP } from './content';
+import { isBroken } from './helpers';
 import type { Character, GameState } from './types';
 
 export type SleepSpot = keyof typeof SLEEP.spots;
 export const SLEEP_SPOT_ORDER: readonly SleepSpot[] = ['bed', 'sofa', 'table', 'floor'];
 
-/** Gece sığınakta uyuyacaklar (nöbetçi ve dışarı çıkanlar hariç). */
+/**
+ * Gece sığınakta uyuyacaklar: uyku emri olanlar ve morali çökmüş olduğu için nöbet tutamayan,
+ * dışarı da çıkamayan herkes (emri ne olursa olsun yatağa düşer).
+ */
 export function sleepersOf(characters: readonly Character[]): Character[] {
-  return characters.filter((c) => c.status === 'active' && c.orders.night.kind === 'sleep');
+  return characters.filter((c) => c.status === 'active' && (c.orders.night.kind === 'sleep' || isBroken(c)));
 }
 
 /** Her uyku yeri türünden kaç kişilik yer var. Yer sınırsızdır. */

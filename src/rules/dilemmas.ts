@@ -113,14 +113,14 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       },
       {
         id: 'scare_off',
-        label: 'Silah gösterip onları kov ve hepsini al',
+        label: 'Gözdağı verip onları kov ve hepsini al',
         summary: 'Gençler korkup kaçtı; depodaki tüm kolileri çantana doldurdun.',
         moralDelta: -2,
         moraleDelta: -10,
         factionId: 'trader',
         factionDelta: -10,
         rewardItems: { canned: 4, seeds: 3, coffee: 2 },
-        memory: '{char}, süpermarketteki iki genci silahla kovup erzaklarını aldı.',
+        memory: '{char}, süpermarketteki iki genci tehditle kovup erzaklarını aldı.',
         echo: { scene: 'gencler_lider', minDays: 3, maxDays: 6, chance: 0.75 },
       },
       {
@@ -638,7 +638,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       {
         id: 'iceri_al',
         label: 'İçeri al, yarasını sar',
-        summary: '{char} yarayı sardı. Asker sabaha karşı sessizce gitti; kapının önüne pusulasını bırakmıştı.',
+        summary: '{char} yarayı sardı. Asker sabaha karşı sessizce gitti; kapının önüne el fenerini ve pusulasını bırakmıştı.',
         moralDelta: 3,
         moraleDelta: 2,
         costItems: { bandage: 1, cleanWater: 1 },
@@ -783,10 +783,205 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       },
     ],
   },
+  // ------------------------------------------------- Kapıda: kış, orta sezon ve ateşkes arifesi
+  {
+    id: 'kapi_donmus_cocuklar',
+    locationId: 'home',
+    minDay: 18,
+    title: 'Kardaki Çocuklar',
+    description:
+      'Gece kapının dibinde iki çocuk: büyüğü on yaşında ya var ya yok, küçüğünün eldivenleri yok, parmakları morarmış. “Dedemiz uyuyor, uyanmıyor” diyor büyüğü. Yalnızca sobanın yanında bir gece istiyorlar.',
+    choices: [
+      {
+        id: 'sobaya_al',
+        label: 'İçeri al, sobayı onlar için harla',
+        summary: '{char} çocukları sobanın dibine oturttu. Sabaha kadar odun atıldı; küçüğün parmaklarına renk geri geldi.',
+        moralDelta: 3,
+        moraleDelta: 6,
+        costItems: { wood: 2 },
+        memory: '{char}, kardaki iki çocuğu bir gece boyunca sobanın başında ısıttı.',
+        echo: { scene: 'cocuklar_dede', minDays: 3, maxDays: 6, chance: 0.6 },
+      },
+      {
+        id: 'battaniye_ver',
+        label: 'Bir parça kumaş ver, kiliseye yönlendir',
+        summary: 'Çocuklar kumaşa sarınıp kilise mahzenine doğru yürüdü. {char} arkalarından uzun süre baktı.',
+        moralDelta: 1,
+        moraleDelta: -2,
+        costItems: { cloth: 1 },
+        factionId: 'church',
+        factionDelta: 4,
+      },
+      {
+        id: 'kapiyi_kapat',
+        label: 'Kapıyı açma',
+        summary: 'Bir süre kapıya vurdular, sonra sesleri kesildi. O gece kimse sobanın yanına oturmak istemedi.',
+        moralDelta: -2,
+        moraleDelta: -9,
+        memory: '{char}, kardaki iki çocuğa kapıyı açmadı.',
+      },
+    ],
+  },
+  {
+    id: 'kapi_postaci',
+    locationId: 'home',
+    minDay: 12,
+    title: 'Postacı',
+    description:
+      'Kapıda eski postane ceketli yaşlı bir adam. Omzundaki çantada savaşın ilk haftasından kalma, dağıtılamamış mektuplar var. “Köprünün öte yakasına hâlâ gidip geliyorum” diyor. “Mektubunuz varsa götürürüm.”',
+    choices: [
+      {
+        id: 'mektup_ver',
+        label: 'Mektupları ver, yol için sigara ekle',
+        summary: '{char} herkesin yazdığı mektupları bir pakete sardı. Postacı sigarayı cebine koyup “Bir cevap getiririm” dedi.',
+        moralDelta: 1,
+        moraleDelta: 8,
+        costItems: { cigarettes: 1 },
+        memory: '{char}, karşı yakadakilere yazılan mektupları yaşlı postacıya emanet etti.',
+        echo: { scene: 'postaci_cevap', minDays: 4, maxDays: 8, chance: 0.6 },
+      },
+      {
+        id: 'yemek_ver',
+        label: 'Bir tas yemek ver, dinlensin',
+        summary: 'Postacı yemeğini bitirirken şehrin öbür yakasından haberler anlattı. Kimse sözünü kesmedi.',
+        moralDelta: 2,
+        moraleDelta: 5,
+        costItems: { canned: 1 },
+      },
+      {
+        id: 'gonder',
+        label: 'Kimseye güvenemeyiz, gönder',
+        summary: 'Postacı başını salladı ve çantasını sırtlayıp gitti. Mektuplar masada yazıldığı gibi kaldı.',
+        moralDelta: 0,
+        moraleDelta: -4,
+      },
+    ],
+  },
+  {
+    id: 'kapi_kacak_ilac',
+    locationId: 'home',
+    minDay: 22,
+    title: 'Kaçak Antibiyotik',
+    description:
+      'Gecenin ortasında kapıda fısıltı: kemer altındaki kaçakçılardan biri. Paltosunun içinde kilise revirinden çalındığı belli, mühürlü antibiyotik kutuları var. “Kimse bilmez” diyor.',
+    choices: [
+      {
+        id: 'satin_al',
+        label: 'Sigarayla takas et',
+        summary: '{char} kutuları aldı. Mühürde kilisenin haç işareti vardı; kimse o işarete uzun süre bakamadı.',
+        moralDelta: -1,
+        moraleDelta: -2,
+        costItems: { cigarettes: 3 },
+        rewardItems: { antibiotics: 2 },
+        factionId: 'trader',
+        factionDelta: 5,
+        memory: '{char}, kilise revirinden çalınmış antibiyotiği kaçakçıdan satın aldı.',
+      },
+      {
+        id: 'kiliseye_haber',
+        label: 'Kiliseye haber ver',
+        summary: '{char} sabah kilise mahzenine gidip olanı anlattı. Rahibe bir kutuyu teşekkür olarak geri yolladı.',
+        moralDelta: 2,
+        moraleDelta: 3,
+        factionId: 'church',
+        factionDelta: 10,
+        rewardItems: { antibiotics: 1 },
+        memory: '{char}, çalıntı ilacı satan kaçakçıyı kiliseye bildirdi.',
+      },
+      {
+        id: 'gormezden_gel',
+        label: 'Bu işe karışma',
+        summary: 'Kaçakçı omuz silkip bir sonraki kapıya yürüdü.',
+        moralDelta: 0,
+        moraleDelta: 0,
+      },
+    ],
+  },
+  {
+    id: 'kapi_tahliye_vaadi',
+    locationId: 'home',
+    minDay: 38,
+    title: 'Tahliye Listesi',
+    description:
+      'Rozetsiz paltolu iki adam kapıda bir liste sallıyor: “Ateşkesten önce son konvoy. Listede yer var, ama bedeli peşin.” Telsizde böyle bir konvoydan hiç söz edilmedi.',
+    choices: [
+      {
+        id: 'ode',
+        label: 'Bedeli öde, birinin adını yazdır',
+        summary: 'Adamlar konserveleri ve sigarayı alıp “Yarın sabah köprüde” dediler. Sabah köprüde kimse yoktu.',
+        moralDelta: 0,
+        moraleDelta: -10,
+        costItems: { canned: 2, cigarettes: 2 },
+        memory: '{char}, hiç gelmeyen bir tahliye konvoyu için bedel ödedi.',
+      },
+      {
+        id: 'telsizden_uyar',
+        label: 'Reddet ve telsizden komşuları uyar',
+        summary: '{char} adamları kapıdan çevirdi ve gece telsizden mahalleye seslendi. Ertesi gün iki kapı daha onları geri çevirmiş.',
+        moralDelta: 2,
+        moraleDelta: 4,
+        factionId: 'church',
+        factionDelta: 5,
+        memory: '{char}, ateşkes dolandırıcılarına karşı mahalleyi telsizden uyardı.',
+      },
+      {
+        id: 'reddet',
+        label: 'Kibarca reddet',
+        summary: 'Adamlar omuz silkip merdivenleri indi. Listede başka adlar vardı.',
+        moralDelta: 0,
+        moraleDelta: 0,
+      },
+    ],
+  },
 ];
 
 /** Geri dönen sonuç sahneleri: hepsi sığınağın kapısında geçer. */
 export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationId' | 'minDay'>> = {
+  cocuklar_dede: {
+    title: 'Dedenin Teşekkürü',
+    description:
+      'Kardaki çocukların dedesi kapıda; yaşıyormuş, kilisenin hekimleri ayağa kaldırmış. Elinde bir tohum kesesi ve eski, kalın bir palto: “Bunları torunlarım için sakladım. Ama onları siz yaşattınız.”',
+    choices: [
+      {
+        id: 'kabul_et',
+        label: 'Hediyeyi kabul et',
+        summary: 'Yaşlı adam paltoyu {char}’ın omuzlarına kendi elleriyle koydu. Tohumlar rafta, baharı bekliyor.',
+        moralDelta: 0,
+        moraleDelta: 10,
+        rewardItems: { seeds: 3, warmCoat: 1 },
+      },
+      {
+        id: 'paltoyu_birak',
+        label: 'Tohumu al, paltoyu çocuklara bırak',
+        summary: '{char} paltoyu geri uzattı: “Kış bitmedi, onlara lazım.” Yaşlı adamın gözleri doldu.',
+        moralDelta: 1,
+        moraleDelta: 8,
+        rewardItems: { seeds: 3 },
+      },
+    ],
+  },
+  postaci_cevap: {
+    title: 'Karşı Yakadan Cevap',
+    description:
+      'Postacı geri döndü; ceketi çamur içinde, ama çantasında bir zarf var. Üstünde sığınağın adresi, el yazısıyla. Herkes masanın başında toplandı.',
+    choices: [
+      {
+        id: 'yuksek_sesle_oku',
+        label: 'Mektubu yüksek sesle oku',
+        summary: '{char} mektubu okudu. Karşı yakada da insanlar hayattaydı, onları da bekliyorlardı. O gece bodrumda ilk kez şarkı söylendi.',
+        moralDelta: 0,
+        moraleDelta: 14,
+      },
+      {
+        id: 'postaciya_yemek',
+        label: 'Okumadan önce postacıya sıcak yemek koy',
+        summary: 'Postacı yemeğini yerken {char} mektubu okudu. Yaşlı adam her satırda başını sallıyordu.',
+        moralDelta: 1,
+        moraleDelta: 14,
+        costItems: { meal: 1 },
+      },
+    ],
+  },
   baba_kizi: {
     title: 'Hastanedeki Babanın Kızı',
     description:
@@ -913,7 +1108,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
   gencler_lider: {
     title: 'Diğer Sığınağın Lideri',
     description:
-      'Süpermarkette silahla kovduğunuz gençlerin sığınağından bir kadın kapıda. Sakin: “Çocuklarımın yiyeceğini aldınız. Ya yarısını geri verirsiniz ya da bundan sonra pazarda kimse sizinle konuşmaz.”',
+      'Süpermarkette gözdağı verip kovduğunuz gençlerin sığınağından bir kadın kapıda. Sakin: “Çocuklarımın yiyeceğini aldınız. Ya yarısını geri verirsiniz ya da bundan sonra pazarda kimse sizinle konuşmaz.”',
     choices: [
       {
         id: 'yarisini_ver',
@@ -1435,7 +1630,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
     choices: [
       {
         id: 'acikla',
-        label: 'Yaralı birine su verdiğini anlat',
+        label: 'Yaralı birinin yarasını sardığını anlat',
         summary: 'Subay bir süre düşündü: “İnsanlık suç değil. Ama bir dahakine bize haber verin.”',
         moralDelta: 1,
         moraleDelta: 0,
@@ -1460,7 +1655,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
       {
         id: 'torbayi_al',
         label: 'Torbayı al, bebeği sev',
-        summary: 'Torbada konserve, kahve ve bir parça yağ vardı. Bebek {char}’ın parmağını bırakmadı.',
+        summary: 'Torbada konserve, kahve ve iki kap sıcak yemek vardı. Bebek {char}’ın parmağını bırakmadı.',
         moralDelta: 0,
         moraleDelta: 12,
         factionId: 'military',

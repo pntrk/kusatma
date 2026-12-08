@@ -1,6 +1,6 @@
 import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
-import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
-import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
+import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, equippedCount, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
+import { clamp, addItem, removeItem, generateTraderStock, createCharacter, releaseMissingEquipment, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
@@ -252,6 +252,16 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (action.value !== 'none' && count(state.inventory, action.value as ItemId) <= 0) {
         return { ok: false, error: `Depoda ${ITEMS[action.value as ItemId]?.name ?? action.value} yok.` };
       }
+      // Zırh, alet ve çanta tek kişiye takılır: başkalarında takılı olanlar stoktan düşülür.
+      if (action.value !== 'none' && action.slot !== 'weapon') {
+        const slot = action.slot;
+        const othersWearing = state.characters.filter(
+          (c, i) => i !== idx && c.status === 'active' && c.equipment[slot] === action.value,
+        ).length;
+        if (count(state.inventory, action.value as ItemId) - othersWearing <= 0) {
+          return { ok: false, error: `${ITEMS[action.value as ItemId]?.name ?? action.value} başka birinde takılı.` };
+        }
+      }
       const characters = state.characters.map((c, i) => {
         if (i !== idx) return c;
         const equipment = { ...c.equipment };
@@ -277,6 +287,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     }
 
     case 'repairEquipment': {
+      if (count(state.inventory, action.item) <= 0) return { ok: false, error: 'Depoda bu ekipman yok.' };
       const curDur = state.durability[action.item] ?? 100;
       if (curDur >= 100) return { ok: false, error: 'Bu ekipman zaten tam sağlamlıkta.' };
       const hasMechanic = hasActiveArchetype(state, 'mechanic');
@@ -300,6 +311,9 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     }
 
     case 'upgradeWeapon': {
+      if (count(state.inventory, action.weapon as ItemId) <= 0) {
+        return { ok: false, error: 'Modifiye edilecek silah depoda yok.' };
+      }
       if (state.weaponUpgrades[action.weapon]) {
         return { ok: false, error: 'Bu silah zaten modifiye edildi.' };
       }
@@ -399,6 +413,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         }
         return { ...c, morale, health };
       });
+      const equippedCharacters = choice.takeItems || choice.costItems ? releaseMissingEquipment(characters, inv) : characters;
 
       const factions = { ...state.factions };
       if (choice.factionId && choice.factionDelta) {
@@ -431,7 +446,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         state: {
           ...state,
           inventory: inv,
-          characters,
+          characters: equippedCharacters,
           factions,
           moralRecord: state.moralRecord + choice.moralDelta,
           helped: choice.moralDelta > 0 ? state.helped + 1 : state.helped,
@@ -486,12 +501,18 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           reputation: clamp(faction.reputation + 14, -100, 100),
         };
       } else if (action.actionKind === 'pass') {
+        if (action.factionId !== 'gang' && action.factionId !== 'military') {
+          return { ok: false, error: 'Köprü geçiş izni yalnızca köprüyü tutanlardan alınabilir.' };
+        }
+        if (faction.bridgePassGranted || state.bridgeRepaired) {
+          return { ok: false, error: 'Köprüden geçiş zaten açık.' };
+        }
         if (state.tradeCredit < 18) {
           return { ok: false, error: 'Köprü geçiş belgesi için 18 kr takas bakiyesi gerekli.' };
         }
         factions[action.factionId] = {
           ...faction,
-          reputation: Math.max(25, faction.reputation + 10),
+          reputation: clamp(Math.max(25, faction.reputation + 10), -100, 100),
           bridgePassGranted: true,
         };
         applyRivalPenalties(factions, action.factionId, 0.5);
@@ -501,6 +522,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
             ...state,
             tradeCredit: state.tradeCredit - 18,
             bridgeRepaired: true,
+            locations: state.locations.map((l) => ({ ...l, bridgeCleared: true })),
             factions,
           },
         };
@@ -636,7 +658,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           tradeCredit: state.tradeCredit - price,
           inventory: inv,
           durability:
-            ITEMS[action.item].equippable && !(action.item in state.durability)
+            ITEMS[action.item].equippable && (!(action.item in state.durability) || count(state.inventory, action.item) <= 0)
               ? { ...state.durability, [action.item]: 100 }
               : state.durability,
           trader: { ...state.trader, stock: traderStock },
@@ -649,15 +671,26 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (count(state.inventory, action.item) <= 0) {
         return { ok: false, error: 'Depoda bu eşyadan yok.' };
       }
+      const slot = ITEMS[action.item]?.equippable;
+      if (slot && slot !== 'weapon' && count(state.inventory, action.item) - equippedCount(state, action.item) <= 0) {
+        return { ok: false, error: 'Hepsi kullanımda: önce birinin üstünden çıkar.' };
+      }
       const price = sellPrice(state, action.item);
       const inv: Inventory = { ...state.inventory };
       removeItem(inv, action.item, 1);
+      let durability = state.durability;
+      if (count(inv, action.item) <= 0 && action.item in durability) {
+        // Son tanesi gitti: sonra alınan yenisi eskisinin yıpranmasını devralmasın.
+        durability = { ...durability };
+        delete durability[action.item];
+      }
       return {
         ok: true,
         state: {
           ...state,
           tradeCredit: state.tradeCredit + price,
           inventory: inv,
+          durability,
           xp: state.xp + 1,
         },
       };
@@ -845,6 +878,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           ...state,
           characters: nextCharacters,
           relationships,
+          rngState: rng.currentState,
           pendingNewcomer: null,
           nextCharSeq: state.nextCharSeq + 1,
           moralRecord: state.moralRecord + 1,
@@ -933,6 +967,8 @@ function rememberChoice(
   let memories = (state.memories ?? []).map((m) => ({ ...m }));
   const seenDilemmas = [...(state.seenDilemmas ?? [])];
   const tplId = dilemma.templateId;
+  // Aynı sahne ikinci kez yaşanıyorsa geri dönüşü de yeniden doğmaz (aynı baba iki kez kapıya gelmez).
+  const repeat = !!tplId && !ECHO_SCENES[tplId] && seenDilemmas.includes(tplId);
 
   if (tplId && ECHO_SCENES[tplId]) {
     // Geri dönen sahne çözüldü: asıl kararın sonucunu yaz.
@@ -947,7 +983,7 @@ function rememberChoice(
     const h = hashString(`${state.seed}:${id}`);
     let echoScene: string | undefined;
     let dueDay: number | undefined;
-    if (choice.echo && ECHO_SCENES[choice.echo.scene]) {
+    if (choice.echo && !repeat && ECHO_SCENES[choice.echo.scene]) {
       const chance = choice.echo.chance ?? 1;
       if ((h % 1000) / 1000 < chance) {
         const span = Math.max(0, choice.echo.maxDays - choice.echo.minDays);

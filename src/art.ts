@@ -14,6 +14,11 @@ export const CHAPTER_IMAGES = {
   winterArrives: chapterWinterImg,
   frontlineClose: chapterFrontlineImg,
   bridgeRestored: chapterFrontlineImg,
+  firstLoss: endingSilenceImg,
+  lastStanding: endingSilenceImg,
+  halfway: chapterFrontlineImg,
+  thaw: endingHopeImg,
+  ceasefireEve: endingHopeImg,
 } as const;
 
 export const ENDING_IMAGES = {

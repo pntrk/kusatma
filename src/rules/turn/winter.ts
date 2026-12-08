@@ -8,7 +8,6 @@ import type { TurnContext } from './context';
 const names = (cs: Character[]) =>
   cs.length <= 2 ? cs.map((c) => c.name).join(' ve ') : `${cs.slice(0, -1).map((c) => c.name).join(', ')} ve ${cs.at(-1)!.name}`;
 
-const isAway = (c: Character) => c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer';
 
 /** 5. Oda sıcaklığı (soba, yakıt, yalıtım, kalabalık), soğuğun sağlığa etkisi ve salgın. */
 export function winterPhase(ctx: TurnContext): void {
@@ -16,6 +15,8 @@ export function winterPhase(ctx: TurnContext): void {
   const { hasEpidemicEvent } = ctx;
 
   // Odayı geceyi içeride geçirenler ısıtır; ama dışarı çıkanlar da sabah aynı odaya döner.
+  // Dışarıda olanlar gece aşamasında belirlendi (morali çöken evde kalır).
+  const isAway = (c: Character) => c.id in ctx.alloc.scavengers;
   const sleepers = active().filter((c) => !isAway(c));
   const residents = active();
   if (residents.length > 0) {

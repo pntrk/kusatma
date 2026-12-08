@@ -1,6 +1,6 @@
 import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS, SLEEP } from '../content';
 import { nightThreat } from '../nightThreat';
-import { allocateWeapons, count, homeDefense, isBroken, raidChance } from '../helpers';
+import { allocateWeapons, count, homeDefense, raidChance } from '../helpers';
 import { addItem, clamp, removeItem } from '../internal';
 import {
   detectionChance,
@@ -65,7 +65,7 @@ export function raidOutPhase(ctx: TurnContext): void {
   const { rng, day, entries, inv, durability, active, xpGain, alloc, prevState } = ctx;
   const groups = new Map<string, Character[]>();
   for (const c of active()) {
-    if (c.orders.night.kind !== 'raidPlayer' || isBroken(c)) continue;
+    if (c.orders.night.kind !== 'raidPlayer' || !(c.id in alloc.scavengers)) continue;
     const list = groups.get(c.orders.night.targetPlayerId) ?? [];
     list.push(c);
     groups.set(c.orders.night.targetPlayerId, list);

@@ -200,7 +200,7 @@ export function App() {
 
   const night = usePresence(!!nightRun, 380);
   const shownNight = useLatest(nightRun);
-  const dilemmaOpen = !nightRun && !activeChapter && !!state.pendingDilemma;
+  const dilemmaOpen = !nightRun && !activeChapter && !state.gameOver && !!state.pendingDilemma;
   const dilemma = usePresence(dilemmaOpen, 260);
   const shownDilemma = useLatest(state.pendingDilemma);
   const journal = usePresence(journalOpen, 240);
@@ -258,7 +258,7 @@ export function App() {
     const run = nightRun;
     setNightRun(null);
     if (run) {
-      const ch = detectStoryChapter(run.before, state, seenChapters);
+      const ch = activeChapter ? null : detectStoryChapter(run.before, state, seenChapters);
       if (ch) {
         const next = [...seenChapters, ch];
         setSeenChapters(next);
@@ -541,7 +541,7 @@ export function App() {
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
       {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
-      {activeChapter && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
+      {activeChapter && <ChapterCinema chapterId={activeChapter} state={state} onDone={() => setActiveChapter(null)} />}
       {welcome.mounted && <WelcomeModal onStart={guide.welcome} closing={welcome.closing} />}
 
       {night.mounted && shownNight && (

@@ -64,7 +64,7 @@ export function FactionActions({ state, dispatch, factionId }: { state: GameStat
           disabled={count(inv, 'cigarettes') < 2 && count(inv, 'coffee') < 2}
           onClick={() => dispatch({ type: 'factionAction', factionId: 'trader', actionKind: 'bribe' })}
         >
-          İkram Gönder (2 Sigara/Kahve · +10 İtibar)
+          İkram Gönder (2 Sigara/Kahve · +15 İtibar)
         </button>
       )}
       {factionId === 'church' && (
@@ -74,7 +74,7 @@ export function FactionActions({ state, dispatch, factionId }: { state: GameStat
           disabled={count(inv, 'canned') < 1 && count(inv, 'bandage') < 1}
           onClick={() => dispatch({ type: 'factionAction', factionId: 'church', actionKind: 'aid' })}
         >
-          Yardım Kolisi Gönder (+12 İtibar · +Moral)
+          Yardım Kolisi Gönder (1 Bandaj/Konserve · +15 İtibar · +2 Tohum · +Vicdan)
         </button>
       )}
       {factionId === 'gang' && (
@@ -85,15 +85,15 @@ export function FactionActions({ state, dispatch, factionId }: { state: GameStat
             disabled={count(inv, 'cigarettes') < 2 && count(inv, 'coffee') < 2}
             onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'bribe' })}
           >
-            Haraç / Sigara Ver (+10 İtibar)
+            Haraç / Sigara Ver (2 Sigara/Kahve · +15 İtibar)
           </button>
           <button
             type="button"
             className="small primary"
-            disabled={Boolean(standing.bridgePassGranted) || state.tradeCredit < 12}
+            disabled={Boolean(standing.bridgePassGranted) || state.tradeCredit < 18}
             onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'pass' })}
           >
-            {standing.bridgePassGranted ? 'Köprü Geçiş İzni Alındı' : 'Köprü Geçiş İzni Al (-12 kr)'}
+            {standing.bridgePassGranted ? 'Köprü Geçiş İzni Alındı' : 'Köprü Geçiş İzni Al (-18 kr)'}
           </button>
         </>
       )}
@@ -101,10 +101,10 @@ export function FactionActions({ state, dispatch, factionId }: { state: GameStat
         <button
           type="button"
           className="small"
-          disabled={(state.structures.radio ?? 0) === 0 || state.powerStorage < 8}
+          disabled={(state.structures.radio ?? 0) === 0 || state.powerStorage < 10}
           onClick={() => dispatch({ type: 'factionAction', factionId: 'military', actionKind: 'intel' })}
         >
-          Telsiz İstihbaratı Paylaş (-8 kWh · +14 İtibar · +6 kr)
+          Telsiz İstihbaratı Paylaş (-10 kWh · +14 İtibar · +3 Mermi)
         </button>
       )}
     </div>

@@ -4,6 +4,7 @@ import { clamp, addItem, removeItem } from './internal';
 import { canTargetLocation } from './helpers';
 import type { Rng } from './rng';
 import type {
+  WeaponChoice,
   Character,
   DistrictId,
   DistrictState,
@@ -100,6 +101,8 @@ export interface RoadContext {
   route: RoutePlan;
   /** Geçilen mahalleler (ev hariç, hedef dahil). */
   passed: DistrictId[];
+  /** Bu gece gerçekten yanında taşıdığı silah (dağıtımdan; tercih edilen değil). */
+  weapon?: WeaponChoice;
 }
 
 export interface RoadOutcome {
@@ -239,7 +242,7 @@ export const ROAD_EVENTS: RoadEventDef[] = [
     id: 'dogs',
     weight: 2,
     run: (r) => {
-      const armed = r.c.equipment.weapon !== 'none';
+      const armed = (r.weapon ?? r.c.equipment.weapon) !== 'none';
       if (armed) {
         return { entry: entry('neutral', `${r.c.name}, aç bir köpek sürüsünü silahını savurarak uzak tuttu.`) };
       }
