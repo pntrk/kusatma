@@ -848,17 +848,62 @@ body.no-scroll {
   text-shadow: 0 1px 2px #000;
 }
 
-/* Uyuyanlar: ranzada yatar, z'ler yükselir; baskında doğrulur */
-.nsh-sleeper .actor-svg {
-  transform: translate(22px, -20px) rotate(-90deg);
-  transform-origin: 50% 92%;
-  transition: transform 0.45s ease;
-  filter: brightness(0.75);
+/* Uyuyanlar baskında doğrulur ve ayakta görünür */
+.nsh-sleeper { bottom: 9%; }
+
+/* Uyku yerleri: eşya zemine oturur, uyuyan eşyanın üstünde yatar */
+.nsh-spot-slot {
+  position: absolute;
+  bottom: 9%;
+  transform: translateX(-50%) scale(var(--spot-scale, 1));
+  transform-origin: bottom center;
 }
-.nsh-sleeper { bottom: 6%; }
-.nsh-sleeper .nsh-name { top: 60px; }
-.nsh-sleeper.awake .actor-svg { transform: none; filter: none; }
-.nsh-sleeper.awake .nsh-name { top: -14px; }
+.nsh-spot-slot.front { bottom: 3%; z-index: 1; }
+.nsh-spot { position: relative; }
+.nsh-furn { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.nsh-furn.front { z-index: 1; }
+.nsh-spot-name {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.6rem;
+  color: rgba(240, 230, 210, 0.7);
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+  z-index: 2;
+}
+.nsh-lie { position: absolute; width: 84px; height: 51px; filter: brightness(0.86); }
+.nsh-lie-fig {
+  position: absolute;
+  left: 16.5px;
+  top: -16.5px;
+  width: 51px;
+  height: 84px;
+  transform: rotate(-90deg);
+}
+.nsh-lie-fig .actor-svg,
+.nsh-slump .actor-svg { width: 51px; height: 84px; }
+.nsh-lie .actor-floor-shadow,
+.nsh-slump .actor-floor-shadow { display: none; }
+.nsh-blanket { position: absolute; left: 0; top: 0; }
+.nsh-lie .nsh-z { left: 8px; top: 6px; }
+.nsh-spot .nsh-z { z-index: 3; }
+/* Masa başında uyuklayan: belden yukarısı görünür, kalçası sandalyede, başı masaya düşmüş */
+.nsh-slump {
+  position: absolute;
+  left: -18.5px;
+  top: -9px;
+  width: 51px;
+  height: 84px;
+  z-index: 1;
+  clip-path: inset(0 0 46% 0);
+  transform: rotate(54deg);
+  transform-origin: 25.5px 45px;
+  filter: brightness(0.82);
+}
+.nsh-slump.right { left: 43.5px; transform: scaleX(-1) rotate(54deg); }
+.nsh-furn.top { z-index: 2; }
+.nsh-candle { animation: nsh-flicker 3s steps(2) infinite; }
 .nsh-z {
   position: absolute;
   left: 62%;
@@ -991,6 +1036,7 @@ body.no-scroll {
 @media (max-width: 600px) {
   .nsh-stage { height: 150px; }
   .nsh-actor { transform: translateX(-50%) scale(0.66); }
+  .nsh-spot-slot { --spot-scale: 0.62; }
   .nsh-name { font-size: 0.7rem; }
   .nsh-caption { font-size: 0.8rem; }
 }
@@ -998,6 +1044,7 @@ body.no-scroll {
   .nsh-actor { transition: none; }
   .nsh-guard.patrol .nsh-flip,
   .nsh-z,
+  .nsh-candle,
   .nsh-raider .nsh-raider-body { animation: none; }
 }
 

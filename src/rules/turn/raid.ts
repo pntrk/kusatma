@@ -1,4 +1,4 @@
-import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS } from '../content';
+import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS, SLEEP } from '../content';
 import { nightThreat } from '../nightThreat';
 import { allocateWeapons, count, homeDefense, isBroken, raidChance } from '../helpers';
 import { addItem, clamp, removeItem } from '../internal';
@@ -230,6 +230,12 @@ export function homeRaidPhase(ctx: TurnContext): void {
     for (const h of out.defenderHurt) {
       const c = characters.find((x) => x.id === h.id);
       if (c) applyDamage(c, h.damage);
+    }
+    // Kapıda silah sesi ya da içeride boğuşma: uyuyanlar ayağa kalkar, gecenin dinlenmesi yarım kalır.
+    if (out.detected || out.breached) {
+      for (const c of characters) {
+        if (c.status === 'active' && c.orders.night.kind === 'sleep') c.fatigue = clamp(c.fatigue + SLEEP.raidWake);
+      }
     }
 
     const attackers = revenge ? `${avenger!.name} (${avenger!.leader})` : followed ? 'İzleri sürüp gelen yağmacılar' : 'Yağmacılar';

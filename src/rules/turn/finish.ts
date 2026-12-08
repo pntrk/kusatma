@@ -1,3 +1,4 @@
+import { powerCapacity } from '../helpers';
 import { maxCharacters } from '../helpers';
 import { createNewcomer, computeSeasonScore } from '../internal';
 import { DILEMMA_TEMPLATES, ECHO_SCENES, fillChar } from '../dilemmas';
@@ -78,6 +79,7 @@ export function finishPhase(ctx: TurnContext): GameState {
     donatedToday: false,
     snowMeltedToday: 0,
     powerStorage,
+    maxPowerStorage: powerCapacity({ structures: ctx.structures }),
     inventory: inv,
     durability,
     structures,

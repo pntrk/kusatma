@@ -26,6 +26,7 @@ import {
   type GameState,
   gearReadiness,
   nightThreat,
+  assignSleepSpots,
 } from '@kusatma/rules';
 
 export type Screen = 'shelter' | 'city' | 'workshop';
@@ -186,6 +187,19 @@ export function computeAlerts(state: GameState): Alert[] {
       tone: 'bad',
       text: `${dying.map((c) => c.name.split(' ')[0]).join(', ')} ölümün eşiğinde.`,
       screen: 'shelter',
+    });
+  }
+
+  // Yatak yetmiyorsa: yerde yatan az dinlenir. Yaralı ya da hasta biri yerde yatacaksa daha önemli.
+  const spots = assignSleepSpots(state.characters, state.structures);
+  const onFloor = crew.filter((c) => spots[c.id] === 'floor');
+  if (onFloor.length > 0) {
+    const frail = onFloor.some((c) => c.wound > 0 || c.illness > 0 || c.health < 50);
+    alerts.push({
+      id: 'beds',
+      tone: frail ? 'warn' : 'info',
+      text: `Yatak yetmiyor: ${onFloor.map((c) => c.name.replace(/^Dr\. /, '').split(' ')[0]).join(', ')} bu gece yerde yatacak.`,
+      screen: 'workshop',
     });
   }
 

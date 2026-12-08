@@ -9,7 +9,7 @@ import type { TurnContext } from './context';
 /** 3. Pasif üretim: yağmur toplayıcı, damıtma kazanı, bahçe. */
 export function passiveProductionPhase(ctx: TurnContext): void {
   const { rng, day, prevState, entries, inv, structures } = ctx;
-  const { powerStorage, gardenersWorking } = ctx;
+  const { gardenersWorking } = ctx;
 
   // 3. PASİF ÜRETİM (Yağmur Toplayıcı, Buharlı Damıtma Kazanı & Sebze Bahçesi)
   const collectors = structures.rainCollector ?? 0;
@@ -78,8 +78,16 @@ export function passiveProductionPhase(ctx: TurnContext): void {
       });
     }
   }
-  if ((structures.garden ?? 0) > 0 && powerStorage >= 8 && gardenersWorking === 0 && rng.chance(0.5)) {
+  // Bakımsız avlu bahçesi de arada bir sebze verir; ayazda ve karda vermez.
+  const gardenWeather = weatherOn(prevState, day);
+  if (
+    (structures.garden ?? 0) > 0 &&
+    gardenersWorking === 0 &&
+    gardenWeather !== 'frost' &&
+    gardenWeather !== 'snow' &&
+    rng.chance(0.5)
+  ) {
     addItem(inv, 'vegetables', 1);
-    entries.push({ tone: 'good', text: 'UV lambalı sebze bahçesi gece 1 birim taze sebze verdi.' });
+    entries.push({ tone: 'good', text: 'Avludaki naylon örtülü kasalardan 1 taze sebze toplandı.' });
   }
 }

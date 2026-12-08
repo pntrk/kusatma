@@ -48,7 +48,7 @@ export interface NightTacticEvent {
 
 export function canAffordTacticChoice(state: GameState, choice: NightTacticChoice): { ok: boolean; reason?: string } {
   if (choice.costPower && state.powerStorage < choice.costPower) {
-    return { ok: false, reason: `En az ${choice.costPower} kWh şarj gerekli.` };
+    return { ok: false, reason: `En az ${choice.costPower} Ah şarj gerekli.` };
   }
   if (choice.costItems) {
     for (const [id, qty] of Object.entries(choice.costItems) as [ItemId, number][]) {
@@ -98,7 +98,7 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
         id: 'floodlight_alarm',
         label: hasLight ? 'Projektörü Yak & Alarmı Tetikle' : 'Acil Aküyle Girişi Aydınlat',
         detail: 'Karanlıktaki saldırganların gözünü kamaştır, savunmacıların hasarını azalt ve morali yükselt.',
-        costLabel: '−4 kWh Elektrik',
+        costLabel: '−4 Ah Elektrik',
         costPower: 4,
         healAllGuards: 10,
         moraleAll: 6,
@@ -215,7 +215,7 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
           id: 'radio_guide',
           label: 'Telsizle Devriye Rotasını Bildir',
           detail: 'Sığınak aküsünden kısa sinyal gönder; ekibin tamamı güvenle dönsün.',
-          costLabel: '−3 kWh Elektrik',
+          costLabel: '−3 Ah Elektrik',
           costPower: 3,
           healCharId: c.id,
           healAmount: 8,
@@ -266,7 +266,7 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
           id: 'radio_scan',
           label: 'Telsiz Frekansını Tara',
           detail: 'Çatışma yönünü ve devriye açıklarını dinle; ekibe moral ve tecrübe kazandır.',
-          costLabel: '−2 kWh Elektrik',
+          costLabel: '−2 Ah Elektrik',
           costPower: 2,
           moraleAll: 7,
           xp: 8,

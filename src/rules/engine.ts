@@ -1,5 +1,5 @@
-import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
-import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, salvageBlocker, sellPrice } from './helpers';
+import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
+import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
@@ -69,7 +69,7 @@ export function newGame(seed: number): GameState {
     tradeCredit: 10,
     donatedToday: false,
     powerStorage: 32,
-    maxPowerStorage: 100,
+    maxPowerStorage: 2 * POWER.batteryCapacity,
     bridgeRepaired: false,
     weaponUpgrades: {},
     inventory: {
@@ -106,6 +106,9 @@ export function newGame(seed: number): GameState {
     structures: {
       workbench: 1,
       bed: 1,
+      sofa: 1,
+      tableChairs: 1,
+      batteryBank: 2,
       radio: 1,
       solarPanel: 1,
     },
@@ -475,7 +478,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         helped += 1;
       } else if (action.actionKind === 'intel') {
         if ((state.structures.radio ?? 0) === 0 || powerStorage < 10) {
-          return { ok: false, error: 'İstihbarat yayını için Telsiz İstasyonu ve en az 10 kWh şarj gerekli.' };
+          return { ok: false, error: 'İstihbarat yayını için Telsiz İstasyonu ve en az 10 Ah şarj gerekli.' };
         }
         powerStorage -= 10;
         addItem(inv, 'ammo', 3);
@@ -711,7 +714,10 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (!def.powerCharge || !MANUAL_POWER_ITEMS.includes(action.item)) {
         return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
       }
-      if (state.powerStorage >= state.maxPowerStorage) {
+      if (powerCapacity(state) === 0) {
+        return { ok: false, error: 'Bağlanacak akü yok: önce bir akü grubu kur.' };
+      }
+      if (state.powerStorage >= powerCapacity(state)) {
         return { ok: false, error: 'Akü zaten dolu.' };
       }
       const inv: Inventory = { ...state.inventory };
@@ -721,7 +727,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         state: {
           ...state,
           inventory: inv,
-          powerStorage: Math.min(state.maxPowerStorage, state.powerStorage + def.powerCharge),
+          powerStorage: Math.min(powerCapacity(state), state.powerStorage + def.powerCharge),
         },
       };
     }

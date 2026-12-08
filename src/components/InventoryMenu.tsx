@@ -172,7 +172,7 @@ export function InventoryMenu({
             <h2>Envanter</h2>
             <span className="mono small muted">
               {counts.all} çeşit · {totalUnits(state.inventory)} birim · akü {Math.round(state.powerStorage)}/
-              {state.maxPowerStorage} kWh
+              {state.maxPowerStorage} Ah
             </span>
           </div>
           <button type="button" className="inv-close" onClick={onClose} aria-label="Kapat" title="Kapat (Esc)">

@@ -1,3 +1,4 @@
+import { powerCapacity } from '../helpers';
 import { ITEMS, LOCATIONS, SCARCITY } from '../content';
 import { restockChance } from '../loot';
 import { computeAbundance, hasActiveArchetype } from '../helpers';
@@ -59,7 +60,7 @@ export function worldPhase(ctx: TurnContext): void {
         text: `Şehir Haberi: ${LOCATIONS[targetLoc].name} bölgesine yardım sandıkları düştü! Tüm sığınaklar oraya yöneliyor.`,
       });
     } else if (eventRoll === 2) {
-      powerStorage = clamp(powerStorage + 35, 0, prevState.maxPowerStorage);
+      powerStorage = clamp(powerStorage + 35, 0, powerCapacity({ structures: ctx.structures }));
       nextEvents.push({
         id: `ev_grid_${day}`,
         kind: 'gridSpark',
@@ -69,7 +70,9 @@ export function worldPhase(ctx: TurnContext): void {
       });
       entries.push({
         tone: 'good',
-        text: 'Şehir şebekesine kısa süreliğine elektrik geldi! Sığınak bataryaları +35 kWh şarj oldu.',
+        text: (ctx.structures.batteryBank ?? 0) > 0
+          ? 'Şehir şebekesine kısa süreliğine elektrik geldi! Aküler şebekeden şarj oldu (+35 Ah).'
+          : 'Şehir şebekesine kısa süreliğine elektrik geldi ama şarj edecek akü yoktu.',
       });
     } else if (eventRoll === 3) {
       nextEvents.push({

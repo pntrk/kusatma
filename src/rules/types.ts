@@ -58,6 +58,9 @@ export type StructureId =
   | 'workbench'
   | 'stove'
   | 'bed'
+  | 'sofa'
+  | 'tableChairs'
+  | 'batteryBank'
   | 'waterFilter'
   | 'rainCollector'
   | 'heater'
@@ -256,7 +259,7 @@ export interface StructureDef {
   name: string;
   description: string;
   max: number;
-  room: 'workshop' | 'kitchen' | 'dorm' | 'utility' | 'garden' | 'comms' | 'entry';
+  room: 'workshop' | 'kitchen' | 'dorm' | 'utility' | 'garden' | 'comms' | 'entry' | 'surface';
   powerDelta?: number; // + generates, - consumes per day
   isAppliance?: boolean;
 }
@@ -631,7 +634,7 @@ export interface GameState {
   helped: number;
   tradeCredit: number;
   donatedToday: boolean;
-  powerStorage: number; // 0..100 kWh/charge
+  powerStorage: number; // 0..100 Ah/charge
   maxPowerStorage: number;
   bridgeRepaired: boolean;
   weaponUpgrades: Partial<Record<'knife' | 'pistol' | 'rifle', boolean>>;

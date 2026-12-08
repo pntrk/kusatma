@@ -88,7 +88,7 @@ export function itemUses(item: ItemId): string[] {
   if (def.slotBonus) out.push(`+${def.slotBonus} çanta slotu.`);
   const ammoFor = Object.values(WEAPONS).filter((w) => w.ammo === item).map((w) => w.name);
   if (ammoFor.length) out.push(`Cephane: ${ammoFor.join(', ')}.`);
-  if (MANUAL_POWER_ITEMS.includes(item)) out.push(`Aküye bağlanabilir: +${def.powerCharge} kWh.`);
+  if (MANUAL_POWER_ITEMS.includes(item)) out.push(`Aküye bağlanabilir: +${def.powerCharge} Ah.`);
   if (item === 'fuel') out.push('Jeneratör varsa her gün 1 bidon yakar ve aküyü doldurur.');
   if (item === 'molotov' || item === 'breachCharge') out.push('Baskın ekibine kit olarak verilir (Şehir › Baskın).');
   if (item === 'bearTrap' || item === 'barbedWire' || item === 'shockTrapMod')
@@ -226,10 +226,10 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
     const full = state.powerStorage >= state.maxPowerStorage;
     return {
       kind: 'power',
-      title: `Akü: ${Math.round(state.powerStorage)}/${state.maxPowerStorage} kWh`,
+      title: `Akü: ${Math.round(state.powerStorage)}/${state.maxPowerStorage} Ah`,
       people: [],
       direct: {
-        label: `Aküye bağla (+${def.powerCharge} kWh)`,
+        label: `Aküye bağla (+${def.powerCharge} Ah)`,
         action: { type: 'useItem', item },
         disabledReason: qty === 0 ? 'Stokta yok' : full ? 'Akü dolu' : undefined,
       },

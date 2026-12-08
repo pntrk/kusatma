@@ -5,7 +5,7 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -109,23 +109,45 @@ export function itemDurability(state: GameState, item: ItemId): number {
   return state.durability?.[item] ?? 100;
 }
 
-export function dailyPowerBalance(state: GameState): { produced: number; consumed: number; net: number } {
+/** Akülerin tutabileceği en çok enerji: akü grubu yoksa elektrik birikmez. */
+export function powerCapacity(state: Pick<GameState, 'structures'>): number {
+  return (state.structures.batteryBank ?? 0) * POWER.batteryCapacity;
+}
+
+/** Bugünün havasında bir güneş panelinin verimi (0..1). */
+export function solarFactor(state: GameState): number {
+  return POWER.solarWeather[weatherOn(state, state.day)] ?? 1;
+}
+
+/**
+ * Yakıt varsa ve akülerde jeneratörün ürettiğinin en az yarısına yer varsa jeneratör çalışır:
+ * dolu aküye bidon yakılmaz.
+ */
+export function generatorRuns(state: GameState): boolean {
+  if ((state.structures.generator ?? 0) === 0 || count(state.inventory, 'fuel') === 0) return false;
+  const withoutGen = dailyPowerBalance(state, false).net;
+  return state.powerStorage + withoutGen <= powerCapacity(state) - POWER.generator / 2;
+}
+
+export function dailyPowerBalance(
+  state: GameState,
+  withGenerator: boolean | 'auto' = 'auto',
+): { produced: number; consumed: number; net: number; solar: number; generator: boolean } {
   const engineerBonus = hasActiveArchetype(state, 'engineer') ? 1.25 : 1;
-  const solar = (state.structures.solarPanel ?? 0) * 14 * (isWinter(state) ? 0.65 : 1);
-  const genActive = (state.structures.generator ?? 0) > 0 && count(state.inventory, 'fuel') > 0;
-  const gen = genActive ? 28 : 0;
-  const dynamo = (state.structures.dynamo ?? 0) * 10;
+  const solar = (state.structures.solarPanel ?? 0) * POWER.solarPerPanel * solarFactor(state);
+  const genActive = withGenerator === 'auto' ? generatorRuns(state) : withGenerator;
+  const gen = genActive ? POWER.generator : 0;
+  const dynamo = (state.structures.dynamo ?? 0) * POWER.dynamo;
   const produced = Math.round((solar + gen + dynamo) * engineerBonus);
 
-  const gardenCost = (state.structures.garden ?? 0) * 8;
   const radioCost = (state.structures.radio ?? 0) * 6;
   const alarmCost = (state.structures.trapAlarm ?? 0) * 5;
   const coolerCost = (state.structures.cooler ?? 0) * 4;
   const airPurifierCost = (state.structures.airPurifier ?? 0) * 3;
   const floodlightCost = (state.structures.floodlight ?? 0) * 5;
-  const consumed = gardenCost + radioCost + alarmCost + coolerCost + airPurifierCost + floodlightCost;
+  const consumed = radioCost + alarmCost + coolerCost + airPurifierCost + floodlightCost;
 
-  return { produced, consumed, net: produced - consumed };
+  return { produced, consumed, net: produced - consumed, solar: Math.round(solar * engineerBonus), generator: genActive };
 }
 
 export function isBridgeAccessible(state: GameState, locationId: LocationId): boolean {
@@ -685,10 +707,22 @@ export function normalizeGameState(state: GameState): GameState {
     };
   }
 
+  // Uyku yerlerinden önceki kayıtlar: bodrumun baştan beri olan çekyatı ve masası eklenir.
+  let structures =
+    state.structures.sofa === undefined && state.structures.tableChairs === undefined
+      ? { ...state.structures, sofa: 1, tableChairs: 1 }
+      : state.structures;
+  // Akü grubundan önceki kayıtlar: eski 100'lük depo iki akü grubuna denk gelir.
+  if (structures.batteryBank === undefined) structures = { ...structures, batteryBank: 2 };
+  const maxPowerStorage = powerCapacity({ structures });
+
   return {
     ...state,
     characters,
     pendingNewcomer,
+    structures,
+    maxPowerStorage,
+    powerStorage: Math.min(state.powerStorage, maxPowerStorage),
     districts: state.districts ?? initialDistricts(),
     memories: state.memories ?? [],
     seenDilemmas: state.seenDilemmas ?? [],

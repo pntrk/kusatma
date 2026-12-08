@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from './rng';
 import { planDay, playSeason, randomPlanDay } from '../sim/bot';
 import {
+  ITEMS,
   ITEM_IDS,
   RECIPES,
   SURVIVAL,
@@ -175,11 +176,14 @@ describe('applyAction', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.state.inventory.powerbank ?? 0).toBe(0);
-    expect(r.state.powerStorage).toBe(Math.min(s.maxPowerStorage, 40));
+    expect(r.state.powerStorage).toBe(Math.min(s.maxPowerStorage, 10 + ITEMS.powerbank.powerCharge!));
     expect(applyAction(r.state, { type: 'useItem', item: 'powerbank' }).ok).toBe(false);
     expect(applyAction(s, { type: 'useItem', item: 'fuel' }).ok).toBe(false);
     const full: GameState = { ...s, powerStorage: s.maxPowerStorage };
     expect(applyAction(full, { type: 'useItem', item: 'powerbank' }).ok).toBe(false);
+    // Akü grubu yoksa bağlanacak yer yok.
+    const noBattery: GameState = { ...s, structures: { ...s.structures, batteryBank: 0 } };
+    expect(applyAction(noBattery, { type: 'useItem', item: 'powerbank' }).ok).toBe(false);
   });
 
   it('bekleyen ikilem yokken ikilem çözmeyi reddeder', () => {

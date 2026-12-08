@@ -34,7 +34,7 @@
   .city-2d-stage {
     width: max(100%, calc(var(--scene-h) * 1.95));
     height: 100%;
-    container-type: inline-size;
+    container-type: size;
   }
   .city-2d-stage {
     container-type: size;

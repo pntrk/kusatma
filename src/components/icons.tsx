@@ -216,6 +216,21 @@ export function StructureIcon({ id, size = 18, className }: { id: StructureId; s
           <path d="M6 15v-3a2 2 0 0 1 2-2h3v5M11 11h7a3 3 0 0 1 3 3v1" />
         </BaseSvg>
       );
+    case 'sofa':
+      return (
+        <BaseSvg size={size} className={className}>
+          <path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3" />
+          <path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z" />
+          <path d="M5 17v2M19 17v2" />
+        </BaseSvg>
+      );
+    case 'tableChairs':
+      return (
+        <BaseSvg size={size} className={className}>
+          <path d="M7 10h10M9 10v9M15 10v9" />
+          <path d="M3 6v13M3 14h3v5M21 6v13M21 14h-3v5" />
+        </BaseSvg>
+      );
     case 'waterFilter':
     case 'solarPanel':
       return (

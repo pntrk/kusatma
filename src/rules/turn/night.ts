@@ -15,7 +15,8 @@ import { MASTERY, skillRank } from '../mastery';
 import { threatModifiers } from '../nightThreat';
 import { blueprintsAt } from '../upgrades';
 import { pickLoot } from '../loot';
-import { exposureChance, formatTemp, outdoorTemp, snowTrailDelta } from '../climate';
+import { exposureChance, formatTemp, outdoorTemp, roomClimate, snowTrailDelta } from '../climate';
+import { assignSleepSpots, sleepRecovery, type SleepSpot } from '../sleep';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
 import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isBroken } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
@@ -525,25 +526,31 @@ const ABUNDANCE_TEXT: Record<Abundance, string> = {
   empty: 'neredeyse boş',
 };
 
-/** 4b. Uyku ve nöbetin yorgunluğa etkisi. */
+/** 4b. Uyku ve nöbetin yorgunluğa etkisi. Herkes en iyi boş yerde uyur: yatak > çekyat > masa başı > yer. */
 export function sleepPhase(ctx: TurnContext): void {
-  const { structures, active } = ctx;
+  const { structures, active, characters, entries, inv, prevState } = ctx;
 
-  // Uyku ve nöbet yorgunluk etkisi
-  const beds = structures.bed ?? 0;
-  let bedsUsed = 0;
+  const spots = assignSleepSpots(characters, structures);
+  const sleeperCount = Object.keys(spots).length;
+  const room = sleeperCount > 0 ? roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: sleeperCount }) : null;
+  const coldRoom = !!room && room.band !== 'warm' && room.band !== 'cool';
+  const rough: Partial<Record<SleepSpot, string[]>> = {};
   for (const c of active()) {
     if (c.orders.night.kind === 'guard') {
       c.fatigue = clamp(c.fatigue + 18);
     } else if (c.orders.night.kind === 'sleep') {
-      const gotBed = bedsUsed < beds;
-      if (gotBed) bedsUsed++;
-      let recovery = gotBed ? 32 : 20;
-      if (c.traits.includes('insomniac')) recovery -= 8;
-      if (c.archetype === 'retiree') recovery += 4;
-      c.fatigue = clamp(c.fatigue - recovery);
-      c.health = clamp(c.health + (gotBed ? 5 : 2));
+      const spot = spots[c.id] ?? 'floor';
+      const r = sleepRecovery(c, spot, coldRoom);
+      c.fatigue = clamp(c.fatigue - r.fatigue);
+      c.health = clamp(c.health + r.health);
+      if (spot === 'table' || spot === 'floor') (rough[spot] ??= []).push(c.name.replace(/^Dr\. /, '').split(' ')[0]!);
     }
+  }
+  const parts: string[] = [];
+  if (rough.table?.length) parts.push(`${rough.table.join(', ')} masa başında oturduğu yerde uyukladı`);
+  if (rough.floor?.length) parts.push(`${rough.floor.join(', ')} yerde yattı${coldRoom ? '; beton soğuktu' : ''}`);
+  if (parts.length > 0) {
+    entries.push({ tone: 'neutral', text: `Yatak yetmedi: ${parts.join(', ')}. İyi dinlenemediler.` });
   }
 }
 
