@@ -51,7 +51,8 @@ export type ItemId =
   | 'charcoal'
   | 'gunpowder'
   | 'alcohol'
-  | 'warmCoat';
+  | 'warmCoat'
+  | 'motoJacket';
 
 export type StructureId =
   | 'workbench'
@@ -127,7 +128,7 @@ export type SearchFocus = 'any' | 'food' | 'medical' | 'materials' | 'gear';
 export type WeaponChoice = 'none' | 'knife' | 'machete' | 'crossbow' | 'pistol' | 'shotgun' | 'rifle';
 /** Mermi isteyen silahların cephanesi. */
 export type AmmoId = 'ammo' | 'bolts' | 'shells';
-export type ArmorChoice = 'none' | 'armorVest' | 'riotGear' | 'warmCoat';
+export type ArmorChoice = 'none' | 'armorVest' | 'riotGear' | 'warmCoat' | 'motoJacket';
 export type ToolChoice = 'none' | 'crowbar' | 'lockpick' | 'flashlight' | 'shovel' | 'nightScope';
 export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
@@ -582,6 +583,41 @@ export interface GameOverState {
   score: number;
 }
 
+/** Bir gecede olanların arayüz için özeti (gece sahnesi animasyonu bunu oynatır). */
+export type NightEncounterKind = 'won' | 'lost' | 'escaped' | 'ambushed' | 'rubble' | 'followed' | 'shot';
+export interface NightLogEncounter {
+  charId: string;
+  locationId: LocationId;
+  kind: NightEncounterKind;
+}
+export interface NightLogRaid {
+  /** Saldıranların görünen adı. */
+  attackers: string;
+  revenge: boolean;
+  size: number;
+  detected: boolean;
+  breached: boolean;
+  success: boolean;
+  molotov: number;
+  charge: number;
+  trapped: number;
+  /** Yaralanan savunucuların kimlikleri. */
+  hurt: string[];
+  stolen: number;
+}
+export interface NightLogRivalRaid {
+  targetId: string;
+  attacker: string;
+  success: boolean;
+}
+export interface NightLog {
+  day: number;
+  threat: number;
+  encounters: NightLogEncounter[];
+  homeRaid: NightLogRaid | null;
+  rivalRaids: NightLogRivalRaid[];
+}
+
 export interface GameState {
   version: 2;
   seed: number;
@@ -627,6 +663,8 @@ export interface GameState {
   raidShieldUntil: number;
   /** Şehirdeki diğer sığınaklar (şimdilik botlar; çok oyunculuda gerçek oyuncular). */
   rivals: RivalShelter[];
+  /** Son gecenin özeti (yalnızca gösterim; eski kayıtlarda yok). */
+  nightLog?: NightLog;
   locations: LocationState[];
   districts: Record<DistrictId, DistrictState>;
   trader: TraderState;

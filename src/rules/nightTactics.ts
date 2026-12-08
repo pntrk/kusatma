@@ -73,11 +73,15 @@ export function buildNightTactic(before: GameState, after: GameState): NightTact
   if (activeAfter.length === 0) return null;
 
   // 1. Sığınağa gece baskını yapıldı mı?
-  const raidEntry = report.entries.find(
-    (e) =>
-      e.tag === 'raid' ||
-      /baskın|kapıyı zorladı|yağmacı|sığınağa saldırdı/i.test(e.text),
-  );
+  // Gecenin özeti varsa ona bak: öbür sığınaklardaki baskınlar ve ekibin kendi baskını kapıya gelmez.
+  const log = after.nightLog && after.nightLog.day === before.day ? after.nightLog : null;
+  const raidEntry = log
+    ? log.homeRaid
+      ? (report.entries.find((e) => e.tag === 'defense') ?? report.entries[0])
+      : undefined
+    : report.entries.find(
+        (e) => e.tag === 'raid' || /baskın|kapıyı zorladı|yağmacı|sığınağa saldırdı/i.test(e.text),
+      );
   if (raidEntry) {
     const hasLight = (before.structures.floodlight ?? 0) > 0 || (before.structures.trapAlarm ?? 0) > 0;
     const ammoId: ItemId | null =

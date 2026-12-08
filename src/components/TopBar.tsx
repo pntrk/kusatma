@@ -23,6 +23,7 @@ import {
 import type { ReactNode } from 'react';
 import type { Alert, Screen } from '../alerts';
 import { ItemIcon, StatIcon } from './icons';
+import { ThreatBadge } from './NightThreat';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
 const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'sterileKit'] as const;
@@ -166,6 +167,7 @@ export function TopBar({
           <div className="tb-season-text">
             <strong>{day}. gün</strong>
             <span>/ {state.seasonLength}</span>
+            <ThreatBadge day={day} compact />
             <em>{seasonNote}</em>
           </div>
           <div className="tb-climate">

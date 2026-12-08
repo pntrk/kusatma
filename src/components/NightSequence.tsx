@@ -15,6 +15,7 @@ import {
   type LocationId,
   type NightTacticChoice,
   type NightTacticEvent,
+  type NightLog,
 } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
@@ -25,6 +26,9 @@ import { SceneCanvas } from '../scene/SceneCanvas';
 import { controllerColor } from '../territoryUi';
 import { MapPatrol, MapPerson, ScoutBadge } from './StreetActors';
 import { EntryTag } from './MissionPicker';
+import { DISTANT_HOUR_IDX, NightShelterStage, RAID_HOUR_IDX } from './NightShelterStage';
+import { ThreatBadge } from './NightThreat';
+import { DISTRICT_ANCHORS } from '../territoryUi';
 import { ItemIcon, StatIcon } from './icons';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
@@ -48,11 +52,13 @@ function NightMap({
   after,
   highlightLoc,
   cue,
+  log,
 }: {
   before: GameState;
   after: GameState;
   highlightLoc: LocationId | 'home' | null;
   cue: NightTacticChoice['visualCue'] | null;
+  log: NightLog | null;
 }) {
   const spec = useMemo(() => nightCitySpec(cityInput(before, null)), [before]);
   const scouts = before.characters.filter((c) => c.status === 'active' && c.orders.night.kind === 'scavenge');
@@ -115,9 +121,40 @@ function NightMap({
               </g>
             );
           })}
+          {/* Öbür sığınaklarda baskın: uzak mahallede ateş ve namlu ışıkları */}
+          {(log?.rivalRaids ?? []).map((r) => {
+            const rival = before.rivals?.find((x) => x.id === r.targetId);
+            const a = rival ? DISTRICT_ANCHORS[rival.district] : null;
+            if (!a) return null;
+            return (
+              <g
+                key={`rw_${r.targetId}`}
+                className={`ns-rival-raid ${r.success ? 'lost' : 'held'}`}
+                transform={`translate(${sx(a)} ${sy(a) - 14})`}
+                style={{ animationDelay: `${DISTANT_HOUR_IDX * HOUR_MS}ms` }}
+              >
+                <circle className="ns-rr-glow" r="22" />
+                <circle className="ns-rr-flash f1" cx="-8" cy="-4" r="3" />
+                <circle className="ns-rr-flash f2" cx="7" cy="3" r="2.6" />
+                <circle className="ns-rr-flash f3" cx="0" cy="-10" r="2.2" />
+              </g>
+            );
+          })}
+          {/* Eve baskın: sığınağın işareti kırmızı yanıp söner */}
+          {log?.homeRaid && (
+            <g
+              className={`ns-home-raid ${log.homeRaid.success ? 'lost' : 'held'}`}
+              transform={`translate(${sx(SHELTER_2D_COORD)} ${sy(SHELTER_2D_COORD)})`}
+              style={{ animationDelay: `${RAID_HOUR_IDX * HOUR_MS}ms` }}
+            >
+              <circle r="26" />
+              <circle className="delay" r="18" />
+            </g>
+          )}
           {scouts.map((c, i) => {
             const n = c.orders.night;
             if (n.kind !== 'scavenge') return null;
+            const enc = log?.encounters.find((e) => e.charId === c.id);
             const { d, end } = scoutPath(before, n.locationId);
             const stroke = MISSION_STROKE[missionOf(n)];
             const now = after.characters.find((x) => x.id === c.id);
@@ -127,6 +164,26 @@ function NightMap({
               <g key={c.id}>
                 <path className="ns-route" d={d} stroke={stroke} style={{ animationDelay: `${i * 120}ms` }} />
                 <circle className="ns-target" cx={sx(end)} cy={sy(end)} r="7" fill={stroke} />
+                {enc && (enc.kind === 'won' || enc.kind === 'lost' || enc.kind === 'ambushed') && (
+                  <g
+                    className={`ns-clash ${enc.kind}`}
+                    transform={`translate(${sx(end)} ${sy(end)})`}
+                    style={{ animationDelay: `${Math.round(NIGHT_MS * (0.36 + lag))}ms` }}
+                  >
+                    <circle className="f1" cx="-9" cy="-6" r="3.4" />
+                    <circle className="f2" cx="8" cy="-2" r="3" />
+                    <circle className="f3" cx="-2" cy="7" r="2.6" />
+                  </g>
+                )}
+                {enc && enc.kind === 'escaped' && (
+                  <circle
+                    className="ns-escape"
+                    cx={sx(end)}
+                    cy={sy(end)}
+                    r="9"
+                    style={{ animationDelay: `${Math.round(NIGHT_MS * (0.4 + lag))}ms` }}
+                  />
+                )}
                 {hurt && (
                   <circle
                     className="ns-hit"
@@ -181,6 +238,15 @@ function CountUp({ from, to, ms = 900 }: { from: number; to: number; ms?: number
   return <>{v}</>;
 }
 
+/** Bu gecenin özeti (yalnızca bu geceye aitse). */
+function nightLogOf(before: GameState, after: GameState): NightLog | null {
+  const log = after.nightLog;
+  return log && log.day === before.day ? log : null;
+}
+
+/** Baskın saatlerinde gece yavaşlar: kapıdaki çatışma görülebilsin. */
+const RAID_HOLD = 3.2;
+
 const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0];
 
 function NightScene({
@@ -208,22 +274,31 @@ function NightScene({
 
   const crew = before.characters.filter((c) => c.status === 'active');
   const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer');
-  const guards = crew.filter((c) => c.orders.night.kind === 'guard');
-  const sleepers = crew.filter((c) => c.orders.night.kind === 'sleep');
 
+  const log = useMemo(() => nightLogOf(before, after), [before, after]);
+  const raidNight = !!log?.homeRaid;
   const currentHour = HOURS[hourIdx]!;
   const tacticActive = !!tactic && !tacticResolved && currentHour === tactic.triggerHour;
 
   useEffect(() => {
     if (paused || tacticActive) return;
-    const stepMs = Math.round(HOUR_MS / speed);
+    // Baskın saatlerinde ve keşifçilerin dönüşünde gece yavaşlar: kapıdaki çatışma ve eve dönüş görülsün.
+    const hold =
+      raidNight && hourIdx === RAID_HOUR_IDX
+        ? RAID_HOLD * 2
+        : raidNight && hourIdx === RAID_HOUR_IDX - 1
+          ? RAID_HOLD
+          : scouts.length > 0 && hourIdx === HOURS.length - 2
+            ? 2.4
+            : 1;
+    const stepMs = Math.round((HOUR_MS * hold) / speed);
     if (hourIdx >= HOURS.length - 1) {
-      const t = setTimeout(onDone, Math.round(650 / speed));
+      const t = setTimeout(onDone, Math.round((scouts.length > 0 ? 1100 : 650) / speed));
       return () => clearTimeout(t);
     }
     const t = setTimeout(() => setHourIdx((i) => i + 1), stepMs);
     return () => clearTimeout(t);
-  }, [hourIdx, onDone, paused, speed, tacticActive]);
+  }, [hourIdx, onDone, paused, speed, tacticActive, raidNight, scouts.length]);
 
   const handleChoose = (choice: NightTacticChoice) => {
     onPickTactic(choice);
@@ -257,143 +332,123 @@ function NightScene({
         aria-hidden="true"
         style={{ transform: `translate(${progress * 60}vw, ${Math.sin(progress * Math.PI) * -40}px)` }}
       />
-      <div className="ns-night-inner">
+      <div className="ns-night-inner has-stage">
         <div className="ns-header-row">
           <p className="ns-eyebrow">{before.day}. gece</p>
           {tacticActive && <span className="ns-alert-tag mono">TAKTİK MÜDAHALE</span>}
+          {!tacticActive && raidNight && hourIdx >= RAID_HOUR_IDX - 1 && hourIdx <= RAID_HOUR_IDX && (
+            <span className="ns-alert-tag ns-raid-tag mono">BASKIN</span>
+          )}
+          <ThreatBadge day={before.day} />
         </div>
         <p className="ns-clock" aria-live="off">
           {hour}:00
         </p>
 
-        <NightMap
-          before={before}
-          after={after}
-          highlightLoc={tacticActive && tactic ? tactic.locationId : null}
-          cue={cue}
-        />
+        <div className="ns-col ns-col-map">
+          <NightMap
+            before={before}
+            after={after}
+            highlightLoc={tacticActive && tactic ? tactic.locationId : null}
+            cue={cue}
+            log={log}
+          />
 
-        {tacticActive && tactic && (
-          <section className="ns-tactic-card" aria-label={tactic.title}>
-            <div className="ns-tactic-head">
-              <span className="mono ns-tactic-sub">{tactic.subtitle}</span>
-              <h3>{tactic.title}</h3>
-              <p>{tactic.description}</p>
-            </div>
-            <div className="ns-tactic-choices">
-              {tactic.choices.map((ch) => {
-                const afford = canAffordTacticChoice(after, ch);
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    className={`ns-tactic-btn ${!afford.ok ? 'disabled' : ''}`}
-                    disabled={!afford.ok}
-                    onClick={() => handleChoose(ch)}
-                    title={afford.ok ? ch.detail : afford.reason}
-                  >
-                    <span className="ns-tactic-btn-top">
-                      <strong>{ch.label}</strong>
-                      {ch.costLabel && (
-                        <span className={`ns-tactic-cost mono ${!afford.ok ? 'bad-text' : ''}`}>
-                          {ch.costLabel}
+          {scouts.length > 0 ? (
+            <ul className="ns-lanes">
+              {scouts.map((c, i) => {
+                const n = c.orders.night;
+                if (n.kind === 'raidPlayer') {
+                  const r = (before.rivals ?? []).find((x) => x.id === n.targetPlayerId);
+                  return (
+                    <li key={c.id} className="ns-lane ns-raid" style={{ animationDelay: `${i * 120}ms` }}>
+                      <img className="ns-face" src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
+                      <span className="ns-path" aria-hidden="true">
+                        <span className="ns-walker" style={{ animationDelay: `${i * 180}ms` }} />
+                      </span>
+                      <span className="ns-dest">
+                        <img src={LOCATION_IMAGES.apartment} alt="" />
+                        <span>
+                          <strong>{firstName(c)}</strong> {r?.name ?? 'Sığınak'}
+                          <em>{n.mode === 'scout' ? 'gözetleme' : 'baskın'}</em>
                         </span>
-                      )}
-                    </span>
-                    <span className="ns-tactic-btn-detail">{afford.ok ? ch.detail : afford.reason}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {tacticFeedback && !tacticActive && (
-          <p className="ns-tactic-feedback" role="status">
-            {tacticFeedback}
-          </p>
-        )}
-
-        {scouts.length > 0 ? (
-          <ul className="ns-lanes">
-            {scouts.map((c, i) => {
-              const n = c.orders.night;
-              if (n.kind === 'raidPlayer') {
-                const r = (before.rivals ?? []).find((x) => x.id === n.targetPlayerId);
+                      </span>
+                    </li>
+                  );
+                }
+                if (n.kind !== 'scavenge') return null;
                 return (
-                  <li key={c.id} className="ns-lane ns-raid" style={{ animationDelay: `${i * 120}ms` }}>
+                  <li key={c.id} className="ns-lane" style={{ animationDelay: `${i * 120}ms` }}>
                     <img className="ns-face" src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
                     <span className="ns-path" aria-hidden="true">
                       <span className="ns-walker" style={{ animationDelay: `${i * 180}ms` }} />
                     </span>
                     <span className="ns-dest">
-                      <img src={LOCATION_IMAGES.apartment} alt="" />
+                      <img src={LOCATION_IMAGES[n.locationId]} alt="" />
                       <span>
-                        <strong>{firstName(c)}</strong> {r?.name ?? 'Sığınak'}
-                        <em>{n.mode === 'scout' ? 'gözetleme' : 'baskın'}</em>
+                        <strong>{firstName(c)}</strong> {LOCATIONS[n.locationId].name}
+                        <em>
+                          {missionOf(n) === 'scout'
+                            ? 'gözetleme'
+                            : missionOf(n) === 'support'
+                              ? 'cephe desteği'
+                              : n.stance === 'aggressive'
+                                ? 'agresif'
+                                : 'temkinli'}
+                        </em>
                       </span>
                     </span>
                   </li>
                 );
-              }
-              if (n.kind !== 'scavenge') return null;
-              return (
-                <li key={c.id} className="ns-lane" style={{ animationDelay: `${i * 120}ms` }}>
-                  <img className="ns-face" src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
-                  <span className="ns-path" aria-hidden="true">
-                    <span className="ns-walker" style={{ animationDelay: `${i * 180}ms` }} />
-                  </span>
-                  <span className="ns-dest">
-                    <img src={LOCATION_IMAGES[n.locationId]} alt="" />
-                    <span>
-                      <strong>{firstName(c)}</strong> {LOCATIONS[n.locationId].name}
-                      <em>
-                        {missionOf(n) === 'scout'
-                          ? 'gözetleme'
-                          : missionOf(n) === 'support'
-                            ? 'cephe desteği'
-                            : n.stance === 'aggressive'
-                              ? 'agresif'
-                              : 'temkinli'}
-                      </em>
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="ns-quiet">Bu gece kimse dışarı çıkmadı.</p>
-        )}
-
-        <div className="ns-home">
-          {guards.length > 0 && (
-            <div className="ns-group">
-              <span className="ns-group-label">Nöbette</span>
-              <div className="ns-faces">
-                {guards.map((c) => (
-                  <span key={c.id} className="ns-guard">
-                    <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                    <span className="ns-lantern" aria-hidden="true" />
-                  </span>
-                ))}
-              </div>
-            </div>
+              })}
+            </ul>
+          ) : (
+            <p className="ns-quiet">Bu gece kimse dışarı çıkmadı.</p>
           )}
-          {sleepers.length > 0 && (
-            <div className="ns-group">
-              <span className="ns-group-label">Uyuyor</span>
-              <div className="ns-faces">
-                {sleepers.map((c) => (
-                  <span key={c.id} className="ns-sleeper">
-                    <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                    <span className="ns-z" aria-hidden="true">
-                      z
-                    </span>
-                  </span>
-                ))}
+        </div>
+
+        <div className="ns-col ns-col-home">
+          <NightShelterStage before={before} after={after} hourIdx={hourIdx} speed={speed} log={log} holdRaid={tacticActive} />
+
+          {tacticActive && tactic && (
+            <section className="ns-tactic-card" aria-label={tactic.title}>
+              <div className="ns-tactic-head">
+                <span className="mono ns-tactic-sub">{tactic.subtitle}</span>
+                <h3>{tactic.title}</h3>
+                <p>{tactic.description}</p>
               </div>
-            </div>
+              <div className="ns-tactic-choices">
+                {tactic.choices.map((ch) => {
+                  const afford = canAffordTacticChoice(after, ch);
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      className={`ns-tactic-btn ${!afford.ok ? 'disabled' : ''}`}
+                      disabled={!afford.ok}
+                      onClick={() => handleChoose(ch)}
+                      title={afford.ok ? ch.detail : afford.reason}
+                    >
+                      <span className="ns-tactic-btn-top">
+                        <strong>{ch.label}</strong>
+                        {ch.costLabel && (
+                          <span className={`ns-tactic-cost mono ${!afford.ok ? 'bad-text' : ''}`}>
+                            {ch.costLabel}
+                          </span>
+                        )}
+                      </span>
+                      <span className="ns-tactic-btn-detail">{afford.ok ? ch.detail : afford.reason}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {tacticFeedback && !tacticActive && (
+            <p className="ns-tactic-feedback" role="status">
+              {tacticFeedback}
+            </p>
           )}
         </div>
       </div>

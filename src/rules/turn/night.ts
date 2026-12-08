@@ -12,6 +12,7 @@ import {
   NIGHT_SCOPE_RISK,
 } from '../content';
 import { MASTERY, skillRank } from '../mastery';
+import { threatModifiers } from '../nightThreat';
 import { blueprintsAt } from '../upgrades';
 import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, snowTrailDelta } from '../climate';
@@ -29,7 +30,7 @@ import {
   supportSides,
   trailChance,
 } from '../nightMissions';
-import type { Abundance, ItemId, NightMission, PendingDilemma, WeaponChoice } from '../types';
+import type { Abundance, ItemId, NightEncounterKind, NightMission, PendingDilemma, WeaponChoice } from '../types';
 import type { TurnContext } from './context';
 
 /** 4a. Gece görevleri: arama, gözetleme, cepheye destek; ikilemler, çatışmalar, yol olayları ve iz. */
@@ -194,6 +195,14 @@ export function scavengePhase(ctx: TurnContext): void {
 
     // Bölgeyi tutan fraksiyon, çekişme ve sis riski değiştirir
     encounterRisk *= territoryRiskFactor(prevState, task.locationId);
+    // Kuşatma uzadıkça gece sertleşir; önerilen silahı olmayan daha sık yakalanır.
+    const tm = threatModifiers(day, c, weaponInfo.weapon);
+    encounterRisk *= tm.risk;
+    const log = (kind: NightEncounterKind) => ctx.nightLog.encounters.push({ charId: c.id, locationId: task.locationId, kind });
+    const hit = (lo: number, hi: number, min: number, mitigation: number) => {
+      if (tm.wound > 0 && rng.chance(tm.wound)) c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
+      return Math.max(min, Math.round(rng.int(lo, hi) * mitigation * tm.damage));
+    };
 
     if (mission === 'search' && locDef.hostility === 'vulnerable' && carried > 0 && stance === 'aggressive') {
       moralRecord -= 2;
@@ -219,11 +228,12 @@ export function scavengePhase(ctx: TurnContext): void {
       const armorMitigation = armorMitigationOf(c);
       if (mission === 'support') {
         const myPower = combatPower(c, weaponInfo.weapon, weaponInfo.hasAmmo, prevState) + partnerPower;
-        const enemyPower = 2.7 + frontRisk * 5;
+        const enemyPower = 2.7 + frontRisk * 5 + tm.enemy;
         const attackerName = offensive ? factionName(offensive.attacker) : 'saldırganlar';
         if (myPower + rng.next() * 1.4 >= enemyPower) {
-          const dmg = Math.max(2, Math.round(rng.int(4, 10) * armorMitigation));
+          const dmg = hit(4, 10, 2, armorMitigation);
           c.health = clamp(c.health - dmg);
+          log('won');
           entries.push({
             tone: 'event',
             text: `${c.name}, ${DISTRICTS[districtId].name} barikatında ${attackerName} öncü birliğini geri püskürttü.`,
@@ -232,7 +242,8 @@ export function scavengePhase(ctx: TurnContext): void {
           xpGain(8);
         } else {
           frontLost = true;
-          const dmg = Math.max(8, Math.round(rng.int(14, 26) * armorMitigation));
+          log('lost');
+          const dmg = hit(14, 26, 8, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.min(2, c.wound + 1) as 0 | 1 | 2;
           if (rng.chance(0.3)) c.specialCondition = 'infection';
@@ -244,7 +255,8 @@ export function scavengePhase(ctx: TurnContext): void {
           });
         }
       } else if (locDef.hostility === 'safe' || locDef.hostility === 'vulnerable') {
-        const dmg = Math.max(3, Math.round(rng.int(6, 12) * armorMitigation));
+        const dmg = hit(6, 12, 3, armorMitigation);
+        log('rubble');
         c.health = clamp(c.health - dmg);
         if (rng.chance(0.4)) c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
         entries.push({
@@ -252,14 +264,16 @@ export function scavengePhase(ctx: TurnContext): void {
           text: `${c.name}, ${locDef.name} harabesinde çöken molozlardan sıyrılırken yaralandı.`,
         });
       } else if (stance === 'cautious') {
-        const escapeChance = (c.archetype === 'athlete' ? 0.85 : 0.68) + escapeBonus;
+        const escapeChance = (c.archetype === 'athlete' ? 0.85 : 0.68) + escapeBonus - tm.escape;
         if (rng.chance(escapeChance)) {
+          log('escaped');
           entries.push({
             tone: 'neutral',
             text: `${c.name}, ${locDef.name} içinde ayak sesleri duyunca çatışmaya girmeden gölgelere çekildi.`,
           });
         } else {
-          const dmg = Math.max(5, Math.round(rng.int(10, 18) * armorMitigation));
+          log('ambushed');
+          const dmg = hit(10, 18, 5, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
           if (rng.chance(0.35)) c.specialCondition = 'infection';
@@ -270,9 +284,10 @@ export function scavengePhase(ctx: TurnContext): void {
         }
       } else {
         const myPower = combatPower(c, weaponInfo.weapon, weaponInfo.hasAmmo, prevState) + partnerPower;
-        const enemyPower = 2.2 + locDef.risk * 5;
+        const enemyPower = 2.2 + locDef.risk * 5 + tm.enemy;
         if (myPower + rng.next() * 1.4 >= enemyPower) {
-          const dmg = Math.max(2, Math.round(rng.int(4, 12) * armorMitigation));
+          const dmg = hit(4, 12, 2, armorMitigation);
+          log('won');
           c.health = clamp(c.health - dmg);
           if (locDef.hostility === 'cautious') {
             moralRecord -= 1;
@@ -288,7 +303,8 @@ export function scavengePhase(ctx: TurnContext): void {
           });
           xpGain(8);
         } else {
-          const dmg = Math.max(8, Math.round(rng.int(16, 30) * armorMitigation));
+          log('lost');
+          const dmg = hit(16, 30, 8, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.min(2, c.wound + 1) as 0 | 1 | 2;
           if (rng.chance(0.4)) c.specialCondition = 'infection';
@@ -347,10 +363,12 @@ export function scavengePhase(ctx: TurnContext): void {
           tone: 'bad',
           text: `${c.name} dönüşte ${edge.name} üzerinde takip edildi; kurtulmak için yükün bir kısmını bıraktı: ${droppedText}.`,
         });
+        log('followed');
         if (rng.chance(NIGHT_MISSIONS.trail.followed)) ctx.trail += 1;
       } else {
         const armorMitigation = armorMitigationOf(c);
-        const dmg = Math.max(2, Math.round(rng.int(4, 10) * armorMitigation));
+        const dmg = hit(4, 10, 2, armorMitigation);
+        log('shot');
         c.health = clamp(c.health - dmg);
         entries.push({
           tone: 'bad',

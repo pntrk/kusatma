@@ -1,4 +1,5 @@
-import { ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS } from '../content';
+import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS } from '../content';
+import { nightThreat } from '../nightThreat';
 import { allocateWeapons, count, homeDefense, isBroken, raidChance } from '../helpers';
 import { addItem, clamp, removeItem } from '../internal';
 import {
@@ -264,13 +265,71 @@ export function homeRaidPhase(ctx: TurnContext): void {
       });
     }
 
+    ctx.nightLog.homeRaid = {
+      attackers,
+      revenge,
+      size: squad.fighters.length,
+      detected: out.detected,
+      breached: out.breached,
+      success: out.success,
+      molotov: out.spent.attacker.molotov + out.spent.defender.molotov,
+      charge: out.spent.attacker.breachCharge,
+      trapped: out.trapped.bearTrap + out.trapped.shock + (out.trapped.wire > 0 ? 1 : 0),
+      hurt: out.defenderHurt.map((h) => h.id),
+      stolen: Object.values(out.loot).reduce((a, q) => a + (q ?? 0), 0),
+    };
+
     if (revenge && avenger) {
       avenger.grudge = Math.max(0, avenger.grudge - 35);
       if (out.success) for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) addItem(avenger.stash, id, q);
     }
   }
 
+  rivalWarPhase(ctx);
   rivalUpkeep(ctx.rivals, day, rng);
+}
+
+/**
+ * Şehrin öbür sığınakları da gece baskın yer: yağmacılar ya da güçlü bir komşu, zayıf bir
+ * sığınağın kapısına dayanır. Oyuncu bunu uzaktan gelen seslerden ve sabah söylentisinden öğrenir.
+ */
+function rivalWarPhase(ctx: TurnContext): void {
+  const { rng, day, entries, rivals } = ctx;
+  if (day <= RAID_GRACE_DAYS || rivals.length === 0) return;
+  const lvl = nightThreat(day).level;
+  if (!rng.chance(RAID.rivalWar.base + RAID.rivalWar.perThreat * (lvl - 1))) return;
+
+  const open = rivals.filter((r) => r.shieldUntil < day);
+  if (open.length === 0) return;
+  // Zayıf sığınaklar daha sık hedef olur.
+  const weighted = open.flatMap((r) => Array.from({ length: 4 - Math.min(3, r.tier) }, () => r));
+  const target = rng.pick(weighted);
+  const strongerRivals = rivals.filter((r) => r.id !== target.id && r.tier > target.tier && r.grudge < 100);
+  const byRival = strongerRivals.length > 0 && !rng.chance(RAID.rivalWar.npcShare);
+  const attacker = byRival ? rng.pick(strongerRivals) : null;
+  const squad = attacker ? rivalSquad(attacker, day) : npcRaiders(day, rng);
+  const out = resolveRaid(squad, rivalSnapshot(target, day), rng);
+
+  target.defense.bearTrap = Math.max(0, target.defense.bearTrap - out.spent.defender.bearTrap);
+  target.defense.molotov = Math.max(0, target.defense.molotov - out.spent.defender.molotov);
+  const who = attacker ? attacker.name : 'Yağmacılar';
+  const where = DISTRICTS[target.district]?.name ?? 'şehir';
+  if (out.success) {
+    for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) {
+      target.stash[id] = Math.max(0, (target.stash[id] ?? 0) - q);
+      if (attacker) addItem(attacker.stash, id, q);
+    }
+    target.shieldUntil = day + RAID.shieldDays;
+    target.lastRaidedDay = day;
+  }
+  ctx.nightLog.rivalRaids.push({ targetId: target.id, attacker: who, success: out.success });
+  entries.push({
+    tone: 'event',
+    text: out.success
+      ? `Gece ${where} tarafından silah sesleri geldi. ${who}, ${target.name} sığınağını yağmaladı; ${target.leader} ve ekibi sabaha yaralarını sarıyordu.`
+      : `Gece ${where} tarafında çatışma vardı. ${who}, ${target.name} kapısına dayandı ama ${out.breached ? 'içeride savunanlara yenildi' : 'kapıyı aşamadı'}.`,
+    tag: 'raid',
+  });
 }
 
 /** Bot sığınakların gecelik bakımı: kin söner, depo yavaşça dolar, tüketilen tuzaklar yenilenir. */

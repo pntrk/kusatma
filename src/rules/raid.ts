@@ -14,6 +14,7 @@
  *  5. Ganimet: taşıma kapasitesi kadar; her yığının bir kısmı zulada kalır.
  */
 import { MASTERY, skillRank } from './mastery';
+import { raiderExtra } from './nightThreat';
 import { ARMORS, ITEMS, ITEM_IDS, RAID, RAID_GRACE_DAYS, RAID_UNSTEALABLE, WEAPONS } from './content';
 import { carryCapacity, combatPower, isBroken } from './helpers';
 import type { Rng } from './rng';
@@ -552,7 +553,8 @@ export function rivalSquad(r: RivalShelter, day: number): AttackSquad {
 
 /** Kimliği belirsiz şehir yağmacıları: sayı ve güç gün ilerledikçe artar. */
 export function npcRaiders(day: number, rng: Rng): AttackSquad {
-  const size = 2 + (day >= 18 && rng.chance(0.35) ? 1 : 0);
+  // Gece tehdidi arttıkça yağmacı ekibi büyür (bkz. nightThreat.ts).
+  const size = 2 + raiderExtra(day, rng.next());
   const armedP = Math.min(0.75, 0.2 + day * 0.015);
   const fighters: RaidFighter[] = [];
   for (let i = 0; i < size; i++) {
@@ -569,7 +571,7 @@ export function npcRaiders(day: number, rng: Rng): AttackSquad {
 
 /** Bugün kapıya gelebilecek ortalama yağmacı ekibi (önizleme için, rastgelelik yok). */
 export function typicalRaiders(day: number): AttackSquad {
-  const size = 2;
+  const size = 2 + raiderExtra(day, 0.5);
   const armedP = Math.min(0.75, 0.2 + day * 0.015);
   const fighters = Array.from({ length: size }, (_, i) => npcRaider(i, day, 0.5, armedP >= 0.5, i % 2 === 0));
   return { name: 'Yağmacılar', fighters, molotov: 0, breachCharge: 0 };

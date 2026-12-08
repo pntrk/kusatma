@@ -17,6 +17,7 @@ import {
   count,
   heatStock,
   outdoorTemp,
+  nightThreat,
   craftBlocker,
   canTargetLocation,
   isLocationScouted,
@@ -329,6 +330,20 @@ export function planDay(input: GameState): GameState {
       state = act(state, { type: 'setNightTask', charId: c.id, task: { kind: 'sleep' } });
     }
   });
+
+  // Gece sertleştikçe dışarı çıkanlara eldeki en iyi zırhı giydir (gece tehdidi 3+).
+  if (nightThreat(state.day).level >= 3) {
+    for (const armor of ['armorVest', 'motoJacket'] as const) {
+      let free = count(state.inventory, armor) - activeCharacters(state).filter((x) => x.equipment.armor === armor).length;
+      for (const c of activeCharacters(state)) {
+        if (free <= 0) break;
+        if (c.orders.night.kind !== 'scavenge' || (c.equipment.armor !== 'none' && c.equipment.armor !== 'warmCoat')) continue;
+        if (c.equipment.armor === 'warmCoat' && outdoorTemp(state, state.day) < -4) continue;
+        state = act(state, { type: 'setEquipment', charId: c.id, slot: 'armor', value: armor });
+        free--;
+      }
+    }
+  }
 
   // Ayazda dışarı çıkanlara palto giydir.
   if (outdoorTemp(state, state.day) < -4) {

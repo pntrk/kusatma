@@ -641,3 +641,393 @@ body.no-scroll {
     gap: 2px;
   }
 }
+
+/* ---------- Gece tehdidi ---------- */
+.threat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: help;
+}
+.threat-badge b { color: var(--text); font-weight: 600; }
+.threat-notches { display: inline-flex; gap: 2px; }
+.threat-notches i {
+  width: 4px;
+  height: 10px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.threat-badge .threat-notches i.on { background: #c9a24a; }
+.threat-badge.lvl-3 .threat-notches i.on { background: #e08a3c; }
+.threat-badge.lvl-4 .threat-notches i.on,
+.threat-badge.lvl-5 .threat-notches i.on { background: #e5533d; }
+.threat-badge.lvl-4 b,
+.threat-badge.lvl-5 b { color: #ff8a72; }
+
+.gear-warn {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-left: 3px solid #e08a3c;
+  background: rgba(224, 138, 60, 0.1);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+.gear-warn.lvl-4,
+.gear-warn.lvl-5 { border-left-color: #e5533d; background: rgba(229, 83, 61, 0.12); }
+.gear-warn.ok { border-left-color: #6f9a5a; background: rgba(111, 154, 90, 0.1); color: var(--muted); }
+
+/* ---------- Gece: sığınak kesiti ve baskın ---------- */
+.ns-raid-tag { background: #b8352a; color: #fff; animation: ns-raid-blink 0.8s steps(2) infinite; }
+@keyframes ns-raid-blink { 50% { opacity: 0.55; } }
+.ns-header-row .threat-badge { margin-left: auto; }
+
+.nsh {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.nsh-stage {
+  position: relative;
+  height: 190px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0c0b0a;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.8);
+}
+.nsh-room {
+  position: absolute;
+  inset: 0 24% 0 0;
+  background-color: #1d1915;
+  background-repeat: no-repeat;
+  background-size: 188% auto;
+  background-position: 13% 66%;
+}
+.nsh-room-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 52% 30%, rgba(255, 180, 100, 0.08), transparent 60%),
+    linear-gradient(180deg, rgba(5, 6, 12, 0.55), rgba(5, 6, 12, 0.35) 60%, rgba(5, 6, 12, 0.6));
+}
+.nsh.is-raid .nsh-room { animation: nsh-alarm 0.9s ease-in-out infinite; }
+@keyframes nsh-alarm {
+  50% { box-shadow: inset 0 0 60px rgba(200, 40, 30, 0.35); }
+}
+.nsh-lamp {
+  position: absolute;
+  left: 52%;
+  top: 10%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 80px 46px rgba(255, 190, 110, 0.1);
+  animation: nsh-flicker 3.6s steps(1) infinite;
+}
+@keyframes nsh-flicker {
+  0%, 100% { opacity: 1; }
+  47% { opacity: 0.55; }
+  49% { opacity: 1; }
+  83% { opacity: 0.75; }
+  85% { opacity: 1; }
+}
+.nsh-shelf {
+  position: absolute;
+  left: 58%;
+  bottom: 18%;
+  width: 11%;
+  height: 46%;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 22%, #4a3c2c 22% 26%),
+    linear-gradient(90deg, #3a2f23, #2d251c);
+  border: 2px solid #1a140e;
+  opacity: 0.85;
+}
+.nsh-cot {
+  position: absolute;
+  bottom: 18%;
+  height: 9px;
+  width: 11%;
+  background: #4f4434;
+  border-bottom: 3px solid #1a140e;
+  border-radius: 2px;
+}
+.nsh-cot.c1 { left: 3%; }
+.nsh-cot.c2 { left: 16%; }
+.nsh-cot.c3 { left: 29%; }
+
+.nsh-street {
+  position: absolute;
+  inset: 0 0 0 76%;
+  background:
+    linear-gradient(180deg, transparent 82%, #14161b 82%),
+    radial-gradient(ellipse at 70% 30%, rgba(160, 190, 255, 0.12), transparent 60%),
+    linear-gradient(180deg, #070a14, #10141f);
+}
+.nsh-streetlamp {
+  position: absolute;
+  right: 18%;
+  top: 14%;
+  width: 3px;
+  height: 68%;
+  background: #2c2f35;
+}
+.nsh-streetlamp::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -10px;
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: #e6d28a;
+  box-shadow: 0 14px 40px 14px rgba(230, 210, 140, 0.16);
+  animation: nsh-flicker 5s steps(1) infinite;
+}
+.nsh-snow {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.4px 1.4px at 20% 30%, #fff 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 60% 10%, #fff 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 80% 60%, #fff 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 40% 80%, #fff 50%, transparent 51%);
+  background-size: 60px 60px;
+  opacity: 0.6;
+  animation: nsh-snowfall 4s linear infinite;
+}
+@keyframes nsh-snowfall { to { background-position: -20px 60px, 10px 60px, -14px 60px, 6px 60px; } }
+
+.nsh-door {
+  position: absolute;
+  bottom: 18%;
+  width: 22px;
+  height: 64%;
+  margin-left: -11px;
+  background: #0e0c0a;
+  border: 3px solid #3d3329;
+  border-bottom: none;
+}
+.nsh-door-leaf {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(180deg, #5b4a37 0 9px, #4a3c2c 9px 11px);
+  transform-origin: left center;
+  transition: transform 0.4s ease;
+}
+.nsh-door.shake .nsh-door-leaf { animation: nsh-door-shake 0.22s linear infinite; }
+@keyframes nsh-door-shake {
+  25% { transform: translateX(2px) rotate(1deg); }
+  75% { transform: translateX(-2px) rotate(-1deg); }
+}
+.nsh-door.broken .nsh-door-leaf { transform: perspective(200px) rotateY(-68deg) rotate(4deg); filter: brightness(0.6); }
+
+.nsh-actor {
+  position: absolute;
+  bottom: 9%;
+  transform: translateX(-50%) scale(1);
+  transform-origin: bottom center;
+  transition: left 1.1s linear, opacity 0.6s ease;
+  will-change: left;
+}
+.nsh-actor .actor-svg { display: block; }
+.nsh-flip.left { transform: scaleX(-1); }
+.nsh-name {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  transform: translateX(-50%);
+  font-size: 0.64rem;
+  color: rgba(240, 230, 210, 0.75);
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* Uyuyanlar: ranzada yatar, z'ler yükselir; baskında doğrulur */
+.nsh-sleeper .actor-svg {
+  transform: translate(22px, -20px) rotate(-90deg);
+  transform-origin: 50% 92%;
+  transition: transform 0.45s ease;
+  filter: brightness(0.75);
+}
+.nsh-sleeper { bottom: 6%; }
+.nsh-sleeper .nsh-name { top: 60px; }
+.nsh-sleeper.awake .actor-svg { transform: none; filter: none; }
+.nsh-sleeper.awake .nsh-name { top: -14px; }
+.nsh-z {
+  position: absolute;
+  left: 62%;
+  top: 26px;
+  font: 600 0.8rem/1 var(--font-mono, monospace);
+  color: #bcd0ff;
+  animation: nsh-z 2.4s ease-out infinite;
+}
+@keyframes nsh-z {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.7); }
+  30% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(14px, -30px) scale(1.2); }
+}
+
+/* Nöbetçi: fenerle volta */
+.nsh-guard.patrol .nsh-flip { animation: nsh-patrol 7s ease-in-out infinite; animation-delay: inherit; }
+@keyframes nsh-patrol {
+  0% { transform: translateX(-40px) scaleX(1); }
+  45% { transform: translateX(40px) scaleX(1); }
+  50% { transform: translateX(40px) scaleX(-1); }
+  95% { transform: translateX(-40px) scaleX(-1); }
+  100% { transform: translateX(-40px) scaleX(1); }
+}
+.nsh-guard.fight { transition-duration: 0.5s; }
+.nsh-guard.fight .actor-flashlight-cone { fill: rgba(255, 224, 150, 0.38); }
+
+.nsh-scout.gone { opacity: 0; }
+.nsh-scout.back { transition-duration: 1.4s, 0.4s; }
+
+.nsh-actor.hurt .actor-svg,
+.nsh-actor.hurt-soft .actor-svg { animation: nsh-hurt 0.5s ease 2; }
+@keyframes nsh-hurt {
+  50% { filter: drop-shadow(0 0 6px #ff3b2f) drop-shadow(0 0 2px #ff3b2f); }
+}
+
+/* Yağmacılar */
+.nsh-raider { transition: left 0.9s linear; }
+.nsh-raider .nsh-raider-body { animation: nsh-bob 0.42s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes nsh-bob { 50% { transform: translateY(-2px); } }
+.nsh-raider.flee { transition-duration: 1.2s; }
+.nsh[data-beat='door'] .nsh-raider-bar,
+.nsh[data-beat='clash'] .nsh-raider-bar { animation: nsh-swing 0.22s linear infinite; transform-origin: 36px 40px; }
+@keyframes nsh-swing { 50% { transform: rotate(-28deg); } }
+
+.nsh-flash {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6c8 0 25%, #ffb347 40%, rgba(255, 120, 40, 0) 70%);
+  opacity: 0;
+  animation: nsh-flash 0.5s steps(2) infinite;
+}
+.nsh-flash.d2 { animation-delay: 0.17s; }
+.nsh-flash.d3 { animation-delay: 0.31s; }
+@keyframes nsh-flash {
+  0% { opacity: 1; transform: scale(1.2); }
+  50% { opacity: 0; transform: scale(0.6); }
+}
+.nsh-fire {
+  position: absolute;
+  bottom: 14%;
+  width: 54px;
+  height: 46px;
+  margin-left: -27px;
+  border-radius: 50% 50% 20% 20%;
+  background: radial-gradient(ellipse at 50% 85%, #fff1b0 0 15%, #ff9a3c 35%, rgba(220, 60, 20, 0.6) 60%, transparent 72%);
+  filter: blur(1px);
+  animation: nsh-fire 0.3s ease-in-out infinite alternate;
+}
+@keyframes nsh-fire { to { transform: scaleY(1.2) translateY(-3px); opacity: 0.85; } }
+.nsh-spark {
+  position: absolute;
+  bottom: 14%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cfe6ff;
+  box-shadow: 0 0 14px 6px rgba(150, 200, 255, 0.7);
+  animation: nsh-flash 0.4s steps(2) 3;
+}
+
+.nsh-caption {
+  margin: 8px 0 0;
+  min-height: 1.4em;
+  text-align: center;
+  font-size: 0.86rem;
+  color: rgba(240, 230, 210, 0.85);
+  animation: nsh-cap-in 0.35s ease both;
+}
+.nsh-caption.alarm { color: #ff9b85; font-weight: 600; }
+@keyframes nsh-cap-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* Haritada: çatışma, kaçış, öbür sığınaklardaki baskın, eve baskın */
+.ns-clash circle { fill: #ffd27a; opacity: 0; animation: ns-clash 0.9s steps(3) 2 both; animation-delay: inherit; }
+.ns-clash.lost circle,
+.ns-clash.ambushed circle { fill: #ff6a4a; }
+.ns-clash .f2 { animation-name: ns-clash-b; }
+@keyframes ns-clash { 0% { opacity: 1; } 33% { opacity: 0; } 66% { opacity: 0.9; } 100% { opacity: 0; } }
+@keyframes ns-clash-b { 0% { opacity: 0; } 33% { opacity: 1; } 66% { opacity: 0; } 100% { opacity: 0.8; } }
+.ns-escape {
+  fill: none;
+  stroke: #9cc7e8;
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ns-hit 1.4s ease-out both;
+}
+.ns-rival-raid { opacity: 0; animation: ns-rr 2.6s ease both; }
+.ns-rival-raid .ns-rr-glow { fill: rgba(255, 110, 40, 0.28); }
+.ns-rival-raid.held .ns-rr-glow { fill: rgba(255, 200, 120, 0.18); }
+.ns-rival-raid .ns-rr-flash { fill: #ffe2a0; animation: ns-clash 0.6s steps(3) infinite; }
+.ns-rival-raid .f2 { animation-delay: 0.2s; }
+.ns-rival-raid .f3 { animation-delay: 0.4s; }
+@keyframes ns-rr { 0% { opacity: 0; } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0.25; } }
+.ns-home-raid { opacity: 0; animation: ns-rr 3.5s ease both; }
+.ns-home-raid circle {
+  fill: none;
+  stroke: #ff4a3d;
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ns-home-ring 0.9s ease-out infinite;
+}
+.ns-home-raid circle.delay { animation-delay: 0.45s; }
+
+@media (max-width: 600px) {
+  .nsh-stage { height: 150px; }
+  .nsh-actor { transform: translateX(-50%) scale(0.66); }
+  .nsh-name { font-size: 0.7rem; }
+  .nsh-caption { font-size: 0.8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nsh-actor { transition: none; }
+  .nsh-guard.patrol .nsh-flip,
+  .nsh-z,
+  .nsh-raider .nsh-raider-body { animation: none; }
+}
+
+/* Gece düzeni: harita ve sığınak kesiti birlikte görünsün.
+   Dar ekranda sütun kapları görünmez (display: contents); sıra: harita, kesit, karar kartı, ekip. */
+.ns-night-inner.has-stage .ns-col { display: contents; }
+.ns-night-inner.has-stage .nsh { order: 1; }
+.ns-night-inner.has-stage .ns-tactic-card { order: 2; }
+.ns-night-inner.has-stage .ns-tactic-feedback { order: 3; }
+.ns-night-inner.has-stage .ns-lanes,
+.ns-night-inner.has-stage .ns-quiet { order: 4; }
+@media (min-width: 1100px) {
+  .ns-night-inner.has-stage {
+    width: min(1280px, 100%);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: 26px;
+    align-items: start;
+  }
+  .ns-night-inner.has-stage > .ns-header-row,
+  .ns-night-inner.has-stage > .ns-clock { grid-column: 1 / -1; }
+  .ns-night-inner.has-stage .ns-col {
+    display: grid;
+    gap: 22px;
+    align-content: start;
+    justify-items: center;
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
+  }
+  .ns-night-inner.has-stage .ns-col-map .ns-map { width: 100%; }
+  .ns-night-inner.has-stage .ns-col > * { order: 0; }
+  .ns-night-inner.has-stage .nsh-stage { height: 220px; }
+}

@@ -299,6 +299,18 @@ const ITEMS = {
     <text x="134" y="236" font-family="Courier New" font-weight="700" font-size="12" fill="${INK}">%70 SAF</text>
     <path d="M126 130 Q122 180 128 238" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.5"/>
     <path d="M216 236 q12 -22 26 -8 q10 12 -2 20 z" fill="#d6e2e0" opacity="0.6" ${s2}/>`,
+  motoJacket: () => `
+    <path d="M160 72 L116 82 Q86 92 80 128 L64 226 Q62 238 76 240 L98 242 L108 150 L112 250 L208 250 L212 150 L222 242 L244 240 Q258 238 256 226 L240 128 Q234 92 204 82 Z" fill="url(#black)" ${S}/>
+    <path d="M132 84 Q160 66 188 84 L184 94 Q160 80 136 94 Z" fill="#3a3632" ${s2}/>
+    <path d="M160 82 L160 250" stroke="#8d887d" stroke-width="3" stroke-dasharray="4 3"/>
+    <path d="M100 96 Q120 86 138 92 L134 122 Q116 120 96 126 Z" fill="url(#darkmetal)" ${s2}/>
+    <path d="M220 96 Q200 86 182 92 L186 122 Q204 120 224 126 Z" fill="url(#darkmetal)" ${s2}/>
+    <path d="M74 176 Q86 168 100 174 L98 204 Q84 200 70 206 Z" fill="url(#darkmetal)" ${s2}/>
+    <path d="M246 176 Q234 168 220 174 L222 204 Q236 200 250 206 Z" fill="url(#darkmetal)" ${s2}/>
+    <path d="M104 104 L130 100 M104 114 L130 110 M190 100 L216 104 M190 110 L216 114" stroke="#16120e" stroke-width="2"/>
+    <path d="M112 196 L208 196 L208 206 L112 206 Z" fill="#c9c3b2" opacity="0.8" ${s2}/>
+    <path d="M118 150 L148 150 M172 150 L202 150" stroke="#5a5650" stroke-width="3"/>
+    ${shade('M190 90 L240 128 L256 226 L222 242 L212 150 L208 250 L170 250 L170 90 Z', 0.35)}`,
   warmCoat: () => `
     <path d="M160 70 L118 84 Q88 96 84 130 L70 238 L104 244 L112 150 L114 262 L206 262 L208 150 L216 244 L250 238 L236 130 Q232 96 202 84 Z" fill="url(#olive)" ${S}/>
     <path d="M160 70 L140 78 L150 120 L160 100 L170 120 L180 78 Z" fill="#cfc6b3" ${S}/>

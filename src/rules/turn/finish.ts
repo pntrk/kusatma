@@ -94,6 +94,7 @@ export function finishPhase(ctx: TurnContext): GameState {
     offensives: ctx.offensives,
     blueprints: ctx.blueprints,
     rivals: ctx.rivals,
+    nightLog: ctx.nightLog,
     factionRequests: ctx.factionRequests,
     trader,
     reports: [{ day, entries }, ...prevState.reports],

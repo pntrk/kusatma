@@ -24,6 +24,8 @@ import {
   simulateNightDefense,
   strategicResourceRates,
   type GameState,
+  gearReadiness,
+  nightThreat,
 } from '@kusatma/rules';
 
 export type Screen = 'shelter' | 'city' | 'workshop';
@@ -157,6 +159,24 @@ export function computeAlerts(state: GameState): Alert[] {
       text: `Dışarısı ${formatTemp(roomClimate(state).outdoor)}: paltosuz çıkan ${outsideNow.map((c) => c.name).join(', ')} donabilir.`,
       screen: 'shelter',
     });
+  }
+
+  // Gece sertleştikçe: önerilen silah ya da zırh olmadan dışarı çıkanlar
+  const threat = nightThreat(state.day);
+  if (threat.level >= 3) {
+    const underGeared = crew.filter((c) => {
+      if (c.orders.night.kind !== 'scavenge') return false;
+      const g = gearReadiness(state.day, c, c.orders.night.weapon);
+      return !g.weaponOk || !g.armorOk;
+    });
+    if (underGeared.length > 0) {
+      alerts.push({
+        id: 'night-gear',
+        tone: 'warn',
+        text: `Gece ${threat.name.toLocaleLowerCase('tr')}: ${underGeared.map((c) => c.name.split(' ')[0]).join(', ')} önerilen silah ya da zırh olmadan çıkıyor.`,
+        screen: 'city',
+      });
+    }
   }
 
   const dying = crew.filter((c) => c.health < 25);

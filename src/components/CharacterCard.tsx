@@ -1,3 +1,4 @@
+import { GearWarning } from './NightThreat';
 import {
   ABUNDANCE_LABELS,
   ARCHETYPES,
@@ -507,6 +508,7 @@ export function CharacterCard({
               />
             </div>
 
+            <GearWarning sim={scavengeSim} />
             {/* Live Tactical Scavenge & Backpack Simulator */}
             <div className="tactical-sim-box">
               <div className="tactical-sim-head">
