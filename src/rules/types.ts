@@ -58,6 +58,8 @@ export type StructureId =
   | 'workbench'
   | 'stove'
   | 'bed'
+  | 'sofa'
+  | 'tableChairs'
   | 'waterFilter'
   | 'rainCollector'
   | 'heater'

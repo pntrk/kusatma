@@ -57,6 +57,7 @@ const CRAFT_PRIORITY = [
   'can_food',
   'mix_gunpowder',
   'craft_ammo',
+  'build_sofa',
   'build_bed',
   'build_garden',
   'build_barricade',

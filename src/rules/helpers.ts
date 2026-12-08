@@ -685,10 +685,17 @@ export function normalizeGameState(state: GameState): GameState {
     };
   }
 
+  // Uyku yerlerinden önceki kayıtlar: bodrumun baştan beri olan çekyatı ve masası eklenir.
+  const structures =
+    state.structures.sofa === undefined && state.structures.tableChairs === undefined
+      ? { ...state.structures, sofa: 1, tableChairs: 1 }
+      : state.structures;
+
   return {
     ...state,
     characters,
     pendingNewcomer,
+    structures,
     districts: state.districts ?? initialDistricts(),
     memories: state.memories ?? [],
     seenDilemmas: state.seenDilemmas ?? [],

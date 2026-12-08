@@ -106,6 +106,8 @@ export const STRUCTURE_IMAGES: Record<StructureId, string> = {
   workbench: `${ART}structures/workbench.jpg`,
   stove: `${ART}structures/stove.jpg`,
   bed: `${ART}structures/bed.jpg`,
+  sofa: `${ART}structures/sofa.jpg`,
+  tableChairs: `${ART}structures/tableChairs.jpg`,
   waterFilter: `${ART}structures/waterFilter.jpg`,
   rainCollector: `${ART}structures/rainCollector.jpg`,
   heater: `${ART}structures/heater.jpg`,

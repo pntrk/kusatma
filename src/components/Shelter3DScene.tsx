@@ -101,6 +101,8 @@ const STRUCTURE_HOTSPOTS: StructureHotspotMeta[] = [
   { id: 'heater', xPct: 53, yPct: 57, room: 'dorm' },
   { id: 'airPurifier', xPct: 53, yPct: 77, room: 'dorm' },
   { id: 'bed', xPct: 64, yPct: 72, room: 'dorm' },
+  { id: 'sofa', xPct: 21, yPct: 57, room: 'dorm' },
+  { id: 'tableChairs', xPct: 37, yPct: 41, room: 'dorm' },
   { id: 'insulation', xPct: 63, yPct: 52, room: 'dorm' },
 
   // Right Upper & Lower Cellar Chambers (Radio, Water Filter, Steam Distiller, UV Garden)
@@ -127,10 +129,10 @@ const NIGHT_TASK_LABELS: Record<Character['orders']['night']['kind'], string> = 
 
 function getCharacter2DPosition(c: Character, index: number, totalInGroup: number): { xPct: number; yPct: number } {
   const spread = (index - (totalInGroup - 1) / 2) * 5.2;
-  if (c.orders.night.kind === 'guard') {
+  const task = c.orders.day.kind;
+  if (task === 'rest' && c.orders.night.kind === 'guard') {
     return { xPct: 16 + index * 4.5, yPct: 85 };
   }
-  const task = c.orders.day.kind;
   if (task === 'craft') {
     return { xPct: 33 + spread, yPct: 85 };
   }
@@ -153,7 +155,9 @@ function getCharacterWaypoints(
   totalInGroup: number,
 ): ReadonlyArray<{ xPct: number; yPct: number; working: boolean }> {
   const base = getCharacter2DPosition(c, index, totalInGroup);
-  if (c.orders.night.kind === 'guard') {
+  const task = c.orders.day.kind;
+  // Gündüz işi olan herkes işinin başında; yalnız gündüz dinlenen nöbetçi kapıyı kollar.
+  if (task === 'rest' && c.orders.night.kind === 'guard') {
     return [
       { xPct: 14, yPct: 85, working: true },
       { xPct: 23, yPct: 85, working: false },
@@ -161,7 +165,6 @@ function getCharacterWaypoints(
       { xPct: 19, yPct: 85, working: false },
     ];
   }
-  const task = c.orders.day.kind;
   if (task === 'craft') {
     return [
       { xPct: 31, yPct: 85, working: true },
@@ -622,14 +625,18 @@ export function Shelter3DScene({
               state,
             );
             const firstName = c.name.replace(/^Dr\. /, '').split(' ')[0]!;
-            const taskBadge =
+            // Rozet: gündüz bir işi varsa o iş (sahnede de onun başında durur); gündüz dinlenene geceki görevi.
+            const nightShort =
               c.orders.night.kind === 'guard'
                 ? 'Nöbet'
                 : c.orders.night.kind === 'raidPlayer'
                   ? 'Baskın'
                   : c.orders.night.kind === 'scavenge'
                     ? 'Keşif'
-                    : DAY_TASK_LABELS[c.orders.day.kind];
+                    : null;
+            const taskBadge =
+              c.orders.day.kind === 'rest' && nightShort ? nightShort : DAY_TASK_LABELS[c.orders.day.kind];
+            const taskTitle = `Gündüz: ${DAY_TASK_LABELS[c.orders.day.kind]} · Gece: ${NIGHT_TASK_LABELS[c.orders.night.kind]}`;
 
             return (
               <div
@@ -670,7 +677,7 @@ export function Shelter3DScene({
                   <span className="actor-foot-hp" aria-hidden="true">
                     <i style={{ width: `${Math.max(14, c.health)}%`, background: hpColor }} />
                   </span>
-                  <span className="actor-foot-tag">
+                  <span className="actor-foot-tag" title={taskTitle}>
                     <strong>{firstName}</strong>
                     <em>{taskBadge}</em>
                   </span>

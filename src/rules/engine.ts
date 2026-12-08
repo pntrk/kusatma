@@ -106,6 +106,8 @@ export function newGame(seed: number): GameState {
     structures: {
       workbench: 1,
       bed: 1,
+      sofa: 1,
+      tableChairs: 1,
       radio: 1,
       solarPanel: 1,
     },

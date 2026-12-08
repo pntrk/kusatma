@@ -201,6 +201,7 @@ export const STRUCTURE_DAY_TASK: Partial<Record<StructureId, DayTask['kind']>> =
   garden: 'garden',
   radio: 'radio',
   bed: 'rest',
+  sofa: 'rest',
 };
 
 export interface SlotInput {

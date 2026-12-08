@@ -1,11 +1,12 @@
-// Gece sahnesinde sığınağın kesiti: uyuyanlar ranzada, nöbetçi fenerle volta atıyor, keşifçiler
+// Gece sahnesinde sığınağın kesiti: uyuyanlar yatakta, çekyatta, masa başında ya da yerde, nöbetçi fenerle volta atıyor, keşifçiler
 // kapıdan çıkıp sabaha karşı dönüyor. Baskın gecesi yağmacılar sokaktan gelir, kapıya dayanır;
 // çatışma, molotof ve tuzaklar oynar, sonuç (püskürtme ya da yağma) gösterilir.
-import { isWinter, type Character, type GameState, type NightLog } from '@kusatma/rules';
+import { assignSleepSpots, isWinter, type Character, type GameState, type NightLog } from '@kusatma/rules';
 import { useEffect, useMemo, useState } from 'react';
 import { SCENE_ILLUSTRATIONS } from '../art';
 import { play } from '../sound';
 import { resolveActorGait } from './LivingActors';
+import { SleepSpots } from './SleepSpots';
 import { SurvivorActorFigure } from './SurvivorFigure';
 
 /** Baskının çözüm adımları (saatten bağımsız, kendi zamanlayıcısıyla). */
@@ -154,7 +155,13 @@ export function NightShelterStage({
       return back.length > 0 ? `${back.map(firstName).join(', ')} gün ağarmadan döndü.` : 'Kimse dönmedi.';
     }
     if (guards.length > 0) return `${guards.map(firstName).join(', ')} nöbette; fenerle kapıyı kolluyor.`;
-    if (sleepers.length > 0) return 'Nöbetçi yok. Herkes uyuyor; kapı kendi başına.';
+    if (sleepers.length > 0) {
+      const spots = assignSleepSpots(before.characters, before.structures);
+      const floor = sleepers.filter((c) => spots[c.id] === 'floor').map(firstName);
+      return floor.length > 0
+        ? `Nöbetçi yok. ${floor.join(', ')} yatak bulamadı, yerde yatıyor; kapı kendi başına.`
+        : 'Nöbetçi yok. Herkes uyuyor; kapı kendi başına.';
+    }
     return 'Sığınak boş.';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beat, hourIdx, raid, log]);
@@ -178,27 +185,18 @@ export function NightShelterStage({
           <span className="nsh-door-leaf" />
         </div>
 
-        {/* Uyuyanlar ranzada; baskında uyanıp kalkar */}
-        {sleepers.map((c, i) => {
-          const awake = alerted;
-          const hurt = showHurt && hurtIds.has(c.id);
-          return (
-            <div
-              key={c.id}
-              className={`nsh-actor nsh-sleeper ${awake ? 'awake' : ''} ${hurt ? 'hurt' : ''}`}
-              style={{ left: awake ? `${12 + i * 9}%` : `${16 + (i % 4) * 13}%` }}
-            >
-              <SurvivorActorFigure
-                character={awake ? nowOf(c) : c}
-                pose={awake ? 'guard' : 'rest'}
-                gait={awake ? resolveActorGait(nowOf(c)) : 'normal'}
-                winter={winter}
-              />
-              {!awake && <span className="nsh-z">z</span>}
-              <span className="nsh-name">{firstName(c)}</span>
-            </div>
-          );
-        })}
+        {/* Uyku yerleri: yatak, çekyat, masa başı, yer. Uyuyanlar eşyanın üstünde; baskında kalkıp ayakta görünür. */}
+        <SleepSpots state={before} awake={alerted} winter={winter} />
+        {alerted &&
+          sleepers.map((c, i) => {
+            const hurt = showHurt && hurtIds.has(c.id);
+            return (
+              <div key={c.id} className={`nsh-actor nsh-sleeper awake ${hurt ? 'hurt' : ''}`} style={{ left: `${12 + i * 9}%` }}>
+                <SurvivorActorFigure character={nowOf(c)} pose="guard" gait={resolveActorGait(nowOf(c))} winter={winter} />
+                <span className="nsh-name">{firstName(c)}</span>
+              </div>
+            );
+          })}
 
         {/* Nöbetçiler fenerle volta atar; baskında kapıya koşar */}
         {guards.map((c, i) => {

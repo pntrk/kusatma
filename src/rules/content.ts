@@ -463,9 +463,23 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   bed: {
     id: 'bed',
     name: 'Yatak',
-    description: 'Her yatak bir sivilin gece uykusunda yorgunluğunu hızla gidermesini sağlar.',
+    description: 'Gerçek bir yatak: üstünde uyuyan yorgunluğunu en iyi atar, yarası da daha hızlı kapanır. Her yatak bir kişilik.',
     max: 4,
     room: 'dorm',
+  },
+  sofa: {
+    id: 'sofa',
+    name: 'Çekyat',
+    description: 'Üst kattaki daireden indirilmiş eski bir çekyat. Yatak kadar olmasa da uyunur; her çekyat bir kişilik.',
+    max: 2,
+    room: 'dorm',
+  },
+  tableChairs: {
+    id: 'tableChairs',
+    name: 'Masa ve Sandalyeler',
+    description: 'Mutfak masası ve iki sandalye. Yatak yetmezse iki kişi başını masaya koyup oturduğu yerde uyuklar; dinlenmek zordur.',
+    max: 1,
+    room: 'kitchen',
   },
   waterFilter: {
     id: 'waterFilter',
@@ -744,6 +758,20 @@ export const RECIPES: Recipe[] = [
     work: 2,
     inputs: { wood: 3, cloth: 2 },
     output: { kind: 'structure', structure: 'bed' },
+  },
+  {
+    id: 'build_sofa',
+    name: 'Çekyatı Aşağı İndir',
+    work: 2,
+    inputs: { cloth: 1 },
+    output: { kind: 'structure', structure: 'sofa' },
+  },
+  {
+    id: 'build_tableChairs',
+    name: 'Masa ve Sandalye Çak',
+    work: 2,
+    inputs: { wood: 2, scrap: 1 },
+    output: { kind: 'structure', structure: 'tableChairs' },
   },
   {
     id: 'build_waterFilter',
@@ -1942,3 +1970,32 @@ export const RIVAL_SHELTERS: RivalTemplate[] = [
     defense: { steelDoor: 3, barricade: 2, trapAlarm: 2, floodlight: true, hiddenStash: 1, bearTrap: 2, barbedWire: 3, molotov: 3, arms: ['rifle', 'pistol', 'shotgun', 'pistol', 'machete'], armor: 3 },
   },
 ];
+
+/**
+ * Uyku yerleri: yatak > çekyat > masa başı > yer. Gece uyuyan herkes en iyi boş yere yerleşir;
+ * önce yaralı, hasta ve en yorgun olanlar. recovery: yorgunluk düşüşü, health: sağlık artışı.
+ */
+export const SLEEP = {
+  spots: {
+    bed: { name: 'Yatak', recovery: 32, health: 5 },
+    sofa: { name: 'Çekyat', recovery: 22, health: 3 },
+    table: { name: 'Masa başı', recovery: 14, health: 1 },
+    floor: { name: 'Yer', recovery: 9, health: 0 },
+  },
+  /** Bir masa kaç kişiye yer verir. */
+  tableSeats: 2,
+  /** Soğuk odada (soğuk ve altı) yerde yatan daha az dinlenir. */
+  coldFloorPenalty: 5,
+  /** Uykusuz (insomniac) ve emekli düzeltmeleri. */
+  insomniac: -8,
+  retiree: 4,
+  /** Fark edilen ya da kapıyı aşan baskın uyuyanları kaldırır: dinlenmenin bir kısmı gider. */
+  raidWake: 10,
+  /** Gündüz dinlenme: yatakta ve çekyatta uzanan daha çok toparlanır. */
+  dayRest: {
+    bed: { fatigue: 18, health: 4 },
+    sofa: { fatigue: 16, health: 3 },
+    table: { fatigue: 11, health: 2 },
+    floor: { fatigue: 10, health: 1 },
+  },
+} as const;

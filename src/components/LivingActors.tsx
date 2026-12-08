@@ -32,12 +32,14 @@ export function resolveActorGait(c: Character): ActorGait {
 export function resolveActorPose(c: Character, isWalking: boolean, isChatting: boolean): ActorPose {
   if (isChatting) return 'chat';
   if (isWalking) return 'walk';
-  if (c.orders.night.kind === 'guard') return 'guard';
+  // Gündüz sahnesi: önce gündüz işi. Gece nöbeti tutacak biri gündüz atölyedeyse atölyede görünür;
+  // yalnız gündüz dinlenen nöbetçi ve keşifçi kapı başında hazırlanır.
   const dayKind = c.orders.day.kind;
   if (dayKind === 'craft') return 'craft';
   if (dayKind === 'garden') return 'garden';
   if (dayKind === 'radio') return 'radio';
   if (dayKind === 'treat') return 'treat';
+  if (c.orders.night.kind === 'guard') return 'guard';
   if (c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') return 'scavenge';
   return 'warm';
 }

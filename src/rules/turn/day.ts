@@ -1,8 +1,9 @@
-import { DISTRICTS, DISTRICT_IDS, ITEMS, RECIPES_BY_ID, STRUCTURES } from '../content';
+import { DISTRICTS, DISTRICT_IDS, ITEMS, RECIPES_BY_ID, SLEEP, STRUCTURES } from '../content';
 import { computeAbundance, isBroken } from '../helpers';
 import { clamp, addItem } from '../internal';
 import { recipeBonus, workbenchMultiplier } from '../upgrades';
 import { MASTERY, skillRank } from '../mastery';
+import { assignSpots, dayRestRecovery } from '../sleep';
 import type { TurnContext } from './context';
 
 /** 1a. Gündüz işleri: üretim, tedavi, bahçe, telsiz, dinlenme. */
@@ -17,8 +18,17 @@ export function dayTasksPhase(ctx: TurnContext): void {
   let radioOperators = 0;
   let gardenMastery = 0;
 
+  // Gündüz dinlenenler boş yatak ve çekyatlara uzanır.
+  const restSpots = assignSpots(
+    active().filter((c) => !isBroken(c) && !['craft', 'treat', 'garden', 'radio'].includes(c.orders.day.kind)),
+    ctx.structures,
+  );
   for (const c of active()) {
-    if (isBroken(c)) continue;
+    if (isBroken(c)) {
+      // Morali çökmüş biri iş tutmaz ama bütün gün yatar: yorgunluğu yine de biraz geçer.
+      c.fatigue = clamp(c.fatigue - SLEEP.dayRest.floor.fatigue);
+      continue;
+    }
     if (c.orders.day.kind === 'craft') {
       const pts =
         2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0) + MASTERY.craftWork[skillRank(c, 'craft')];
@@ -35,8 +45,9 @@ export function dayTasksPhase(ctx: TurnContext): void {
       radioOperators += c.archetype === 'journalist' || c.archetype === 'engineer' ? 2 : 1;
       c.fatigue = clamp(c.fatigue + 5);
     } else {
-      c.fatigue = clamp(c.fatigue - 16);
-      c.health = clamp(c.health + 3);
+      const r = dayRestRecovery(restSpots[c.id] ?? 'floor');
+      c.fatigue = clamp(c.fatigue - r.fatigue);
+      c.health = clamp(c.health + r.health);
     }
   }
 

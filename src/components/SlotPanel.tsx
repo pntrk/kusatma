@@ -25,7 +25,7 @@ const TASK_HINT: Record<DayTask['kind'], string> = {
   craft: 'Atölyedekiler kuyruktaki işleri ilerletir.',
   garden: 'Bahçıvan her gün sebze toplar.',
   radio: 'Telsizci sisli bölgeleri ve haberleri yakalar.',
-  rest: 'Dinlenen yorgunluk atar, yatak iyileşmeyi hızlandırır.',
+  rest: 'Dinlenen yorgunluk atar; yatakta ve çekyatta uzanan daha çok toparlanır.',
   treat: 'Revirdekiler yaralıları tedavi eder.',
 };
 
