@@ -478,6 +478,8 @@ export interface DilemmaTemplate {
   choices: DilemmaChoice[];
   /** Bu günden önce çıkmaz. */
   minDay?: number;
+  /** Yalnız kışın (winterStart..winterEnd) çıkar. */
+  winterOnly?: boolean;
 }
 
 export interface PendingDilemma {
@@ -710,6 +712,8 @@ export interface GameState {
   powerSwitches?: PowerSwitches;
   /** Bugün kaç kez kar eritildi. */
   snowMeltedToday?: number;
+  /** Bugün mutfak panelinden elle yapılan iş sayısı (yemek, filtre, konserve). */
+  kitchenChoresToday?: number;
 }
 
 export type GameAction =

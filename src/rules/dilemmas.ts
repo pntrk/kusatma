@@ -3,6 +3,8 @@
 // hafızaya yazılır ve günler sonra yeni bir sahne olarak kapıya geri gelir.
 // Metinlerde {char}, kararı veren ya da sahneyi yaşayan kişinin adıdır.
 import type { DilemmaTemplate } from './types';
+import { firstName, withSuffix, type TurkishCase } from './turkish';
+import { PERSONAL_ECHOES } from './personalStories';
 
 export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
   // ---------------------------------------------------------------- Hastane
@@ -327,7 +329,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'apartment',
     title: 'Kapısı Kilitli Daire',
     description:
-      'Dördüncü kattaki dairede yalnız yaşayan yaşlı bir kadın, {char}’ı oğlu sanıp içeri çağırıyor. Mutfakta son konserveler, duvarda kocasının av tüfeği asılı.',
+      'Dördüncü kattaki dairede yalnız yaşayan yaşlı bir kadın, {char}’ı cepheye giden torunu sanıp içeri çağırıyor. Mutfakta son konserveler, duvarda kocasının av tüfeği asılı.',
     choices: [
       {
         id: 'oglu_gibi',
@@ -351,7 +353,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       {
         id: 'tufegi_al',
         label: 'Uyuyunca tüfeği ve konserveleri al',
-        summary: '{char} tüfeği omzuna attı. Kapıyı kapatırken kadın hâlâ oğlunun adını sayıklıyordu.',
+        summary: '{char} tüfeği omzuna attı. Kapıyı kapatırken kadın hâlâ torununun adını sayıklıyordu.',
         moralDelta: -3,
         moraleDelta: -8,
         rewardItems: { rifle: 1, ammo: 3, canned: 2 },
@@ -524,6 +526,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
   {
     id: 'donmus_toprak',
     locationId: 'elderly',
+    winterOnly: true,
     title: 'Donmuş Toprak',
     description:
       'Bahçede yaşlı adam, karısını gömmeye çalışıyor. Toprak donmuş, küreği kırık. {char}’ı görünce durup soluklanıyor ama yardım istemiyor.',
@@ -1541,6 +1544,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
       },
     ],
   },
+  ...PERSONAL_ECHOES,
 };
 
 /** Bir hafıza kaydının tonu, kararın sicil etkisinden çıkar. */
@@ -1548,10 +1552,17 @@ export function memoryTone(moralDelta: number): 'kind' | 'cruel' | 'neutral' {
   return moralDelta > 0 ? 'kind' : moralDelta < 0 ? 'cruel' : 'neutral';
 }
 
-/** Metindeki {char} yerine ilk adı koyar. */
+const CASE_OF: Record<string, TurkishCase> = { ın: 'gen', ı: 'acc', a: 'dat', da: 'loc', dan: 'abl' };
+
+/**
+ * Metindeki {char} yerine ilk adı koyar ("Dr. Elif Karaca" → "Elif").
+ * Şablonlardaki {char}’ın / ’ı / ’a / ’da / ’dan ekleri ada göre uyumlanır: Elif’in, Defne’ye, Tuna’nın.
+ */
 export function fillChar(text: string, charName: string): string {
-  const first = charName.split(' ')[0] ?? charName;
-  return text.replaceAll('{char}', first);
+  const first = firstName(charName);
+  return text
+    .replace(/\{char\}([’'])(ın|ı|a|da|dan)(?![a-zçğıöşü])/g, (_m, ap: string, ek: string) => withSuffix(first, CASE_OF[ek]!, ap))
+    .replaceAll('{char}', first);
 }
 
 /** Basit ve deterministik bir karma: aynı gün aynı karar hep aynı sonucu verir. */

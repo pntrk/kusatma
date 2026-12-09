@@ -4,6 +4,7 @@ import { cloneDistricts, initialDistricts } from '../territory';
 import { Rng } from '../rng';
 import { cloneRival, initialRivals } from '../rivals';
 import type {
+  PowerSwitchId,
   BlueprintId,
   Character,
   CharacterRelationship,
@@ -63,8 +64,15 @@ export interface TurnContext {
   gardenersWorking: number;
   radioOperators: number;
 
+  /** Bu gece güç dağıtımında payını alıp çalışan cihazlar (powerPhase belirler, sonraki aşamalar okur). */
+  deviceOnline: Record<PowerSwitchId, boolean>;
+
   // Gece aşaması
   alloc: WeaponAllocation;
+  /** Soyulan sığınağa tanınan koruma: bu güne kadar (dahil) yeni baskın gelmez. */
+  raidShieldUntil: number;
+  /** Yolu karla kapalı bulup gece yarısından önce eve dönenler. */
+  turnedBack: Set<string>;
   triggeredDilemma: PendingDilemma | null;
   activeEvents: CityEvent[];
   hasSniperEvent: boolean;
@@ -139,7 +147,10 @@ export function createTurnContext(prevState: GameState): TurnContext {
     gardenersWorking: 0,
     radioOperators: 0,
 
+    deviceOnline: { nightLights: false, trapAlarm: false, floodlight: false, airPurifier: false, cooler: false, radio: false },
     alloc: allocateWeapons(prevState),
+    turnedBack: new Set<string>(),
+    raidShieldUntil: prevState.raidShieldUntil ?? 0,
     triggeredDilemma: prevState.pendingDilemma,
     memories: (prevState.memories ?? []).map((m) => ({ ...m })),
     offensives: (prevState.offensives ?? []).map((o) => ({ ...o })),
@@ -158,4 +169,9 @@ export function createTurnContext(prevState: GameState): TurnContext {
     trader: prevState.trader,
   };
   return ctx;
+}
+
+/** Bu gece gerçekten dışarıda mı? (tur başında çıkışa ayrılmış ve yarı yoldan dönmemiş) */
+export function isOutTonight(ctx: Pick<TurnContext, 'alloc' | 'turnedBack'>, c: Pick<Character, 'id'>): boolean {
+  return c.id in ctx.alloc.scavengers && !ctx.turnedBack.has(c.id);
 }

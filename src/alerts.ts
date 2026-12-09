@@ -1,5 +1,6 @@
 // Üst bardaki "şu an en önemli şey" uyarıları. Saf fonksiyon: arayüzden bağımsız test edilir.
 import {
+  withSuffix,
   DISTRICTS,
   HOME_DISTRICT,
   INITIAL_FACTIONS,
@@ -9,7 +10,7 @@ import {
   SURVIVAL,
   activeCharacters,
   count,
-  coolerRunning,
+  isDeviceOnline,
   expectedSpoilage,
   TEMP_BAND_LABELS,
   closedRoads,
@@ -109,7 +110,7 @@ export function computeAlerts(state: GameState): Alert[] {
   }
 
   const spoil = expectedSpoilage(state);
-  if (spoil >= 1 && !coolerRunning(state)) {
+  if (spoil >= 1 && !isDeviceOnline(state, 'cooler')) {
     alerts.push({
       id: 'spoil',
       tone: 'info',
@@ -257,7 +258,7 @@ export function computeAlerts(state: GameState): Alert[] {
       alerts.push({
         id: 'territory',
         tone: 'warn',
-        text: `Çete ${DISTRICTS[threat.id].name}'da; mahallen zayıf (${home.hold}).`,
+        text: `Çete ${withSuffix(DISTRICTS[threat.id].name, 'loc', "'")}; mahallen zayıf (${home.hold}).`,
         screen: 'city',
       });
     }

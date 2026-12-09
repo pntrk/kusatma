@@ -7,6 +7,7 @@ import {
   planSupplyRequest,
 } from '../factionWar';
 import { clamp } from '../internal';
+import { withSuffix } from '../turkish';
 import { districtsOf, factionName } from '../territory';
 import type { TurnContext } from './context';
 
@@ -74,7 +75,7 @@ export function territoryPhase(ctx: TurnContext): void {
     if (visible) {
       entries.push({
         tone: 'neutral',
-        text: `${name} cephesinde çatışma sürüyor. ${factionName(defender)} hakimiyeti ${target.hold}'e düştü.`,
+        text: `${name} cephesinde çatışma sürüyor. ${factionName(defender)} hakimiyeti ${withSuffix(target.hold, 'dat', "'")} düştü.`,
       });
     }
     keep.push(o);

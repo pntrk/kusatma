@@ -10,7 +10,6 @@ import type { TurnContext } from './context';
 /** 1a. Gündüz işleri: üretim, tedavi, bahçe, telsiz, dinlenme. */
 export function dayTasksPhase(ctx: TurnContext): void {
   const { rng, entries, inv, structures, locations, districts, active, xpGain } = ctx;
-  const { powerStorage } = ctx;
 
   // 1. GÜNDÜZ İŞLERİ (Üretim, Tedavi, Bahçe, Telsiz, Dinlenme)
   let workPoints = 0;
@@ -67,10 +66,7 @@ export function dayTasksPhase(ctx: TurnContext): void {
     xpGain(4);
   }
 
-  const radioOnline =
-    (structures.radio ?? 0) > 0 &&
-    (ctx.prevState.powerSwitches?.radio ?? true) &&
-    powerStorage >= 4;
+  const radioOnline = ctx.deviceOnline.radio;
   if (radioOperators > 0 && radioOnline) {
     for (const loc of locations) {
       loc.lastSeenAbundance = computeAbundance(loc.id, loc.stock);

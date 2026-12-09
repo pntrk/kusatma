@@ -125,26 +125,38 @@ export function isPowerSwitchOn(state: Pick<GameState, 'powerSwitches'>, device:
   return state.powerSwitches?.[device] ?? true;
 }
 
-/** Cihaz kurulu mu (gece aydınlatması sığınak tesisatında hazır), şalteri açık mı ve aküde yeterli enerji var mı? */
-export function isDeviceOnline(
+/** Akü yetmediğinde cihazlar bu sırayla beslenir: önce ışık, sonra güvenlik, sonra erzak ve hava, en son telsiz. */
+export const POWER_PRIORITY: readonly PowerSwitchId[] = ['nightLights', 'trapAlarm', 'floodlight', 'cooler', 'airPurifier', 'radio'];
+
+/** Cihazdan kaç tane kurulu (gece aydınlatması her sığınakta hazır). */
+export function deviceUnits(state: Pick<GameState, 'structures'>, device: PowerSwitchId): number {
+  return device === 'nightLights' ? 1 : (state.structures[device] ?? 0);
+}
+
+/**
+ * Bu geceki güç dağıtımı: aküdeki enerji + günün üretimi, öncelik sırasıyla şalteri açık cihazlara
+ * dağıtılır. Bedeli tam karşılanan cihaz çalışır; karşılanamayan kapalı kalır ve aküden bir şey çekmez.
+ * Tur çözümü (powerPhase) ve arayüz aynı hesabı kullanır.
+ */
+export function powerDispatch(
   state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches'>,
-  device: PowerSwitchId,
-): boolean {
-  if (!isPowerSwitchOn(state, device)) return false;
-  switch (device) {
-    case 'nightLights':
-      return state.powerStorage >= POWER.costs.nightLights;
-    case 'trapAlarm':
-      return (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= POWER.costs.trapAlarm;
-    case 'floodlight':
-      return (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= POWER.costs.floodlight;
-    case 'airPurifier':
-      return (state.structures.airPurifier ?? 0) > 0 && state.powerStorage >= POWER.costs.airPurifier;
-    case 'cooler':
-      return (state.structures.cooler ?? 0) > 0 && state.powerStorage >= POWER.costs.cooler;
-    case 'radio':
-      return (state.structures.radio ?? 0) > 0 && state.powerStorage >= 4;
+  produced: number,
+): Record<PowerSwitchId, boolean> {
+  let available = powerCapacity(state) > 0 ? state.powerStorage + produced : 0;
+  const online = {} as Record<PowerSwitchId, boolean>;
+  for (const id of POWER_PRIORITY) {
+    const units = deviceUnits(state, id);
+    const cost = units * POWER.costs[id];
+    const run = units > 0 && isPowerSwitchOn(state, id) && available >= cost;
+    if (run) available -= cost;
+    online[id] = run;
   }
+  return online;
+}
+
+/** Cihaz bu gece çalışacak mı: kurulu, şalteri açık ve güç dağıtımında payını alabiliyor. */
+export function isDeviceOnline(state: GameState, device: PowerSwitchId): boolean {
+  return dailyPowerBalance(state).devices[device].online;
 }
 
 export interface PowerDeviceStatus {
@@ -198,6 +210,7 @@ export function dailyPowerBalance(
   const generatorOut = Math.round(rawGen * engineerBonus);
   const dynamoOut = Math.round(rawDynamo * engineerBonus);
 
+  const dispatch = powerDispatch(state, produced);
   const makeDevice = (
     id: PowerSwitchId,
     name: string,
@@ -209,8 +222,8 @@ export function dailyPowerBalance(
   ): PowerDeviceStatus => {
     const switchOn = isPowerSwitchOn(state, id);
     const potentialDrain = builtCount * costPerUnit;
-    const activeDrain = builtCount > 0 && switchOn ? potentialDrain : 0;
-    const online = builtCount > 0 && isDeviceOnline(state, id);
+    const online = dispatch[id];
+    const activeDrain = online ? potentialDrain : 0;
     return {
       id,
       name,
@@ -545,11 +558,13 @@ export function allocateWeapons(state: GameState): WeaponAllocation {
 export function homeDefense(
   state: GameState,
   alloc: WeaponAllocation,
+  online?: Partial<Record<PowerSwitchId, boolean>>,
 ): { total: number; guards: Character[]; sleepers: Character[] } {
   const active = activeCharacters(state);
   const guards = active.filter((c) => !(c.id in alloc.scavengers) && c.orders.night.kind === 'guard' && !isBroken(c));
-  const sleepers = active.filter((c) => !(c.id in alloc.scavengers) && !guards.some((g) => g.id === c.id));
-  const snap = homeSnapshot(state, alloc);
+  // Çökmüş (moral ≤ eşik) kişi savunmaya katılmaz; ev "boş" sayılır.
+  const sleepers = active.filter((c) => !(c.id in alloc.scavengers) && !isBroken(c) && !guards.some((g) => g.id === c.id));
+  const snap = homeSnapshot(state, alloc, undefined, online);
   const total = defensePower(snap, true) + Math.min(snap.molotov, snap.defenders.length) * RAID.molotov.defense;
   return { total, guards, sleepers };
 }
@@ -742,7 +757,8 @@ export function simulateNightDefense(state: GameState): NightDefenseSimulation {
   const preview = previewRaid(raiders, snap);
   const attack = raiders.fighters.reduce((s, f) => s + f.power, 0);
   const repelSuccessPct = state.day <= 5 ? 100 : Math.max(2, Math.min(98, 100 - preview.winPct));
-  const stealInfo = raidStealCapacity(preview.capacity, def.total, preview.entry);
+  // En kötü durum: yağmacılar fark edilmeden girerse uyuyanlar gafil avlanır ve molotof atılamaz.
+  const stealInfo = raidStealCapacity(preview.capacity, defensePower(snap, false), preview.entry);
 
   return {
     defenseScore: Number(def.total.toFixed(1)),
@@ -939,6 +955,23 @@ export function salvageBlocker(state: GameState, item: ItemId): string | null {
   if (have <= 0) return 'Stokta yok';
   if (have - equippedCount(state, item) <= 0) return 'Hepsi kullanımda';
   return null;
+}
+
+/** Mutfak panelinden anında yapılabilen işler (ocak, filtre ve toplayıcı kurulumu atölye kuyruğuna gider). */
+export const KITCHEN_RECIPES: readonly string[] = [
+  'cook_meal',
+  'cook_veggie_stew',
+  'can_food',
+  'filter_water',
+  'filter_water_charcoal',
+  'build_stove',
+  'build_waterFilter',
+  'build_rainCollector',
+];
+
+/** Bir günde elden yapılabilecek mutfak işi: evde iş görebilen kişi başına 2. */
+export function kitchenChoreLimit(state: GameState): number {
+  return activeCharacters(state).filter((c) => !isBroken(c)).length * 2;
 }
 
 export function craftBlocker(state: GameState, recipeId: string): string | null {

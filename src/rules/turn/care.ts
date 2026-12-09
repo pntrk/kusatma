@@ -6,8 +6,8 @@ import type { TurnContext } from './context';
 
 /** 2. Yemek, ilaç, özel hastalıklar ve bağımlılıklar. */
 export function carePhase(ctx: TurnContext): void {
-  const { rng, day, entries, inv, structures, active } = ctx;
-  const { powerStorage, doctorsTreating } = ctx;
+  const { rng, day, entries, inv, active } = ctx;
+  const { doctorsTreating } = ctx;
 
   // 2. YEMEK, İLAÇ, ÖZEL HASTALIKLAR VE BAĞIMLILIKLAR
   const tainted = waterTainted(ctx.prevState);
@@ -30,10 +30,7 @@ export function carePhase(ctx: TurnContext): void {
     if (ateItem) {
       removeItem(inv, ateItem, 1);
       const baseNutrition = ITEMS[ateItem].nutrition ?? 25;
-      const coolerActive =
-        (structures.cooler ?? 0) > 0 &&
-        (ctx.prevState.powerSwitches?.cooler ?? true) &&
-        powerStorage >= 4;
+      const coolerActive = ctx.deviceOnline.cooler;
       const coolerBonus = coolerActive ? Math.round(baseNutrition * 0.25) : 0;
       const cookBonus = c.archetype === 'cook' ? 8 : 0;
       c.hunger = clamp(c.hunger - (baseNutrition + coolerBonus + cookBonus));
@@ -90,10 +87,7 @@ export function carePhase(ctx: TurnContext): void {
     // İlaç, steril müdahale kiti ve bandaj tüketimi
     if (c.orders.medicine === 'auto') {
       const doctorPresent = doctorsTreating > 0 || active().some((x) => x.archetype === 'doctor' && !isBroken(x));
-      const purifierActive =
-        (structures.airPurifier ?? 0) > 0 &&
-        (ctx.prevState.powerSwitches?.airPurifier ?? true) &&
-        powerStorage >= 3;
+      const purifierActive = ctx.deviceOnline.airPurifier;
 
       if (c.specialCondition === 'diabeticCrisis' && count(inv, 'insulin') > 0) {
         removeItem(inv, 'insulin', 1);

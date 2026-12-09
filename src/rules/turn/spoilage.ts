@@ -15,6 +15,7 @@ export function spoilagePhase(ctx: TurnContext): void {
     day,
     winterStart: prevState.winterStart,
     winterEnd: prevState.winterEnd,
+    coolerOn: ctx.deviceOnline.cooler,
   };
   const lost: [ItemId, number][] = [];
   for (const id of PERISHABLES) {

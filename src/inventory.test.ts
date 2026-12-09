@@ -4,7 +4,12 @@ import { INVENTORY_FILTERS, filterItems, isUsable, itemActions, itemUses, salvag
 
 function stocked(): GameState {
   const s = newGame(7);
-  return { ...s, inventory: Object.fromEntries(ITEM_IDS.map((id) => [id, 2])) };
+  return {
+    ...s,
+    inventory: Object.fromEntries(ITEM_IDS.map((id) => [id, 2])),
+    // Aç ve susamış ekip: "hemen yedir / su içir" eylemleri açık olsun.
+    characters: s.characters.map((c) => ({ ...c, hunger: 50, thirst: 50 })),
+  };
 }
 
 describe('envanter menüsü', () => {

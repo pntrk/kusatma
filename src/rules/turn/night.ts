@@ -18,7 +18,7 @@ import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, roomClimate, snowTrailDelta } from '../climate';
 import { assignSleepSpots, sleepRecovery, type SleepSpot } from '../sleep';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
-import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isBroken } from '../helpers';
+import { ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isWinter } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
 import { DILEMMA_TEMPLATES, fillChar } from '../dilemmas';
 import {
@@ -31,8 +31,8 @@ import {
   supportSides,
   trailChance,
 } from '../nightMissions';
-import type { Abundance, ItemId, NightEncounterKind, NightMission, PendingDilemma, WeaponChoice } from '../types';
-import type { TurnContext } from './context';
+import type { Abundance, Character, ItemId, NightEncounterKind, NightMission, PendingDilemma, WeaponChoice } from '../types';
+import { isOutTonight, type TurnContext } from './context';
 
 /** 4a. Gece görevleri: arama, gözetleme, cepheye destek; ikilemler, çatışmalar, yol olayları ve iz. */
 export function scavengePhase(ctx: TurnContext): void {
@@ -40,7 +40,9 @@ export function scavengePhase(ctx: TurnContext): void {
   let { moralRecord, moralDeltaToday } = ctx;
 
   // 4. GECE: SİLAH TAHSİSİ, KEŞİF, İKİLEMLER, NÖBET VE BASKIN
-  const alloc = allocateWeapons(prevState);
+  // Kimin bu gece dışarı çıktığı tur başında bir kez belirlenir (ctx.alloc); gün içindeki
+  // moral oynamaları kişiyi yarı yolda "hem dışarıda hem evde" bırakmasın.
+  const alloc = ctx.alloc;
   let triggeredDilemma: PendingDilemma | null = prevState.pendingDilemma;
 
   const activeEvents = prevState.cityEvents ?? [];
@@ -51,7 +53,7 @@ export function scavengePhase(ctx: TurnContext): void {
   const snowTrail = snowTrailDelta(prevState, day);
 
   for (const c of active()) {
-    if (c.orders.night.kind !== 'scavenge' || isBroken(c)) continue;
+    if (c.orders.night.kind !== 'scavenge' || !(c.id in alloc.scavengers)) continue;
     const task = c.orders.night;
     const locState = locations.find((l) => l.id === task.locationId)!;
     const locDef = LOCATIONS[task.locationId];
@@ -62,6 +64,7 @@ export function scavengePhase(ctx: TurnContext): void {
     if (route.closed) {
       // Emirler günden güne kalır: yol bu gece karla kapandıysa yarı yoldan döner.
       c.fatigue = clamp(c.fatigue + 8);
+      ctx.turnedBack.add(c.id);
       entries.push({
         tone: 'neutral',
         text: `${c.name}, ${locDef.name} yolunu bele kadar karla kapalı buldu ve eli boş döndü.`,
@@ -75,7 +78,7 @@ export function scavengePhase(ctx: TurnContext): void {
     let mission: NightMission = missionOf(task);
     if (mission === 'support' && !offensive) mission = 'scout';
     const stance = mission === 'scout' ? 'cautious' : task.stance;
-    const partners = partnersAt(characters, c, task.locationId).filter((p) => !isBroken(p));
+    const partners = partnersAt(characters, c, task.locationId).filter((p) => p.id in alloc.scavengers);
 
     spendAmmo(ctx, weaponInfo.weapon, weaponInfo.hasAmmo);
 
@@ -162,7 +165,9 @@ export function scavengePhase(ctx: TurnContext): void {
     if (!triggeredDilemma && dilemmaChance > 0 && rng.chance(dilemmaChance)) {
       // Önce bu mekânın görülmemiş ikilemleri; hepsi görüldüyse herhangi biri tekrar edebilir.
       const seen = prevState.seenDilemmas ?? [];
-      const here = DILEMMA_TEMPLATES.filter((d) => d.locationId === locDef.id && (d.minDay ?? 0) <= day);
+      const here = DILEMMA_TEMPLATES.filter(
+        (d) => d.locationId === locDef.id && (d.minDay ?? 0) <= day && (!d.winterOnly || isWinter(prevState)),
+      );
       const fresh = here.filter((d) => !seen.includes(d.id));
       const pool = fresh.length > 0 ? fresh : here;
       if (pool.length > 0) {
@@ -544,7 +549,13 @@ const ABUNDANCE_TEXT: Record<Abundance, string> = {
 export function sleepPhase(ctx: TurnContext): void {
   const { structures, active, characters, entries, inv, prevState } = ctx;
 
-  const spots = assignSleepSpots(characters, structures);
+  // Dışarı çıkmayan (çökmüş ya da yarı yoldan dönen) herkes evde uyur.
+  const sleeping = (c: Character) =>
+    c.orders.night.kind === 'sleep' || (c.orders.night.kind !== 'guard' && !isOutTonight(ctx, c));
+  const asSleepers = characters.map((c) =>
+    c.status === 'active' && c.orders.night.kind !== 'sleep' && sleeping(c) ? { ...c, orders: { ...c.orders, night: { kind: 'sleep' as const } } } : c,
+  );
+  const spots = assignSleepSpots(asSleepers, structures);
   const sleeperCount = Object.keys(spots).length;
   const room = sleeperCount > 0 ? roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: sleeperCount }) : null;
   const coldRoom = !!room && room.band !== 'warm' && room.band !== 'cool';
@@ -552,7 +563,7 @@ export function sleepPhase(ctx: TurnContext): void {
   for (const c of active()) {
     if (c.orders.night.kind === 'guard') {
       c.fatigue = clamp(c.fatigue + 18);
-    } else if (c.orders.night.kind === 'sleep') {
+    } else if (sleeping(c)) {
       const spot = spots[c.id] ?? 'floor';
       const r = sleepRecovery(c, spot, coldRoom);
       c.fatigue = clamp(c.fatigue - r.fatigue);

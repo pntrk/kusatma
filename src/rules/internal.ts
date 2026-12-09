@@ -1,5 +1,5 @@
 // Kurallar motorunun iç yardımcıları. Dışa açık API değildir (index.ts bunları dışa aktarmaz).
-import { ARCHETYPES } from './content';
+import { ALT_PEOPLE, ARCHETYPES } from './content';
 import { activeCharacters, levelForXp } from './helpers';
 import type { ArchetypeId, Character, CharacterRelationship, GameState, Inventory, ItemId, Newcomer, TraitId } from './types';
 import { Rng } from './rng';
@@ -122,18 +122,32 @@ export function createCharacter(
   };
 }
 
-export function createNewcomer(rng: Rng, state: GameState): Newcomer {
-  const usedArchs = new Set(state.characters.map((c) => c.archetype));
+/**
+ * Kapıya gelen yeni kişi. Önce ekipte olmayan meslekler; asıl karakter daha önce geldiyse
+ * (ölmüş ya da gitmiş olsa bile) aynı meslekten başka biri (ALT_PEOPLE) gelir. Herkes geldiyse kimse gelmez.
+ */
+export function createNewcomer(rng: Rng, state: GameState): Newcomer | null {
+  const everNames = new Set(state.characters.map((c) => c.name));
+  const activeArchs = new Set(state.characters.filter((c) => c.status === 'active').map((c) => c.archetype));
   const allArchs = Object.keys(ARCHETYPES) as ArchetypeId[];
-  const preferred = allArchs.filter((a) => !usedArchs.has(a));
-  const chosenArch = rng.pick(preferred.length > 0 ? preferred : allArchs);
-  const c = createCharacter(rng, 'tmp', state.day, chosenArch, usedArchs);
+  const personFor = (a: ArchetypeId) =>
+    !everNames.has(ARCHETYPES[a].canonicalName)
+      ? null
+      : !everNames.has(ALT_PEOPLE[a].name)
+        ? ALT_PEOPLE[a]
+        : undefined;
+  const open = allArchs.filter((a) => personFor(a) !== undefined);
+  if (open.length === 0) return null;
+  const preferred = open.filter((a) => !activeArchs.has(a));
+  const chosenArch = rng.pick(preferred.length > 0 ? preferred : open);
+  const c = createCharacter(rng, 'tmp', state.day, chosenArch, activeArchs);
+  const alt = personFor(chosenArch);
   return {
-    name: c.name,
-    age: c.age,
+    name: alt ? alt.name : c.name,
+    age: alt ? alt.age : c.age,
     archetype: c.archetype,
     traits: c.traits,
-    backstory: c.backstory,
+    backstory: alt ? alt.backstory : c.backstory,
   };
 }
 

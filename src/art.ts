@@ -5,6 +5,10 @@ import chapterFrontlineImg from './assets/images/chapter-frontline-close.jpg';
 import endingHopeImg from './assets/images/ending-hope-ceasefire.jpg';
 import endingIronFistImg from './assets/images/ending-iron-fist.jpg';
 import endingSilenceImg from './assets/images/ending-silence-fall.jpg';
+import chapterCrossingImg from './assets/images/chapter_first_raid_1796647338566.jpg';
+import chapterThawImg from './assets/images/chapter_winter_arrives_1796647340653.jpg';
+import chapterVigilImg from './assets/images/ending_silence_fall_1796647350157.jpg';
+import endingAshesImg from './assets/images/chapter_frontline_close_1796647347858.jpg';
 
 /** Görsellerin kök yolu; statik (göreli) derlemelerde de doğru çalışır. */
 const ART = `${import.meta.env.BASE_URL}art/`;
@@ -13,13 +17,15 @@ export const CHAPTER_IMAGES = {
   firstRaid: chapterFirstRaidImg,
   winterArrives: chapterWinterImg,
   frontlineClose: chapterFrontlineImg,
-  bridgeRestored: chapterFrontlineImg,
+  bridgeRestored: chapterCrossingImg,
+  winterEnds: chapterThawImg,
+  ceasefireRumor: chapterVigilImg,
 } as const;
 
 export const ENDING_IMAGES = {
   hope: endingHopeImg,
   ironFist: endingIronFistImg,
-  ashes: chapterFrontlineImg,
+  ashes: endingAshesImg,
   silence: endingSilenceImg,
 } as const;
 

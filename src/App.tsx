@@ -2,6 +2,7 @@ import { MemoryLog } from './components/MemoryLog';
 import {
   RECIPES_BY_ID,
   STORY_CHAPTERS,
+  chapterEyebrow,
   activeCharacters,
   applyAction,
   detectStoryChapter,
@@ -461,7 +462,13 @@ export function App() {
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
       {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
-      {activeChapter && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
+      {activeChapter && (
+        <ChapterCinema
+          chapterId={activeChapter}
+          eyebrow={chapterEyebrow(activeChapter, seenChapters)}
+          onDone={() => setActiveChapter(null)}
+        />
+      )}
       {welcome.mounted && <WelcomeModal onStart={guide.welcome} closing={welcome.closing} />}
 
       {night.mounted && shownNight && (

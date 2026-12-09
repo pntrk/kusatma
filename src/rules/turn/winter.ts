@@ -3,12 +3,11 @@ import { formatTemp, isVulnerableToCold, roomClimate, TEMP_BAND_LABELS } from '.
 import { burnHeat, fuelText } from '../scarcity';
 import { clamp } from '../internal';
 import type { Character } from '../types';
-import type { TurnContext } from './context';
+import { isOutTonight, type TurnContext } from './context';
 
 const names = (cs: Character[]) =>
   cs.length <= 2 ? cs.map((c) => c.name).join(' ve ') : `${cs.slice(0, -1).map((c) => c.name).join(', ')} ve ${cs.at(-1)!.name}`;
 
-const isAway = (c: Character) => c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer';
 
 /** 5. Oda sıcaklığı (soba, yakıt, yalıtım, kalabalık), soğuğun sağlığa etkisi ve salgın. */
 export function winterPhase(ctx: TurnContext): void {
@@ -16,7 +15,7 @@ export function winterPhase(ctx: TurnContext): void {
   const { hasEpidemicEvent } = ctx;
 
   // Odayı geceyi içeride geçirenler ısıtır; ama dışarı çıkanlar da sabah aynı odaya döner.
-  const sleepers = active().filter((c) => !isAway(c));
+  const sleepers = active().filter((c) => !isOutTonight(ctx, c));
   const residents = active();
   if (residents.length > 0) {
     const room = roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: sleepers.length });
@@ -43,10 +42,7 @@ export function winterPhase(ctx: TurnContext): void {
     }
 
     const fx = CLIMATE.effects[room.band];
-    const purifierOnline =
-      (structures.airPurifier ?? 0) > 0 &&
-      (prevState.powerSwitches?.airPurifier ?? true) &&
-      ctx.powerStorage >= 3;
+    const purifierOnline = ctx.deviceOnline.airPurifier;
     const caught: Character[] = [];
     const worsened: Character[] = [];
     const recovered: Character[] = [];

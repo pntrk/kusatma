@@ -1,6 +1,6 @@
 import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS, SLEEP } from '../content';
 import { nightThreat } from '../nightThreat';
-import { allocateWeapons, count, homeDefense, isBroken, raidChance } from '../helpers';
+import { allocateWeapons, count, homeDefense, raidChance } from '../helpers';
 import { addItem, clamp, removeItem } from '../internal';
 import {
   detectionChance,
@@ -65,7 +65,7 @@ export function raidOutPhase(ctx: TurnContext): void {
   const { rng, day, entries, inv, durability, active, xpGain, alloc, prevState } = ctx;
   const groups = new Map<string, Character[]>();
   for (const c of active()) {
-    if (c.orders.night.kind !== 'raidPlayer' || isBroken(c)) continue;
+    if (c.orders.night.kind !== 'raidPlayer' || !(c.id in alloc.scavengers)) continue;
     const list = groups.get(c.orders.night.targetPlayerId) ?? [];
     list.push(c);
     groups.set(c.orders.night.targetPlayerId, list);
@@ -164,9 +164,14 @@ export function raidOutPhase(ctx: TurnContext): void {
       const moral = rival.tier === 1 ? RAID.moral.tier1 : rival.tier === 2 ? RAID.moral.tier2 : RAID.moral.tier3;
       ctx.moralRecord += moral;
       ctx.moralDeltaToday += moral;
+      const memberIds = new Set(members.map((m) => m.id));
       for (const c of active()) {
-        if (c.traits.includes('empathetic')) c.morale = clamp(c.morale - 8);
-        else if (c.traits.includes('selfish') || c.traits.includes('cynic')) c.morale = clamp(c.morale + 3);
+        const hardened = c.traits.includes('selfish') || c.traits.includes('cynic');
+        if (memberIds.has(c.id)) {
+          // Başkasının kilerini boşaltan el titrer (GDD §9): kapıyı kıranlar suçluluk taşır.
+          c.morale = clamp(c.morale - (hardened ? 2 : c.traits.includes('empathetic') ? 12 : 6));
+        } else if (c.traits.includes('empathetic')) c.morale = clamp(c.morale - 8);
+        else if (hardened) c.morale = clamp(c.morale + 3);
       }
       const loot = itemsText(out.loot);
       entries.push({
@@ -205,7 +210,7 @@ export function homeRaidPhase(ctx: TurnContext): void {
   const { powerStorage, alloc } = ctx;
 
   const snapState = { ...prevState, characters, structures, powerStorage, inventory: inv };
-  const defense = homeDefense(snapState, alloc);
+  const defense = homeDefense(snapState, alloc, ctx.deviceOnline);
   const nobodyHome = defense.guards.length + defense.sleepers.length === 0;
   const baseChance = raidChance(prevState, nobodyHome);
   // İz bırakan dönüşler bu gecenin baskın olasılığını artırır (koruma varsa etkisiz).
@@ -222,7 +227,7 @@ export function homeRaidPhase(ctx: TurnContext): void {
     const revenge = Boolean(avenger) && rng.chance(0.6);
     const squad = revenge ? rivalSquad(avenger!, day) : npcRaiders(day, rng);
     // Silah dağıtımı turun başındaki duruma göre; baskın anındaki depo ile yeniden kurulur.
-    const snap = homeSnapshot({ ...snapState, inventory: inv }, alloc ?? allocateWeapons(snapState));
+    const snap = homeSnapshot({ ...snapState, inventory: inv }, alloc ?? allocateWeapons(snapState), undefined, ctx.deviceOnline);
     const out = resolveRaid(squad, snap, rng);
 
     removeItem(inv, 'bearTrap', out.spent.defender.bearTrap);
@@ -258,6 +263,8 @@ export function homeRaidPhase(ctx: TurnContext): void {
       xpGain(8);
     } else {
       for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) removeItem(inv, id, q);
+      // Soyulan sığınak birkaç gece nefes alır (GDD §9): yağmacılar aynı kapıya hemen dönmez.
+      ctx.raidShieldUntil = Math.max(ctx.raidShieldUntil, day + RAID.shieldDays);
       for (const c of characters) {
         if (c.status !== 'active' || c.id in alloc.scavengers) continue;
         c.morale = clamp(c.morale - (c.traits.includes('coward') ? 14 : 8));

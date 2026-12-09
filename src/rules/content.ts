@@ -1877,6 +1877,73 @@ export const STANCE_LABELS: Record<'cautious' | 'aggressive', string> = {
   aggressive: 'Agresif',
 };
 
+/**
+ * Her meslekten ikinci bir kişi: asıl karakter öldüğünde ya da gittiğinde kapıya
+ * onun kopyası değil, kendi hikâyesi olan başka biri gelir.
+ */
+export const ALT_PEOPLE: Record<ArchetypeId, { name: string; age: number; backstory: string }> = {
+  doctor: {
+    name: 'Nermin Aydın',
+    age: 52,
+    backstory:
+      'Doğumevinde yirmi yıl gece hemşiresiydi. Doğumhane boşaltılırken son kuvözü merdivenlerden kendisi taşıdı; o günden beri ellerini ovuşturmadan uyuyamıyor.',
+  },
+  mechanic: {
+    name: 'Yusuf Karadağ',
+    age: 38,
+    backstory:
+      'Belediye otobüs garajının vardiya ustasıydı. Garaj yandığında elinde babasından kalma lokma anahtar takımından başka bir şey kalmadı.',
+  },
+  cook: {
+    name: 'Gülay Tekin',
+    age: 47,
+    backstory:
+      'Hastane yemekhanesinin aşçıbaşıydı. Kuşatmanın ilk haftası kazanları sokağa çıkarıp mahalleye çorba dağıttı; kepçesi hâlâ belinde.',
+  },
+  veteran: {
+    name: 'Levent Aras',
+    age: 50,
+    backstory:
+      'Emekli trafik polisi. Kavşaklar boşaldığında düdüğünü atmadı; geceleri hâlâ köşebaşında nöbet tutar gibi irkilerek uyanır.',
+  },
+  engineer: {
+    name: 'Selin Ateş',
+    age: 33,
+    backstory:
+      'Su idaresinde pompa istasyonlarının otomasyonunu yazıyordu. Şebeke çökmeden istasyonun son kayıtlarını bir belleğe aldı; boynunda taşıyor.',
+  },
+  merchant: {
+    name: 'Rıza Öztürk',
+    age: 58,
+    backstory:
+      'Balık halinde komisyoncuydu. Kimin neyi sakladığını kokusundan bilir; borç defterini hâlâ tutuyor, kimseden tahsil etmese de.',
+  },
+  athlete: {
+    name: 'Barış Yıldırım',
+    age: 24,
+    backstory:
+      'Milli takımda kürekçiydi. Köprüler düşmeden önce nehri iki kez yüzerek ilaç taşıdı; üçüncüsünde akıntı arkadaşını aldı.',
+  },
+  journalist: {
+    name: 'Ozan Kılıç',
+    age: 36,
+    backstory:
+      'Haber ajansının foto muhabiriydi. Makinesinin pili bittiğinden beri gördüklerini cebindeki küçük deftere çiziyor.',
+  },
+  student: {
+    name: 'Ada Korkmaz',
+    age: 19,
+    backstory:
+      'Konservatuvarda viyolonsel öğrencisiydi. Enstrümanını yakacak diye vermeyi reddetti; geceleri tellerine sessizce dokunuyor.',
+  },
+  retiree: {
+    name: 'Kâzım Şahin',
+    age: 71,
+    backstory:
+      'Emekli makinist. Kırk yıl aynı hatta tren sürdü; şehrin altındaki eski servis tünellerini ezbere bilir.',
+  },
+};
+
 export const CHARACTER_NAMES = Object.values(ARCHETYPES).map((a) => a.canonicalName);
 
 export const BACKSTORIES = Object.values(ARCHETYPES).map((a) => a.canonicalBackstory);
@@ -1909,8 +1976,8 @@ export const RAID = {
   sharpness: 1.8,
   winClamp: [0.04, 0.96] as const,
   injury: { winner: 0.18, loser: 0.42, damage: [6, 16] as const },
-  /** Başarıda her yığının en fazla bu kadarı alınır; zula payı bunun dışında kalır. */
-  maxStackShare: 0.4,
+  /** Başarıda her yığının en fazla bu kadarı alınır (GDD §9: %25); zula payı bunun dışında kalır. */
+  maxStackShare: 0.25,
   hiddenShare: [0, 0.2, 0.35, 0.5],
   /** Soyulan sığınağa tanınan koruma (gün). */
   shieldDays: 2,

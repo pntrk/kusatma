@@ -4,6 +4,7 @@ import {
   STRUCTURE_UPGRADES,
   applyAction,
   blueprintsAt,
+  kitchenChoreLimit,
   roomClimate,
   newGame,
   resolveTurn,
@@ -187,7 +188,7 @@ describe('anında mutfak, beslenme ve su arıtma', () => {
     expect(drinkRes.state.inventory.cleanWater).toBe(1);
   });
 
-  it('ocak anında kurulur, yükseltilmiş ocakta anında sıcak yemek pişer ve kirli su filtrelenir', () => {
+  it('ocak atölye kuyruğuna girer, yükseltilmiş ocakta anında sıcak yemek pişer ve kirli su filtrelenir', () => {
     const base = rich(newGame(12));
     const s0: GameState = {
       ...base,
@@ -198,9 +199,12 @@ describe('anında mutfak, beslenme ve su arıtma', () => {
     const buildRes = applyAction(s0, { type: 'instantKitchenAction', recipeId: 'build_stove' });
     expect(buildRes.ok).toBe(true);
     if (!buildRes.ok) return;
-    expect(buildRes.state.structures.stove).toBe(1);
+    // İnşaat anında bitmez: emek ister, atölye kuyruğuna girer.
+    expect(buildRes.state.structures.stove ?? 0).toBe(0);
+    expect(buildRes.state.craftQueue.map((j) => j.recipeId)).toContain('build_stove');
+    const built: GameState = { ...buildRes.state, structures: { ...buildRes.state.structures, stove: 1 }, craftQueue: [] };
 
-    const upgRes = applyAction(buildRes.state, { type: 'upgradeStructure', structure: 'stove' });
+    const upgRes = applyAction(built, { type: 'upgradeStructure', structure: 'stove' });
     expect(upgRes.ok).toBe(true);
     if (!upgRes.ok) return;
     expect(structureLevel(upgRes.state, 'stove')).toBe(2);
@@ -216,6 +220,49 @@ describe('anında mutfak, beslenme ve su arıtma', () => {
     if (!filterRes.ok) return;
     expect(filterRes.state.inventory.dirtyWater).toBe(2);
     expect(filterRes.state.inventory.cleanWater).toBe(5);
+  });
+
+  it('mutfakta elle yapılan iş günlük el sayısıyla sınırlıdır', () => {
+    const base = rich(newGame(12));
+    let s: GameState = {
+      ...base,
+      structures: { ...base.structures, waterFilter: 1 },
+      inventory: { ...base.inventory, dirtyWater: 40 },
+    };
+    const limit = kitchenChoreLimit(s);
+    for (let i = 0; i < limit; i++) {
+      const r = applyAction(s, { type: 'instantKitchenAction', recipeId: 'filter_water' });
+      expect(r.ok).toBe(true);
+      if (r.ok) s = r.state;
+    }
+    expect(applyAction(s, { type: 'instantKitchenAction', recipeId: 'filter_water' }).ok).toBe(false);
+  });
+
+  it('tok kişiye yemek, susamamış kişiye su verilmez; kirli su gündüz de hastalık riski taşır', () => {
+    const base = rich(newGame(12));
+    const id = base.characters[0]!.id;
+    const full: GameState = {
+      ...base,
+      characters: base.characters.map((c) => ({ ...c, hunger: 0, thirst: 0 })),
+      inventory: { ...base.inventory, canned: 2, cleanWater: 2 },
+    };
+    expect(applyAction(full, { type: 'useItem', item: 'canned', charId: id }).ok).toBe(false);
+    expect(applyAction(full, { type: 'useItem', item: 'cleanWater', charId: id }).ok).toBe(false);
+
+    let sick = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const s: GameState = {
+        ...base,
+        rngState: seed * 7919,
+        characters: base.characters.map((c) => ({ ...c, thirst: 60, illness: 0 })),
+        inventory: { ...base.inventory, dirtyWater: 1 },
+      };
+      const r = applyAction(s, { type: 'useItem', item: 'dirtyWater', charId: id });
+      expect(r.ok).toBe(true);
+      if (r.ok && r.state.characters.find((c) => c.id === id)!.illness > 0) sick++;
+    }
+    expect(sick).toBeGreaterThan(5);
+    expect(sick).toBeLessThan(40);
   });
 });
 

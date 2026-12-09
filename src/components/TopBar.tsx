@@ -2,7 +2,7 @@ import {
   WEATHER_ICONS,
   WEATHER_LABELS,
   count,
-  coolerRunning,
+  isDeviceOnline,
   dailyPowerBalance,
   expectedSpoilage,
   HEATER_MODE_LABELS,
@@ -71,7 +71,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       value: food,
       prev: pInv ? sum(pInv, FOOD) : null,
       tone: food === 0 ? 'bad' : food <= crew ? 'warn' : undefined,
-      title: `Pişmiş yemek ${count(inv, 'meal')}, konserve ${count(inv, 'canned')}, sebze ${count(inv, 'vegetables')}, çiğ ${count(inv, 'rawFood')}. Bu gece ~${spoil.toFixed(1)} birim bozulabilir${coolerRunning(state) ? ' (erzak dolabı çalışıyor)' : ''}; konserve bozulmaz.`,
+      title: `Pişmiş yemek ${count(inv, 'meal')}, konserve ${count(inv, 'canned')}, sebze ${count(inv, 'vegetables')}, çiğ ${count(inv, 'rawFood')}. Bu gece ~${spoil.toFixed(1)} birim bozulabilir${isDeviceOnline(state, 'cooler') ? ' (erzak dolabı çalışıyor)' : ''}; konserve bozulmaz.`,
     },
     {
       id: 'water',

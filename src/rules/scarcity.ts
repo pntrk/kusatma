@@ -1,4 +1,4 @@
-import { HEAT_FUEL, ITEMS, SCARCITY } from './content';
+import { HEAT_FUEL, ITEMS, POWER, SCARCITY } from './content';
 import { hashString } from './dilemmas';
 import type { GameState, Inventory, ItemId } from './types';
 
@@ -78,14 +78,22 @@ export function fuelText(used: Partial<Record<ItemId, number>>): string {
   return parts.join(' ve ') || 'yakıt';
 }
 
-export function coolerRunning(state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches'>): boolean {
-  return (state.structures.cooler ?? 0) > 0 && (state.powerSwitches?.cooler ?? true) && state.powerStorage >= 4;
+/**
+ * Erzak dolabı çalışıyor mu? Tur çözümü güç dağıtımının sonucunu `coolerOn` ile verir;
+ * verilmezse kaba tahmin: kurulu, şalteri açık ve aküde bir gecelik pay var.
+ * (Kesin sonuç için helpers.isDeviceOnline(state, 'cooler').)
+ */
+export function coolerRunning(
+  state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches'> & { coolerOn?: boolean },
+): boolean {
+  if (state.coolerOn !== undefined) return state.coolerOn;
+  return (state.structures.cooler ?? 0) > 0 && (state.powerSwitches?.cooler ?? true) && state.powerStorage >= POWER.costs.cooler * (state.structures.cooler ?? 0);
 }
 
 /** Bir birimin bu gece bozulma olasılığı. */
 export function spoilChance(
   item: ItemId,
-  state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches' | 'day' | 'winterStart' | 'winterEnd'>,
+  state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches' | 'day' | 'winterStart' | 'winterEnd'> & { coolerOn?: boolean },
 ): number {
   let p = SCARCITY.spoil[item] ?? 0;
   if (p === 0) return 0;

@@ -16,9 +16,9 @@
 import { MASTERY, skillRank } from './mastery';
 import { raiderExtra } from './nightThreat';
 import { ARMORS, ITEMS, ITEM_IDS, RAID, RAID_GRACE_DAYS, RAID_UNSTEALABLE, WEAPONS } from './content';
-import { carryCapacity, combatPower, isBroken } from './helpers';
+import { carryCapacity, combatPower, isBroken, isDeviceOnline } from './helpers';
 import type { Rng } from './rng';
-import type { Character, GameState, Inventory, ItemId, RivalShelter, WeaponAllocation, WeaponChoice } from './types';
+import type { Character, GameState, Inventory, ItemId, PowerSwitchId, RivalShelter, WeaponAllocation, WeaponChoice } from './types';
 
 export interface RaidFighter {
   id: string;
@@ -400,7 +400,10 @@ export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng): R
       const free = qty - hidden - (s.reserved[id] ?? 0);
       if (free <= 0) continue;
       out.hiddenSaved += hidden;
-      open[id] = Math.min(free, Math.max(1, Math.ceil(qty * RAID.maxStackShare)));
+      // Her yığının en fazla çeyreği gider (GDD §9); 4'ten küçük yığınlar güvende.
+      const cap = Math.floor(qty * RAID.maxStackShare);
+      if (cap <= 0) continue;
+      open[id] = Math.min(free, cap);
     }
     while (capacity > 0) {
       const pool = (Object.keys(open) as ItemId[]).filter((id) => (open[id] ?? 0) > 0);
@@ -485,7 +488,13 @@ export function defenderFromCharacter(
 }
 
 /** Oyuncunun kendi sığınağının bu geceki anlık görüntüsü. */
-export function homeSnapshot(state: GameState, alloc: WeaponAllocation, name = 'Sığınağın'): ShelterSnapshot {
+export function homeSnapshot(
+  state: GameState,
+  alloc: WeaponAllocation,
+  name = 'Sığınağın',
+  /** Tur çözümündeki güç dağıtımı; verilmezse durumdan hesaplanır. */
+  online?: Partial<Record<PowerSwitchId, boolean>>,
+): ShelterSnapshot {
   const active = state.characters.filter((c) => c.status === 'active');
   const home = active.filter((c) => !(c.id in alloc.scavengers) && !isBroken(c));
   const defenders = home.map((c) => {
@@ -497,18 +506,21 @@ export function homeSnapshot(state: GameState, alloc: WeaponAllocation, name = '
     const w = alloc.defenders[c.id]?.weapon;
     if (w && w !== 'none') reserved[w] = (reserved[w] ?? 0) + 1;
   }
-  for (const c of active) {
-    const a = c.equipment.armor;
-    if (a && a !== 'none') reserved[a] = Math.min(state.inventory[a] ?? 0, (reserved[a] ?? 0) + 1);
+  // Dışarı çıkanların elindeki silah evde değildir.
+  for (const w of Object.values(alloc.scavengers)) {
+    if (w.weapon !== 'none') reserved[w.weapon] = (reserved[w.weapon] ?? 0) + 1;
   }
-  const alarmOnline =
-    (state.structures.trapAlarm ?? 0) > 0 &&
-    (state.powerSwitches?.trapAlarm ?? true) &&
-    state.powerStorage >= 5;
-  const floodlightOnline =
-    (state.structures.floodlight ?? 0) > 0 &&
-    (state.powerSwitches?.floodlight ?? true) &&
-    state.powerStorage >= 5;
+  // Giyilen zırh, taşınan alet ve sırt çantası kişinin üstündedir; depodan çalınamaz.
+  for (const c of active) {
+    for (const item of [c.equipment.armor, c.equipment.tool, c.equipment.pack]) {
+      if (item && item !== 'none') reserved[item] = (reserved[item] ?? 0) + 1;
+    }
+  }
+  for (const id of Object.keys(reserved) as ItemId[]) {
+    reserved[id] = Math.min(state.inventory[id] ?? 0, reserved[id] ?? 0);
+  }
+  const alarmOnline = online?.trapAlarm ?? isDeviceOnline(state, 'trapAlarm');
+  const floodlightOnline = online?.floodlight ?? isDeviceOnline(state, 'floodlight');
   const level = (id: 'steelDoor' | 'hiddenStash') => ((state.structures[id] ?? 0) > 0 ? (state.structureLevels?.[id] ?? 1) : 0);
   return {
     id: 'home',
@@ -522,7 +534,8 @@ export function homeSnapshot(state: GameState, alloc: WeaponAllocation, name = '
     hiddenStash: level('hiddenStash'),
     bearTrap: state.inventory.bearTrap ?? 0,
     barbedWire: state.inventory.barbedWire ?? 0,
-    shock: (state.powerSwitches?.trapAlarm ?? true) && state.powerStorage > 0 ? (state.inventory.shockTrapMod ?? 0) : 0,
+    // Şok modülü alarm hattından beslenir.
+    shock: alarmOnline ? (state.inventory.shockTrapMod ?? 0) : 0,
     molotov: state.inventory.molotov ?? 0,
     stash: state.inventory,
     reserved,

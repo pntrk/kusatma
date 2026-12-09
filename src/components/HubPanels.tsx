@@ -5,6 +5,7 @@ import {
   HOME_DISTRICT,
   INITIAL_FACTIONS,
   ITEMS,
+  INTEL_POWER_COST,
   ITEM_IDS,
   LOCATIONS,
   LOCATION_IDS,
@@ -90,10 +91,10 @@ export function FactionActions({ state, dispatch, factionId }: { state: GameStat
           <button
             type="button"
             className="small primary"
-            disabled={Boolean(standing.bridgePassGranted) || state.tradeCredit < 12}
+            disabled={Boolean(standing.bridgePassGranted) || state.tradeCredit < 18}
             onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'pass' })}
           >
-            {standing.bridgePassGranted ? 'Köprü Geçiş İzni Alındı' : 'Köprü Geçiş İzni Al (-12 kr)'}
+            {standing.bridgePassGranted ? 'Köprü Geçiş İzni Alındı' : 'Köprü Geçiş İzni Al (-18 kr)'}
           </button>
         </>
       )}
@@ -101,10 +102,10 @@ export function FactionActions({ state, dispatch, factionId }: { state: GameStat
         <button
           type="button"
           className="small"
-          disabled={(state.structures.radio ?? 0) === 0 || state.powerStorage < 8}
+          disabled={(state.structures.radio ?? 0) === 0 || state.powerStorage < INTEL_POWER_COST}
           onClick={() => dispatch({ type: 'factionAction', factionId: 'military', actionKind: 'intel' })}
         >
-          Telsiz İstihbaratı Paylaş (-8 Ah · +14 İtibar · +6 kr)
+          Telsiz İstihbaratı Paylaş (-{INTEL_POWER_COST} Ah · +14 İtibar · +3 mermi)
         </button>
       )}
     </div>

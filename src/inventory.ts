@@ -154,8 +154,8 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
           note: `açlık ${Math.round(c.hunger)}${hungry ? '' : ' · tok'}`,
           active: false,
           label: 'Hemen Yedir',
-          action: { type: 'useItem', item, charId: c.id },
-          disabledReason: qty === 0 ? 'Stokta yok' : undefined,
+          action: hungry ? { type: 'useItem', item, charId: c.id } : null,
+          disabledReason: qty === 0 ? 'Stokta yok' : hungry ? undefined : 'Tok',
         };
       }),
     };
@@ -167,15 +167,15 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
       kind: 'eat',
       title: `Kime su içirilsin? (Susuzluk −${relief})`,
       people: crew.map((c) => {
-        const thirsty = c.thirst >= 20;
+        const thirsty = c.thirst >= SURVIVAL.thirst.drinkThreshold;
         return {
           charId: c.id,
           name: c.name,
           note: `susuzluk ${Math.round(c.thirst)}${thirsty ? '' : ' · suya doygun'}`,
           active: false,
           label: 'Su İçir',
-          action: { type: 'useItem', item, charId: c.id },
-          disabledReason: qty === 0 ? 'Stokta yok' : undefined,
+          action: thirsty ? { type: 'useItem', item, charId: c.id } : null,
+          disabledReason: qty === 0 ? 'Stokta yok' : thirsty ? undefined : 'Susamış değil',
         };
       }),
     };

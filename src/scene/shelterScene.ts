@@ -1,6 +1,6 @@
 // Sığınak kesitinin canlı katmanı: oyun durumundan sahne tarifine.
 // Konumlar public/art/scenes/shelterCutaway.jpg (1280x714) üzerindeki piksellerdir.
-import { HOME_DISTRICT, activeCharacters, generatorRuns, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
+import { HOME_DISTRICT, activeCharacters, generatorRuns, isDeviceOnline, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
 import type { BeamSpec, DripSpec, EmberSpec, LightSpec, RadioWaveSpec, Rect, SceneSpec, SmokeSpec } from './engine';
 
 export const SHELTER_ART = { width: 1280, height: 714 } as const;
@@ -68,8 +68,7 @@ export function windOn(day: number): number {
 
 export function shelterInput(state: GameState, night: boolean): ShelterSceneInput {
   const s = shellingFromState(state);
-  const lightsSwitchOn = state.powerSwitches?.nightLights ?? true;
-  const blackout = state.powerStorage <= 0 || !lightsSwitchOn;
+  const blackout = !isDeviceOnline(state, 'nightLights');
   const active = activeCharacters(state);
   return {
     weather: weatherOn(state, state.day),
@@ -84,14 +83,8 @@ export function shelterInput(state: GameState, night: boolean): ShelterSceneInpu
     wind: windOn(state.day),
     waterActive: (state.structures.waterFilter ?? 0) > 0 || (state.structures.rainCollector ?? 0) > 0,
     distillerActive: (state.structures.distiller ?? 0) > 0,
-    radioActive:
-      (state.structures.radio ?? 0) > 0 &&
-      (state.powerSwitches?.radio ?? true) &&
-      state.powerStorage >= 4,
-    floodlightActive:
-      (state.structures.floodlight ?? 0) > 0 &&
-      (state.powerSwitches?.floodlight ?? true) &&
-      state.powerStorage >= 5,
+    radioActive: isDeviceOnline(state, 'radio'),
+    floodlightActive: isDeviceOnline(state, 'floodlight'),
     craftingActive: active.some((c) => c.orders.day.kind === 'craft') && state.craftQueue.length > 0,
   };
 }

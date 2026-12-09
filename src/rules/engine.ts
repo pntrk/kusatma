@@ -1,18 +1,18 @@
-import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
-import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
+import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, SCARCITY, SURVIVAL, TERRITORY } from './content';
+import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isDeviceOnline, isLocationKnown, KITCHEN_RECIPES, kitchenChoreLimit, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
 import { meltSnowBlocker, meltSnowCost, routeOpenTo } from './climate';
-import { burnHeat } from './scarcity';
+import { burnHeat, waterTainted } from './scarcity';
 import { initialRivals } from './rivals';
 import { rivalRaidBlocker } from './raid';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
 import { rivalPenalties } from './factionWar';
 import { canSupportAt } from './nightMissions';
 import { applyNightTacticChoice } from './nightTactics';
-import { nextUpgrade, recipeBonus, structureLevel, upgradeBlocker } from './upgrades';
+import { nextUpgrade, recipeBonus, upgradeBlocker } from './upgrades';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
@@ -164,6 +164,9 @@ export function newGame(seed: number): GameState {
   state.rngState = rng.currentState;
   return state;
 }
+
+/** Askeri birliğe telsizden istihbarat yayınlamanın akü bedeli (arayüzdeki düğme de bunu yazar). */
+export const INTEL_POWER_COST = 8;
 
 export function applyAction(state: GameState, action: GameAction): ActionResult {
   if (state.gameOver) {
@@ -480,11 +483,11 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         const radioOnline =
           (state.structures.radio ?? 0) > 0 &&
           (state.powerSwitches?.radio ?? true) &&
-          powerStorage >= 10;
+          powerStorage >= INTEL_POWER_COST;
         if (!radioOnline) {
-          return { ok: false, error: 'İstihbarat yayını için Telsiz İstasyonu (şalteri açık) ve en az 10 Ah şarj gerekli.' };
+          return { ok: false, error: `İstihbarat yayını için Telsiz İstasyonu (şalteri açık) ve en az ${INTEL_POWER_COST} Ah şarj gerekli.` };
         }
-        powerStorage -= 10;
+        powerStorage -= INTEL_POWER_COST;
         addItem(inv, 'ammo', 3);
         factions[action.factionId] = {
           ...faction,
@@ -716,20 +719,24 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           (action.charId ? crew.find((c) => c.id === action.charId) : null) ??
           [...crew].sort((a, b) => b.hunger - a.hunger)[0];
         if (!target) return { ok: false, error: `${def.name} kime verilecek?` };
+        if (target.hunger < SURVIVAL.hunger.eatThreshold) {
+          return { ok: false, error: `${target.name} tok; yiyecek boşa gitmesin.` };
+        }
         const inv: Inventory = { ...state.inventory };
         removeItem(inv, action.item, 1);
         const baseNutrition = def.nutrition ?? 25;
-        const coolerActive =
-          (state.structures.cooler ?? 0) > 0 &&
-          (state.powerSwitches?.cooler ?? true) &&
-          state.powerStorage >= 4;
+        const coolerActive = isDeviceOnline(state, 'cooler');
         const coolerBonus = coolerActive ? Math.round(baseNutrition * 0.25) : 0;
         const cookBonus = target.archetype === 'cook' ? 8 : 0;
         const relief = baseNutrition + coolerBonus + cookBonus;
         const moraleGain = action.item === 'meal' ? (target.archetype === 'cook' ? 5 : 3) : 0;
         const healthGain = action.item === 'vegetables' ? 3 : 0;
-        const eatLine =
-          action.item === 'meal'
+        // Gece öğününde olduğu gibi: soğutucusuz çiğ lokma mide bozabilir.
+        const rng = new Rng(state.rngState);
+        const sick = action.item === 'rawFood' && !coolerActive && rng.chance(0.18);
+        const eatLine = sick
+          ? 'Çiğ lokma dokundu; midem kasılıyor.'
+          : action.item === 'meal'
             ? 'Bu sıcak yemek açlığımı biraz bastırdı, içim ısındı.'
             : action.item === 'canned'
               ? 'Konserve soğuk ama en azından açlığımı bastırdı.'
@@ -740,6 +747,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           ok: true,
           state: {
             ...state,
+            rngState: rng.currentState,
             inventory: inv,
             characters: state.characters.map((c) =>
               c.id === target.id
@@ -748,6 +756,7 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
                     hunger: clamp(c.hunger - relief),
                     morale: clamp(c.morale + moraleGain),
                     health: clamp(c.health + healthGain),
+                    illness: sick ? (Math.max(c.illness, 1) as 0 | 1 | 2) : c.illness,
                     lastPoseAction: {
                       pose: 'eat',
                       label: eatLine,
@@ -766,24 +775,38 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           (action.charId ? crew.find((c) => c.id === action.charId) : null) ??
           [...crew].sort((a, b) => b.thirst - a.thirst)[0];
         if (!target) return { ok: false, error: `${def.name} kime verilecek?` };
+        if (target.thirst < SURVIVAL.thirst.drinkThreshold) {
+          return { ok: false, error: `${target.name} susamış değil; su boşa gitmesin.` };
+        }
         const inv: Inventory = { ...state.inventory };
         removeItem(inv, action.item, 1);
         const relief =
           action.item === 'cleanWater' ? SURVIVAL.thirst.cleanWaterRelief : SURVIVAL.thirst.dirtyWaterRelief;
+        // Kirli su gündüz de aynı hastalık riskini taşır (kuyular kirlenmişse daha fazla).
+        const rng = new Rng(state.rngState);
+        const sick =
+          action.item === 'dirtyWater' &&
+          rng.chance(
+            Math.min(0.9, SURVIVAL.thirst.dirtyWaterIllnessChance * (waterTainted(state) ? SCARCITY.taint.illnessMult : 1)),
+          );
         const drinkLine =
           action.item === 'cleanWater'
             ? 'Temiz su gibisi yok, boğazımın kuruluğu geçti.'
-            : 'Suyun tadı biraz bulanık ama susuzluğumu bastırdı.';
+            : sick
+              ? 'Bulanık su dokundu; ateşim çıkıyor.'
+              : 'Suyun tadı biraz bulanık ama susuzluğumu bastırdı.';
         return {
           ok: true,
           state: {
             ...state,
+            rngState: rng.currentState,
             inventory: inv,
             characters: state.characters.map((c) =>
               c.id === target.id
                 ? {
                     ...c,
                     thirst: clamp(c.thirst - relief),
+                    illness: sick ? (Math.max(c.illness, 1) as 0 | 1 | 2) : c.illness,
                     lastPoseAction: {
                       pose: 'drink',
                       label: drinkLine,
@@ -841,69 +864,51 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     }
 
     case 'instantKitchenAction': {
+      if (!KITCHEN_RECIPES.includes(action.recipeId)) return { ok: false, error: 'Bu iş mutfakta yapılamaz.' };
       const blocker = craftBlocker(state, action.recipeId);
       if (blocker) return { ok: false, error: blocker };
       const recipe = RECIPES_BY_ID[action.recipeId];
       if (!recipe) return { ok: false, error: 'Tarif bulunamadı.' };
+      // Ocak, filtre ve yağmur toplayıcı gerçek bir inşaat: anında kurulmaz, atölye kuyruğuna girer
+      // ve gündüz atölyede çalışanların emeğiyle tamamlanır.
+      if (recipe.output.kind === 'structure') {
+        return applyAction(state, { type: 'enqueueCraft', recipeId: recipe.id });
+      }
+      const limit = kitchenChoreLimit(state);
+      if ((state.kitchenChoresToday ?? 0) >= limit) {
+        return { ok: false, error: `Bugün mutfakta yeterince el yok (${limit} iş): kalanı atölye kuyruğuna ekle.` };
+      }
       const inv: Inventory = { ...state.inventory };
       for (const [id, need] of Object.entries(recipe.inputs) as [ItemId, number][]) {
         removeItem(inv, id, need);
       }
-      const structures = { ...state.structures };
-      let xpAdd = 4;
-      let actionLabel = 'Elimdeki işi tamamladım.';
-      if (recipe.output.kind === 'structure') {
-        const sid = recipe.output.structure;
-        structures[sid] = Math.min(STRUCTURES[sid].max, (structures[sid] ?? 0) + 1);
-        xpAdd = 8;
-        actionLabel =
-          sid === 'stove'
-            ? 'Ocağı yerine oturttum, artık sıcak yemek pişirebiliriz.'
-            : sid === 'waterFilter'
-              ? 'Su filtresini kurdum, bulanık suyu süzüp içebiliriz.'
-              : sid === 'rainCollector'
-                ? 'Yağmur oluğunu bağladım, yağışta fıçılar dolacak.'
-                : `${STRUCTURES[sid].name} kurulumunu tamamladım.`;
-      } else {
-        const bonus =
-          recipeBonus(state, recipe.id) ||
-          (recipe.id === 'cook_veggie_stew' ? Math.max(0, structureLevel(state, 'stove') - 1) : 0);
-        const qty = recipe.output.qty + bonus;
-        addItem(inv, recipe.output.item, qty);
-        actionLabel =
-          action.recipeId === 'filter_water' || action.recipeId === 'filter_water_charcoal'
-            ? 'Suyu filtreden geçirdim, artık gönül rahatlığıyla içilir.'
-            : action.recipeId === 'can_food'
-              ? 'Kavanozları sıkıca kapattım, zor günler için kenarda dursun.'
-              : 'Ocakta sıcak yemek kaynıyor, kokusu bile içimi ısıttı.';
-      }
-      const crew = activeCharacters(state);
+      const crew = activeCharacters(state).filter((c) => !isBroken(c));
       const actor =
         (action.charId ? crew.find((c) => c.id === action.charId) : null) ??
         crew.find((c) => c.archetype === 'cook') ??
         crew[0];
+      if (!actor) return { ok: false, error: 'Mutfakta çalışacak kimse yok.' };
+      // Atölye kuyruğuyla aynı verim: anında yapmak daha fazla ürün vermez.
+      addItem(inv, recipe.output.item, recipe.output.qty + recipeBonus(state, recipe.id));
       const isWaterFilter = action.recipeId === 'filter_water' || action.recipeId === 'filter_water_charcoal';
-      const characters = actor
-        ? state.characters.map((c) =>
-            c.id === actor.id
-              ? {
-                  ...c,
-                  lastPoseAction: {
-                    pose: (isWaterFilter ? 'drink' : 'cook') as 'cook' | 'drink',
-                    label: actionLabel,
-                  },
-                }
-              : c,
-          )
-        : state.characters;
+      const actionLabel = isWaterFilter
+        ? 'Suyu filtreden geçirdim, artık gönül rahatlığıyla içilir.'
+        : action.recipeId === 'can_food'
+          ? 'Kavanozları sıkıca kapattım, zor günler için kenarda dursun.'
+          : 'Ocakta sıcak yemek kaynıyor, kokusu bile içimi ısıttı.';
+      const characters = state.characters.map((c) =>
+        c.id === actor.id
+          ? { ...c, lastPoseAction: { pose: (isWaterFilter ? 'drink' : 'cook') as 'cook' | 'drink', label: actionLabel } }
+          : c,
+      );
       return {
         ok: true,
         state: {
           ...state,
           inventory: inv,
-          structures,
           characters,
-          xp: state.xp + xpAdd,
+          kitchenChoresToday: (state.kitchenChoresToday ?? 0) + 1,
+          xp: state.xp + 4,
         },
       };
     }
@@ -1127,7 +1132,9 @@ function rememberChoice(
     const h = hashString(`${state.seed}:${id}`);
     let echoScene: string | undefined;
     let dueDay: number | undefined;
-    if (choice.echo && ECHO_SCENES[choice.echo.scene]) {
+    // Aynı sahne zaten bir kez döndüyse ya da yolda ise ikinci kez kurulmaz.
+    const echoUsed = !!choice.echo && memories.some((m) => m.echoScene === choice.echo!.scene);
+    if (choice.echo && ECHO_SCENES[choice.echo.scene] && !echoUsed) {
       const chance = choice.echo.chance ?? 1;
       if ((h % 1000) / 1000 < chance) {
         const span = Math.max(0, choice.echo.maxDays - choice.echo.minDays);

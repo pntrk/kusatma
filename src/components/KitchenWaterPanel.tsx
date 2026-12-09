@@ -9,6 +9,7 @@ import {
   activeCharacters,
   count,
   craftBlocker,
+  kitchenChoreLimit,
   filterPassive,
   rainYieldRange,
   recipeBonus,
@@ -103,6 +104,9 @@ export function KitchenWaterPanel({
     rainMax === 0 ? '0' : rainMin === rainMax ? `+${rainMax}` : `+${rainMin}–${rainMax}`;
   const passiveFilterTonight = filterCount > 0 ? filterPassive(state) : 0;
 
+  const choreLimit = kitchenChoreLimit(state);
+  const choreBlocker =
+    (state.kitchenChoresToday ?? 0) >= choreLimit ? `Bugünkü mutfak işi doldu (${choreLimit})` : null;
   const buildStoveBlocker = craftBlocker(state, 'build_stove');
   const buildRainBlocker = craftBlocker(state, 'build_rainCollector');
   const buildFilterBlocker = craftBlocker(state, 'build_waterFilter');
@@ -277,9 +281,9 @@ export function KitchenWaterPanel({
                 className={`primary ${buildStoveBlocker ? '' : 'pulse-subtle'}`}
                 disabled={!!buildStoveBlocker}
                 onClick={() => dispatch({ type: 'instantKitchenAction', recipeId: 'build_stove' })}
-                title={buildStoveBlocker ?? 'Ocağı mutfağa hemen kur'}
+                title={buildStoveBlocker ?? 'Malzemeler ayrılır, ocak atölye kuyruğuna girer; gündüz atölyede çalışan kurar'}
               >
-                {buildStoveBlocker ? `Ocak Kurulamıyor (${buildStoveBlocker})` : '🔥 Ocağı Hemen Kur'}
+                {buildStoveBlocker ? `Ocak Kurulamıyor (${buildStoveBlocker})` : '🔥 Ocağı Kuyruğa Ekle'}
               </button>
             </div>
           ) : (
@@ -290,10 +294,8 @@ export function KitchenWaterPanel({
             {KITCHEN_RECIPES.map((kr) => {
               const recipe = RECIPES_BY_ID[kr.id];
               if (!recipe || recipe.output.kind !== 'item') return null;
-              const blocker = craftBlocker(state, kr.id);
-              const bonus =
-                recipeBonus(state, kr.id) ||
-                (kr.id === 'cook_veggie_stew' ? Math.max(0, stoveLvl - 1) : 0);
+              const blocker = craftBlocker(state, kr.id) ?? choreBlocker;
+              const bonus = recipeBonus(state, kr.id);
               const totalOut = recipe.output.qty + bonus;
               return (
                 <div key={kr.id} className={`kw-recipe-row ${blocker ? 'is-blocked' : 'is-ready'}`}>
@@ -380,7 +382,7 @@ export function KitchenWaterPanel({
                     className={`small ${buildRainBlocker ? '' : 'primary'}`}
                     disabled={!!buildRainBlocker}
                     onClick={() => dispatch({ type: 'instantKitchenAction', recipeId: 'build_rainCollector' })}
-                    title={buildRainBlocker ?? 'Yağmur Suyu Toplayıcıyı hemen kur'}
+                    title={buildRainBlocker ?? 'Atölye kuyruğuna eklenir; gündüz atölyede çalışan kurar'}
                   >
                     {buildRainBlocker ? 'Malzeme Eksik' : '+ Yağmur Toplayıcı Kur'}
                   </button>
@@ -424,7 +426,7 @@ export function KitchenWaterPanel({
                     className={`small ${buildFilterBlocker ? '' : 'primary'}`}
                     disabled={!!buildFilterBlocker}
                     onClick={() => dispatch({ type: 'instantKitchenAction', recipeId: 'build_waterFilter' })}
-                    title={buildFilterBlocker ?? 'Su Filtresini hemen kur'}
+                    title={buildFilterBlocker ?? 'Atölye kuyruğuna eklenir; gündüz atölyede çalışan kurar'}
                   >
                     {buildFilterBlocker ? 'Malzeme Eksik' : '+ Su Filtresi Kur'}
                   </button>
@@ -454,7 +456,7 @@ export function KitchenWaterPanel({
             {WATER_RECIPES.map((wr) => {
               const recipe = RECIPES_BY_ID[wr.id];
               if (!recipe || recipe.output.kind !== 'item') return null;
-              const blocker = craftBlocker(state, wr.id);
+              const blocker = craftBlocker(state, wr.id) ?? choreBlocker;
               return (
                 <div key={wr.id} className={`kw-recipe-row ${blocker ? 'is-blocked' : 'is-ready'}`}>
                   <div className="kw-recipe-info">

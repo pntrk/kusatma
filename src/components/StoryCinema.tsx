@@ -24,9 +24,12 @@ const ENDING_MOODS: Record<EndingId, StoryMood> = {
 /** Dönüm noktası bölüm sinematiği (İlk Baskın, Kış Bastırıyor, Cephe Yaklaşıyor, Demir Köprü) */
 export function ChapterCinema({
   chapterId,
+  eyebrow,
   onDone,
 }: {
   chapterId: ChapterId;
+  /** Oyuncunun yaşadığı sıraya göre numaralı başlık (chapterEyebrow). */
+  eyebrow?: string;
   onDone: () => void;
 }) {
   const [closing, setClosing] = useState(false);
@@ -76,7 +79,7 @@ export function ChapterCinema({
       </div>
 
       <div className="pl-text chapter-text" aria-live="polite">
-        <div className="pl-eyebrow mono">{chapter.eyebrow}</div>
+        <div className="pl-eyebrow mono">{eyebrow ?? chapter.eyebrow}</div>
         <h2 className="pl-title">{chapter.title}</h2>
         {chapter.lines.map((line, i) => (
           <p key={i} className="pl-line" style={{ ['--i' as string]: i }}>
