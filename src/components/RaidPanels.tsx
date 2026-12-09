@@ -58,8 +58,9 @@ export function DefensePanel({ state, dispatch }: { state: GameState; dispatch: 
     { recipe: 'craft_molotov', have: count(state.inventory, 'molotov'), label: 'Molotof' },
   ];
   const tone = sim.repelSuccessPct >= 65 ? 'good' : sim.repelSuccessPct >= 40 ? 'warn' : 'bad';
+  const stealTone = sim.expectedMaxStolen === 0 ? 'good' : sim.stealReductionPct >= 50 ? 'warn' : 'bad';
   return (
-    <details className="card defense-panel">
+    <details className="card defense-panel" open>
       <summary>
         <span className="dp-title">🛡 Gece savunması</span>
         <span className="dp-sum">
@@ -92,6 +93,29 @@ export function DefensePanel({ state, dispatch }: { state: GameState; dispatch: 
           <em>yağmada bulunamaz</em>
         </div>
       </div>
+      <div className="dp-steal-meter" data-testid="defense-steal-meter">
+        <div className="dp-steal-head">
+          <span>
+            <strong>Tahmini Soygun Kaybı</strong>{' '}
+            <em className="muted small">(savunma puanı ile ters orantılı)</em>
+          </span>
+          <strong className={`${stealTone}-text mono`}>
+            {sim.expectedMaxStolen === 0
+              ? 'Tam Koruma (0 eşya çalınabilir)'
+              : `En fazla ${sim.expectedMaxStolen} / ${sim.raiderMaxCarry} eşya`}
+          </strong>
+        </div>
+        <div className="dp-steal-bar" role="progressbar" aria-valuenow={sim.stealReductionPct} aria-valuemin={0} aria-valuemax={100}>
+          <i style={{ width: `${sim.stealReductionPct}%` }} className={`tone-${stealTone}`} />
+        </div>
+        <div className="dp-steal-foot small muted">
+          <span>
+            Savunma etkisi: soygun kapasitesi <strong className="good-text">−%{sim.stealReductionPct}</strong> (
+            {sim.savedByDefense} eşya savunmayla kurtarılır)
+          </span>
+          <span>Tam koruma eşiği: 18 savunma gücü</span>
+        </div>
+      </div>
       <ul className="dp-defenders">
         {snap.defenders.length === 0 && <li className="bad-text small">Bu gece evde kimse yok: kapı ve tuzaklar tek başına.</li>}
         {snap.defenders.map((d) => {
@@ -116,8 +140,24 @@ export function DefensePanel({ state, dispatch }: { state: GameState; dispatch: 
         <span>Tel {Math.min(snap.barbedWire, RAID.barbedWire.max)}</span>
         <span>Şok {snap.shock}</span>
         <span>Molotof {snap.molotov}</span>
-        <span>{snap.alarmOnline ? 'Alarm açık' : snap.trapAlarm > 0 ? 'Alarm enerjisiz' : 'Alarm yok'}</span>
-        <span>{snap.floodlight ? 'Projektör açık' : 'Projektör yok'}</span>
+        <span className={snap.alarmOnline ? 'good-text' : snap.trapAlarm > 0 ? 'warn-text' : ''}>
+          {snap.alarmOnline
+            ? 'Alarm & kamera aktif (−5 Ah)'
+            : snap.trapAlarm > 0
+              ? !(state.powerSwitches?.trapAlarm ?? true)
+                ? 'Alarm & kamera (şalter kapalı)'
+                : 'Alarm & kamera (akü yetersiz)'
+              : 'Alarm & kamera yok'}
+        </span>
+        <span className={snap.floodlight ? 'good-text' : (state.structures.floodlight ?? 0) > 0 ? 'warn-text' : ''}>
+          {snap.floodlight
+            ? 'Projektör aktif (−5 Ah)'
+            : (state.structures.floodlight ?? 0) > 0
+              ? !(state.powerSwitches?.floodlight ?? true)
+                ? 'Projektör (şalter kapalı)'
+                : 'Projektör (akü yetersiz)'
+              : 'Projektör yok'}
+        </span>
       </div>
       {threats.length > 0 && (
         <div className="dp-threats">

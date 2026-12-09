@@ -12,6 +12,7 @@ import {
   isWinter,
   pickPairDialogue,
   pickShelterBubble,
+  structureLevel,
   type Character,
   type GameState,
   type StructureId,
@@ -101,43 +102,169 @@ const NIGHT_TASK_LABELS: Record<Character['orders']['night']['kind'], string> = 
   raidPlayer: 'Baskında',
 };
 
-type Waypoint = { xPct: number; yPct: number; working: boolean };
-const wp = (x: number, y: number, working: boolean): Waypoint => ({ ...artPct(x, y), working });
+export type ActorZone = 'surface' | 'entry' | 'center' | 'water' | 'dorm' | 'shop';
+
+interface StationPlacement {
+  xPct: number;
+  yPct: number;
+  facingLeft: boolean;
+  zone: ActorZone;
+  behindProp: boolean;
+}
+
+const stationAt = (
+  x: number,
+  y: number,
+  facingLeft: boolean,
+  zone: ActorZone,
+  behindProp = false,
+): StationPlacement => ({
+  ...artPct(x, y),
+  facingLeft,
+  zone,
+  behindProp,
+});
+
+/** Foreground props that naturally sit in front of characters standing at their station */
+const FOREGROUND_PROP_IDS = new Set<StructureId>([
+  'tableChairs',
+  'workbench',
+  'stove',
+  'barricade',
+  'waterFilter',
+  'distiller',
+  'radio',
+  'garden',
+  'rainCollector',
+]);
 
 /**
- * Karakterin gündüz işine göre sığınakta gezindiği noktalar (çizim pikselinde, ayakların bastığı zemin).
- * Atölye en sağdaki odada, bahçe yüzeyde avluda, revir koğuşta, dinlenme orta kemerde.
- * Gündüz dinlenen nöbetçi giriş kemerinde kapıyı kollar.
+ * Karakterin görevine ve acil ihtiyacına göre sığınaktaki sabit mimari istasyon konumu.
+ * Figürler arka plan resmi üzerinde gölge oyunu gibi kaymaz; istasyonlarında sabit durup
+ * doğal beden ve el hareketleriyle işlerini yaparlar.
  */
-function getCharacterWaypoints(c: Character, index: number, totalInGroup: number): ReadonlyArray<Waypoint> {
-  const k = index - (totalInGroup - 1) / 2;
+function getCharacterStation(
+  c: Character,
+  slotInRoom: number,
+  state: GameState,
+): StationPlacement {
+  // 1) Anlık mutfak / yemek / su eylemi varsa doğrudan ilgili eşyanın arkasında/başında durur
+  if (c.lastPoseAction?.pose === 'cook') {
+    const offsets = [0, -24, 22, -42];
+    const dx = offsets[slotInRoom % offsets.length]!;
+    return stationAt(606 + dx, FLOORS.center - 4, dx > 0, 'center', true);
+  }
+  if (c.lastPoseAction?.pose === 'eat') {
+    const seats = [
+      { x: 452, faceLeft: false },
+      { x: 492, faceLeft: true },
+      { x: 430, faceLeft: false },
+      { x: 512, faceLeft: true },
+    ];
+    const seat = seats[slotInRoom % seats.length]!;
+    return stationAt(seat.x, FLOORS.center - 5, seat.faceLeft, 'center', true);
+  }
+  if (c.lastPoseAction?.pose === 'drink') {
+    const spots = [
+      { x: 896, faceLeft: true },
+      { x: 924, faceLeft: true },
+      { x: 868, faceLeft: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.water - 3, spot.faceLeft, 'water', true);
+  }
+
+  // 2) Susuzluk yükseldiyse su odasında filtre/arıtıcı başında durur
+  if (c.thirst >= 50 && c.thirst >= c.hunger) {
+    const spots = [
+      { x: 898, faceLeft: true },
+      { x: 926, faceLeft: true },
+      { x: 866, faceLeft: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.water - 3, spot.faceLeft, 'water', true);
+  }
+
+  // 3) Açlık yükseldiyse mutfakta ocak veya yemek masası başında durur
+  if (c.hunger >= 50) {
+    const spots = [
+      { x: 456, faceLeft: false, behind: true },
+      { x: 604, faceLeft: false, behind: true },
+      { x: 494, faceLeft: true, behind: true },
+      { x: 526, faceLeft: true, behind: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', spot.behind);
+  }
+
+  // 4) Gündüz ve gece görev istasyonları
   const task = c.orders.day.kind;
-  if (task === 'rest' && (c.orders.night.kind === 'guard' || c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer')) {
-    const x = 250 + k * 14;
-    return [wp(x, FLOORS.left, true), wp(x + 34, FLOORS.left, false), wp(x - 20, FLOORS.left, true), wp(x + 14, FLOORS.left, false)];
-  }
   if (task === 'craft') {
-    const x = 1030 + k * 16;
-    return [wp(x, FLOORS.shop, true), wp(x + 40, FLOORS.shop, false), wp(x, FLOORS.shop, true), wp(x - 16, FLOORS.shop, false)];
-  }
-  if (task === 'garden') {
-    const x = 196 + k * 22;
-    return [wp(x, FLOORS.surface, true), wp(x + 50, FLOORS.surface, false), wp(x - 30, FLOORS.surface, true), wp(x + 20, FLOORS.surface, false)];
+    const spots = [
+      { x: 1034, faceLeft: false },
+      { x: 1068, faceLeft: true },
+      { x: 1006, faceLeft: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.shop - 4, spot.faceLeft, 'shop', true);
   }
   if (task === 'radio') {
-    return [wp(1150, FLOORS.shop, true), wp(1132, FLOORS.shop, false), wp(1152, FLOORS.shop, true), wp(1140, FLOORS.shop, true)];
+    const spots = [
+      { x: 1142, faceLeft: false },
+      { x: 1118, faceLeft: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.shop - 4, spot.faceLeft, 'shop', true);
+  }
+  if (task === 'garden') {
+    const spots = [
+      { x: 174, faceLeft: false },
+      { x: 226, faceLeft: true },
+      { x: 144, faceLeft: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.surface - 2, spot.faceLeft, 'surface', true);
   }
   if (task === 'treat') {
-    const x = 868 + k * 18;
-    return [wp(x, FLOORS.dorm, true), wp(x + 30, FLOORS.dorm, false), wp(x - 26, FLOORS.dorm, true), wp(x, FLOORS.dorm, false)];
+    const spots = [
+      { x: 856, faceLeft: false },
+      { x: 896, faceLeft: true },
+      { x: 826, faceLeft: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.dorm - 3, spot.faceLeft, 'dorm', false);
   }
-  const x = 560 + k * 46;
-  return [
-    wp(Math.max(450, x - 30), FLOORS.center, true),
-    wp(Math.min(690, x + 40), FLOORS.center, false),
-    wp(560, FLOORS.center, true),
-    wp(Math.max(470, Math.min(670, x)), FLOORS.center, false),
+
+  // Dinlenen aşçı ocak kuruluysa ocak başında durur
+  if (task === 'rest' && (state.structures.stove ?? 0) > 0 && c.archetype === 'cook') {
+    return stationAt(604, FLOORS.center - 4, false, 'center', true);
+  }
+
+  // Gece nöbet / keşif / baskın görevi olanlar giriş kemerinde kapı ve barikat yanında hazırlanır
+  if (
+    task === 'rest' &&
+    (c.orders.night.kind === 'guard' ||
+      c.orders.night.kind === 'scavenge' ||
+      c.orders.night.kind === 'raidPlayer')
+  ) {
+    const spots = [
+      { x: 284, faceLeft: true, behind: true },
+      { x: 242, faceLeft: false, behind: true },
+      { x: 312, faceLeft: true, behind: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.left - 3, spot.faceLeft, 'entry', spot.behind);
+  }
+
+  // Dinlenen diğer karakterler orta odada soba, masa ve koltuk çevresinde sabit durur
+  const restSpots = [
+    { x: 522, faceLeft: false, behind: false }, // sobanın solunda ısınan
+    { x: 582, faceLeft: true, behind: false },  // sobanın sağında ısınan
+    { x: 454, faceLeft: false, behind: true },  // masa başında oturan/duran
+    { x: 658, faceLeft: true, behind: false },  // sağ dinlenme köşesi
   ];
+  const spot = restSpots[slotInRoom % restSpots.length]!;
+  return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', spot.behind);
 }
 
 export function Shelter3DScene({
@@ -146,7 +273,8 @@ export function Shelter3DScene({
   onSelectChar,
   onOpenChar,
   onOpenWorkshop,
-  onOpenMap,
+  onOpenMap: _onOpenMap,
+  onOpenPower,
   previous,
   dispatch,
 }: {
@@ -159,6 +287,7 @@ export function Shelter3DScene({
   onOpenChar: (id: string) => void;
   onOpenWorkshop: () => void;
   onOpenMap: () => void;
+  onOpenPower?: () => void;
 }) {
   const [roomFocus, setRoomFocus] = useState<ShelterRoomFocus>('overview');
   const [nightPreview, setNightPreview] = useState(false);
@@ -167,23 +296,8 @@ export function Shelter3DScene({
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [pingKey, setPingKey] = useState(0);
   const [lifeStep, setLifeStep] = useState(0);
-  const [isWalkingPhase, setIsWalkingPhase] = useState(false);
   const [quickRingCharId, setQuickRingCharId] = useState<string | null>(null);
-  // Fare üstündeki ya da emir halkası açık karakter yerinde durur: hareketli hedefe tıklamak zor.
-  const [pinned, setPinned] = useState<{ id: string; left: string; top: string } | null>(null);
-  const pinActor = (id: string, el: HTMLElement) => {
-    const parent = el.offsetParent as HTMLElement | null;
-    if (!parent || pinned?.id === id) return;
-    const left = `${(el.offsetLeft / parent.clientWidth) * 100}%`;
-    const top = `${(el.offsetTop / parent.clientHeight) * 100}%`;
-    setPinned({ id, left, top });
-  };
-  const unpinActor = (id: string) => {
-    if (quickRingCharId !== id) setPinned((p) => (p?.id === id ? null : p));
-  };
-  useEffect(() => {
-    if (!quickRingCharId) setPinned(null);
-  }, [quickRingCharId]);
+  const [hoveredCharId, setHoveredCharId] = useState<string | null>(null);
   const motion = useMotion();
   // Figürler çizimle aynı ölçekte küçülüp büyür: kesit katmanının genişliği / 1280.
   const coverRef = useRef<HTMLDivElement | null>(null);
@@ -198,67 +312,66 @@ export function Shelter3DScene({
   const closeSlot = useCallback(() => setInspectedStructure(null), []);
   const shownSlot = useLatest(inspectedStructure);
 
-  // Sığınak içi otonom yürüyüş, çalışma ve karşılıklı sohbet döngüsü
+  // Diyalog balonlarının sakin aralıklarla değişmesi için zamanlayıcı (figürleri kaydırmaz)
   useEffect(() => {
-    if (motion === 'off') {
-      setIsWalkingPhase(false);
-      return;
-    }
-    const stepMs = motion === 'reduced' ? 6600 : 4400;
-    const walkMs = motion === 'reduced' ? 1800 : 2500;
-    let walkTimer = 0;
+    if (motion === 'off') return;
+    const stepMs = motion === 'reduced' ? 8000 : 6000;
     const id = window.setInterval(() => {
       setLifeStep((s) => s + 1);
-      setIsWalkingPhase(true);
-      window.clearTimeout(walkTimer);
-      walkTimer = window.setTimeout(() => setIsWalkingPhase(false), walkMs);
     }, stepMs);
-    return () => {
-      window.clearInterval(id);
-      window.clearTimeout(walkTimer);
-    };
+    return () => window.clearInterval(id);
   }, [motion]);
 
   const winter = isWinter(state);
   const active = activeCharacters(state);
   const power = dailyPowerBalance(state);
   const heaterLit = roomClimate(state).burn > 0;
-  const powerBlackout = state.powerStorage <= 0;
+  const stoveLit = (state.structures.stove ?? 0) > 0;
+  const lightsSwitchOn = state.powerSwitches?.nightLights ?? true;
+  const powerBlackout = state.powerStorage <= 0 || !lightsSwitchOn;
   const totalStructures = Object.keys(STRUCTURES).length;
   const builtCount = (Object.keys(STRUCTURES) as StructureId[]).filter((k) => (state.structures[k] ?? 0) > 0).length;
 
   const selectedChar = active.find((c) => c.id === selectedCharId) ?? active[0] ?? null;
 
-  // Her karakterin anlık hedef koordinatını hesapla; iki karakter yan yana gelirse karşılıklı sohbet başlat
+  // Her karakterin sığınaktaki sabit mimari istasyonunu hesapla; aynı odadaki iki karakter yerinden kaymadan sohbet edebilir
   const actorPlacements = useMemo(() => {
+    const roomCounts: Record<string, number> = {};
     const raw = active.map((c, idx) => {
-      const wps = getCharacterWaypoints(c, idx, active.length);
-      const wpIndex = motion === 'off' ? 0 : (lifeStep + idx) % wps.length;
-      const prevWp = wps[(wpIndex + wps.length - 1) % wps.length]!;
-      const curWp = wps[wpIndex]!;
+      const groupKey =
+        c.lastPoseAction?.pose ??
+        (c.thirst >= 50 && c.thirst >= c.hunger
+          ? 'thirst'
+          : c.hunger >= 50
+            ? 'hunger'
+            : `${c.orders.day.kind}_${c.orders.night.kind}`);
+      const slotInRoom = roomCounts[groupKey] ?? 0;
+      roomCounts[groupKey] = slotInRoom + 1;
+      const station = getCharacterStation(c, slotInRoom, state);
       return {
         c,
         idx,
-        xPct: curWp.xPct,
-        yPct: curWp.yPct,
-        prevXPct: prevWp.xPct,
-        working: curWp.working,
+        ...station,
       };
     });
 
-    // Aynı yükseklikte birbirine yakın (<= 14% yatay mesafe) iki karakter varsa yüz yüze sohbet etsinler
+    // Aynı odada birbirine yakın iki karakter varsa yerlerinden kaymadan birbirine dönüp kısa sohbet etsinler
     let chatPair: { aId: string; bId: string; lineA: string; lineB: string } | null = null;
-    if (motion !== 'off' && raw.length >= 2 && lifeStep % 2 === 1) {
+    if (motion !== 'off' && raw.length >= 2 && lifeStep % 3 === 1) {
       for (let i = 0; i < raw.length; i++) {
         for (let j = i + 1; j < raw.length; j++) {
           const pA = raw[i]!;
           const pB = raw[j]!;
-          if (Math.abs(pA.yPct - pB.yPct) <= 6 && Math.abs(pA.xPct - pB.xPct) <= 16) {
+          if (
+            !pA.c.lastPoseAction &&
+            !pB.c.lastPoseAction &&
+            pA.zone === pB.zone &&
+            Math.abs(pA.xPct - pB.xPct) <= 15
+          ) {
             const leftP = pA.xPct <= pB.xPct ? pA : pB;
             const rightP = pA.xPct <= pB.xPct ? pB : pA;
-            const center = (leftP.xPct + rightP.xPct) / 2;
-            leftP.xPct = Math.max(10, center - 4.2);
-            rightP.xPct = Math.min(90, center + 4.2);
+            leftP.facingLeft = false;
+            rightP.facingLeft = true;
             const dlg = pickPairDialogue(leftP.c, rightP.c, state, lifeStep);
             chatPair = {
               aId: leftP.c.id,
@@ -273,10 +386,16 @@ export function Shelter3DScene({
       }
     }
 
-    const soloSpeakerId =
-      !chatPair && active.length > 0 && motion !== 'off'
-        ? active[lifeStep % active.length]!.id
-        : null;
+    // Tek konuşmacı seçimi: acil ihtiyacı olanlara öncelik ver, aynı anda yalnızca bir kişi konuşsun
+    let soloSpeakerId: string | null = null;
+    if (!chatPair && active.length > 0) {
+      const needy = active.filter((c) => c.thirst >= 50 || c.hunger >= 50 || c.wound > 0);
+      if (needy.length > 0) {
+        soloSpeakerId = needy[lifeStep % needy.length]!.id;
+      } else if (motion !== 'off' && lifeStep % 2 === 0) {
+        soloSpeakerId = active[lifeStep % active.length]!.id;
+      }
+    }
 
     return { list: raw, chatPair, soloSpeakerId };
   }, [active, lifeStep, motion, state]);
@@ -306,12 +425,35 @@ export function Shelter3DScene({
         </div>
 
         <div className="scene3d-kpis">
-          <span
-            className={`chip ${state.powerStorage > 15 ? 'good' : state.powerStorage > 0 ? 'warn' : 'bad'}`}
-            title="Depodaki elektrik ve günlük net değişim"
+          <button
+            type="button"
+            className={`chip power-hud-chip ${state.powerStorage > 15 ? 'good' : state.powerStorage > 0 ? 'warn' : 'bad'}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onOpenPower) onOpenPower();
+              else setInspectedStructure('batteryBank');
+            }}
+            title="Elektrik şebekesi ve cihaz şalterlerini yönetmek için tıkla"
           >
             ⚡ {state.powerStorage}/{state.maxPowerStorage} Ah · {power.net >= 0 ? `+${power.net}` : power.net}/gün
-          </span>
+          </button>
+          <button
+            type="button"
+            className="toggle small"
+            aria-pressed={lightsSwitchOn}
+            onClick={(e) => {
+              e.stopPropagation();
+              dispatch({ type: 'setPowerSwitch', device: 'nightLights', enabled: !lightsSwitchOn });
+            }}
+            title={
+              lightsSwitchOn
+                ? 'Gece iç aydınlatması açık (−2 Ah/gün). Kapatıp akü tasarrufu yapmak için tıkla.'
+                : 'Gece iç aydınlatması kapalı (0 Ah). Açmak için tıkla (kapalıyken gece karanlıkta moral düşer).'
+            }
+          >
+            <span className="toggle-switch" aria-hidden="true" />
+            İç aydınlatma ({lightsSwitchOn ? '−2 Ah' : 'Kapalı'})
+          </button>
           <button
             type="button"
             className="toggle small"
@@ -330,7 +472,7 @@ export function Shelter3DScene({
             title="Sığınağı gece ışıklarıyla göster"
           >
             <span className="toggle-switch" aria-hidden="true" />
-            Gece ışıkları
+            Gece önizleme
           </button>
         </div>
       </div>
@@ -383,6 +525,7 @@ export function Shelter3DScene({
           {PROP_SLOTS.map((slot) => {
             const def = STRUCTURES[slot.id];
             const countBuilt = state.structures[slot.id] ?? 0;
+            const sLevel = structureLevel(state, slot.id);
             const multi = !SINGLE_ART.has(slot.id);
             const unitBuilt = multi ? slot.unit < countBuilt : countBuilt > 0;
             const recipeForSpot = RECIPES.find((x) => x.output.kind === 'structure' && x.output.structure === slot.id);
@@ -391,10 +534,15 @@ export function Shelter3DScene({
               return r?.output.kind === 'structure' && r.output.structure === slot.id;
             });
             const buildableNow = !!recipeForSpot && !craftBlocker(state, recipeForSpot.id);
-            // Taslak yalnız sıradaki boş birim için: kuyrukta, şimdi kurulabilir ya da "Tüm yuvalar" açık.
+            const alwaysShowVital =
+              slot.id === 'stove' || slot.id === 'waterFilter' || (slot.id === 'rainCollector' && slot.unit === 0);
+            // Taslak yalnız sıradaki boş birim için: kuyrukta, şimdi kurulabilir, mutfak/su ana yapısı ya da "Tüm yuvalar" açık.
             const nextUnit = multi ? slot.unit === countBuilt : countBuilt === 0;
             const showGhost =
-              !unitBuilt && nextUnit && countBuilt < def.max && (showUnbuilt || !!queuedJob || buildableNow);
+              !unitBuilt &&
+              nextUnit &&
+              countBuilt < def.max &&
+              (showUnbuilt || !!queuedJob || buildableNow || alwaysShowVital);
             const cover = !unitBuilt ? PropCover({ slot }) : null;
             if (!unitBuilt && !showGhost && !cover) return null;
             const isSelected = inspectedStructure === slot.id;
@@ -413,8 +561,12 @@ export function Shelter3DScene({
               setDockCollapsed(false);
             };
             const firstUnit = slot.unit === 0;
+            const isForegroundProp = unitBuilt && FOREGROUND_PROP_IDS.has(slot.id);
             return (
-              <div key={`${slot.id}_${slot.unit}`} className="shelter-prop-wrap">
+              <div
+                key={`${slot.id}_${slot.unit}`}
+                className={`shelter-prop-wrap ${isForegroundProp ? 'is-foreground-prop' : ''}`}
+              >
                 {cover && (
                   <span className="shelter-prop-cover" style={slotStyle(cover)} aria-hidden="true">
                     <svg viewBox={`0 0 ${cover.w} ${cover.h}`} preserveAspectRatio="none">
@@ -425,7 +577,7 @@ export function Shelter3DScene({
                 {(unitBuilt || showGhost) && (
                   <button
                     type="button"
-                    className={`shelter-prop ${unitBuilt ? 'built' : 'ghost'} prop-${slot.id} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''} ${slot.id === 'bed' && slot.unit >= 2 ? 'upper' : ''}`}
+                    className={`shelter-prop ${unitBuilt ? 'built' : 'ghost'} ${!unitBuilt && !showUnbuilt && !queuedJob && !isSelected ? 'hint' : ''} ${isForegroundProp ? 'fg-prop' : ''} prop-${slot.id} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''} ${slot.id === 'bed' && slot.unit >= 2 ? 'upper' : ''}`}
                     style={slotStyle(slot)}
                     onClick={open}
                     aria-expanded={isSelected}
@@ -435,7 +587,7 @@ export function Shelter3DScene({
                     {isSelected && firstUnit && <span key={pingKey} className="hotspot-ping" aria-hidden="true" />}
                     {unitBuilt ? (
                       <svg viewBox={`0 0 ${slot.w} ${slot.h}`} preserveAspectRatio="none" aria-hidden="true">
-                        <PropArt slot={slot} count={countBuilt} />
+                        <PropArt slot={slot} count={countBuilt} level={sLevel} />
                       </svg>
                     ) : (
                       <span className="shelter-prop-ghost-tag">
@@ -445,6 +597,7 @@ export function Shelter3DScene({
                     {(firstUnit || !unitBuilt) && (
                       <span className="shelter-prop-caption">
                         {def.name}
+                        {unitBuilt && sLevel > 1 ? ` · Sv.${sLevel}` : ''}
                         {unitBuilt && def.max > 1 ? ` ${countBuilt}/${def.max}` : ''}
                       </span>
                     )}
@@ -454,29 +607,42 @@ export function Shelter3DScene({
             );
           })}
 
-          {/* Eklemli Tam Boy 2D Karakter Figürleri: Yürüyüş, Çalışma Pozları, Karşılıklı Sohbet ve Hızlı Emir Halkası */}
-          {actorPlacements.list.map(({ c, xPct, yPct, prevXPct, working }) => {
+          {/* Sabit İstasyonlarda Doğal Beden Hareketi Yapan Karakter Figürleri */}
+          {actorPlacements.list.map(({ c, xPct, yPct, facingLeft, zone, behindProp }) => {
             const chatPair = actorPlacements.chatPair;
             const isChatA = chatPair?.aId === c.id;
             const isChatB = chatPair?.bId === c.id;
             const isChatting = isChatA || isChatB;
-            const facingLeft = isChatA ? false : isChatB ? true : xPct < prevXPct;
-            const isWalkingNow = isWalkingPhase && !isChatting && !working && pinned?.id !== c.id;
             const gait = resolveActorGait(c);
-            const pose = resolveActorPose(c, isWalkingNow, isChatting);
+            const pose = resolveActorPose(c, false, isChatting, state);
             const isSel = c.id === selectedCharId && !inspectedStructure;
             const ringOpen = quickRingCharId === c.id;
-            const isPinned = pinned?.id === c.id;
+            const isHovered = hoveredCharId === c.id;
+
+            // Oda ışığı, soba/ocak ateşi ve ortam gölgesi sınıfı
+            const litClass =
+              powerBlackout || nightPreview
+                ? zone === 'center' && (heaterLit || stoveLit)
+                  ? 'lit-fire-night'
+                  : 'lit-dark'
+                : zone === 'center' && (heaterLit || stoveLit)
+                  ? 'lit-warm'
+                  : zone === 'surface' || (winter && !heaterLit)
+                    ? 'lit-cold'
+                    : 'lit-ambient';
 
             let bubbleText: string | null = null;
             let bubbleRole: 'ask' | 'reply' | 'solo' = 'solo';
-            if (isChatA && chatPair) {
+            if (c.lastPoseAction) {
+              bubbleText = c.lastPoseAction.label;
+              bubbleRole = 'solo';
+            } else if (isChatA && chatPair) {
               bubbleText = chatPair.lineA;
               bubbleRole = 'ask';
             } else if (isChatB && chatPair) {
               bubbleText = chatPair.lineB;
               bubbleRole = 'reply';
-            } else if (actorPlacements.soloSpeakerId === c.id) {
+            } else if (isHovered || isSel || actorPlacements.soloSpeakerId === c.id) {
               bubbleText = pickShelterBubble(c, state, lifeStep);
             }
 
@@ -489,7 +655,6 @@ export function Shelter3DScene({
               state,
             );
             const firstName = c.name.replace(/^Dr\. /, '').split(' ')[0]!;
-            // Rozet: gündüz bir işi varsa o iş (sahnede de onun başında durur); gündüz dinlenene geceki görevi.
             const nightShort =
               c.orders.night.kind === 'guard'
                 ? 'Nöbet'
@@ -499,20 +664,32 @@ export function Shelter3DScene({
                     ? 'Keşif'
                     : null;
             const taskBadge =
-              c.orders.day.kind === 'rest' && nightShort ? nightShort : DAY_TASK_LABELS[c.orders.day.kind];
+              c.lastPoseAction?.pose === 'cook'
+                ? 'Ocak başında'
+                : c.lastPoseAction?.pose === 'eat'
+                  ? 'Sofrada'
+                  : c.lastPoseAction?.pose === 'drink'
+                    ? 'Su içiyor'
+                    : c.thirst >= 50 && c.thirst >= c.hunger
+                      ? 'Susuz'
+                      : c.hunger >= 50
+                        ? 'Aç'
+                        : c.orders.day.kind === 'rest' && nightShort
+                          ? nightShort
+                          : DAY_TASK_LABELS[c.orders.day.kind];
             const taskTitle = `Gündüz: ${DAY_TASK_LABELS[c.orders.day.kind]} · Gece: ${NIGHT_TASK_LABELS[c.orders.night.kind]}`;
 
             return (
               <div
                 key={c.id}
-                className={`shelter-2d-actor-wrap ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''} ${motion !== 'off' && !isPinned ? 'is-alive' : ''}`}
-                style={isPinned ? { left: pinned.left, top: pinned.top } : { left: `${xPct}%`, top: `${yPct}%` }}
-                onPointerEnter={(e) => pinActor(c.id, e.currentTarget)}
-                onPointerLeave={() => unpinActor(c.id)}
+                className={`shelter-2d-actor-wrap zone-${zone} ${litClass} ${behindProp ? 'behind-prop' : ''} ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''}`}
+                style={{ left: `${xPct}%`, top: `${yPct}%` }}
+                onPointerEnter={() => setHoveredCharId(c.id)}
+                onPointerLeave={() => setHoveredCharId((cur) => (cur === c.id ? null : cur))}
               >
-                {bubbleText && (
+                {bubbleText && !ringOpen && (
                   <span
-                    className={`char-speech-bubble role-${bubbleRole}`}
+                    className={`char-speech-bubble role-${bubbleRole} ${c.hunger >= 50 || c.thirst >= 50 ? 'need-alert' : ''} ${c.lastPoseAction ? 'action-done' : ''}`}
                     role="status"
                     aria-live="off"
                   >
@@ -530,7 +707,7 @@ export function Shelter3DScene({
                     setQuickRingCharId((cur) => (cur === c.id ? null : c.id));
                     setDockCollapsed(false);
                   }}
-                  title={`${c.name} (${ARCHETYPES[c.archetype].name}) · Güç ${pwrInfo.equippedPower10} · Çanta ${slotInfo.totalSlots} Slot — Hızlı emir için tıkla`}
+                  title={`${c.name} (${ARCHETYPES[c.archetype].name}) · Güç ${pwrInfo.equippedPower10} · Çanta ${slotInfo.totalSlots} Slot — Etkileşim için tıkla`}
                 >
                   <SurvivorActorFigure
                     character={c}

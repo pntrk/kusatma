@@ -153,6 +153,55 @@ describe('baskın çözümü', () => {
     expect(fortified).toBeLessThan(bare - 0.2);
   });
 
+  it('çalınabilecek eşya miktarı savunma puanı ile ters orantılıdır ve tam savunmada sıfırlanır', () => {
+    const lowDef = shelter({
+      defenders: [{ id: 'd1', name: 'Gözcü', power: 2, awake: true, mitigation: 1 }],
+      stash: { canned: 20, cleanWater: 20, wood: 20, meds: 10 },
+    });
+    const midDef = shelter({
+      defenders: [
+        { id: 'd1', name: 'Nöbetçi 1', power: 4.5, awake: true, mitigation: 1 },
+        { id: 'd2', name: 'Nöbetçi 2', power: 4.5, awake: true, mitigation: 1 },
+      ],
+      steelDoor: 1,
+      barricade: 1,
+      stash: { canned: 20, cleanWater: 20, wood: 20, meds: 10 },
+    });
+    const fullDef = shelter({
+      defenders: [
+        { id: 'd1', name: 'Nöbetçi 1', power: 6.5, awake: true, mitigation: 1 },
+        { id: 'd2', name: 'Nöbetçi 2', power: 6.5, awake: true, mitigation: 1 },
+        { id: 'd3', name: 'Nöbetçi 3', power: 6.0, awake: true, mitigation: 1 },
+      ],
+      steelDoor: 2,
+      barricade: 2,
+      stash: { canned: 20, cleanWater: 20, wood: 20, meds: 10 },
+    });
+
+    const heavyAttackers = squad(12, 4, { breachCharge: 2 });
+    const countLoot = (l: Partial<Record<string, number>>): number =>
+      Object.values(l).reduce<number>((a, b) => a + (b ?? 0), 0);
+
+    let lowStolen = 0;
+    let midStolen = 0;
+    let fullStolen = 0;
+    for (let i = 1; i <= 40; i++) {
+      const outLow = resolveRaid(heavyAttackers, lowDef, new Rng(i));
+      const outMid = resolveRaid(heavyAttackers, midDef, new Rng(i));
+      const outFull = resolveRaid(heavyAttackers, fullDef, new Rng(i));
+      lowStolen += countLoot(outLow.loot);
+      midStolen += countLoot(outMid.loot);
+      fullStolen += countLoot(outFull.loot);
+      if (outMid.breached && outMid.success && outMid.defensePower > 0) {
+        expect(outMid.savedByDefense).toBeGreaterThan(0);
+      }
+      expect(countLoot(outFull.loot)).toBe(0);
+    }
+    expect(lowStolen).toBeGreaterThan(midStolen);
+    expect(midStolen).toBeGreaterThan(0);
+    expect(fullStolen).toBe(0);
+  });
+
   it('önizleme, ortalama sonuçla tutarlıdır', () => {
     const s = shelter();
     const sq = squad(3.5, 2);

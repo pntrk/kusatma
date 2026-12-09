@@ -279,42 +279,80 @@ export function computeBranchingEnding(state: GameState): BranchingEnding {
   };
 }
 
-/** Sığınak içi karakter konuşma balonu ve bağlamsal fısıltı seçici */
+/** Sığınak içi karakter konuşma balonu ve bağlamsal fısıltı seçici (sayısız, ikonsuz, doğal 1. tekil insan cümleleri) */
 export function pickShelterBubble(char: Character, state: GameState, tick: number): string {
+  if (char.lastPoseAction?.label) {
+    return char.lastPoseAction.label;
+  }
+
   const winter = isWinter(state);
   const lines: string[] = [];
 
-  if (char.hunger >= 68) lines.push('Midem kazınıyor… bir tas çorba olsa.');
-  if (char.thirst >= 65) lines.push('Boğazım kurudu, arıtma çalışıyor mu?');
-  if (char.wound > 0) lines.push('Sargıyı değiştirmem gerek, sızlıyor.');
+  if (char.thirst >= 70 && char.thirst >= char.hunger) {
+    lines.push(
+      'Boğazım kurudu, bir yudum su iyi gelirdi…',
+      'Dilim damağım kurudu, mataramda tek damla kalmadı.',
+      'Çok susadım, bir bardak temiz su olsa kendime gelirdim.',
+    );
+  } else if (char.hunger >= 70) {
+    lines.push(
+      'Karnım kazınıyor, açlıktan başım dönmeye başladı.',
+      'Midem zil çalıyor, sıcak bir lokma olsa keşke.',
+      'Açlık fena bastırdı, bir şeyler atıştırmam lazım.',
+    );
+  } else if (char.thirst >= 50 && char.thirst >= char.hunger) {
+    lines.push(
+      'Susadım, ağzım kuruyor…',
+      'Bir bardak su içsem iyi olacak.',
+      'Su fıçısında biraz temiz su kaldı mı acaba?',
+    );
+  } else if (char.hunger >= 50) {
+    lines.push(
+      'Karnım acıktı, mutfakta yiyecek bir şey kaldı mı?',
+      'Biraz acıktım, bir iki lokma bir şey yesem iyi gelir.',
+      'Ocakta sıcak bir şey kaynatsak hepimize iyi gelir.',
+    );
+  }
+
+  if (char.wound > 0) lines.push('Sargıyı değiştirmem gerek, yaram sızlıyor.');
   if (char.illness > 0) lines.push('Üşütmüşüm, biraz dinlensem geçer.');
-  if (char.fatigue >= 72) lines.push('Gözlerim kapanıyor…');
-  if (winter && state.heaterMode === 'off') lines.push('Burası buz gibi, sobayı yaksak mı?');
-  if (state.powerStorage <= 6) lines.push('Akü bitmek üzere, ışıkları kısın.');
+  if (char.fatigue >= 72) lines.push('Gözlerim kapanıyor, ayakta duracak halim kalmadı…');
+  if (winter && state.heaterMode === 'off') lines.push('Burası buz gibi, sobayı yaksak iyi olacak.');
+  if (state.powerStorage <= 0) {
+    lines.push(
+      'Akü tamamen boşaldı, kameralar ve alarm devre dışı kaldı.',
+      'Zifiri karanlıkta oturmak sinirlerimi bozuyor, aküyü şarj etmeliyiz.',
+    );
+  } else if (!(state.powerSwitches?.nightLights ?? true)) {
+    lines.push('Akü bitmesin diye lambaları kapattık ama karanlık içimi daraltıyor.');
+  } else if (state.powerStorage <= 6) {
+    lines.push('Akü zayıflıyor, lambalar titremeye başladı.');
+  }
 
   if (lines.length === 0) {
     if (char.orders.night.kind === 'guard') {
-      lines.push('Kapıda gözüm açık, rahat uyuyun.', 'Barikatın takozunu bir daha kontrol edeyim.');
+      lines.push('Kapıda gözüm açık, rahat uyuyun.', 'Barikatın takozunu bir kez daha kontrol edeyim.');
     } else if (char.orders.night.kind === 'scavenge') {
-      lines.push('Çantayı hazırladım, hava kararsın.', 'Bu gece sessiz girip çıkacağım.');
+      lines.push('Çantayı hazırladım, hava kararsın çıkacağım.', 'Bu gece sessiz girip çıkmam gerek.');
     } else if (char.orders.day.kind === 'craft') {
-      lines.push('Şu parçayı oturtursam tamamdır.', 'Tezgâhta iş bitmiyor.');
+      lines.push('Şu parçayı yerine oturtursam tamamdır.', 'Tezgâhta elden geçecek çok iş var.');
     } else if (char.orders.day.kind === 'garden') {
-      lines.push('Filizler ışığı sevdi, yakında hasat var.', 'Toprak nemli, tohumlar tuttu.');
+      lines.push('Filizler ışığı sevdi, yakında toparlar.', 'Toprak nemini koruyor, tohumlar tuttu.');
     } else if (char.orders.day.kind === 'radio') {
-      lines.push('104.8 MHz… doğu yakasından zayıf bir sinyal.', 'Frekans temiz, dinlemedeyim.');
+      lines.push('Doğu yakasından zayıf bir sinyal geliyor.', 'Frekans şimdilik temiz, dinlemedeyim.');
     } else if (char.orders.day.kind === 'treat') {
-      lines.push('Sargılar temiz, enfeksiyona izin yok.', 'Ateşin düşüyor, merak etme.');
+      lines.push('Sargılar temiz, enfeksiyona izin vermeyelim.', 'Ateşin düşüyor, biraz daha dinlen.');
+    } else if ((state.structures.stove ?? 0) > 0 && char.archetype === 'cook') {
+      lines.push('Tencerenin altını kısayım da dibi tutmasın.', 'Elimizdeki erzağı idareli kullanırsak kışı çıkarırız.');
     } else {
-      // İlişki diyaloğu veya arketip repliği
       const rel = state.relationships.find((r) => r.charA === char.id || r.charB === char.id);
       if (rel?.lastDialogue) {
-        lines.push(rel.lastDialogue.length > 54 ? `${rel.lastDialogue.slice(0, 51)}…` : rel.lastDialogue);
+        lines.push(rel.lastDialogue.length > 58 ? `${rel.lastDialogue.slice(0, 55)}…` : rel.lastDialogue);
       }
       if (char.morale >= 65) {
-        lines.push('Birlikte kalırsak bu kışı atlatırız.', 'Çay demlenecek günler de gelecek.');
+        lines.push('Birlikte kalırsak bu kışı da atlatırız.', 'Çay demlenecek sakin günler de gelecek.');
       } else {
-        lines.push('Duvardaki çentikler uzuyor…', 'Dışarıda yine top sesi var.');
+        lines.push('Duvardaki çentikler her gün biraz daha uzuyor…', 'Dışarıda yine derinden top sesleri geliyor.');
       }
     }
   }

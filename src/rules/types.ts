@@ -194,6 +194,17 @@ export type SpecialCondition = 'none' | 'infection' | 'diabeticCrisis' | 'hypoth
 /** Soba ayarı: kapalı, idareli (serin tutar) ya da sıcak (konfor, daha çok yakıt). */
 export type HeaterMode = 'off' | 'save' | 'warm';
 
+/** Elektrik şebekesinden güç çeken ve şalterle açılıp kapatılabilen hatlar. */
+export type PowerSwitchId =
+  | 'nightLights'
+  | 'trapAlarm'
+  | 'floodlight'
+  | 'airPurifier'
+  | 'cooler'
+  | 'radio';
+
+export type PowerSwitches = Partial<Record<PowerSwitchId, boolean>>;
+
 export interface Character {
   id: string;
   name: string;
@@ -218,6 +229,8 @@ export interface Character {
   orders: CharacterOrders;
   /** Ustalık deneyimi (src/rules/mastery.ts). Eski kayıtlarda yok. */
   skills?: Partial<Record<SkillId, number>>;
+  /** Gündüz yapılan son beslenme, su içme veya yemek pişirme eylemi (sahnedeki canlı poz ve balon için). */
+  lastPoseAction?: { pose: 'eat' | 'drink' | 'cook'; label: string };
 }
 
 /** Ustalaşılabilen işler: atölye, revir, bahçe (gündüz), nöbet, keşif (gece). */
@@ -402,6 +415,9 @@ export interface ReportEntry {
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
   tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow';
+  /** Raporda görsel kartlarla listelenecek eşyalar (keşif ganimeti veya çalınan eşyalar). */
+  items?: Partial<Record<ItemId, number>>;
+  itemKind?: 'loot' | 'stolen';
 }
 
 export interface TurnReport {
@@ -593,6 +609,12 @@ export interface NightLogEncounter {
   locationId: LocationId;
   kind: NightEncounterKind;
 }
+export interface NightLogScoutLoot {
+  charId: string;
+  locationId: LocationId;
+  mission: NightMission;
+  items: Partial<Record<ItemId, number>>;
+}
 export interface NightLogRaid {
   /** Saldıranların görünen adı. */
   attackers: string;
@@ -607,6 +629,12 @@ export interface NightLogRaid {
   /** Yaralanan savunucuların kimlikleri. */
   hurt: string[];
   stolen: number;
+  /** Çalınan eşyaların tam dökümü (görsel kartlar için). */
+  stolenItems?: Partial<Record<ItemId, number>>;
+  /** Savunma puanı sayesinde yağmacıların taşıyamadığı eşya adedi. */
+  savedByDefense?: number;
+  /** Gizli zula sayesinde korunan eşya adedi. */
+  hiddenSaved?: number;
 }
 export interface NightLogRivalRaid {
   targetId: string;
@@ -619,6 +647,8 @@ export interface NightLog {
   encounters: NightLogEncounter[];
   homeRaid: NightLogRaid | null;
   rivalRaids: NightLogRivalRaid[];
+  /** Gece keşfe çıkan karakterlerin topladığı ganimetlerin listesi. */
+  scoutLoot?: NightLogScoutLoot[];
 }
 
 export interface GameState {
@@ -676,6 +706,8 @@ export interface GameState {
   nextCharSeq: number;
   /** Soba ayarı (yoksa idareli). */
   heaterMode?: HeaterMode;
+  /** Elektrik cihaz şalterleri (varsayılan: tümü açık). */
+  powerSwitches?: PowerSwitches;
   /** Bugün kaç kez kar eritildi. */
   snowMeltedToday?: number;
 }
@@ -707,11 +739,26 @@ export type GameAction =
   | { type: 'salvageItem'; item: ItemId }
   /** Soba ayarı: yakıt ile sıcaklık arasındaki denge. */
   | { type: 'setHeaterMode'; mode: HeaterMode }
+  /** Elektrik şebekesindeki cihazın şalterini açar veya kapatır. */
+  | { type: 'setPowerSwitch'; device: PowerSwitchId; enabled: boolean }
   /** Kapı önündeki karı sobada eritir; boil ise kaynatıp temiz su yapar. */
   | { type: 'meltSnow'; boil: boolean }
   | { type: 'acceptNewcomer' }
   | { type: 'rejectNewcomer' }
-  | { type: 'resolveNightTactic'; event: import('./nightTactics').NightTacticEvent; choiceId: string };
+  | { type: 'resolveNightTactic'; event: import('./nightTactics').NightTacticEvent; choiceId: string }
+  | {
+      type: 'instantKitchenAction';
+      recipeId:
+        | 'cook_meal'
+        | 'cook_veggie_stew'
+        | 'can_food'
+        | 'filter_water'
+        | 'filter_water_charcoal'
+        | 'build_stove'
+        | 'build_waterFilter'
+        | 'build_rainCollector';
+      charId?: string;
+    };
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: string };
 

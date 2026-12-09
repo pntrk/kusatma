@@ -1,5 +1,6 @@
 import {
   ARCHETYPES,
+  ITEMS,
   LOCATIONS,
   LOCATION_IDS,
   MISSION_HINTS,
@@ -7,6 +8,7 @@ import {
   RAID_GRACE_DAYS,
   activeCharacters,
   canAssignMission,
+  count,
   isBroken,
   missionOf,
   simulateNightDefense,
@@ -29,6 +31,7 @@ import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES } from '../art';
 import { usePresence, useLatest } from '../fx';
 import { defaultWeapon, rankTargets, retargetForMission, suggestTarget } from '../plan';
 import { MISSION_ICONS } from './MissionPicker';
+import { pickBestFoodInStock, pickBestWaterInStock } from './LivingActors';
 import type { Dispatch } from '../store';
 import { CharacterCard } from './CharacterCard';
 import { StatIcon } from './icons';
@@ -157,6 +160,8 @@ function CrewRow({
     c.illness > 0 && (c.illness === 2 ? 'Ağır hasta' : 'Hasta'),
     broken && 'Morali çöktü',
   ].filter(Boolean) as string[];
+  const bestFood = pickBestFoodInStock(state);
+  const bestWater = pickBestWaterInStock(state);
 
   return (
     <li className="crew-row">
@@ -181,10 +186,40 @@ function CrewRow({
         </span>
       </button>
 
-      <div className="crew-needs">
-        {NEEDS.map((n) => (
-          <MiniBar key={n.key} label={n.label} value={c[n.key]} invert={n.invert} />
-        ))}
+      <div className="crew-needs-wrap">
+        <div className="crew-needs">
+          {NEEDS.map((n) => (
+            <MiniBar key={n.key} label={n.label} value={c[n.key]} invert={n.invert} />
+          ))}
+        </div>
+        <div className="crew-quick-feed">
+          <button
+            type="button"
+            className={`small crew-feed-btn ${c.hunger >= 50 && bestFood ? 'primary' : ''}`}
+            disabled={!bestFood}
+            onClick={() => bestFood && dispatch({ type: 'useItem', item: bestFood, charId: c.id })}
+            title={
+              bestFood
+                ? `${ITEMS[bestFood].name} hemen yedir (${count(state.inventory, bestFood)} adet stokta)`
+                : 'Depoda yiyecek yok'
+            }
+          >
+            🍽 {bestFood ? `Yedir (${ITEMS[bestFood].name})` : 'Yemek Yok'}
+          </button>
+          <button
+            type="button"
+            className={`small crew-water-btn ${c.thirst >= 50 && bestWater ? 'primary' : ''}`}
+            disabled={!bestWater}
+            onClick={() => bestWater && dispatch({ type: 'useItem', item: bestWater, charId: c.id })}
+            title={
+              bestWater
+                ? `${ITEMS[bestWater].name} hemen içir (${count(state.inventory, bestWater)} adet stokta)`
+                : 'Depoda su yok'
+            }
+          >
+            💧 {bestWater === 'cleanWater' ? `Su İçir (${count(state.inventory, 'cleanWater')})` : bestWater === 'dirtyWater' ? `Kirli Su (${count(state.inventory, 'dirtyWater')})` : 'Su Yok'}
+          </button>
+        </div>
       </div>
 
       <div className="crew-orders">
@@ -393,6 +428,8 @@ function TargetPicker({
 export function CrewBoard({
   state,
   dispatch,
+  selectedCharId,
+  onSelectChar,
   openRequest,
   onPickTarget,
   onOpenRaids,
@@ -400,6 +437,8 @@ export function CrewBoard({
 }: {
   state: GameState;
   dispatch: Dispatch;
+  selectedCharId?: string | null;
+  onSelectChar?: (id: string) => void;
   /** Baskın planlayıcısını açar. */
   onOpenRaids?: () => void;
   /** Ekibe önerilen görevleri tek tıkla dağıtır. */
@@ -427,39 +466,97 @@ export function CrewBoard({
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  const DAY_SHORT: Record<DayKind, string> = {
+    rest: 'Dinlen',
+    craft: 'Atölye',
+    treat: 'Revir',
+    garden: 'Bahçe',
+    radio: 'Telsiz',
+  };
+
   return (
     <section className="crew">
       <div className="crew-head">
-        <h2>Ekip</h2>
-        {onAutoPlan && (
-          <button type="button" className="small crew-autoplan" onClick={onAutoPlan} title="Kısayol: P">
-            ✦ Önerilen plan
-          </button>
-        )}
-        <p className="crew-night">
-          <StatIcon kind="night" size={14} />
-          {scouts.length > 0
-            ? scouts
-                .map((c) =>
-                  c.orders.night.kind === 'scavenge'
-                    ? `${c.name.split(' ')[0]} → ${LOCATIONS[c.orders.night.locationId].name}${
-                        missionOf(c.orders.night) !== 'search' ? ` (${MISSION_LABELS[missionOf(c.orders.night)]})` : ''
-                      }`
-                    : '',
-                )
-                .join(' · ')
-            : 'Bu gece keşfe çıkan yok'}
-          <span className="sep">·</span>
-          {defense.guardCount} nöbetçi
-          <span className="sep">·</span>
-          {state.day <= RAID_GRACE_DAYS ? (
-            <span className="good-text">Yağmacı koruması {RAID_GRACE_DAYS - state.day + 1} gece</span>
-          ) : (
-            <span className={defense.repelSuccessPct >= 75 ? 'good-text' : defense.repelSuccessPct >= 50 ? 'warn-text' : 'bad-text'}>
-              Baskın %{defense.raidChancePct}, savunma %{defense.repelSuccessPct}
-            </span>
+        <div className="tactical-portrait-strip" role="list" aria-label="Taktik ekip portre şeridi">
+          {crew.map((c) => {
+            const isSel = selectedCharId === c.id;
+            const nightLabel =
+              c.orders.night.kind === 'scavenge'
+                ? `Keşif: ${LOCATIONS[c.orders.night.locationId].name}`
+                : c.orders.night.kind === 'guard'
+                  ? 'Nöbet'
+                  : c.orders.night.kind === 'raidPlayer'
+                    ? 'Baskın'
+                    : 'Uyku';
+            const hpPct = Math.max(8, c.health);
+            const moralePct = Math.max(8, c.morale);
+            const urgent = c.wound > 0 || c.illness > 0 || c.hunger >= 75 || c.thirst >= 75 || isBroken(c);
+            return (
+              <div
+                key={c.id}
+                role="listitem"
+                className={`tps-card ${isSel ? 'selected' : ''} ${urgent ? 'urgent' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="tps-main"
+                  onClick={() => {
+                    onSelectChar?.(c.id);
+                    setOpenId(c.id);
+                  }}
+                  title={`${c.name} — Ayrıntılar, ekipman ve tayın kartını aç`}
+                >
+                  <span className="tps-avatar">
+                    <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
+                    {urgent && <i className="tps-alert-dot" aria-hidden="true" />}
+                  </span>
+                  <span className="tps-meta">
+                    <strong>{c.name.split(' ')[0]}</strong>
+                    <small>
+                      ☀ {DAY_SHORT[c.orders.day.kind]} · ☾ {nightLabel}
+                    </small>
+                    <span className="tps-bars" aria-hidden="true">
+                      <i className="hp" style={{ width: `${hpPct}%` }} title={`Sağlık ${c.health}`} />
+                      <i className="morale" style={{ width: `${moralePct}%` }} title={`Moral ${c.morale}`} />
+                    </span>
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="crew-summary-bar">
+          {onAutoPlan && (
+            <button type="button" className="small crew-autoplan" onClick={onAutoPlan} title="Kısayol: P">
+              ✦ Önerilen plan
+            </button>
           )}
-        </p>
+          <p className="crew-night">
+            <StatIcon kind="night" size={14} />
+            {scouts.length > 0
+              ? scouts
+                  .map((c) =>
+                    c.orders.night.kind === 'scavenge'
+                      ? `${c.name.split(' ')[0]} → ${LOCATIONS[c.orders.night.locationId].name}${
+                          missionOf(c.orders.night) !== 'search' ? ` (${MISSION_LABELS[missionOf(c.orders.night)]})` : ''
+                        }`
+                      : '',
+                  )
+                  .join(' · ')
+              : 'Bu gece keşfe çıkan yok'}
+            <span className="sep">·</span>
+            {defense.guardCount} nöbetçi
+            <span className="sep">·</span>
+            {state.day <= RAID_GRACE_DAYS ? (
+              <span className="good-text">Yağmacı koruması {RAID_GRACE_DAYS - state.day + 1} gece</span>
+            ) : (
+              <span className={defense.repelSuccessPct >= 75 ? 'good-text' : defense.repelSuccessPct >= 50 ? 'warn-text' : 'bad-text'}>
+                Baskın %{defense.raidChancePct}, savunma %{defense.repelSuccessPct}
+              </span>
+            )}
+          </p>
+        </div>
       </div>
 
       <ul className="crew-list">

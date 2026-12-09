@@ -33,10 +33,8 @@ import { TopBar } from './components/TopBar';
 import { TradeTab, type MarketView } from './components/TradeTab';
 import { SubTabs } from './components/ui';
 import { OFFLINE, useGame, type Dispatch } from './store';
-import { MOTION_LABELS, nextMotion, setMotion, useMotion } from './scene/motion';
 import { installAudioUnlock, installUiSounds, play } from './sound';
 import { pickMood, setMusicMood } from './music';
-import { SoundButton } from './components/SoundMenu';
 
 const CHAPTERS_STORAGE_KEY = 'kusatma/chapters-v1';
 
@@ -60,12 +58,6 @@ function saveSeenChapters(seed: number, ids: ChapterId[]): void {
 }
 
 type CityView = 'map' | 'raids' | MarketView;
-
-const SCREENS: { id: Screen; label: string }[] = [
-  { id: 'shelter', label: 'Sığınak' },
-  { id: 'city', label: 'Şehir' },
-  { id: 'workshop', label: 'Atölye' },
-];
 
 const CITY_VIEWS: { id: CityView; label: string }[] = [
   { id: 'map', label: 'Harita' },
@@ -153,7 +145,6 @@ export function App() {
   }, []);
   // Önsöz: tarayıcıda ilk kez yeni bir oyuna başlanırken kendiliğinden, sonra alt bilgiden isteğe bağlı.
   const [prologueOpen, setPrologueOpen] = useState(() => !prologueSeen() && state.day === 1 && !state.gameOver);
-  const motion = useMotion();
   const lastClicked = useRef<HTMLElement | null>(null);
 
   // Görsel geri bildirim için son tıklanan düğmeyi hatırla
@@ -333,89 +324,18 @@ export function App() {
         state={state}
         previous={previous}
         alerts={alerts}
+        screen={screen}
+        scouts={scouts}
         onEndTurn={onEndTurn}
         onGo={go}
         canUndo={canUndo}
         onUndo={undo}
+        onOpenInventory={() => setInventoryOpen(true)}
+        onOpenJournal={() => setJournalOpen(true)}
+        onOpenHelp={() => setHelpOpen(true)}
+        showGuideButton={guide.hidden && !!guide.progress.current}
+        onShowGuide={guide.show}
       />
-
-      <nav className="nav" aria-label="Oyun bölümleri">
-        {SCREENS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            data-screen={s.id}
-            className={screen === s.id ? 'on' : ''}
-            onClick={() => go(s.id)}
-            title={`Kısayol: ${SCREENS.indexOf(s) + 1}`}
-          >
-            {s.label}
-            {s.id === 'shelter' && state.pendingNewcomer && <em className="nav-badge alert">kapıda biri var</em>}
-            {s.id === 'city' && scouts > 0 && <em className="nav-badge">{scouts} keşif</em>}
-            {s.id === 'workshop' && state.craftQueue.length > 0 && <em className="nav-badge">{state.craftQueue.length} iş</em>}
-          </button>
-        ))}
-        {guide.hidden && guide.progress.current && (
-          <button type="button" className="nav-guide nav-tool" onClick={guide.show}>
-            Rehber
-          </button>
-        )}
-        <button
-          type="button"
-          className="nav-inventory nav-tool"
-          onClick={() => setInventoryOpen(true)}
-          title="Envanter (Kısayol: E)"
-        >
-          <svg className="nav-inventory-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path
-              d="M8 7V5.5a4 4 0 0 1 8 0V7M5 7h14l-1 13H6L5 7Zm4 4.5h6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Envanter
-        </button>
-        <button type="button" className="nav-journal nav-tool" onClick={() => setJournalOpen(true)} title="Günlük (Kısayol: G)">
-          <svg className="nav-tool-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path
-              d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Zm0 12.5a3 3 0 0 1 3-3h9.5M9 8.5h5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Günlük
-        </button>
-        <button
-          type="button"
-          className="nav-motion nav-tool"
-          data-level={motion}
-          onClick={() => setMotion(nextMotion(motion))}
-          title="Canlı sahneler: yağmur, duman, ışık ve bombardıman hareketi. Tıkla: Tam → Azaltılmış → Kapalı"
-          aria-label={`Sahne hareketi: ${MOTION_LABELS[motion]}`}
-        >
-          <span className="motion-dot" aria-hidden="true" />
-          <span className="motion-text">Hareket: {MOTION_LABELS[motion]}</span>
-        </button>
-        <SoundButton />
-        <button type="button" className="nav-help nav-tool" onClick={() => setHelpOpen(true)} aria-label="Kısayollar" title="Kısayollar (?)">
-          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-            <path
-              d="M3.5 7.5A1.5 1.5 0 0 1 5 6h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5v-9ZM7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      </nav>
 
       {error && (
         <div className="toast" role="alert" onClick={clearError}>

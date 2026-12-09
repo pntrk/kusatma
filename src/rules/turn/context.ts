@@ -93,7 +93,7 @@ export interface TurnContext {
 }
 
 export function createTurnContext(prevState: GameState): TurnContext {
-  const characters: Character[] = prevState.characters.map((c) => ({
+  const characters: Character[] = prevState.characters.map(({ lastPoseAction: _pose, ...c }) => ({
     ...c,
     traits: [...c.traits],
     equipment: { ...c.equipment },
@@ -150,7 +150,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     trail: 0,
     blueprints: [...(prevState.blueprints ?? [])],
     rivals: (prevState.rivals ?? initialRivals()).map(cloneRival),
-    nightLog: { day: prevState.day, threat: nightThreat(prevState.day).level, encounters: [], homeRaid: null, rivalRaids: [] },
+    nightLog: { day: prevState.day, threat: nightThreat(prevState.day).level, encounters: [], homeRaid: null, rivalRaids: [], scoutLoot: [] },
 
     relationships: prevState.relationships ?? [],
     nextEvents: [],

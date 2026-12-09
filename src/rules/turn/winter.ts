@@ -43,6 +43,10 @@ export function winterPhase(ctx: TurnContext): void {
     }
 
     const fx = CLIMATE.effects[room.band];
+    const purifierOnline =
+      (structures.airPurifier ?? 0) > 0 &&
+      (prevState.powerSwitches?.airPurifier ?? true) &&
+      ctx.powerStorage >= 3;
     const caught: Character[] = [];
     const worsened: Character[] = [];
     const recovered: Character[] = [];
@@ -50,7 +54,9 @@ export function winterPhase(ctx: TurnContext): void {
       c.morale = clamp(c.morale + fx.morale);
       c.health = clamp(c.health + fx.health);
       c.hunger = clamp(c.hunger + fx.hunger);
-      const chance = fx.illness * (isVulnerableToCold(c) ? CLIMATE.vulnerableMult : 1);
+      const vulnerable =
+        isVulnerableToCold(c) && !(purifierOnline && c.traits.includes('asthma') && c.archetype !== 'retiree');
+      const chance = fx.illness * (vulnerable ? CLIMATE.vulnerableMult : 1) * (purifierOnline ? 0.5 : 1);
       if (chance > 0 && rng.chance(chance)) {
         if (room.band === 'freezing' || (room.band === 'veryCold' && c.illness > 0)) {
           c.illness = Math.min(2, c.illness + 1) as 0 | 1 | 2;
@@ -76,7 +82,7 @@ export function winterPhase(ctx: TurnContext): void {
       }
     }
 
-    // Soğuk ve kalabalık odada hastalık yayılır.
+    // Soğuk ve kalabalık odada hastalık yayılır (hava filtresi açıksa bulaş yarıya iner).
     const C = CLIMATE.contagion;
     if (room.temp < C.below && residents.length >= C.minCrowd) {
       const sick = residents.filter((c) => c.illness > 0 && !caught.includes(c) && !worsened.includes(c)).length;
@@ -84,7 +90,7 @@ export function winterPhase(ctx: TurnContext): void {
         const spread: Character[] = [];
         for (const c of residents) {
           if (c.illness > 0) continue;
-          if (rng.chance(Math.min(0.5, sick * C.chance))) {
+          if (rng.chance(Math.min(0.5, sick * C.chance * (purifierOnline ? 0.5 : 1)))) {
             c.illness = 1;
             spread.push(c);
           }

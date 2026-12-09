@@ -3,6 +3,7 @@ import {
   WEATHER_LABELS,
   count,
   coolerRunning,
+  dailyPowerBalance,
   expectedSpoilage,
   HEATER_MODE_LABELS,
   TEMP_BAND_HINTS,
@@ -20,8 +21,10 @@ import {
   type GameState,
   type Inventory,
 } from '@kusatma/rules';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Alert, Screen } from '../alerts';
+import { MOTION_LABELS, nextMotion, setMotion, useMotion } from '../scene/motion';
+import { SoundButton } from './SoundMenu';
 import { ItemIcon, StatIcon } from './icons';
 import { ThreatBadge } from './NightThreat';
 
@@ -29,6 +32,12 @@ const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
 const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'sterileKit'] as const;
 
 const sum = (inv: Inventory, ids: readonly string[]) => ids.reduce((s, id) => s + count(inv, id as never), 0);
+
+const SCREENS: { id: Screen; label: string }[] = [
+  { id: 'shelter', label: 'Sığınak' },
+  { id: 'city', label: 'Şehir' },
+  { id: 'workshop', label: 'Atölye' },
+];
 
 interface Resource {
   id: string;
@@ -53,6 +62,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
   const [rainMin, rainMax] = rainYieldRange(state, heaterLit);
   const prevRoom = previous ? roomClimate(previous) : null;
   const spoil = expectedSpoilage(state);
+  const pBal = dailyPowerBalance(state);
   return [
     {
       id: 'food',
@@ -110,8 +120,8 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       value: state.powerStorage,
       prev: previous ? previous.powerStorage : null,
       unit: 'Ah',
-      tone: state.powerStorage === 0 ? 'warn' : undefined,
-      title: `Akü ${state.powerStorage}/${state.maxPowerStorage} Ah`,
+      tone: state.powerStorage === 0 ? 'bad' : pBal.net < 0 ? 'warn' : undefined,
+      title: `Akü ${state.powerStorage}/${state.maxPowerStorage} Ah · Günlük net ${pBal.net >= 0 ? `+${pBal.net}` : pBal.net} Ah/gün (Üretim +${pBal.produced} Ah, Tüketim −${pBal.consumed} Ah: Gece iç aydınlatması, tuzak/alarm ve kamera, projektör, hava filtresi, erzak dolabı, telsiz).`,
     },
   ];
 }
@@ -120,19 +130,51 @@ export function TopBar({
   state,
   previous,
   alerts,
+  screen = 'shelter',
+  scouts = 0,
   onEndTurn,
   onGo,
   canUndo,
   onUndo,
+  onOpenInventory,
+  onOpenJournal,
+  onOpenHelp,
+  showGuideButton,
+  onShowGuide,
 }: {
   state: GameState;
   previous: GameState | null;
   alerts: Alert[];
+  screen?: Screen;
+  scouts?: number;
   onEndTurn: () => void;
   onGo: (s: Screen) => void;
   canUndo?: boolean;
   onUndo?: () => void;
+  onOpenInventory?: () => void;
+  onOpenJournal?: () => void;
+  onOpenHelp?: () => void;
+  showGuideButton?: boolean;
+  onShowGuide?: () => void;
 }) {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const motion = useMotion();
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMoreOpen(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
+
   const day = Math.min(state.day, state.seasonLength);
   const span = Math.max(1, state.seasonLength - 1);
   const pct = ((day - 1) / span) * 100;
@@ -141,10 +183,10 @@ export function TopBar({
   const winter = isWinter(state);
   const toWinter = state.winterStart - state.day;
   const seasonNote = winter
-    ? `Kış · ${state.winterEnd - state.day + 1} gün daha`
+    ? `Kış · ${state.winterEnd - state.day + 1}g`
     : toWinter > 0
-      ? `Kışa ${toWinter} gün`
-      : `Ateşkese ${state.seasonLength - state.day + 1} gün`;
+      ? `Kışa ${toWinter}g`
+      : `Ateşkese ${state.seasonLength - state.day + 1}g`;
   const top = alerts[0];
   const today = weatherOn(state, state.day);
   const tomorrow = weatherOn(state, state.day + 1);
@@ -154,7 +196,7 @@ export function TopBar({
   const closed = closedRoads(state).length;
 
   return (
-    <header className="tb">
+    <header className="tb tb-unified">
       <div className="tb-row">
         <div className="tb-brand">
           <span className="tb-mark" aria-hidden="true">
@@ -169,17 +211,11 @@ export function TopBar({
             <span>/ {state.seasonLength}</span>
             <ThreatBadge day={day} compact />
             <em>{seasonNote}</em>
-          </div>
-          <div className="tb-climate">
             <span
               className="tb-weather"
               title={`Bu gece: ${WEATHER_LABELS[today]}, ${formatTemp(outside)}. Yarın: ${WEATHER_LABELS[tomorrow]}, ${formatTemp(outsideTomorrow)}. Yağmur toplayıcı yalnızca yağmurda (kapalı havada az) su toplar; ayazda donar, karda soba yanıyorsa kar eritir.`}
             >
-              {WEATHER_ICONS[today]} {WEATHER_LABELS[today]} <b className="tb-temp">{formatTemp(outside)}</b>
-              <small>
-                {' '}
-                · yarın {WEATHER_ICONS[tomorrow]} {formatTemp(outsideTomorrow)}
-              </small>
+              {WEATHER_ICONS[today]} <b className="tb-temp">{formatTemp(outside)}</b>
             </span>
             {snow > 0 && (
               <span
@@ -197,6 +233,24 @@ export function TopBar({
             <span className="tb-cursor" style={{ left: `${pct}%` }} />
           </div>
         </div>
+
+        <nav className="tb-screens" aria-label="Oyun bölümleri">
+          {SCREENS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              data-screen={s.id}
+              className={`tb-screen-btn ${screen === s.id ? 'on' : ''}`}
+              onClick={() => onGo(s.id)}
+              title={`Kısayol: ${SCREENS.indexOf(s) + 1}`}
+            >
+              <span>{s.label}</span>
+              {s.id === 'shelter' && state.pendingNewcomer && <em className="nav-badge alert">kapıda</em>}
+              {s.id === 'city' && scouts > 0 && <em className="nav-badge">{scouts}</em>}
+              {s.id === 'workshop' && state.craftQueue.length > 0 && <em className="nav-badge">{state.craftQueue.length}</em>}
+            </button>
+          ))}
+        </nav>
 
         <ul className="tb-res" aria-label="Kaynaklar">
           {resources(state, previous).map((r) => {
@@ -219,28 +273,119 @@ export function TopBar({
           })}
         </ul>
 
-        {onUndo && (
+        <div className="tb-actions">
+          {showGuideButton && onShowGuide && (
+            <button type="button" className="tb-tool tb-guide-btn" onClick={onShowGuide} title="Rehberi göster">
+              Rehber
+            </button>
+          )}
+          {onOpenInventory && (
+            <button
+              type="button"
+              className="tb-tool"
+              onClick={onOpenInventory}
+              title="Envanter (Kısayol: E)"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path
+                  d="M8 7V5.5a4 4 0 0 1 8 0V7M5 7h14l-1 13H6L5 7Zm4 4.5h6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="tb-tool-text">Çanta</span>
+            </button>
+          )}
+          {onOpenJournal && (
+            <button
+              type="button"
+              className="tb-tool"
+              onClick={onOpenJournal}
+              title="Günlük ve Raporlar (Kısayol: G)"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path
+                  d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Zm0 12.5a3 3 0 0 1 3-3h9.5M9 8.5h5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="tb-tool-text">Günlük</span>
+            </button>
+          )}
+
+          <SoundButton />
+
+          <div className="tb-more-wrap" ref={moreRef}>
+            <button
+              type="button"
+              className="tb-tool tb-more-btn"
+              aria-expanded={moreOpen}
+              aria-label="Diğer araçlar"
+              title="Hareket ayarları ve kısayollar"
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              ⋯
+            </button>
+            {moreOpen && (
+              <div className="tb-more-pop" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-more-item"
+                  data-level={motion}
+                  onClick={() => setMotion(nextMotion(motion))}
+                >
+                  <span className="motion-dot" aria-hidden="true" />
+                  <span>Sahne Hareketi: {MOTION_LABELS[motion]}</span>
+                </button>
+                {onOpenHelp && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tb-more-item"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onOpenHelp();
+                    }}
+                  >
+                    <span>⌨ Klavye Kısayolları (?)</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {onUndo && (
+            <button
+              type="button"
+              className="tb-undo"
+              disabled={!canUndo}
+              onClick={onUndo}
+              title="Son işlemi geri al (U ya da Ctrl+Z)"
+              aria-label="Geri al"
+            >
+              ↶
+            </button>
+          )}
+
           <button
-            type="button"
-            className="tb-undo"
-            disabled={!canUndo}
-            onClick={onUndo}
-            title="Son işlemi geri al (U ya da Ctrl+Z)"
-            aria-label="Geri al"
+            className="tb-end"
+            data-guide="end-turn"
+            disabled={!!state.gameOver}
+            onClick={onEndTurn}
+            title="Kısayol: N"
           >
-            ↶
+            <StatIcon kind="night" size={16} />
+            <span>Geceyi başlat</span>
           </button>
-        )}
-        <button
-          className="tb-end"
-          data-guide="end-turn"
-          disabled={!!state.gameOver}
-          onClick={onEndTurn}
-          title="Kısayol: N"
-        >
-          <StatIcon kind="night" size={18} />
-          <span>Geceyi başlat</span>
-        </button>
+        </div>
       </div>
 
       {top && (

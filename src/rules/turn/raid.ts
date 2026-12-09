@@ -173,6 +173,7 @@ export function raidOutPhase(ctx: TurnContext): void {
         tone: 'good',
         text: `${who}, ${rival.name} baskınını kazandı (%${Math.round(out.winChance * 100)}). ${beats.join(' ')} Getirilen: ${loot || 'kayda değer bir şey yok'}.${out.hiddenSaved > 0 ? ' Bir kısmını bulamadılar; zulaları varmış.' : ''}${hurtText}`,
         tag: 'raid',
+        ...(Object.keys(out.loot).length > 0 ? { items: { ...out.loot }, itemKind: 'loot' as const } : {}),
       });
       entries.push({
         tone: 'event',
@@ -262,12 +263,15 @@ export function homeRaidPhase(ctx: TurnContext): void {
         c.morale = clamp(c.morale - (c.traits.includes('coward') ? 14 : 8));
       }
       const stolen = itemsText(out.loot);
+      const defSavedNote =
+        out.savedByDefense > 0 ? ` Savunma direnci ${out.savedByDefense} parçanın daha çalınmasını önledi.` : '';
       entries.push({
         tone: 'bad',
         text: stolen
-          ? `${attackers} savunmayı aştı! ${beats.join(' ')} Depodan çalınanlar: ${stolen}.${out.hiddenSaved > 0 ? ` Zuladaki ${out.hiddenSaved} parça bulunamadı.` : ''}${hurtText}`
-          : `${attackers} bodruma sızdı ama depoda kayda değer bir şey bulamadan kaçtı.${hurtText}`,
+          ? `${attackers} savunmayı aştı! ${beats.join(' ')} Depodan çalınanlar: ${stolen}.${defSavedNote}${out.hiddenSaved > 0 ? ` Zuladaki ${out.hiddenSaved} parça bulunamadı.` : ''}${hurtText}`
+          : `${attackers} bodruma sızdı ama savunma direnci sayesinde depodan hiçbir şey çalamadan kaçtı.${hurtText}`,
         tag: 'defense',
+        ...(Object.keys(out.loot).length > 0 ? { items: { ...out.loot }, itemKind: 'stolen' as const } : {}),
       });
     }
 
@@ -283,6 +287,9 @@ export function homeRaidPhase(ctx: TurnContext): void {
       trapped: out.trapped.bearTrap + out.trapped.shock + (out.trapped.wire > 0 ? 1 : 0),
       hurt: out.defenderHurt.map((h) => h.id),
       stolen: Object.values(out.loot).reduce((a, q) => a + (q ?? 0), 0),
+      stolenItems: { ...out.loot },
+      savedByDefense: out.savedByDefense,
+      hiddenSaved: out.hiddenSaved,
     };
 
     if (revenge && avenger) {

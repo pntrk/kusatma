@@ -570,6 +570,41 @@ export function CharacterCard({
         )}
 
         <div className="order">
+          <span className="order-label">Hemen Ver</span>
+          <div className="ration-picker">
+            {(
+              [
+                { item: 'meal' as const, label: 'Sıcak Yemek', relief: '−45 açlık, +3 moral' },
+                { item: 'canned' as const, label: 'Konserve', relief: '−35 açlık' },
+                { item: 'vegetables' as const, label: 'Taze Sebze', relief: '−30 açlık, +3 sağlık' },
+                { item: 'rawFood' as const, label: 'Çiğ Gıda', relief: '−20 açlık' },
+                { item: 'cleanWater' as const, label: 'Temiz Su', relief: '−50 susuzluk' },
+                { item: 'dirtyWater' as const, label: 'Kirli Su', relief: '−30 susuzluk' },
+              ] as const
+            ).map((opt) => {
+              const qty = count(inv, opt.item);
+              const isWater = opt.item === 'cleanWater' || opt.item === 'dirtyWater';
+              const urgent = isWater ? c.thirst >= 50 : c.hunger >= 50;
+              return (
+                <button
+                  key={opt.item}
+                  type="button"
+                  disabled={qty <= 0}
+                  title={`${opt.label} hemen ver (${opt.relief}, stok: ${qty})`}
+                  className={`ration-btn ${qty > 0 && urgent ? 'active' : ''}`}
+                  onClick={() => dispatch({ type: 'useItem', item: opt.item, charId: c.id })}
+                >
+                  <ItemThumb item={opt.item} size={24} dimmed={qty === 0} />
+                  <span className="mono">
+                    {opt.label} ({qty})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="order">
           <span className="order-label">Tayın</span>
           <div className="ration-picker">
             {(

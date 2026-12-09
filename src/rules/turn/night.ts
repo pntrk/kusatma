@@ -381,15 +381,29 @@ export function scavengePhase(ctx: TurnContext): void {
     }
 
     if (mission === 'search') {
+      const cleanFound: Partial<Record<ItemId, number>> = {};
+      for (const [id, q] of Object.entries(found) as [ItemId, number][]) {
+        if (q > 0) cleanFound[id] = q;
+      }
+      (ctx.nightLog.scoutLoot ??= []).push({
+        charId: c.id,
+        locationId: task.locationId,
+        mission,
+        items: cleanFound,
+      });
       if (carried > 0) {
-        const lootSummary = (Object.entries(found) as [ItemId, number][])
-          .filter(([, q]) => q > 0)
+        const lootSummary = (Object.entries(cleanFound) as [ItemId, number][])
           .map(([id, q]) => `${q} ${ITEMS[id].name}`)
           .join(', ');
         const intelNote = intel ? ' Gözcü notları işe yaradı.' : '';
         entries.push(
           lootSummary
-            ? { tone: 'good', text: `${c.name}, ${locDef.name} keşfinden şunlarla döndü: ${lootSummary}.${intelNote}` }
+            ? {
+                tone: 'good',
+                text: `${c.name}, ${locDef.name} keşfinden şunlarla döndü: ${lootSummary}.${intelNote}`,
+                items: cleanFound,
+                itemKind: 'loot',
+              }
             : { tone: 'neutral', text: `${c.name}, ${locDef.name} dönüşünde elleri boş kaldı.` },
         );
         xpGain(6);

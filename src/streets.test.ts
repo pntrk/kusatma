@@ -71,4 +71,19 @@ describe('sığınak figürleri', () => {
     const oldest = (Object.keys(ARCHETYPES) as ArchetypeId[]).sort((a, b) => ARCHETYPES[b].canonicalAge - ARCHETYPES[a].canonicalAge)[0]!;
     expect(FIGURE_LOOKS[oldest].old).toBe(true);
   });
+
+  it('tüm figürler portrelerle uyumlu karakalem-grafit ton skalasını kullanır', () => {
+    const channelSpread = (hex: string) => {
+      const n = parseInt(hex.slice(1), 16);
+      const r = (n >> 16) & 255;
+      const g = (n >> 8) & 255;
+      const b = n & 255;
+      return Math.max(r, g, b) - Math.min(r, g, b);
+    };
+    for (const [id, look] of Object.entries(FIGURE_LOOKS)) {
+      expect(channelSpread(look.skin), `${id} skin`).toBeLessThanOrEqual(20);
+      expect(channelSpread(look.topColor), `${id} topColor`).toBeLessThanOrEqual(18);
+      expect(channelSpread(look.pants), `${id} pants`).toBeLessThanOrEqual(15);
+    }
+  });
 });

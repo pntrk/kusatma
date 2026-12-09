@@ -1,4 +1,5 @@
-import type { TurnReport } from '@kusatma/rules';
+import { ITEMS, ITEM_RARITY, type ItemId, type TurnReport } from '@kusatma/rules';
+import { ItemThumb } from './ItemMedia';
 import { StatIcon } from './icons';
 import { EntryTag } from './MissionPicker';
 import { Section } from './ui';
@@ -17,12 +18,33 @@ export function ReportView({ report, compact }: { report: TurnReport; compact?: 
         {report.entries.length === 0 ? (
           <p className="entry neutral">Sessiz bir gece geçti. Sokaklardan ne silah ne ayak sesi geldi.</p>
         ) : (
-          report.entries.map((e, i) => (
-            <p key={i} className={`entry ${e.tone}`}>
-              <EntryTag tag={e.tag} />
-              {e.text}
-            </p>
-          ))
+          report.entries.map((e, i) => {
+            const itemPairs = e.items
+              ? (Object.entries(e.items) as [ItemId, number][]).filter(([, q]) => q > 0)
+              : [];
+            const isStolen = e.itemKind === 'stolen';
+            return (
+              <div key={i} className={`entry ${e.tone}`}>
+                <p className="entry-line">
+                  <EntryTag tag={e.tag} />
+                  {e.text}
+                </p>
+                {itemPairs.length > 0 && (
+                  <div className={`entry-items-strip ${isStolen ? 'stolen' : 'loot'}`} aria-label={isStolen ? 'Çalınan eşyalar' : 'Toplanan ganimetler'}>
+                    {itemPairs.map(([itemId, qty]) => (
+                      <div key={itemId} className={`entry-item-card rarity-${ITEM_RARITY[itemId]} ${isStolen ? 'is-stolen' : ''}`}>
+                        <ItemThumb item={itemId} size={30} />
+                        <span className="entry-item-name">{ITEMS[itemId].name}</span>
+                        <strong className={`entry-item-qty mono ${isStolen ? 'bad-text' : 'good-text'}`}>
+                          {isStolen ? `-${qty}` : `+${qty}`}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </article>

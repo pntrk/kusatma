@@ -67,7 +67,11 @@ export function dayTasksPhase(ctx: TurnContext): void {
     xpGain(4);
   }
 
-  if (radioOperators > 0 && (structures.radio ?? 0) > 0 && powerStorage >= 4) {
+  const radioOnline =
+    (structures.radio ?? 0) > 0 &&
+    (ctx.prevState.powerSwitches?.radio ?? true) &&
+    powerStorage >= 4;
+  if (radioOperators > 0 && radioOnline) {
     for (const loc of locations) {
       loc.lastSeenAbundance = computeAbundance(loc.id, loc.stock);
     }

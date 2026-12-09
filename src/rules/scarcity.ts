@@ -78,14 +78,14 @@ export function fuelText(used: Partial<Record<ItemId, number>>): string {
   return parts.join(' ve ') || 'yakıt';
 }
 
-export function coolerRunning(state: Pick<GameState, 'structures' | 'powerStorage'>): boolean {
-  return (state.structures.cooler ?? 0) > 0 && state.powerStorage >= 4;
+export function coolerRunning(state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches'>): boolean {
+  return (state.structures.cooler ?? 0) > 0 && (state.powerSwitches?.cooler ?? true) && state.powerStorage >= 4;
 }
 
 /** Bir birimin bu gece bozulma olasılığı. */
 export function spoilChance(
   item: ItemId,
-  state: Pick<GameState, 'structures' | 'powerStorage' | 'day' | 'winterStart' | 'winterEnd'>,
+  state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches' | 'day' | 'winterStart' | 'winterEnd'>,
 ): number {
   let p = SCARCITY.spoil[item] ?? 0;
   if (p === 0) return 0;

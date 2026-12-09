@@ -101,6 +101,8 @@ export interface RaidOutcome {
   loot: Inventory;
   /** Zuladan dolayı bulunamayan adet. */
   hiddenSaved: number;
+  /** Savunma puanı sayesinde yağmacıların taşıyamadığı/çalamadığı eşya adedi. */
+  savedByDefense: number;
   /** Tuzak olayları. */
   trapped: { bearTrap: number; wire: number; shock: number };
   spent: {
@@ -169,6 +171,34 @@ export function winChanceOf(attack: number, defense: number): number {
   const a = Math.max(0.1, attack) ** k;
   const d = Math.max(0.1, defense) ** k;
   return Math.max(RAID.winClamp[0], Math.min(RAID.winClamp[1], a / (a + d)));
+}
+
+/** Tam savunma eşiği: bu savunma puanına ulaşıldığında yağmacılar eşya çalamaz (0 kayıp). */
+export const FULL_DEFENSE_SCORE = 18;
+
+/**
+ * Yağmacıların sığınaktan çalabileceği eşya kapasitesini savunma puanıyla ters orantılı hesaplar.
+ * Savunma puanı =0 iken tam kapasite çalarlar; savunma arttıkça çalınan eşya azalır;
+ * tam savunma eşiğinde (FULL_DEFENSE_SCORE) çalınan eşya 0'a iner.
+ */
+export function raidStealCapacity(
+  rawCarry: number,
+  defenseScore: number,
+  entryScore: number,
+): { capacity: number; savedByDefense: number; reductionPct: number; effectiveDefense: number } {
+  const baseDoor = RAID.doorByLevel[0]!;
+  const effectiveDefense = Math.max(0, defenseScore + Math.max(0, entryScore - baseDoor) * 0.5);
+  if (rawCarry <= 0) {
+    return { capacity: 0, savedByDefense: 0, reductionPct: 100, effectiveDefense: round1(effectiveDefense) };
+  }
+  if (effectiveDefense >= FULL_DEFENSE_SCORE) {
+    return { capacity: 0, savedByDefense: rawCarry, reductionPct: 100, effectiveDefense: round1(effectiveDefense) };
+  }
+  const factor = Math.max(0, 1 - effectiveDefense / FULL_DEFENSE_SCORE);
+  const capacity = effectiveDefense <= 0 ? rawCarry : Math.max(1, Math.min(rawCarry, Math.round(rawCarry * factor)));
+  const savedByDefense = Math.max(0, rawCarry - capacity);
+  const reductionPct = Math.round(((rawCarry - capacity) / rawCarry) * 100);
+  return { capacity, savedByDefense, reductionPct, effectiveDefense: round1(effectiveDefense) };
 }
 
 export interface RaidPreview {
@@ -244,6 +274,7 @@ export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng): R
     defenderHurt: [],
     loot: {},
     hiddenSaved: 0,
+    savedByDefense: 0,
     trapped: { bearTrap: 0, wire: 0, shock: 0 },
     spent: { attacker: { molotov: 0, breachCharge: 0 }, defender: { molotov: 0, bearTrap: 0, ammo: {} } },
     identified: false,
@@ -353,10 +384,13 @@ export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng): R
 
   out.identified = (s.alarmOnline && s.trapAlarm > 0) || (out.detected && rng.chance(0.6)) || (!out.success && rng.chance(0.5));
 
-  // 5. Ganimet
+  // 5. Ganimet (Savunma puanı ile ters orantılı soygun kapasitesi; tam savunmada sıfırlanır)
   if (out.success) {
     const capacityShare = out.winChance >= 0.75 ? 1 : 0.75;
-    let capacity = Math.floor(squad.fighters.reduce((sum, f) => sum + f.carry, 0) * capacityShare);
+    const rawCarry = Math.floor(squad.fighters.reduce((sum, f) => sum + f.carry, 0) * capacityShare);
+    const stealInfo = raidStealCapacity(rawCarry, out.defensePower, out.entry);
+    let capacity = stealInfo.capacity;
+    out.savedByDefense = stealInfo.savedByDefense;
     const share = hiddenShare(s.hiddenStash);
     const open: Partial<Record<ItemId, number>> = {};
     for (const id of ITEM_IDS) {
@@ -467,7 +501,14 @@ export function homeSnapshot(state: GameState, alloc: WeaponAllocation, name = '
     const a = c.equipment.armor;
     if (a && a !== 'none') reserved[a] = Math.min(state.inventory[a] ?? 0, (reserved[a] ?? 0) + 1);
   }
-  const powered = state.powerStorage >= 5;
+  const alarmOnline =
+    (state.structures.trapAlarm ?? 0) > 0 &&
+    (state.powerSwitches?.trapAlarm ?? true) &&
+    state.powerStorage >= 5;
+  const floodlightOnline =
+    (state.structures.floodlight ?? 0) > 0 &&
+    (state.powerSwitches?.floodlight ?? true) &&
+    state.powerStorage >= 5;
   const level = (id: 'steelDoor' | 'hiddenStash') => ((state.structures[id] ?? 0) > 0 ? (state.structureLevels?.[id] ?? 1) : 0);
   return {
     id: 'home',
@@ -476,12 +517,12 @@ export function homeSnapshot(state: GameState, alloc: WeaponAllocation, name = '
     steelDoor: level('steelDoor'),
     barricade: state.structures.barricade ?? 0,
     trapAlarm: state.structures.trapAlarm ?? 0,
-    alarmOnline: (state.structures.trapAlarm ?? 0) > 0 && powered,
-    floodlight: (state.structures.floodlight ?? 0) > 0 && powered,
+    alarmOnline,
+    floodlight: floodlightOnline,
     hiddenStash: level('hiddenStash'),
     bearTrap: state.inventory.bearTrap ?? 0,
     barbedWire: state.inventory.barbedWire ?? 0,
-    shock: state.inventory.shockTrapMod ?? 0,
+    shock: (state.powerSwitches?.trapAlarm ?? true) && state.powerStorage > 0 ? (state.inventory.shockTrapMod ?? 0) : 0,
     molotov: state.inventory.molotov ?? 0,
     stash: state.inventory,
     reserved,
