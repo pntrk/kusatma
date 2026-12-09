@@ -1463,3 +1463,26 @@
 
 
 
+
+/* Sabah raporu: içerik kart genişliğini aşmasın, keşifçi satırı ad + yer olarak iki satır */
+.ns-morning-inner {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ns-scout-meta {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.ns-scout-meta span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.ns-scout-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  object-position: 50% 22%;
+}
+.ns-scout-loot-head {
+  flex-wrap: nowrap;
+}

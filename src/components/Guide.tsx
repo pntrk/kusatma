@@ -68,6 +68,11 @@ export function useGuide(state: GameState) {
   };
 }
 
+/** Dar ekran: rehber kartı kapalı başlar, yalnız başlık şeridi görünür. */
+function isPhone(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 600px)').matches;
+}
+
 export function GuideCard({
   progress,
   onShow,
@@ -77,11 +82,12 @@ export function GuideCard({
   onShow: (step: GuideStep) => void;
   onHide: () => void;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => !isPhone());
   const step = progress.current;
   const total = progress.steps.length;
-  // Yeni adımda kart açılır; "Göster"den sonra küçülür, yönlendirmeyi hedefteki balon sürdürür.
-  useEffect(() => setOpen(true), [step?.id]);
+  // Yeni adımda kart açılır (telefonda tek satır şerit olarak kalır, ekranı örtmesin);
+  // "Göster"den sonra küçülür, yönlendirmeyi hedefteki balon sürdürür.
+  useEffect(() => setOpen(!isPhone()), [step?.id]);
   if (!step) return null;
   return (
     <aside className={`guide-card ${open ? 'open' : ''}`} aria-label="Rehber">

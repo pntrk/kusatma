@@ -292,3 +292,126 @@
   gap: 6px 14px;
   margin-top: 4px;
 }
+
+/* ---------- Telefon üst çubuğu (≤600px) ----------
+   Yapışkan üst çubuk eskiden ekranın üçte birini (≈250px) kaplıyordu. Artık üç
+   alçak satır: marka + ekran sekmeleri, araçlar + gün bilgisi, tek satır kaynaklar.
+   Geceyi başlat ekranın altında sabit durur ve başparmakla erişilir. */
+@media (max-width: 600px) {
+  .tb.tb-unified {
+    /* backdrop-filter, sabit konumlu alt düğmenin çubuğa hapsolmasına yol açar */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none !important;
+    background: color-mix(in srgb, var(--bg) 96%, transparent);
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .tb.tb-unified .tb-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 8px;
+    padding: 0 4px;
+  }
+  .tb.tb-unified .tb-brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .tb.tb-unified .tb-name {
+    display: none;
+  }
+  .tb.tb-unified .tb-screens {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tb.tb-unified .tb-screen-btn {
+    justify-content: center;
+    min-height: 36px;
+    padding: 4px 6px;
+  }
+  .tb.tb-unified .tb-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+  }
+  .tb.tb-unified .tb-tool,
+  .tb.tb-unified .tb-undo {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+  }
+  .tb.tb-unified .tb-season {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-width: 0;
+    max-width: none;
+  }
+  .tb.tb-unified .tb-season-text {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .tb.tb-unified .tb-res {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    margin: 0;
+    width: 100%;
+  }
+  .tb.tb-unified .tb-pill {
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 3px 4px;
+    font-size: 0.78rem;
+  }
+  .tb.tb-unified .tb-pill-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .tb.tb-unified .tb-pill-value small {
+    display: none;
+  }
+
+  /* Asıl eylem altta, tam genişlikte */
+  .tb.tb-unified .tb-end {
+    position: fixed;
+    z-index: 45;
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    justify-content: center;
+    min-height: 50px;
+    margin: 0;
+    font-size: 1rem;
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--bg) 80%, transparent),
+      0 6px 22px var(--accent-glow);
+  }
+  /* Sabit düğme sayfa sonunu örtmesin */
+  body {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Rehber kartı sabit düğmenin üstünde dursun */
+  .guide-card {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* Atölye tarif filtresi telefonda yatay kayar; kapsayıcısı sayfayı genişletmesin
+   (genişletince mobil tarayıcı tüm sayfayı uzaklaştırıp envanteri de taşırıyordu). */
+@media (max-width: 600px) {
+  .section-aside {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .recipe-filter {
+    max-width: 100%;
+  }
+}

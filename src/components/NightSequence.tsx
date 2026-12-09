@@ -547,7 +547,7 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
         {/* Gece Keşifçilerinin Topladığı Ganimetlerin Görsel Kart Listesi */}
         {scoutLootList.length > 0 && (
           <section className="ns-loot-showcase" aria-label="Gece keşif ganimetleri">
-            <h3 className="ns-section-title">Keşiften Getirilen Ganimetler</h3>
+            <h3 className="ns-section-title">Keşiften gelenler</h3>
             <div className="ns-scout-loot-list">
               {scoutLootList.map(({ record, char, items }) => {
                 if (!char) return null;
@@ -555,7 +555,7 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
                 return (
                   <div key={record.charId} className="ns-scout-loot-block">
                     <div className="ns-scout-loot-head">
-                      <img className="ns-scout-face" src={ARCHETYPE_PORTRAITS[char.archetype]} alt={char.name} />
+                      <img className="ns-scout-avatar" src={ARCHETYPE_PORTRAITS[char.archetype]} alt={char.name} />
                       <div className="ns-scout-meta">
                         <strong>{char.name}</strong>
                         <span>
