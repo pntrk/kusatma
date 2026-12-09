@@ -2,10 +2,14 @@
 // Figürün kendisi SurvivorFigure.tsx'te, şehir haritası figürleri StreetActors.tsx'te.
 import {
   ARCHETYPES,
-  count,
+  ITEMS,
+  SURVIVAL,
+   count,
+  craftBlocker,
   type Character,
   type DayTask,
   type GameState,
+  type ItemId,
 } from '@kusatma/rules';
 import type { Dispatch } from '../store';
 
@@ -19,19 +23,36 @@ export type ActorPose =
   | 'treat'
   | 'warm'
   | 'rest'
-  | 'scavenge';
+  | 'scavenge'
+  | 'cook'
+  | 'eat'
+  | 'drink';
 
 export type ActorGait = 'normal' | 'limp' | 'slouch';
 
 export function resolveActorGait(c: Character): ActorGait {
   if (c.wound > 0 || c.health < 45) return 'limp';
-  if (c.fatigue >= 68 || c.hunger >= 70 || c.illness > 0) return 'slouch';
+  if (c.fatigue >= 68 || c.hunger >= 70 || c.thirst >= 70 || c.illness > 0) return 'slouch';
   return 'normal';
 }
 
-export function resolveActorPose(c: Character, isWalking: boolean, isChatting: boolean): ActorPose {
+export function resolveActorPose(
+  c: Character,
+  isWalking: boolean,
+  isChatting: boolean,
+  state?: GameState,
+): ActorPose {
   if (isChatting) return 'chat';
   if (isWalking) return 'walk';
+  if (c.lastPoseAction) return c.lastPoseAction.pose;
+  if (c.thirst >= 50 && c.thirst >= c.hunger) return 'drink';
+  if (c.hunger >= 50) return 'eat';
+  if (
+    (state?.structures.stove ?? 0) > 0 &&
+    (c.archetype === 'cook' || (c.orders.day.kind === 'rest' && c.hunger >= 35))
+  ) {
+    return 'cook';
+  }
   // Gündüz sahnesi: önce gündüz işi. Gece nöbeti tutacak biri gündüz atölyedeyse atölyede görünür;
   // yalnız gündüz dinlenen nöbetçi ve keşifçi kapı başında hazırlanır.
   const dayKind = c.orders.day.kind;
@@ -42,6 +63,22 @@ export function resolveActorPose(c: Character, isWalking: boolean, isChatting: b
   if (c.orders.night.kind === 'guard') return 'guard';
   if (c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') return 'scavenge';
   return 'warm';
+}
+
+/** Depoda bulunan en besleyici yiyeceği döndürür. */
+export function pickBestFoodInStock(state: GameState): ItemId | null {
+  const order: ItemId[] = ['meal', 'canned', 'vegetables', 'rawFood'];
+  for (const id of order) {
+    if (count(state.inventory, id) > 0) return id;
+  }
+  return null;
+}
+
+/** Depoda bulunan en iyi içme suyunu döndürür. */
+export function pickBestWaterInStock(state: GameState): 'cleanWater' | 'dirtyWater' | null {
+  if (count(state.inventory, 'cleanWater') > 0) return 'cleanWater';
+  if (count(state.inventory, 'dirtyWater') > 0) return 'dirtyWater';
+  return null;
 }
 
 export { SurvivorActorFigure } from './SurvivorFigure';
@@ -72,6 +109,10 @@ export function QuickActionRing({
 
   const hasCoffee = count(state.inventory, 'coffee') > 0;
   const hasCigs = count(state.inventory, 'cigarettes') > 0;
+  const bestFood = pickBestFoodInStock(state);
+  const bestWater = pickBestWaterInStock(state);
+  const canCookMeal = !craftBlocker(state, 'cook_meal');
+  const canFilterWater = !craftBlocker(state, 'filter_water');
 
   return (
     <div
@@ -82,10 +123,90 @@ export function QuickActionRing({
     >
       <div className="quick-ring-head">
         <strong>{character.name}</strong>
-        <span className="mono small">{ARCHETYPES[character.archetype].name}</span>
+        <span className="mono small">
+          {ARCHETYPES[character.archetype].name} · Açlık {Math.round(character.hunger)} · Susuzluk{' '}
+          {Math.round(character.thirst)}
+        </span>
         <button type="button" className="quick-ring-close" onClick={onClose} aria-label="Kapat">
           ✕
         </button>
+      </div>
+
+      <div className="quick-ring-row">
+        <span className="quick-ring-label mono">BESLENME & SU</span>
+        <div className="quick-ring-btns">
+          {(['meal', 'canned', 'vegetables', 'rawFood'] as ItemId[]).map((foodId) => {
+            const qty = count(state.inventory, foodId);
+            if (qty <= 0 && foodId !== bestFood) return null;
+            const def = ITEMS[foodId];
+            return (
+              <button
+                key={foodId}
+                type="button"
+                className={`quick-ring-btn ${character.hunger >= 50 && qty > 0 ? 'active' : ''}`}
+                disabled={qty <= 0}
+                onClick={() => dispatch({ type: 'useItem', item: foodId, charId: character.id })}
+                title={`${def.name} yedir (Stok: ${qty})`}
+              >
+                <span>{foodId === 'meal' ? '🍲' : foodId === 'canned' ? '🥫' : foodId === 'vegetables' ? '🥕' : '🥩'}</span>
+                <em>
+                  {def.name} ({qty}) −{def.nutrition ?? 25} açlık
+                </em>
+              </button>
+            );
+          })}
+          {!bestFood && (
+            <span className="muted small">Depoda hazır yiyecek yok</span>
+          )}
+          <button
+            type="button"
+            className={`quick-ring-btn ${character.thirst >= 50 && bestWater ? 'active' : ''}`}
+            disabled={!bestWater}
+            onClick={() =>
+              bestWater && dispatch({ type: 'useItem', item: bestWater, charId: character.id })
+            }
+            title={
+              bestWater
+                ? `${ITEMS[bestWater].name} içir`
+                : 'Depoda su yok — yağmur toplayıcı kurun veya kirli suyu filtreleyin'
+            }
+          >
+            <span>💧</span>
+            <em>
+              {bestWater === 'cleanWater'
+                ? `Temiz Su İçir (${count(state.inventory, 'cleanWater')}) −${SURVIVAL.thirst.cleanWaterRelief}`
+                : bestWater === 'dirtyWater'
+                  ? `Kirli Su İçir (${count(state.inventory, 'dirtyWater')}) −${SURVIVAL.thirst.dirtyWaterRelief}`
+                  : 'Su Yok (0)'}
+            </em>
+          </button>
+          {canCookMeal && (
+            <button
+              type="button"
+              className="quick-ring-btn"
+              onClick={() =>
+                dispatch({ type: 'instantKitchenAction', recipeId: 'cook_meal', charId: character.id })
+              }
+              title="Ocakta hemen sıcak yemek pişir"
+            >
+              <span>🔥</span>
+              <em>Ocakta Pişir</em>
+            </button>
+          )}
+          {canFilterWater && (
+            <button
+              type="button"
+              className="quick-ring-btn"
+              onClick={() =>
+                dispatch({ type: 'instantKitchenAction', recipeId: 'filter_water', charId: character.id })
+              }
+              title="Su filtresinde kirli suyu hemen temiz suya arıt"
+            >
+              <span>🚰</span>
+              <em>Suyu Filtrele</em>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="quick-ring-row">

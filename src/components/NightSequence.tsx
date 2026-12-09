@@ -3,6 +3,8 @@
 import { play } from '../sound';
 import {
   ARCHETYPES,
+  ITEMS,
+  ITEM_RARITY,
   LOCATIONS,
   ROUTES,
   buildNightTactic,
@@ -12,6 +14,7 @@ import {
   type Character,
   type GameState,
   type Inventory,
+  type ItemId,
   type LocationId,
   type NightTacticChoice,
   type NightTacticEvent,
@@ -29,6 +32,7 @@ import { EntryTag } from './MissionPicker';
 import { DISTANT_HOUR_IDX, NightShelterStage, RAID_HOUR_IDX } from './NightShelterStage';
 import { ThreatBadge } from './NightThreat';
 import { DISTRICT_ANCHORS } from '../territoryUi';
+import { ItemThumb } from './ItemMedia';
 import { ItemIcon, StatIcon } from './icons';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
@@ -377,6 +381,11 @@ function NightScene({
                   );
                 }
                 if (n.kind !== 'scavenge') return null;
+                const scoutLootRecord = log?.scoutLoot?.find((s) => s.charId === c.id);
+                const lootEntries =
+                  hourIdx >= 4 && scoutLootRecord
+                    ? (Object.entries(scoutLootRecord.items) as [ItemId, number][]).filter(([, q]) => q > 0)
+                    : [];
                 return (
                   <li key={c.id} className="ns-lane" style={{ animationDelay: `${i * 120}ms` }}>
                     <img className="ns-face" src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
@@ -398,6 +407,16 @@ function NightScene({
                         </em>
                       </span>
                     </span>
+                    {lootEntries.length > 0 && (
+                      <div className="ns-lane-loot" aria-label={`${firstName(c)} topladığı ganimetler`}>
+                        {lootEntries.map(([itemId, qty]) => (
+                          <span key={itemId} className="ns-lane-loot-chip" title={`${ITEMS[itemId].name} (+${qty})`}>
+                            <ItemThumb item={itemId} size={22} />
+                            <b className="mono">+{qty}</b>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -479,6 +498,7 @@ function NightScene({
 
 function MorningReport({ before, after, onClose }: { before: GameState; after: GameState; onClose: () => void }) {
   const report = after.reports[0];
+  const log = nightLogOf(before, after);
   const resources = [
     { id: 'food', label: 'Gıda', icon: <StatIcon kind="hunger" size={18} />, a: sum(before.inventory, FOOD), b: sum(after.inventory, FOOD) },
     { id: 'water', label: 'Su', icon: <StatIcon kind="thirst" size={18} />, a: count(before.inventory, 'cleanWater'), b: count(after.inventory, 'cleanWater') },
@@ -488,6 +508,17 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
   const people = before.characters
     .filter((c) => c.status === 'active')
     .map((c) => ({ c, now: after.characters.find((x) => x.id === c.id) ?? c }));
+
+  const scoutLootList = (log?.scoutLoot ?? []).map((record) => {
+    const char = before.characters.find((c) => c.id === record.charId);
+    const items = (Object.entries(record.items) as [ItemId, number][]).filter(([, q]) => q > 0);
+    return { record, char, items };
+  });
+
+  const homeRaid = log?.homeRaid ?? null;
+  const stolenPairs = homeRaid?.stolenItems
+    ? (Object.entries(homeRaid.stolenItems) as [ItemId, number][]).filter(([, q]) => q > 0)
+    : [];
 
   return (
     <div className="ns-morning">
@@ -512,6 +543,90 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
             );
           })}
         </ul>
+
+        {/* Gece Keşifçilerinin Topladığı Ganimetlerin Görsel Kart Listesi */}
+        {scoutLootList.length > 0 && (
+          <section className="ns-loot-showcase" aria-label="Gece keşif ganimetleri">
+            <h3 className="ns-section-title">Keşiften Getirilen Ganimetler</h3>
+            <div className="ns-scout-loot-list">
+              {scoutLootList.map(({ record, char, items }) => {
+                if (!char) return null;
+                const totalUnits = items.reduce((s, [, q]) => s + q, 0);
+                return (
+                  <div key={record.charId} className="ns-scout-loot-block">
+                    <div className="ns-scout-loot-head">
+                      <img className="ns-scout-face" src={ARCHETYPE_PORTRAITS[char.archetype]} alt={char.name} />
+                      <div className="ns-scout-meta">
+                        <strong>{char.name}</strong>
+                        <span>
+                          {LOCATIONS[record.locationId].name} · {totalUnits > 0 ? `${totalUnits} parça ganimet` : 'Eli boş döndü'}
+                        </span>
+                      </div>
+                    </div>
+                    {items.length > 0 ? (
+                      <div className="ns-loot-grid">
+                        {items.map(([itemId, qty]) => (
+                          <div key={itemId} className={`ns-loot-card rarity-${ITEM_RARITY[itemId]}`}>
+                            <ItemThumb item={itemId} size={36} />
+                            <div className="ns-loot-card-info">
+                              <span className="ns-loot-name">{ITEMS[itemId].name}</span>
+                              <strong className="ns-loot-qty mono good-text">+{qty}</strong>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="small muted no-margin">Bu bölgeden malzeme çıkarılamadı.</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Gece Sığınak Baskını Görsel Soygun & Savunma Dökümü */}
+        {homeRaid && (
+          <section className={`ns-raid-showcase ${homeRaid.success ? 'breached' : 'repelled'}`} aria-label="Sığınak baskını raporu">
+            <div className="ns-raid-head">
+              <div>
+                <span className="mono small">{homeRaid.success ? '⚠ SIĞINAK SOYGUNU' : '🛡 BASKIN PÜSKÜRTÜLDÜ'}</span>
+                <h3>{homeRaid.attackers} ({homeRaid.size} kişi)</h3>
+              </div>
+              <div className="ns-raid-badges">
+                {(homeRaid.savedByDefense ?? 0) > 0 && (
+                  <span className="ns-def-badge good">
+                    🛡 Savunma puanı {homeRaid.savedByDefense} eşyayı kurtardı
+                  </span>
+                )}
+                {(homeRaid.hiddenSaved ?? 0) > 0 && (
+                  <span className="ns-def-badge neutral">
+                    🔒 Gizli zula {homeRaid.hiddenSaved} eşyayı sakladı
+                  </span>
+                )}
+              </div>
+            </div>
+            {stolenPairs.length > 0 ? (
+              <div className="ns-loot-grid stolen">
+                {stolenPairs.map(([itemId, qty]) => (
+                  <div key={itemId} className="ns-loot-card is-stolen">
+                    <ItemThumb item={itemId} size={36} />
+                    <div className="ns-loot-card-info">
+                      <span className="ns-loot-name">{ITEMS[itemId].name}</span>
+                      <strong className="ns-loot-qty mono bad-text">-{qty}</strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="small good-text no-margin">
+                {homeRaid.success
+                  ? 'Savunma direnci sayesinde yağmacılar depodan hiçbir eşya çalamadan kaçtı!'
+                  : 'Sığınak savunması yağmacıları kapıdan geri püskürttü; depodan tek bir eşya bile eksilmedi.'}
+              </p>
+            )}
+          </section>
+        )}
 
         <ul className="ns-people">
           {people.map(({ c, now }, i) => {

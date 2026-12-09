@@ -27,7 +27,6 @@ import {
   backpackSlotBreakdown,
   characterPowerBreakdown,
   count,
-  hasActiveArchetype,
   isBridgeAccessible,
   isBroken,
   planRoute,
@@ -59,9 +58,8 @@ import { CityPlacePanel, cityPlaceLabel, type CityPlace } from './HubPanels';
 import { FactionRequestList } from './FactionRequests';
 import { MISSION_ICONS, MissionPicker } from './MissionPicker';
 import { SearchFocusPicker } from './SearchFocusPicker';
-import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
-import { Chip, Section, Segmented } from './ui';
+import { Chip, Segmented } from './ui';
 import { ATTITUDE_LABELS, ATTITUDE_TONE, controllerColor, controllerShort } from '../territoryUi';
 
 export function MapTab({
@@ -110,7 +108,6 @@ export function MapTab({
     setDrawerOpen(true);
   };
   const visibleOffensives = (state.offensives ?? []).filter((o) => state.districts[o.target].fog !== 'hidden');
-  const journalist = hasActiveArchetype(state, 'journalist');
   const active = activeCharacters(state);
   const hiddenDistricts = DISTRICT_IDS.filter((id) => state.districts[id].fog === 'hidden');
   const hiddenLocations = state.locations.filter((l) => state.districts[LOCATIONS[l.id].district].fog === 'hidden').length;
@@ -168,34 +165,29 @@ export function MapTab({
     dispatch({ type: 'setNightTask', charId, task: { ...c.orders.night, ...patch } });
   };
 
-  return (
-    <div className="stack">
-      <Section
-        title="Şehir"
-        subtitle={
-          journalist
-            ? 'Gazeteci her sabah bölgelerdeki stokları bildiriyor. Bir mekâna tıkla, kimin gideceğini seç.'
-            : 'Şehrin çoğu sisin içinde; bir bölgeye ilk giden yolunu haritaya işler. Uzak hedefler daha zengin ama daha riskli. Doğu yakasına geçmek için köprü onarılmalı.'
-        }
-      >
-        <div className="city-recon-layout single">
-          <CityMap3DScene
-            state={state}
-            previous={previous ?? null}
-            cityState={cityState}
-            selectedId={selectedId}
-            onSelectLocation={openLocation}
-            onSelectHidden={(d) => {
-              setDrawerOpen(false);
-              setPlace(null);
-              setHiddenDistrict(d);
-            }}
-            onSelectPlace={openPlace}
-            onSelectPlayerShelter={() => onJumpToMultiplayer?.()}
-            onRepairBridge={() => dispatch({ type: 'clearBridge' })}
-          />
+  const [cityDeckTab, setCityDeckTab] = useState<'targets' | 'front'>('targets');
+  const activeRequestsCount = (state.factionRequests ?? []).length;
 
-          <Drawer open={drawerOpen} onClose={closeDrawer} label={selectedDef.name} className="loc-drawer">
+  return (
+    <div className="strategy-hud-screen">
+      <div className="city-recon-layout single">
+        <CityMap3DScene
+          state={state}
+          previous={previous ?? null}
+          cityState={cityState}
+          selectedId={selectedId}
+          onSelectLocation={openLocation}
+          onSelectHidden={(d) => {
+            setDrawerOpen(false);
+            setPlace(null);
+            setHiddenDistrict(d);
+          }}
+          onSelectPlace={openPlace}
+          onSelectPlayerShelter={() => onJumpToMultiplayer?.()}
+          onRepairBridge={() => dispatch({ type: 'clearBridge' })}
+        />
+
+        <Drawer open={drawerOpen} onClose={closeDrawer} label={selectedDef.name} className="loc-drawer">
           <div className="location-inspector in-drawer">
             <div className="inspector-art">
               <img src={LOCATION_IMAGES[selectedId]} alt={selectedDef.name} />
@@ -307,7 +299,13 @@ export function MapTab({
                           <div className="muted small">
                             {ARCHETYPES[c.archetype].name} ·{' '}
                             <span className="mono good-text">Güç {pwrInfo.equippedPower10}</span> ·{' '}
-                            <span className="mono accent-text">Çanta {slotInfo.totalSlots} Slot</span>
+                            <span
+                              className="mono accent-text"
+                              title={`Taban çanta: ${slotInfo.totalSlots} slot (etkin: ${sim.effectiveSlots} slot)`}
+                            >
+                              🎒 Çanta {sim.effectiveSlots} Slot
+                              {rowMission === 'search' ? ` (Tahmini ${sim.expectedLootMin}–${sim.expectedLootMax} eşya)` : ''}
+                            </span>
                           </div>
                           <div className="muted small">
                             {broken
@@ -336,7 +334,7 @@ export function MapTab({
                           onClick={() => assignToLocation(c.id, selectedId, draft)}
                         >
                           {draftOk
-                            ? `${MISSION_ICONS[draft]} ${draft === 'search' ? `Gönder (${sim.effectiveSlots} Slot)` : MISSION_LABELS[draft]}`
+                            ? `${MISSION_ICONS[draft]} ${draft === 'search' ? `Gönder (${sim.expectedLootMin}–${sim.expectedLootMax}/${sim.effectiveSlots} Slot)` : MISSION_LABELS[draft]}`
                             : !routeOpenTo(state, selectedId)
                               ? '❄ Yol karla kapalı'
                               : !bridgeAccessible
@@ -435,12 +433,39 @@ export function MapTab({
                                 </strong>
                               </div>
                               {rowMission === 'search' ? (
-                                <div className="sim-stat">
-                                  <span className="muted small">Çanta Kapasitesi</span>
-                                  <strong className="mono good-text">
-                                    {sim.expectedLootMin}–{sim.expectedLootMax} birim ({sim.effectiveSlots} Slot)
-                                    {sim.intel ? ' · notlu' : ''}
-                                  </strong>
+                                <div className="sim-stat sim-stat-wide">
+                                  <div className="backpack-slot-head">
+                                    <span className="muted small">🎒 Çanta Doluluk &amp; Tahmini Ganimet</span>
+                                    <strong className="mono good-text">
+                                      {sim.expectedLootMin}–{sim.expectedLootMax} / {sim.effectiveSlots} Slot
+                                      {sim.intel ? ' (+1 gözcü notu)' : ''}
+                                      {sim.hasRecommendedTool ? ' (+2 önerilen alet)' : ''}
+                                    </strong>
+                                  </div>
+                                  <div className="backpack-slot-pips" aria-label={`Çanta kapasitesi ${sim.effectiveSlots} slot`}>
+                                    {Array.from({ length: Math.max(1, sim.effectiveSlots) }, (_, idx) => {
+                                      const slotNum = idx + 1;
+                                      const stateClass =
+                                        slotNum <= sim.expectedLootMin
+                                          ? 'guaranteed'
+                                          : slotNum <= sim.expectedLootMax
+                                            ? 'probable'
+                                            : 'empty';
+                                      return (
+                                        <span
+                                          key={slotNum}
+                                          className={`bp-pip ${stateClass}`}
+                                          title={
+                                            stateClass === 'guaranteed'
+                                              ? `Slot ${slotNum}: Garanti ganimet`
+                                              : stateClass === 'probable'
+                                                ? `Slot ${slotNum}: Olası ganimet`
+                                                : `Slot ${slotNum}: Boş / ek kapasite`
+                                          }
+                                        />
+                                      );
+                                    })}
+                                  </div>
                                 </div>
                               ) : rowMission === 'scout' ? (
                                 <div className="sim-stat">
@@ -478,177 +503,199 @@ export function MapTab({
               </div>
             </div>
           </div>
-          </Drawer>
+        </Drawer>
 
-          <Drawer open={!!hiddenDistrict} onClose={closeHidden} label="Bilinmeyen bölge" className="loc-drawer">
-            {shownHidden && (
-              <HiddenDistrictInfo state={state} district={shownHidden} onOpenLocation={openLocation} />
-            )}
-          </Drawer>
+        <Drawer open={!!hiddenDistrict} onClose={closeHidden} label="Bilinmeyen bölge" className="loc-drawer">
+          {shownHidden && (
+            <HiddenDistrictInfo state={state} district={shownHidden} onOpenLocation={openLocation} />
+          )}
+        </Drawer>
 
-          <Drawer
-            open={!!place}
-            onClose={closePlace}
-            label={shownPlace ? cityPlaceLabel(shownPlace) : 'Yer'}
-            className="loc-drawer place-drawer"
+        <Drawer
+          open={!!place}
+          onClose={closePlace}
+          label={shownPlace ? cityPlaceLabel(shownPlace) : 'Yer'}
+          className="loc-drawer place-drawer"
+        >
+          {shownPlace && (
+            <CityPlacePanel
+              state={state}
+              dispatch={dispatch}
+              place={shownPlace}
+              onOpenLocation={openLocation}
+              onOpenPlace={openPlace}
+              onOpenShelter={onOpenShelter}
+              onOpenMarket={onOpenMarket}
+            />
+          )}
+        </Drawer>
+      </div>
+
+      {/* Altta Sekmeli Kompakt Şehir Taktik Çekmecesi (Tekrarlayan 8 büyük kart kaldırıldı) */}
+      <section className="strategy-command-deck" aria-label="Şehir taktik komuta paneli">
+        <div className="deck-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cityDeckTab === 'targets'}
+            className={`deck-tab ${cityDeckTab === 'targets' ? 'on' : ''}`}
+            onClick={() => setCityDeckTab('targets')}
           >
-            {shownPlace && (
-              <CityPlacePanel
-                state={state}
-                dispatch={dispatch}
-                place={shownPlace}
-                onOpenLocation={openLocation}
-                onOpenPlace={openPlace}
-                onOpenShelter={onOpenShelter}
-                onOpenMarket={onOpenMarket}
-              />
+            <span>Bölgeler &amp; Hızlı Hedefler</span>
+            <em className="deck-badge">
+              {DISTRICT_IDS.length - hiddenDistricts.length}/{DISTRICT_IDS.length} mahalle
+            </em>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cityDeckTab === 'front'}
+            className={`deck-tab ${cityDeckTab === 'front' ? 'on' : ''}`}
+            onClick={() => setCityDeckTab('front')}
+          >
+            <span>Cephe &amp; Fraksiyon İstekleri</span>
+            {(visibleOffensives.length > 0 || activeRequestsCount > 0) && (
+              <em className={`deck-badge ${visibleOffensives.length > 0 ? 'alert' : ''}`}>
+                {visibleOffensives.length > 0 ? `${visibleOffensives.length} cephe` : `${activeRequestsCount} istek`}
+              </em>
             )}
-          </Drawer>
+          </button>
         </div>
-      </Section>
 
-      <Section
-        title="Cephe ve istekler"
-        subtitle="Fraksiyonlar birkaç gün süren saldırılar yapıyor; bir mahalle düşerse oradaki riskler ve dostların değişir. Savunmaya yardım edebilir ya da isteklere yanıt verebilirsin."
-      >
-        {visibleOffensives.length === 0 ? (
-          <p className="muted small">Şu an bilinen bir saldırı yok.</p>
-        ) : (
-          <ul className="front-list">
-            {visibleOffensives.map((o) => {
-              const active = isOffensiveActive(o, state.day);
-              const wait = o.startDay - state.day;
-              return (
-                <li key={o.id}>
-                  <button type="button" className={`front-row ${active ? 'active' : 'planned'}`} onClick={() => openPlace({ kind: 'district', id: o.target })}>
-                    <span className="front-icon">{active ? '⚔' : '⚠'}</span>
-                    <span className="front-text">
-                      <strong>
-                        {INITIAL_FACTIONS[o.attacker].name} → {DISTRICTS[o.target].name}
-                      </strong>
-                      <em>
-                        {active ? `Saldırı sürüyor, ${o.endDay - state.day + 1} gün daha` : wait === 1 ? 'Yarın başlıyor' : `${wait} gün sonra başlıyor`} · hakimiyet{' '}
-                        {state.districts[o.target].hold}
-                        {o.target === HOME_DISTRICT ? ' · senin mahallen' : ''}
-                      </em>
-                    </span>
-                    <span className="front-go">Ayrıntı ›</span>
+        <div className="deck-panel">
+          {cityDeckTab === 'targets' && (
+            <div className="deck-stack">
+              {/* Kompakt Hızlı Mekân Seçici Şerit (Harita üzerindeki pinlerle senkronize) */}
+              <div className="quick-location-strip" role="list" aria-label="Bilinen keşif noktaları">
+                {state.locations.map((loc) => {
+                  const def = LOCATIONS[loc.id];
+                  const fog = state.districts[def.district].fog;
+                  if (fog === 'hidden') return null;
+                  const going = active.filter((c) => c.orders.night.kind === 'scavenge' && c.orders.night.locationId === loc.id);
+                  const bridgeOk = isBridgeAccessible(state, loc.id);
+                  const riskTone = !bridgeOk ? 'bad' : def.risk < 0.2 ? 'good' : def.risk < 0.4 ? 'warn' : 'bad';
+                  return (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      role="listitem"
+                      className={`qls-pill ${selectedId === loc.id ? 'selected' : ''}`}
+                      onClick={() => openLocation(loc.id)}
+                      title={`${def.name} — Keşif emri ve simülasyon çekmecesini aç`}
+                    >
+                      <img className="qls-thumb" src={LOCATION_IMAGES[loc.id]} alt="" />
+                      <span className="qls-info">
+                        <strong>{def.name}</strong>
+                        <small className={`${riskTone}-text`}>
+                          {!bridgeOk ? '🔒 Köprü ötesi' : fog === 'rumored' ? '? Keşfedilmedi' : `Risk: ${riskLabel(def.risk)}`}
+                          {loc.lastSeenAbundance && fog === 'scouted' ? ` · ${ABUNDANCE_LABELS[loc.lastSeenAbundance]}` : ''}
+                        </small>
+                      </span>
+                      {going.length > 0 && (
+                        <span className="qls-scouts">
+                          {going.map((c) => (
+                            <img key={c.id} src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} title={c.name} />
+                          ))}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="territory-strip">
+                {DISTRICT_IDS.filter((id) => state.districts[id].fog !== 'hidden').map((id) => {
+                  const d = state.districts[id];
+                  const att = factionAttitude(state, d.controller);
+                  return (
+                    <div
+                      key={id}
+                      className="territory-cell"
+                      style={{ ['--ctl' as string]: controllerColor(d.controller) }}
+                    >
+                      <strong>{DISTRICTS[id].name}</strong>
+                      <span className="muted">
+                        {DISTRICTS[id].home ? 'Sığınağın · ' : ''}
+                        {controllerShort(d.controller)}
+                        {d.controller ? ` (${ATTITUDE_LABELS[att]})` : ''}
+                        {isContested(d) ? ' · ⚔ çekişmeli' : ''}
+                        {d.fog === 'rumored' ? ' · keşfedilmedi' : ''}
+                      </span>
+                      <span className="hold-bar" title={`Hakimiyet ${d.hold}`}>
+                        <i style={{ width: `${Math.min(100, (d.hold / TERRITORY.maxHold) * 100)}%` }} />
+                      </span>
+                    </div>
+                  );
+                })}
+                {hiddenDistricts.length > 0 && (
+                  <button
+                    type="button"
+                    className="territory-cell hidden-fog territory-fog-summary"
+                    onClick={() => setHiddenDistrict(hiddenDistricts[0]!)}
+                    title="Sisli mahalleler: komşu mahalleyi keşfet, telsizi dinle ya da fraksiyonlardan istihbarat al"
+                  >
+                    <strong>{hiddenDistricts.length} mahalle sisin içinde</strong>
+                    <span className="muted">{hiddenLocations} mekân bilinmiyor · nasıl açılır?</span>
                   </button>
-                  {(() => {
-                    const loc = LOCATION_IDS.find((l) => LOCATIONS[l].district === o.target && canAssignMission(state, l, 'support'));
-                    return loc ? (
-                      <button type="button" className="small front-support" onClick={() => openLocation(loc, 'support')}>
-                        ⚔ Destek gönder
-                      </button>
-                    ) : null;
-                  })()}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests ?? []} compact />
-      </Section>
-
-      <Section title="Bölgeler ve mekânlar" subtitle="Mahalleleri kim tutuyor? Hakimiyet 35'in altına düşerse bölge çekişmeli olur.">
-        <div className="territory-strip">
-          {DISTRICT_IDS.filter((id) => state.districts[id].fog !== 'hidden').map((id) => {
-            const d = state.districts[id];
-            const hidden = d.fog === 'hidden';
-            const att = factionAttitude(state, d.controller);
-            return (
-              <div
-                key={id}
-                className={`territory-cell ${hidden ? 'hidden-fog' : ''}`}
-                style={{ ['--ctl' as string]: controllerColor(d.controller) }}
-              >
-                <strong>{hidden ? 'Bilinmeyen bölge' : DISTRICTS[id].name}</strong>
-                {hidden ? (
-                  <span className="muted">Sisin içinde</span>
-                ) : (
-                  <>
-                    <span className="muted">
-                      {DISTRICTS[id].home ? 'Sığınağın · ' : ''}
-                      {controllerShort(d.controller)}
-                      {d.controller ? ` (${ATTITUDE_LABELS[att]})` : ''}
-                      {isContested(d) ? ' · ⚔ çekişmeli' : ''}
-                      {d.fog === 'rumored' ? ' · keşfedilmedi' : ''}
-                    </span>
-                    <span className="hold-bar" title={`Hakimiyet ${d.hold}`}>
-                      <i style={{ width: `${Math.min(100, (d.hold / TERRITORY.maxHold) * 100)}%` }} />
-                    </span>
-                  </>
                 )}
               </div>
-            );
-          })}
-          {hiddenDistricts.length > 0 && (
-            <button
-              type="button"
-              className="territory-cell hidden-fog territory-fog-summary"
-              onClick={() => setHiddenDistrict(hiddenDistricts[0]!)}
-              title="Sisli mahalleler: komşu mahalleyi keşfet, telsizi dinle ya da fraksiyonlardan istihbarat al"
-            >
-              <strong>{hiddenDistricts.length} mahalle sisin içinde</strong>
-              <span className="muted">{hiddenLocations} mekân bilinmiyor · nasıl açılır?</span>
-            </button>
+            </div>
+          )}
+
+          {cityDeckTab === 'front' && (
+            <div className="deck-stack">
+              {visibleOffensives.length === 0 ? (
+                <p className="muted small no-margin">Şu an bilinen bir cephe saldırısı yok.</p>
+              ) : (
+                <ul className="front-list">
+                  {visibleOffensives.map((o) => {
+                    const activeOff = isOffensiveActive(o, state.day);
+                    const wait = o.startDay - state.day;
+                    return (
+                      <li key={o.id}>
+                        <button
+                          type="button"
+                          className={`front-row ${activeOff ? 'active' : 'planned'}`}
+                          onClick={() => openPlace({ kind: 'district', id: o.target })}
+                        >
+                          <span className="front-icon">{activeOff ? '⚔' : '⚠'}</span>
+                          <span className="front-text">
+                            <strong>
+                              {INITIAL_FACTIONS[o.attacker].name} → {DISTRICTS[o.target].name}
+                            </strong>
+                            <em>
+                              {activeOff
+                                ? `Saldırı sürüyor, ${o.endDay - state.day + 1} gün daha`
+                                : wait === 1
+                                  ? 'Yarın başlıyor'
+                                  : `${wait} gün sonra başlıyor`}{' '}
+                              · hakimiyet {state.districts[o.target].hold}
+                              {o.target === HOME_DISTRICT ? ' · senin mahallen' : ''}
+                            </em>
+                          </span>
+                          <span className="front-go">Ayrıntı ›</span>
+                        </button>
+                        {(() => {
+                          const loc = LOCATION_IDS.find(
+                            (l) => LOCATIONS[l].district === o.target && canAssignMission(state, l, 'support'),
+                          );
+                          return loc ? (
+                            <button type="button" className="small front-support" onClick={() => openLocation(loc, 'support')}>
+                              ⚔ Destek gönder
+                            </button>
+                          ) : null;
+                        })()}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <FactionRequestList state={state} dispatch={dispatch} requests={state.factionRequests ?? []} compact />
+            </div>
           )}
         </div>
-        <div className="grid">
-          {state.locations.map((loc) => {
-            const def = LOCATIONS[loc.id];
-            const fog = state.districts[def.district].fog;
-            if (fog === 'hidden') return null;
-            const going = active.filter((c) => c.orders.night.kind === 'scavenge' && c.orders.night.locationId === loc.id);
-            const risk = riskLabel(def.risk);
-            const lootPreview = (Object.keys(def.stock) as ItemId[]).slice(0, 6);
-            const bridgeOk = isBridgeAccessible(state, loc.id);
-            return (
-              <article
-                key={loc.id}
-                className={`card location-card ${selectedId === loc.id ? 'selected' : ''}`}
-                onClick={() => openLocation(loc.id)}
-              >
-                <div className="location-card-art">
-                  <img src={LOCATION_IMAGES[loc.id]} alt={def.name} loading="lazy" />
-                  <div className="location-card-badges">
-                    <Chip tone={def.risk < 0.2 ? 'good' : def.risk < 0.4 ? 'warn' : 'bad'}>Risk: {risk}</Chip>
-                    <Chip tone={def.hostility === 'vulnerable' ? 'warn' : 'neutral'}>{HOSTILITY_NAMES[def.hostility]}</Chip>
-                    {def.acrossBridge && (
-                      <Chip tone={bridgeOk ? 'good' : 'bad'}>{bridgeOk ? 'Köprü Açık' : 'Köprü Ötesi'}</Chip>
-                    )}
-                  </div>
-                </div>
-                <div className="location-card-body">
-                  <h3>{def.name}</h3>
-                  <p className="muted small">{def.description}</p>
-                  {fog === 'scouted' ? (
-                    <div className="location-loot-strip">
-                      {lootPreview.map((itemId) => (
-                        <ItemThumb key={itemId} item={itemId} size={34} />
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="small warn-text no-margin">Keşfedilmedi: içerik bilinmiyor.</p>
-                  )}
-                  <div className="location-card-foot">
-                    <span className="small muted mono">
-                      {loc.lastSeenAbundance && fog === 'scouted'
-                        ? `Stok: ${ABUNDANCE_LABELS[loc.lastSeenAbundance]}${loc.lastVisitDay ? ` (${loc.lastVisitDay}. gün)` : ''}`
-                        : 'Henüz keşfedilmedi'}
-                    </span>
-                    {going.length > 0 && (
-                      <span className="small accent-text">
-                        <StatIcon kind="night" size={12} /> {going.map((c) => c.name).join(', ')}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </Section>
+      </section>
     </div>
   );
 }

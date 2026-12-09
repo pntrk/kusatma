@@ -188,16 +188,34 @@ function ColdStove() {
   );
 }
 
-function GasCooker({ w, h }: { w: number; h: number }) {
-  // Tüp ocak: gri-mavi tüp, üstünde tek gözlü başlık ve cezve.
+function GasCooker({ w, h, level = 1 }: { w: number; h: number; level?: number }) {
+  // Seviye 1: Tüp ocak; Seviye 2: Çift gözlü tezgâh ocak; Seviye 3: Sahra mutfağı kazanı ve davlumbazı.
   return (
     <>
-      <path d={`M4 ${h} V14 Q4 8 ${w / 2} 8 Q${w - 4} 8 ${w - 4} 14 V${h} Z`} fill="#4f6b84" stroke={INK} strokeWidth="1.2" />
+      <path d={`M4 ${h} V14 Q4 8 ${w / 2} 8 Q${w - 4} 8 ${w - 4} 14 V${h} Z`} fill={level >= 3 ? '#3f5243' : '#4f6b84'} stroke={INK} strokeWidth="1.2" />
       <path d={`M4 ${h - 10} H${w - 4} M4 22 H${w - 4}`} stroke="rgba(0,0,0,0.35)" strokeWidth="1" />
       <rect x={w / 2 - 3} y="4" width="6" height="4" fill="#555" stroke={INK} strokeWidth="0.8" />
-      <rect x="2" y="0" width={w - 4} height="4" fill="#2b2b2b" stroke={INK} strokeWidth="0.8" />
-      <path d={`M${w / 2 - 5} 0 l2 -5 h7 l2 5 Z`} fill="#a07c3a" stroke={INK} strokeWidth="0.8" />
+      <rect x={level >= 2 ? -3 : 2} y="0" width={level >= 2 ? w + 6 : w - 4} height="4.5" fill="#2b2b2b" stroke={INK} strokeWidth="0.8" />
+      {/* Mavi/turuncu ocak alevi */}
+      <ellipse cx={level >= 2 ? w * 0.28 : w / 2} cy="0" rx="4" ry="1.4" fill="#ff9642" />
+      {level >= 2 && <ellipse cx={w * 0.74} cy="0" rx="4" ry="1.4" fill="#59bfff" />}
+      {/* Tencere / Sahra kazanı */}
+      <path
+        d={
+          level >= 3
+            ? `M1 0 l1 -9 h${w - 4} l1 9 Z`
+            : `M${w / 2 - 6} 0 l1.5 -6 h9 l1.5 6 Z`
+        }
+        fill={level >= 3 ? '#6e757a' : '#a07c3a'}
+        stroke={INK}
+        strokeWidth="0.85"
+      />
       <path d={`M${w / 2 + 6} -3 h5`} stroke="#a07c3a" strokeWidth="1.4" />
+      {/* Buhar */}
+      <path d={`M${w / 2 - 2} -7 Q${w / 2 - 4} -12 ${w / 2} -15`} fill="none" stroke="rgba(245,235,215,0.7)" strokeWidth="1.1" strokeLinecap="round" />
+      {level >= 2 && (
+        <path d={`M${w / 2 + 4} -7 Q${w / 2 + 2} -12 ${w / 2 + 6} -16`} fill="none" stroke="rgba(245,235,215,0.65)" strokeWidth="1.1" strokeLinecap="round" />
+      )}
     </>
   );
 }
@@ -438,23 +456,29 @@ function SolarPanel({ w, h }: { w: number; h: number }) {
   );
 }
 
-function RainBarrel({ w, h }: { w: number; h: number }) {
+function RainBarrel({ w, h, level = 1 }: { w: number; h: number; level?: number }) {
   return (
     <>
-      <path d={`M0 6 L${w / 2} 18 L${w} 6`} fill="rgba(70,90,110,0.55)" stroke="#5b6f82" strokeWidth="1.2" />
+      <path d={`M${level >= 2 ? -4 : 0} 6 L${w / 2} 18 L${level >= 2 ? w + 4 : w} 6`} fill="rgba(70,90,110,0.65)" stroke="#5b6f82" strokeWidth="1.3" />
       <path d={`M0 6 L-4 0 M${w} 6 L${w + 4} 0`} stroke="#3c3a36" strokeWidth="1.6" />
+      {level >= 3 && (
+        <path d={`M-4 0 Q${w / 2} -6 ${w + 4} 0`} fill="none" stroke="rgba(160, 210, 240, 0.65)" strokeWidth="1.2" strokeDasharray="2 2" />
+      )}
       <rect x="5" y="16" width={w - 10} height={h - 16} rx="4" fill="#2f5d8a" stroke={INK} strokeWidth="1.2" />
       <path d={`M5 ${h * 0.55} H${w - 5} M5 ${h * 0.8} H${w - 5}`} stroke="#1f4062" strokeWidth="1.2" />
+      <circle cx={w / 2} cy="12" r="1.4" fill="#7ecbff" />
     </>
   );
 }
 
-function WaterFilter({ w, h }: { w: number; h: number }) {
+function WaterFilter({ w, h, level = 1 }: { w: number; h: number; level?: number }) {
   return (
     <>
       <path d={`M6 2 H${w - 6} L${w - 9} 24 H9 Z`} fill="#d8d0bd" stroke={INK} strokeWidth="1.1" />
       <path d={`M9 26 H${w - 9} L${w - 11} 46 H11 Z`} fill="#c9c0aa" stroke={INK} strokeWidth="1.1" />
       <path d={`M11 12 H${w - 11} M12 34 H${w - 12}`} stroke="#3a3a36" strokeWidth="2.6" />
+      {level >= 2 && <path d={`M10 20 H${w - 10}`} stroke="#5a8f69" strokeWidth="2" />}
+      {level >= 3 && <path d={`M12 40 H${w - 12}`} stroke="#5aa8d6" strokeWidth="2" />}
       <path d={`M${w / 2} 46 v4`} stroke="#777" strokeWidth="2" />
       <rect x="6" y={h - 14} width={w - 12} height="14" rx="2" fill="#4a7a9a" stroke={INK} strokeWidth="1" />
     </>
@@ -476,7 +500,7 @@ function Distiller({ w, h }: { w: number; h: number }) {
 }
 
 /** Kurulu bir birimin çizimi. */
-export function PropArt({ slot, count }: { slot: PropSlot; count: number }): ReactNode {
+export function PropArt({ slot, count, level = 1 }: { slot: PropSlot; count: number; level?: number }): ReactNode {
   const { w, h } = slot;
   switch (slot.id) {
     case 'bed':
@@ -488,7 +512,7 @@ export function PropArt({ slot, count }: { slot: PropSlot; count: number }): Rea
     case 'heater':
       return null; // boyalı soba
     case 'stove':
-      return <GasCooker w={w} h={h} />;
+      return <GasCooker w={w} h={h} level={level} />;
     case 'cooler':
       return <Cooler w={w} h={h} />;
     case 'airPurifier':
@@ -520,9 +544,9 @@ export function PropArt({ slot, count }: { slot: PropSlot; count: number }): Rea
     case 'solarPanel':
       return <SolarPanel w={w} h={h} />;
     case 'rainCollector':
-      return <RainBarrel w={w} h={h} />;
+      return <RainBarrel w={w} h={h} level={level} />;
     case 'waterFilter':
-      return <WaterFilter w={w} h={h} />;
+      return <WaterFilter w={w} h={h} level={level} />;
     case 'distiller':
       return <Distiller w={w} h={h} />;
     default:

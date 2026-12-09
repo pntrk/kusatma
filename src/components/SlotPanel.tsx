@@ -12,6 +12,20 @@ import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
 import { LevelBadge, UpgradeBlock } from './Upgrades';
 import { ClimatePanel } from './ClimatePanel';
+import { KitchenWaterPanel } from './KitchenWaterPanel';
+import { PowerPanel } from './PowerPanel';
+
+const POWER_STRUCTURE_IDS = new Set<StructureId>([
+  'batteryBank',
+  'solarPanel',
+  'generator',
+  'dynamo',
+  'trapAlarm',
+  'floodlight',
+  'airPurifier',
+  'cooler',
+  'radio',
+]);
 
 const TASK_VERB: Record<DayTask['kind'], string> = {
   craft: 'Atölyede çalışanlar',
@@ -87,6 +101,12 @@ export function SlotPanel({
       <p className="sp-desc">{def.description}</p>
 
       {(id === 'heater' || id === 'insulation') && <ClimatePanel state={state} dispatch={dispatch} />}
+
+      {(id === 'stove' || id === 'waterFilter' || id === 'rainCollector' || id === 'cooler' || id === 'distiller') && (
+        <KitchenWaterPanel state={state} dispatch={dispatch} compact />
+      )}
+
+      {POWER_STRUCTURE_IDS.has(id) && <PowerPanel state={state} dispatch={dispatch} compact />}
 
       {info.queued.length > 0 && (
         <section className="sp-block">

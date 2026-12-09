@@ -155,3 +155,67 @@ describe('şemalar', () => {
     expect(blueprintsAt({ blueprints: ['bp_waterWorks', 'bp_dewTrap'] }, 'school')).toEqual([]);
   });
 });
+
+describe('anında mutfak, beslenme ve su arıtma', () => {
+  it('tıklandığında karakter anında konserve/yemek yer ve su içer', () => {
+    const base = newGame(11);
+    const charId = base.characters[0]!.id;
+    const hungryThirsty: GameState = {
+      ...base,
+      inventory: { ...base.inventory, canned: 2, meal: 1, cleanWater: 2 },
+      characters: base.characters.map((c, i) => (i === 0 ? { ...c, hunger: 80, thirst: 75 } : c)),
+    };
+
+    const eatRes = applyAction(hungryThirsty, { type: 'useItem', item: 'canned', charId });
+    expect(eatRes.ok).toBe(true);
+    if (!eatRes.ok) return;
+    const afterEat = eatRes.state.characters.find((c) => c.id === charId)!;
+    expect(afterEat.hunger).toBeLessThan(80);
+    expect(afterEat.lastPoseAction?.pose).toBe('eat');
+    expect(afterEat.lastPoseAction?.label).toMatch(/açlığımı bastırdı/);
+    expect(afterEat.lastPoseAction?.label).not.toMatch(/\d/);
+    expect(eatRes.state.inventory.canned).toBe(1);
+
+    const drinkRes = applyAction(eatRes.state, { type: 'useItem', item: 'cleanWater', charId });
+    expect(drinkRes.ok).toBe(true);
+    if (!drinkRes.ok) return;
+    const afterDrink = drinkRes.state.characters.find((c) => c.id === charId)!;
+    expect(afterDrink.thirst).toBe(25);
+    expect(afterDrink.lastPoseAction?.pose).toBe('drink');
+    expect(afterDrink.lastPoseAction?.label).toMatch(/kuruluğu geçti|susuzluğumu bastırdı/);
+    expect(afterDrink.lastPoseAction?.label).not.toMatch(/\d/);
+    expect(drinkRes.state.inventory.cleanWater).toBe(1);
+  });
+
+  it('ocak anında kurulur, yükseltilmiş ocakta anında sıcak yemek pişer ve kirli su filtrelenir', () => {
+    const base = rich(newGame(12));
+    const s0: GameState = {
+      ...base,
+      structures: { ...base.structures, stove: 0, waterFilter: 1, workbench: 1 },
+      inventory: { ...base.inventory, rawFood: 4, cleanWater: 4, dirtyWater: 4, meal: 0 },
+    };
+
+    const buildRes = applyAction(s0, { type: 'instantKitchenAction', recipeId: 'build_stove' });
+    expect(buildRes.ok).toBe(true);
+    if (!buildRes.ok) return;
+    expect(buildRes.state.structures.stove).toBe(1);
+
+    const upgRes = applyAction(buildRes.state, { type: 'upgradeStructure', structure: 'stove' });
+    expect(upgRes.ok).toBe(true);
+    if (!upgRes.ok) return;
+    expect(structureLevel(upgRes.state, 'stove')).toBe(2);
+
+    const cookRes = applyAction(upgRes.state, { type: 'instantKitchenAction', recipeId: 'cook_meal' });
+    expect(cookRes.ok).toBe(true);
+    if (!cookRes.ok) return;
+    // Seviye 2 ocakta cook_meal 2 + 1 = 3 porsiyon sıcak yemek verir
+    expect(cookRes.state.inventory.meal).toBe(3);
+
+    const filterRes = applyAction(cookRes.state, { type: 'instantKitchenAction', recipeId: 'filter_water' });
+    expect(filterRes.ok).toBe(true);
+    if (!filterRes.ok) return;
+    expect(filterRes.state.inventory.dirtyWater).toBe(2);
+    expect(filterRes.state.inventory.cleanWater).toBe(5);
+  });
+});
+

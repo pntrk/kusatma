@@ -8,7 +8,14 @@ import type { TurnContext } from './context';
 /** 3b. Bozulan yiyecek: pişmiş yemek, çiğ yiyecek ve sebze geceleri bozulabilir. */
 export function spoilagePhase(ctx: TurnContext): void {
   const { rng, day, prevState, entries, inv, structures } = ctx;
-  const view = { structures, powerStorage: ctx.powerStorage, day, winterStart: prevState.winterStart, winterEnd: prevState.winterEnd };
+  const view = {
+    structures,
+    powerStorage: ctx.powerStorage,
+    powerSwitches: prevState.powerSwitches,
+    day,
+    winterStart: prevState.winterStart,
+    winterEnd: prevState.winterEnd,
+  };
   const lost: [ItemId, number][] = [];
   for (const id of PERISHABLES) {
     const have = count(inv, id);

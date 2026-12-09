@@ -1,4 +1,4 @@
-import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, TERRITORY } from './content';
+import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
@@ -12,7 +12,7 @@ import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFactio
 import { rivalPenalties } from './factionWar';
 import { canSupportAt } from './nightMissions';
 import { applyNightTacticChoice } from './nightTactics';
-import { nextUpgrade, upgradeBlocker } from './upgrades';
+import { nextUpgrade, recipeBonus, structureLevel, upgradeBlocker } from './upgrades';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
@@ -477,8 +477,12 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
         moralRecord += 1;
         helped += 1;
       } else if (action.actionKind === 'intel') {
-        if ((state.structures.radio ?? 0) === 0 || powerStorage < 10) {
-          return { ok: false, error: 'İstihbarat yayını için Telsiz İstasyonu ve en az 10 Ah şarj gerekli.' };
+        const radioOnline =
+          (state.structures.radio ?? 0) > 0 &&
+          (state.powerSwitches?.radio ?? true) &&
+          powerStorage >= 10;
+        if (!radioOnline) {
+          return { ok: false, error: 'İstihbarat yayını için Telsiz İstasyonu (şalteri açık) ve en az 10 Ah şarj gerekli.' };
         }
         powerStorage -= 10;
         addItem(inv, 'ammo', 3);
@@ -669,6 +673,23 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       return { ok: true, state: { ...state, heaterMode: action.mode } };
     }
 
+    case 'setPowerSwitch': {
+      const validDevices = ['nightLights', 'trapAlarm', 'floodlight', 'airPurifier', 'cooler', 'radio'];
+      if (!validDevices.includes(action.device)) {
+        return { ok: false, error: 'Geçersiz elektrik şalteri.' };
+      }
+      return {
+        ok: true,
+        state: {
+          ...state,
+          powerSwitches: {
+            ...(state.powerSwitches ?? {}),
+            [action.device]: action.enabled,
+          },
+        },
+      };
+    }
+
     case 'meltSnow': {
       const blocker = meltSnowBlocker(state, action.boil);
       if (blocker) return { ok: false, error: blocker };
@@ -687,6 +708,93 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (count(state.inventory, action.item) <= 0) {
         return { ok: false, error: `Depoda ${def.name} kalmadı.` };
       }
+
+      // 1) Anında Beslenme (Pişmiş Yemek, Konserve, Taze Sebze, Çiğ Yiyecek)
+      if (action.item === 'meal' || action.item === 'canned' || action.item === 'vegetables' || action.item === 'rawFood') {
+        const crew = activeCharacters(state);
+        const target =
+          (action.charId ? crew.find((c) => c.id === action.charId) : null) ??
+          [...crew].sort((a, b) => b.hunger - a.hunger)[0];
+        if (!target) return { ok: false, error: `${def.name} kime verilecek?` };
+        const inv: Inventory = { ...state.inventory };
+        removeItem(inv, action.item, 1);
+        const baseNutrition = def.nutrition ?? 25;
+        const coolerActive =
+          (state.structures.cooler ?? 0) > 0 &&
+          (state.powerSwitches?.cooler ?? true) &&
+          state.powerStorage >= 4;
+        const coolerBonus = coolerActive ? Math.round(baseNutrition * 0.25) : 0;
+        const cookBonus = target.archetype === 'cook' ? 8 : 0;
+        const relief = baseNutrition + coolerBonus + cookBonus;
+        const moraleGain = action.item === 'meal' ? (target.archetype === 'cook' ? 5 : 3) : 0;
+        const healthGain = action.item === 'vegetables' ? 3 : 0;
+        const eatLine =
+          action.item === 'meal'
+            ? 'Bu sıcak yemek açlığımı biraz bastırdı, içim ısındı.'
+            : action.item === 'canned'
+              ? 'Konserve soğuk ama en azından açlığımı bastırdı.'
+              : action.item === 'vegetables'
+                ? 'Taze sebze iyi geldi, midem biraz yatıştı.'
+                : 'Çiğ lokma zor geçiyor ama açlıktan iyidir.';
+        return {
+          ok: true,
+          state: {
+            ...state,
+            inventory: inv,
+            characters: state.characters.map((c) =>
+              c.id === target.id
+                ? {
+                    ...c,
+                    hunger: clamp(c.hunger - relief),
+                    morale: clamp(c.morale + moraleGain),
+                    health: clamp(c.health + healthGain),
+                    lastPoseAction: {
+                      pose: 'eat',
+                      label: eatLine,
+                    },
+                  }
+                : c,
+            ),
+          },
+        };
+      }
+
+      // 2) Anında Su İçme (Temiz Su, Kirli Su)
+      if (action.item === 'cleanWater' || action.item === 'dirtyWater') {
+        const crew = activeCharacters(state);
+        const target =
+          (action.charId ? crew.find((c) => c.id === action.charId) : null) ??
+          [...crew].sort((a, b) => b.thirst - a.thirst)[0];
+        if (!target) return { ok: false, error: `${def.name} kime verilecek?` };
+        const inv: Inventory = { ...state.inventory };
+        removeItem(inv, action.item, 1);
+        const relief =
+          action.item === 'cleanWater' ? SURVIVAL.thirst.cleanWaterRelief : SURVIVAL.thirst.dirtyWaterRelief;
+        const drinkLine =
+          action.item === 'cleanWater'
+            ? 'Temiz su gibisi yok, boğazımın kuruluğu geçti.'
+            : 'Suyun tadı biraz bulanık ama susuzluğumu bastırdı.';
+        return {
+          ok: true,
+          state: {
+            ...state,
+            inventory: inv,
+            characters: state.characters.map((c) =>
+              c.id === target.id
+                ? {
+                    ...c,
+                    thirst: clamp(c.thirst - relief),
+                    lastPoseAction: {
+                      pose: 'drink',
+                      label: drinkLine,
+                    },
+                  }
+                : c,
+            ),
+          },
+        };
+      }
+
       const personal = PERSONAL_USES[action.item];
       if (personal) {
         const target = activeCharacters(state).find((c) => c.id === action.charId);
@@ -728,6 +836,74 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           ...state,
           inventory: inv,
           powerStorage: Math.min(powerCapacity(state), state.powerStorage + def.powerCharge),
+        },
+      };
+    }
+
+    case 'instantKitchenAction': {
+      const blocker = craftBlocker(state, action.recipeId);
+      if (blocker) return { ok: false, error: blocker };
+      const recipe = RECIPES_BY_ID[action.recipeId];
+      if (!recipe) return { ok: false, error: 'Tarif bulunamadı.' };
+      const inv: Inventory = { ...state.inventory };
+      for (const [id, need] of Object.entries(recipe.inputs) as [ItemId, number][]) {
+        removeItem(inv, id, need);
+      }
+      const structures = { ...state.structures };
+      let xpAdd = 4;
+      let actionLabel = 'Elimdeki işi tamamladım.';
+      if (recipe.output.kind === 'structure') {
+        const sid = recipe.output.structure;
+        structures[sid] = Math.min(STRUCTURES[sid].max, (structures[sid] ?? 0) + 1);
+        xpAdd = 8;
+        actionLabel =
+          sid === 'stove'
+            ? 'Ocağı yerine oturttum, artık sıcak yemek pişirebiliriz.'
+            : sid === 'waterFilter'
+              ? 'Su filtresini kurdum, bulanık suyu süzüp içebiliriz.'
+              : sid === 'rainCollector'
+                ? 'Yağmur oluğunu bağladım, yağışta fıçılar dolacak.'
+                : `${STRUCTURES[sid].name} kurulumunu tamamladım.`;
+      } else {
+        const bonus =
+          recipeBonus(state, recipe.id) ||
+          (recipe.id === 'cook_veggie_stew' ? Math.max(0, structureLevel(state, 'stove') - 1) : 0);
+        const qty = recipe.output.qty + bonus;
+        addItem(inv, recipe.output.item, qty);
+        actionLabel =
+          action.recipeId === 'filter_water' || action.recipeId === 'filter_water_charcoal'
+            ? 'Suyu filtreden geçirdim, artık gönül rahatlığıyla içilir.'
+            : action.recipeId === 'can_food'
+              ? 'Kavanozları sıkıca kapattım, zor günler için kenarda dursun.'
+              : 'Ocakta sıcak yemek kaynıyor, kokusu bile içimi ısıttı.';
+      }
+      const crew = activeCharacters(state);
+      const actor =
+        (action.charId ? crew.find((c) => c.id === action.charId) : null) ??
+        crew.find((c) => c.archetype === 'cook') ??
+        crew[0];
+      const isWaterFilter = action.recipeId === 'filter_water' || action.recipeId === 'filter_water_charcoal';
+      const characters = actor
+        ? state.characters.map((c) =>
+            c.id === actor.id
+              ? {
+                  ...c,
+                  lastPoseAction: {
+                    pose: (isWaterFilter ? 'drink' : 'cook') as 'cook' | 'drink',
+                    label: actionLabel,
+                  },
+                }
+              : c,
+          )
+        : state.characters;
+      return {
+        ok: true,
+        state: {
+          ...state,
+          inventory: inv,
+          structures,
+          characters,
+          xp: state.xp + xpAdd,
         },
       };
     }

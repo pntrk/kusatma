@@ -20,7 +20,6 @@ import {
   count,
   salvageBlocker,
   type Character,
-  type EatChoice,
   type GameAction,
   type GameState,
   type ItemCategory,
@@ -50,6 +49,7 @@ export const EQUIP_SLOT_NAMES: Record<EquipSlot, string> = {
 };
 
 const EAT_ITEMS: ItemId[] = ['meal', 'canned', 'rawFood', 'vegetables'];
+const DRINK_ITEMS: ItemId[] = ['cleanWater', 'dirtyWater'];
 
 /** Tıbbi eşyanın kimin işine yarayacağı (turn/care.ts'teki koşulların aynısı). */
 const MEDICAL_NEED: Partial<Record<ItemId, (c: Character) => string | null>> = {
@@ -68,9 +68,9 @@ const MEDICAL_NEED: Partial<Record<ItemId, (c: Character) => string | null>> = {
 export function itemUses(item: ItemId): string[] {
   const def = ITEMS[item];
   const out: string[] = [];
-  if (def.nutrition) out.push(`Yenir: açlığı ${def.nutrition} puan giderir. Kimin yiyeceğini aşağıdan seçebilirsin.`);
-  if (item === 'cleanWater') out.push('Her akşam ekibin susuzluğunu giderir; yemek ve ilaç yapımında da kullanılır.');
-  if (item === 'dirtyWater') out.push('İçilirse hastalık yapar. Su filtresinde temiz suya çevrilir.');
+  if (def.nutrition) out.push(`Yenir: açlığı ${def.nutrition} puan giderir. Aşağıdan bir kişiye tıklayarak anında yedirebilirsin.`);
+  if (item === 'cleanWater') out.push('Susuzluğu 50 puan giderir; aşağıdan bir kişiye anında içirebilir ya da yemek/ilaç yapımında kullanabilirsin.');
+  if (item === 'dirtyWater') out.push('Su filtresinde anında temiz suya çevrilir; doğrudan içilirse susuzluğu 30 puan azaltır.');
   if (MEDICAL_NEED[item]) out.push('Tedavi listesindeki kişilere gece kendiliğinden uygulanır.');
   if (def.equippable === 'weapon') {
     const w = WEAPONS[item as keyof typeof WEAPONS];
@@ -145,18 +145,37 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
   if (EAT_ITEMS.includes(item)) {
     return {
       kind: 'eat',
-      title: 'Bu akşam kim yesin?',
+      title: `Kime hemen yedirilsin? (Açlık −${def.nutrition ?? 25})`,
       people: crew.map((c) => {
-        const active = c.orders.eat === item;
         const hungry = c.hunger >= SURVIVAL.hunger.eatThreshold;
         return {
           charId: c.id,
           name: c.name,
           note: `açlık ${Math.round(c.hunger)}${hungry ? '' : ' · tok'}`,
-          active,
-          label: active ? 'Seçili' : 'Bunu yesin',
-          action: { type: 'setEat', charId: c.id, eat: (active ? 'auto' : item) as EatChoice },
-          disabledReason: !active && qty === 0 ? 'Stokta yok' : undefined,
+          active: false,
+          label: 'Hemen Yedir',
+          action: { type: 'useItem', item, charId: c.id },
+          disabledReason: qty === 0 ? 'Stokta yok' : undefined,
+        };
+      }),
+    };
+  }
+
+  if (DRINK_ITEMS.includes(item)) {
+    const relief = item === 'cleanWater' ? SURVIVAL.thirst.cleanWaterRelief : SURVIVAL.thirst.dirtyWaterRelief;
+    return {
+      kind: 'eat',
+      title: `Kime su içirilsin? (Susuzluk −${relief})`,
+      people: crew.map((c) => {
+        const thirsty = c.thirst >= 20;
+        return {
+          charId: c.id,
+          name: c.name,
+          note: `susuzluk ${Math.round(c.thirst)}${thirsty ? '' : ' · suya doygun'}`,
+          active: false,
+          label: 'Su İçir',
+          action: { type: 'useItem', item, charId: c.id },
+          disabledReason: qty === 0 ? 'Stokta yok' : undefined,
         };
       }),
     };
@@ -242,6 +261,7 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
 export function isUsable(item: ItemId): boolean {
   return (
     EAT_ITEMS.includes(item) ||
+    DRINK_ITEMS.includes(item) ||
     !!MEDICAL_NEED[item] ||
     !!ITEMS[item].equippable ||
     MANUAL_POWER_ITEMS.includes(item) ||

@@ -68,7 +68,8 @@ export function windOn(day: number): number {
 
 export function shelterInput(state: GameState, night: boolean): ShelterSceneInput {
   const s = shellingFromState(state);
-  const blackout = state.powerStorage <= 0;
+  const lightsSwitchOn = state.powerSwitches?.nightLights ?? true;
+  const blackout = state.powerStorage <= 0 || !lightsSwitchOn;
   const active = activeCharacters(state);
   return {
     weather: weatherOn(state, state.day),
@@ -83,8 +84,14 @@ export function shelterInput(state: GameState, night: boolean): ShelterSceneInpu
     wind: windOn(state.day),
     waterActive: (state.structures.waterFilter ?? 0) > 0 || (state.structures.rainCollector ?? 0) > 0,
     distillerActive: (state.structures.distiller ?? 0) > 0,
-    radioActive: (state.structures.radio ?? 0) > 0 && !blackout,
-    floodlightActive: (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5,
+    radioActive:
+      (state.structures.radio ?? 0) > 0 &&
+      (state.powerSwitches?.radio ?? true) &&
+      state.powerStorage >= 4,
+    floodlightActive:
+      (state.structures.floodlight ?? 0) > 0 &&
+      (state.powerSwitches?.floodlight ?? true) &&
+      state.powerStorage >= 5,
     craftingActive: active.some((c) => c.orders.day.kind === 'craft') && state.craftQueue.length > 0,
   };
 }

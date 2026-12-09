@@ -4,7 +4,7 @@ import { formatTemp, roomClimate, routeOpenTo } from './climate';
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
-import { defensePower, homeSnapshot, previewRaid, typicalRaiders } from './raid';
+import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
 import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
@@ -15,6 +15,7 @@ import type {
   ItemId,
   LocationId,
   NightMission,
+  PowerSwitchId,
   Stance,
   StructureId,
   WeaponAllocation,
@@ -119,6 +120,59 @@ export function solarFactor(state: GameState): number {
   return POWER.solarWeather[weatherOn(state, state.day)] ?? 1;
 }
 
+/** Elektrik şebekesindeki cihazın şalteri açık mı (varsayılan: açık / true)? */
+export function isPowerSwitchOn(state: Pick<GameState, 'powerSwitches'>, device: PowerSwitchId): boolean {
+  return state.powerSwitches?.[device] ?? true;
+}
+
+/** Cihaz kurulu mu (gece aydınlatması sığınak tesisatında hazır), şalteri açık mı ve aküde yeterli enerji var mı? */
+export function isDeviceOnline(
+  state: Pick<GameState, 'structures' | 'powerStorage' | 'powerSwitches'>,
+  device: PowerSwitchId,
+): boolean {
+  if (!isPowerSwitchOn(state, device)) return false;
+  switch (device) {
+    case 'nightLights':
+      return state.powerStorage >= POWER.costs.nightLights;
+    case 'trapAlarm':
+      return (state.structures.trapAlarm ?? 0) > 0 && state.powerStorage >= POWER.costs.trapAlarm;
+    case 'floodlight':
+      return (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= POWER.costs.floodlight;
+    case 'airPurifier':
+      return (state.structures.airPurifier ?? 0) > 0 && state.powerStorage >= POWER.costs.airPurifier;
+    case 'cooler':
+      return (state.structures.cooler ?? 0) > 0 && state.powerStorage >= POWER.costs.cooler;
+    case 'radio':
+      return (state.structures.radio ?? 0) > 0 && state.powerStorage >= 4;
+  }
+}
+
+export interface PowerDeviceStatus {
+  id: PowerSwitchId;
+  name: string;
+  builtCount: number;
+  maxCount: number;
+  switchOn: boolean;
+  costPerUnit: number;
+  activeDrain: number;
+  potentialDrain: number;
+  online: boolean;
+  effectSummary: string;
+  offlineWarning: string;
+}
+
+export interface PowerBalanceBreakdown {
+  produced: number;
+  consumed: number;
+  net: number;
+  solar: number;
+  generator: boolean;
+  generatorOut: number;
+  dynamoOut: number;
+  engineerBonusActive: boolean;
+  devices: Record<PowerSwitchId, PowerDeviceStatus>;
+}
+
 /**
  * Yakıt varsa ve akülerde jeneratörün ürettiğinin en az yarısına yer varsa jeneratör çalışır:
  * dolu aküye bidon yakılmaz.
@@ -132,22 +186,116 @@ export function generatorRuns(state: GameState): boolean {
 export function dailyPowerBalance(
   state: GameState,
   withGenerator: boolean | 'auto' = 'auto',
-): { produced: number; consumed: number; net: number; solar: number; generator: boolean } {
-  const engineerBonus = hasActiveArchetype(state, 'engineer') ? 1.25 : 1;
-  const solar = (state.structures.solarPanel ?? 0) * POWER.solarPerPanel * solarFactor(state);
+): PowerBalanceBreakdown {
+  const engineerBonusActive = hasActiveArchetype(state, 'engineer');
+  const engineerBonus = engineerBonusActive ? 1.25 : 1;
+  const rawSolar = (state.structures.solarPanel ?? 0) * POWER.solarPerPanel * solarFactor(state);
   const genActive = withGenerator === 'auto' ? generatorRuns(state) : withGenerator;
-  const gen = genActive ? POWER.generator : 0;
-  const dynamo = (state.structures.dynamo ?? 0) * POWER.dynamo;
-  const produced = Math.round((solar + gen + dynamo) * engineerBonus);
+  const rawGen = genActive ? POWER.generator : 0;
+  const rawDynamo = (state.structures.dynamo ?? 0) * POWER.dynamo;
+  const produced = Math.round((rawSolar + rawGen + rawDynamo) * engineerBonus);
+  const solar = Math.round(rawSolar * engineerBonus);
+  const generatorOut = Math.round(rawGen * engineerBonus);
+  const dynamoOut = Math.round(rawDynamo * engineerBonus);
 
-  const radioCost = (state.structures.radio ?? 0) * 6;
-  const alarmCost = (state.structures.trapAlarm ?? 0) * 5;
-  const coolerCost = (state.structures.cooler ?? 0) * 4;
-  const airPurifierCost = (state.structures.airPurifier ?? 0) * 3;
-  const floodlightCost = (state.structures.floodlight ?? 0) * 5;
-  const consumed = radioCost + alarmCost + coolerCost + airPurifierCost + floodlightCost;
+  const makeDevice = (
+    id: PowerSwitchId,
+    name: string,
+    builtCount: number,
+    maxCount: number,
+    costPerUnit: number,
+    effectSummary: string,
+    offlineWarning: string,
+  ): PowerDeviceStatus => {
+    const switchOn = isPowerSwitchOn(state, id);
+    const potentialDrain = builtCount * costPerUnit;
+    const activeDrain = builtCount > 0 && switchOn ? potentialDrain : 0;
+    const online = builtCount > 0 && isDeviceOnline(state, id);
+    return {
+      id,
+      name,
+      builtCount,
+      maxCount,
+      switchOn,
+      costPerUnit,
+      activeDrain,
+      potentialDrain,
+      online,
+      effectSummary,
+      offlineWarning,
+    };
+  };
 
-  return { produced, consumed, net: produced - consumed, solar: Math.round(solar * engineerBonus), generator: genActive };
+  const devices: Record<PowerSwitchId, PowerDeviceStatus> = {
+    nightLights: makeDevice(
+      'nightLights',
+      'Gece İç Aydınlatması',
+      1,
+      1,
+      POWER.costs.nightLights,
+      'Bodrum tavan lambalarını besler; gece karanlık stresini ve moral düşüşünü önler.',
+      'Karanlıkta kalan ekibin gece morali düşer (−4 moral).',
+    ),
+    trapAlarm: makeDevice(
+      'trapAlarm',
+      'Tuzak, Alarm ve Kamera Sistemi',
+      state.structures.trapAlarm ?? 0,
+      STRUCTURES.trapAlarm.max,
+      POWER.costs.trapAlarm,
+      'Gece görüş kamerası ve sensörlerle erken tespit sağlar, savunmaya +3.5 güç ekler ve saldırganı teşhis eder.',
+      'Kamera ve sensörler kapanır; baskın tespit şansı ve savunma bonusu devre dışı kalır.',
+    ),
+    floodlight: makeDevice(
+      'floodlight',
+      'Çevre Projektörü & Siren',
+      state.structures.floodlight ?? 0,
+      STRUCTURES.floodlight.max,
+      POWER.costs.floodlight,
+      'Dış cepheyi aydınlatarak gece baskın riskini %-25 düşürür ve nöbetçilere +3.0 savunma verir.',
+      'Dış cephe karanlıkta kalır; baskın caydırıcılığı ve projektör savunma bonusu kaybolur.',
+    ),
+    airPurifier: makeDevice(
+      'airPurifier',
+      'Hava Filtresi & Buhar Apareyi',
+      state.structures.airPurifier ?? 0,
+      STRUCTURES.airPurifier.max,
+      POWER.costs.airPurifier,
+      'Soba dumanı ve astım krizlerini önler, soğuk odada hastalık riskini yarıya indirir ve revir iyileşmesini hızlandırır.',
+      'Filtre durur; duman, nem ve solunum hastalığı riski yükselir.',
+    ),
+    cooler: makeDevice(
+      'cooler',
+      'Yalıtımlı Erzak Dolabı',
+      state.structures.cooler ?? 0,
+      STRUCTURES.cooler.max,
+      POWER.costs.cooler,
+      'Taze yiyeceklerin gece bozulma riskini %75 azaltır ve yemeklerin doyuruculuğunu +%25 artırır.',
+      'Soğutucu durur; yemekler rutubette hızla bozulur ve taze besin bonusu kaybolur.',
+    ),
+    radio: makeDevice(
+      'radio',
+      'Telsiz İstasyonu',
+      state.structures.radio ?? 0,
+      STRUCTURES.radio.max,
+      POWER.costs.radio,
+      'Şehir frekanslarını tarar, sisli mahalleleri ve erzak yoğunluğunu haritaya işler, fraksiyon istihbaratı açar.',
+      'Telsiz sessizleşir; gündüz frekans taraması ve istihbarat yayını yapılamaz.',
+    ),
+  };
+
+  const consumed = Object.values(devices).reduce((sum, d) => sum + d.activeDrain, 0);
+
+  return {
+    produced,
+    consumed,
+    net: produced - consumed,
+    solar,
+    generator: genActive,
+    generatorOut,
+    dynamoOut,
+    engineerBonusActive,
+    devices,
+  };
 }
 
 export function isBridgeAccessible(state: GameState, locationId: LocationId): boolean {
@@ -411,9 +559,11 @@ export function raidChance(state: GameState, nobodyHome: boolean): number {
   if ((state.raidShieldUntil ?? 0) >= state.day) return 0;
   let base = 0.16 + Math.min(0.24, (state.day - 5) * 0.008);
   const barricades = state.structures.barricade ?? 0;
-  const alarms = state.structures.trapAlarm ?? 0;
-  const floodlightActive = (state.structures.floodlight ?? 0) > 0 && state.powerStorage >= 5;
-  base -= barricades * 0.03 + alarms * 0.04;
+  const alarmUnits = state.structures.trapAlarm ?? 0;
+  const alarmOnline = isDeviceOnline(state, 'trapAlarm');
+  const effectiveAlarms = alarmUnits * (alarmOnline ? 1 : 0.35);
+  const floodlightActive = isDeviceOnline(state, 'floodlight');
+  base -= barricades * 0.03 + effectiveAlarms * 0.04;
   if (floodlightActive) base *= 0.75;
   if (state.factions?.gang?.reputation >= 20) base -= 0.06;
   base += homeRaidModifier(state);
@@ -572,6 +722,14 @@ export interface NightDefenseSimulation {
   detectPct: number;
   /** Zulada saklanan pay (%). */
   hiddenPct: number;
+  /** Yağmacıların savunmasız bir sığınaktan taşıyabileceği ham eşya kapasitesi. */
+  raiderMaxCarry: number;
+  /** Mevcut savunma puanı ile olası bir baskında çalınabilecek azami eşya adedi (tam savunmada 0). */
+  expectedMaxStolen: number;
+  /** Savunma puanı sayesinde yağmacıların taşıyamadığı/kurtarılan eşya adedi. */
+  savedByDefense: number;
+  /** Savunma puanının soygun kaybını azaltma yüzdesi (%0..%100). */
+  stealReductionPct: number;
 }
 
 export function simulateNightDefense(state: GameState): NightDefenseSimulation {
@@ -584,6 +742,7 @@ export function simulateNightDefense(state: GameState): NightDefenseSimulation {
   const preview = previewRaid(raiders, snap);
   const attack = raiders.fighters.reduce((s, f) => s + f.power, 0);
   const repelSuccessPct = state.day <= 5 ? 100 : Math.max(2, Math.min(98, 100 - preview.winPct));
+  const stealInfo = raidStealCapacity(preview.capacity, def.total, preview.entry);
 
   return {
     defenseScore: Number(def.total.toFixed(1)),
@@ -599,6 +758,10 @@ export function simulateNightDefense(state: GameState): NightDefenseSimulation {
     raiderBreach: preview.breach,
     detectPct: preview.detectPct,
     hiddenPct: Math.round(RAID.hiddenShare[snap.hiddenStash]! * 100),
+    raiderMaxCarry: preview.capacity,
+    expectedMaxStolen: preview.blocked ? 0 : stealInfo.capacity,
+    savedByDefense: preview.blocked ? preview.capacity : stealInfo.savedByDefense,
+    stealReductionPct: preview.blocked ? 100 : stealInfo.reductionPct,
   };
 }
 

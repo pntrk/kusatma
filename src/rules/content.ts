@@ -549,8 +549,8 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   },
   trapAlarm: {
     id: 'trapAlarm',
-    name: 'Tuzak ve Alarm Sistemi',
-    description: 'Gece baskınlarında savunmaya +3.5 güç ekler ve saldırgan oyuncunun kimliğini (tanık izi) ifşa eder.',
+    name: 'Tuzak, Alarm ve Kamera Sistemi',
+    description: 'Giriş koridoru gece görüş kamerası, hareket sensörleri ve siren hattı. Aküden güç çekerek gece baskınlarında erken tespit, savunmaya +3.5 güç ve saldırgan kimlik kaydı sağlar.',
     max: 2,
     room: 'entry',
     powerDelta: -5,
@@ -2026,6 +2026,17 @@ export const POWER = {
   dynamo: 10,
   /** Elle aküye bağlanan powerbank, akü kritik düşünce. */
   powerbankAuto: 8,
+  /** Cihazların günlük (gecelik) elektrik tüketimi (Ah). */
+  costs: {
+    nightLights: 2,
+    trapAlarm: 5,
+    floodlight: 5,
+    airPurifier: 3,
+    cooler: 4,
+    radio: 6,
+  },
+  /** Gece iç aydınlatma kapalıyken veya akü bittiğinde karanlık moral kaybı. */
+  darknessMoraleLoss: 4,
 } as const;
 
 /** Avlu bahçesi: ayaz ve karda verim çarpanı. */
