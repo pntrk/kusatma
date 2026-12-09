@@ -577,7 +577,7 @@ export function Shelter3DScene({
                 {(unitBuilt || showGhost) && (
                   <button
                     type="button"
-                    className={`shelter-prop ${unitBuilt ? 'built' : 'ghost'} ${isForegroundProp ? 'fg-prop' : ''} prop-${slot.id} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''} ${slot.id === 'bed' && slot.unit >= 2 ? 'upper' : ''}`}
+                    className={`shelter-prop ${unitBuilt ? 'built' : 'ghost'} ${!unitBuilt && !showUnbuilt && !queuedJob && !isSelected ? 'hint' : ''} ${isForegroundProp ? 'fg-prop' : ''} prop-${slot.id} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''} ${slot.id === 'bed' && slot.unit >= 2 ? 'upper' : ''}`}
                     style={slotStyle(slot)}
                     onClick={open}
                     aria-expanded={isSelected}

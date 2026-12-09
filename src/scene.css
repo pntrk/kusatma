@@ -1542,3 +1542,64 @@
   box-shadow: 0 0 6px currentColor;
 }
 
+
+/* ---------- Eşyalar çizimle aynı dilde ----------
+   Düz vektör eşyalar boyalı arka planın üstünde yapıştırılmış gibi duruyordu. Ortak
+   #prop-paint filtresi (ShelterProps.tsx) titrek mürekkep kenarı, kâğıt dokusu ve
+   üstten ışık verir; renkler arka planın sepya tonuna çekilir. */
+.shelter-prop.built svg,
+.shelter-prop-cover svg {
+  filter: url(#prop-paint) sepia(0.28) saturate(0.72) brightness(0.86) contrast(1.06)
+    drop-shadow(0 3px 2px rgba(0, 0, 0, 0.55));
+}
+.shelter-prop.built:hover svg,
+.shelter-prop.built:focus-visible svg,
+.shelter-prop.built.selected svg {
+  filter: url(#prop-paint) sepia(0.2) saturate(0.8) brightness(1.05)
+    drop-shadow(0 0 3px rgba(255, 196, 120, 0.85));
+}
+.dorm-curtain {
+  filter: url(#prop-paint) sepia(0.3) saturate(0.75) brightness(1.02);
+}
+.scene2d-shell.night-mode .shelter-prop svg,
+.scene2d-shell.night-mode .shelter-prop-cover svg,
+.scene2d-shell.power-blackout .shelter-prop svg {
+  filter: url(#prop-paint) sepia(0.3) saturate(0.6) brightness(0.55);
+}
+
+/* Boş yuva: kesik çizgili kutu yerine küçük bir "+" işareti; üstüne gelince ya da
+   "Tüm yuvalar" açıkken kutu ve ad görünür. Sahne kalabalık görünmesin. */
+.shelter-prop.ghost.hint {
+  border-color: transparent;
+  background: none;
+}
+.shelter-prop.ghost.hint .shelter-prop-ghost-tag {
+  top: auto;
+  bottom: 4px;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(240, 220, 190, 0.55);
+  background: rgba(12, 11, 10, 0.72);
+  font-size: 0;
+  opacity: 0.8;
+}
+.shelter-prop.ghost.hint .shelter-prop-ghost-tag::after {
+  content: '+';
+  font-size: 0.72rem;
+  line-height: 1;
+  color: #f0dcc0;
+}
+.shelter-prop.ghost.hint:hover,
+.shelter-prop.ghost.hint:focus-visible {
+  border-color: rgba(240, 220, 190, 0.55);
+  background: rgba(10, 10, 12, 0.28);
+}
+.shelter-prop.ghost.hint:hover .shelter-prop-ghost-tag,
+.shelter-prop.ghost.hint:focus-visible .shelter-prop-ghost-tag {
+  opacity: 1;
+}

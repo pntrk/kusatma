@@ -565,6 +565,39 @@ export function PropCover({ slot }: { slot: PropSlot }): { node: ReactNode; x: n
 }
 
 /**
+ * Kodla çizilen eşyaları arka plandaki mürekkep ve boya çizimine yaklaştıran filtre.
+ * 1) Hafif titreşim: düz vektör kenarlar elle çizilmiş gibi oynar.
+ * 2) Kâğıt/boya dokusu: gri gürültü çarpılır, düz renk alanları lekelenir.
+ * 3) Hacim: şeklin kendi alfasından üstten (lambalardan) gelen ışıkla gölge çıkarılır.
+ * CSS'te `filter: url(#prop-paint)` ile her eşyaya uygulanır (scene.css).
+ */
+export function PropPaintFilter() {
+  return (
+    <defs>
+      <filter id="prop-paint" x="-8%" y="-8%" width="116%" height="116%" colorInterpolationFilters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="4" result="wobble" />
+        <feDisplacementMap in="SourceGraphic" in2="wobble" scale="1.8" xChannelSelector="R" yChannelSelector="G" result="drawn" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.45" numOctaves="3" seed="11" result="grainRaw" />
+        <feColorMatrix in="grainRaw" type="saturate" values="0" result="grainGray" />
+        <feComponentTransfer in="grainGray" result="grain">
+          <feFuncR type="linear" slope="0.55" intercept="0.6" />
+          <feFuncG type="linear" slope="0.55" intercept="0.58" />
+          <feFuncB type="linear" slope="0.55" intercept="0.54" />
+          <feFuncA type="linear" slope="0" intercept="1" />
+        </feComponentTransfer>
+        <feBlend in="drawn" in2="grain" mode="multiply" result="painted" />
+        <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="bump" />
+        <feDiffuseLighting in="bump" surfaceScale="3.5" diffuseConstant="1.15" lightingColor="#ffe6c4" result="light">
+          <feDistantLight azimuth="245" elevation="52" />
+        </feDiffuseLighting>
+        <feBlend in="painted" in2="light" mode="multiply" result="lit" />
+        <feComposite in="lit" in2="drawn" operator="in" />
+      </filter>
+    </defs>
+  );
+}
+
+/**
  * Yapıları birbirine ve dışarıya bağlayan borular, kablolar ve anten (çizim pikselinde, tek katman).
  * Jeneratörün egzozu dışarı çıkar; yağmur suyu borusu su odasına iner; telsizin anteni yüzeyde.
  */
@@ -578,6 +611,7 @@ export function PropDecor({ built }: { built: (id: StructureId) => number }) {
   ];
   return (
     <svg className="shelter-props-decor" viewBox={`0 0 ${ART_W} ${ART_H}`} preserveAspectRatio="none" aria-hidden="true">
+      <PropPaintFilter />
       <g className="dorm-curtain">
         <path d="M766 468 Q861 478 956 468" fill="none" stroke="#2b2925" strokeWidth="1.6" />
         {blankets.map((b, i) => {
