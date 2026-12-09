@@ -252,6 +252,9 @@ export const FIGURE_LOOKS: Record<ArchetypeId, FigureLook> = {
 };
 
 const CHARCOAL_INK = '#110f0d';
+/** Gövdenin yatay genişletme çarpanı (baş hariç). */
+const BODY_WIDEN = 1.3;
+
 const GRAPHITE_DARK = '#211e1b';
 const CHALK_HIGHLIGHT = '#ded7cc';
 const AMBER_RIM = '#d99456';
@@ -1194,7 +1197,7 @@ export function SurvivorActorFigure({
       <ellipse className="actor-floor-shadow" cx="35" cy="103.2" rx="12.5" ry="2.8" fill="rgba(4, 3, 2, 0.78)" />
       <g className="actor-body-root">
         {pack && (
-          <g className="actor-backpack">
+          <g className="actor-backpack" transform={`translate(${b.cx} 0) scale(${BODY_WIDEN} 1) translate(${-b.cx} 0)`}>
             <path
               d={`M${b.shL - 6.4} 33 Q${b.shL - 7} 31 ${b.shL - 4} 31 L${b.shL + 1} 31 L${b.shL + 1} 56 L${b.shL - 5.6} 56 Q${b.shL - 7.2} 56 ${b.shL - 7} 53 Z`}
               fill="#33302c"
@@ -1213,13 +1216,18 @@ export function SurvivorActorFigure({
             )}
           </g>
         )}
-        <g className="actor-arm-back">
-          <Arm look={look} front={false} hold={false} />
+        {/* Gövde ve bacaklar yatayda genişletilir: önceki oranlarla figür çöp adam gibi inceydi
+            (omuz genişliği boyun ~%14'ü; gerçekte ~%22–25). Baş ölçeklenmez. */}
+        <g transform={`translate(${b.cx} 0) scale(${BODY_WIDEN} 1) translate(${-b.cx} 0)`}>
+          <g className="actor-arm-back">
+            <Arm look={look} front={false} hold={false} />
+          </g>
+          <Leg look={look} x={b.cx - 3} back wound={false} />
+          <Leg look={look} x={b.cx + 3} back={false} wound={character.wound > 0} />
+          <Torso look={look} armor={armor} warm={warm} />
         </g>
-        <Leg look={look} x={b.cx - 3} back wound={false} />
-        <Leg look={look} x={b.cx + 3} back={false} wound={character.wound > 0} />
-        <Torso look={look} armor={armor} warm={warm} />
         <Head look={look} pose={pose} />
+        <g transform={`translate(${b.cx} 0) scale(${BODY_WIDEN} 1) translate(${-b.cx} 0)`}>
         <g className="actor-arm-front">
           <Arm look={look} front hold={hold} />
           {cane && (
@@ -1412,6 +1420,7 @@ export function SurvivorActorFigure({
               </g>
             )}
           </g>
+        </g>
         </g>
       </g>
     </svg>

@@ -1302,7 +1302,8 @@
     animation: none;
   }
 }
-.dorm-curtain {
+.dorm-curtain,
+.decor-painted {
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
 }
 
@@ -1558,7 +1559,8 @@
   filter: url(#prop-paint) sepia(0.2) saturate(0.8) brightness(1.05)
     drop-shadow(0 0 3px rgba(255, 196, 120, 0.85));
 }
-.dorm-curtain {
+.dorm-curtain,
+.decor-painted {
   filter: url(#prop-paint) sepia(0.3) saturate(0.75) brightness(1.02);
 }
 .scene2d-shell.night-mode .shelter-prop svg,
@@ -1602,4 +1604,15 @@
 .shelter-prop.ghost.hint:hover .shelter-prop-ghost-tag,
 .shelter-prop.ghost.hint:focus-visible .shelter-prop-ghost-tag {
   opacity: 1;
+}
+
+/* Figürler sahneyle aynı boya dokusunda ve sepya tonunda: grafit gri figürler
+   sıcak renkli kesitte kesilip yapıştırılmış gibi duruyordu. (#prop-paint yalnız
+   sığınak kesitinde tanımlı; bu yüzden kural .shelter-2d-cover ile sınırlı.) */
+.shelter-2d-cover .shelter-2d-actor-btn .actor-svg {
+  filter: url(#prop-paint) sepia(0.42) saturate(1.15) brightness(1.04);
+}
+.shelter-2d-cover .shelter-2d-actor-wrap:hover .actor-svg,
+.shelter-2d-cover .shelter-2d-actor-wrap.selected .actor-svg {
+  filter: url(#prop-paint) sepia(0.42) saturate(1.15) brightness(1.1) drop-shadow(0 0 5px rgba(240, 162, 88, 0.58));
 }

@@ -262,9 +262,7 @@ function Workbench({ w, h }: { w: number; h: number }) {
   const top = h - 32;
   return (
     <>
-      {/* duvardaki alet panosu */}
-      <rect x="8" y="0" width={w - 16} height="22" fill="#5c4a36" stroke={INK} strokeWidth="1" />
-      <path d="M16 4 v12 M24 4 l4 12 M36 6 h10 v4 h-10 Z M56 4 v14 M66 6 q4 6 0 12" stroke="#8d8a83" strokeWidth="1.6" fill="none" />
+      {/* duvardaki alet panosu PropDecor'da: tezgâhta çalışan kişinin arkasında kalsın */}
       <rect x="0" y={top} width={w} height="7" fill="#7b5a3b" stroke={INK} strokeWidth="1.3" />
       <path d={`M4 ${top + 7} V${h} M${w - 4} ${top + 7} V${h} M4 ${h - 10} H${w - 4}`} stroke="#5a4330" strokeWidth="3" />
       {/* mengene, çekiç, kutu */}
@@ -630,6 +628,12 @@ export function PropDecor({ built }: { built: (id: StructureId) => number }) {
           );
         })}
       </g>
+      {built('workbench') > 0 && (
+        <g transform="translate(995 500)" className="decor-painted">
+          <rect x="8" y="0" width="78" height="22" fill="#5c4a36" stroke={INK} strokeWidth="1" />
+          <path d="M16 4 v12 M24 4 l4 12 M36 6 h10 v4 h-10 Z M56 4 v14 M66 6 q4 6 0 12" stroke="#8d8a83" strokeWidth="1.6" fill="none" />
+        </g>
+      )}
       {built('generator') > 0 && (
         <g fill="none" stroke={pipe} strokeLinecap="round">
           <path d="M212 586 Q200 580 199 566 V262 Q199 246 186 240" strokeWidth="5" />
