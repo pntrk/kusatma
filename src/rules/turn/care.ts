@@ -1,6 +1,6 @@
 import { ITEMS, SCARCITY, SURVIVAL } from '../content';
 import { burnHeat, heatStock, waterTainted } from '../scarcity';
-import { count, isBroken } from '../helpers';
+import { count, cureCondition, inflictCondition, isBroken } from '../helpers';
 import { clamp, removeItem } from '../internal';
 import type { TurnContext } from './context';
 
@@ -94,10 +94,10 @@ export function carePhase(ctx: TurnContext): void {
     if (c.traits.includes('diabetic') && day % 2 === 0) {
       if (count(inv, 'insulin') > 0) {
         removeItem(inv, 'insulin', 1);
-        c.specialCondition = 'none';
+        cureCondition(c, 'diabeticCrisis');
         entries.push({ tone: 'good', text: `${c.name} düzenli insülin dozunu aldı.` });
       } else {
-        c.specialCondition = 'diabeticCrisis';
+        inflictCondition(c, 'diabeticCrisis');
         c.health = clamp(c.health - 12);
         entries.push({
           tone: 'bad',
@@ -123,7 +123,7 @@ export function carePhase(ctx: TurnContext): void {
 
       if ((c.wound > 0 || c.specialCondition === 'infection' || c.illness >= 2) && count(inv, 'sterileKit') > 0) {
         removeItem(inv, 'sterileKit', 1);
-        c.specialCondition = 'none';
+        cureCondition(c, 'infection');
         c.wound = 0;
         c.illness = Math.max(0, c.illness - 1) as 0 | 1 | 2;
         c.health = clamp(c.health + (doctorPresent ? 28 : 22));
@@ -135,7 +135,7 @@ export function carePhase(ctx: TurnContext): void {
 
       if ((c.specialCondition === 'infection' || c.illness >= 2) && count(inv, 'antibiotics') > 0) {
         removeItem(inv, 'antibiotics', 1);
-        c.specialCondition = 'none';
+        cureCondition(c, 'infection');
         c.illness = 0;
         c.health = clamp(c.health + (doctorPresent ? 24 : 16));
         entries.push({ tone: 'good', text: `${c.name} antibiyotik tedavisiyle enfeksiyonu yendi.` });

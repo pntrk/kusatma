@@ -4,7 +4,14 @@ import { activeCharacters, isWinter } from './helpers';
 import { neighbors } from './territory';
 import type { ArchetypeId, Character, GameState } from './types';
 
-export type ChapterId = 'firstRaid' | 'winterArrives' | 'frontlineClose' | 'bridgeRestored';
+export type ChapterId =
+  | 'firstRaid'
+  | 'firstLoss'
+  | 'winterArrives'
+  | 'frontlineClose'
+  | 'bridgeRestored'
+  | 'thaw'
+  | 'lastWeek';
 export type EndingId = 'hope' | 'ironFist' | 'ashes' | 'silence';
 
 export interface StoryChapterCin {
@@ -20,7 +27,7 @@ export interface StoryChapterCin {
 export const STORY_CHAPTERS: Record<ChapterId, StoryChapterCin> = {
   firstRaid: {
     id: 'firstRaid',
-    eyebrow: 'BÖLÜM II · İLK BASKIN',
+    eyebrow: 'KUŞATMA GÜNLÜĞÜ · İLK BASKIN',
     title: 'Kapının ardındaki gölgeler',
     mood: 'fire',
     lines: [
@@ -30,9 +37,21 @@ export const STORY_CHAPTERS: Record<ChapterId, StoryChapterCin> = {
     ],
     tacticalNote: 'Barikat, Çevre Projektörü ve Nöbetçi düzeni gece baskınlarının kaderini belirler.',
   },
+  firstLoss: {
+    id: 'firstLoss',
+    eyebrow: 'KUŞATMA GÜNLÜĞÜ · İLK KAYIP',
+    title: 'Duvardaki ilk çentik',
+    mood: 'ash',
+    lines: [
+      'Sabah sofrada bir tabak fazla kaldı. Kimse onu kaldırmaya elini uzatmadı.',
+      'Bodrum duvarına bir isim kazındı; altına gün sayısı, yanına küçük bir çizgi. Kuşatma artık yalnızca dışarıda değil, içerideki boşlukta da sürüyor.',
+      'Yas tutmaya vakit yok, ama unutmaya da hakkınız yok. Kalanların moralini ayakta tutmak, erzak kadar hayati.',
+    ],
+    tacticalNote: 'Moral düşük olanları dinlendirin; sıcak yemek, ilaç ve birlikte geçen akşamlar ekibin dağılmasını önler.',
+  },
   winterArrives: {
     id: 'winterArrives',
-    eyebrow: 'BÖLÜM III · KIŞ BASTIRIYOR',
+    eyebrow: 'KUŞATMA GÜNLÜĞÜ · KIŞ BASTIRIYOR',
     title: 'Beyaz kuşatma',
     mood: 'snow',
     lines: [
@@ -44,7 +63,7 @@ export const STORY_CHAPTERS: Record<ChapterId, StoryChapterCin> = {
   },
   frontlineClose: {
     id: 'frontlineClose',
-    eyebrow: 'BÖLÜM IV · CEPHE YAKLAŞIYOR',
+    eyebrow: 'KUŞATMA GÜNLÜĞÜ · CEPHE YAKLAŞIYOR',
     title: 'Duvarları titreten ufuk',
     mood: 'ash',
     lines: [
@@ -65,43 +84,81 @@ export const STORY_CHAPTERS: Record<ChapterId, StoryChapterCin> = {
     ],
     tacticalNote: 'Doğu yakasında nadir tıbbi malzeme ve ekipman bulunur; güçlü silah ve zırhla gidin.',
   },
+  thaw: {
+    id: 'thaw',
+    eyebrow: 'KUŞATMA GÜNLÜĞÜ · KAR SULARI',
+    title: 'Oluklardan akan kış',
+    mood: 'rain',
+    lines: [
+      'Gece boyunca çatı olukları damla damla konuştu. Sabah avludaki kar, gri bir çamura dönmüştü.',
+      'Kışı çıkardınız. Ama eriyen kar, aylardır altında bekleyen enkazı, mayınları ve kokuyu da ortaya çıkarıyor.',
+      'Yollar açılıyor; açılan her yol hem yağmacılara hem size yeni bir fırsat demek.',
+    ],
+    tacticalNote: 'Karla kapanan yollar açılıyor; uzak mahallelere yeniden keşfe çıkılabilir. Geceler hâlâ serin; yakıtı tümüyle bırakmayın.',
+  },
+  lastWeek: {
+    id: 'lastWeek',
+    eyebrow: 'KUŞATMA GÜNLÜĞÜ · SON HAFTA',
+    title: 'Telsizdeki cızırtılı söz',
+    mood: 'fire',
+    lines: [
+      'Gece yarısı telsizin cızırtısı arasından bir cümle çekildi: “…görüşmeler sürüyor… yedi gün içinde…”',
+      'Kimse yüksek sesle söylemeye cesaret edemiyor, ama herkes gün saymaya başladı. Umut, açlıktan bile daha uykusuz bırakıyor insanı.',
+      'Son günler en tehlikeli günlerdir: fraksiyonlar ellerindeki son mahalleyi, yağmacılar son depoyu kapmak için acele ediyor.',
+    ],
+    tacticalNote: 'Gereksiz risk almayın; ateşkese ulaşan her kişi sezon puanına en çok katkıyı sağlar.',
+  },
 };
 
-/** Önceki ve sonraki durum arasında yeni tetiklenen bir bölüm sinematiği olup olmadığını kontrol eder. */
+/**
+ * Önceki ve sonraki durum arasında yeni tetiklenen bir bölüm sinematiği olup olmadığını kontrol eder.
+ * Aynı gece birden fazla bölüm hak edilirse en önemlisi gösterilir; ötekiler kalıcı koşullara
+ * bağlı olduğu için sonraki gecelerde sırayla gelir (gündüz onarılan köprü gibi).
+ */
 export function detectStoryChapter(
   before: GameState,
   after: GameState,
   seen: readonly ChapterId[],
 ): ChapterId | null {
   if (after.gameOver) return null;
+  const unseen = (id: ChapterId) => !seen.includes(id);
 
-  // 1. Kışın ilk günü
-  if (!seen.includes('winterArrives') && !isWinter(before) && isWinter(after)) {
-    return 'winterArrives';
+  // 1. İlk kayıp: bu gece biri öldü ya da sığınağı terk etti.
+  if (unseen('firstLoss')) {
+    const lostTonight = after.characters.some(
+      (c) => c.status !== 'active' && before.characters.some((b) => b.id === c.id && b.status === 'active'),
+    );
+    if (lostTonight) return 'firstLoss';
   }
 
-  // 2. İlk gece baskını
-  const latestEntries = after.reports[0]?.entries ?? [];
-  const hadRaid = latestEntries.some(
-    (e) => e.tag === 'raid' || /baskın|yağmacı|kapıyı zorladı/i.test(e.text),
-  );
-  if (!seen.includes('firstRaid') && hadRaid) {
-    return 'firstRaid';
+  // 2. Kışın ilk günü (kış ortasında yüklenen kayıtta da bir kez gösterilir).
+  if (unseen('winterArrives') && isWinter(after)) return 'winterArrives';
+
+  // 3. Sığınağa ilk gece baskını. Başka sığınakların çatışmaları ve bizim çıktığımız baskınlar sayılmaz.
+  if (unseen('firstRaid')) {
+    const homeRaid =
+      after.nightLog?.homeRaid != null ||
+      (after.reports[0]?.entries ?? []).some((e) => e.tag === 'defense' && /kapı(n|y)ı zorladı|savunmayı aştı|bodruma sızdı|kapıya dayandı/i.test(e.text));
+    if (homeRaid) return 'firstRaid';
   }
 
-  // 3. Cephe komşu mahalleye veya Eski Mahalle'ye dayandığında
-  const nearDistricts = new Set([HOME_DISTRICT, ...neighbors(HOME_DISTRICT)]);
-  const nearOffensive = (after.offensives ?? []).some(
-    (o) => o.startDay <= after.day && o.endDay >= after.day && nearDistricts.has(o.target),
-  );
-  if (!seen.includes('frontlineClose') && nearOffensive && after.day >= 6) {
-    return 'frontlineClose';
+  // 4. Cephe komşu mahalleye veya Eski Mahalle'ye dayandığında
+  if (unseen('frontlineClose') && after.day >= 6) {
+    const nearDistricts = new Set([HOME_DISTRICT, ...neighbors(HOME_DISTRICT)]);
+    const nearOffensive = (after.offensives ?? []).some(
+      (o) => o.startDay <= after.day && o.endDay >= after.day && nearDistricts.has(o.target),
+    );
+    if (nearOffensive) return 'frontlineClose';
   }
 
-  // 4. Köprü yeni onarıldıysa
-  if (!seen.includes('bridgeRestored') && !before.bridgeRepaired && after.bridgeRepaired) {
-    return 'bridgeRestored';
-  }
+  // 5. Köprü onarıldıysa. Onarım gündüz yapılır, yani gece öncesi durumda da köprü açıktır.
+  if (unseen('bridgeRestored') && after.bridgeRepaired) return 'bridgeRestored';
+
+  // 6. Kış bitti.
+  if (unseen('thaw') && after.day > after.winterEnd && after.winterEnd < after.seasonLength) return 'thaw';
+
+  // 7. Ateşkese bir hafta kala.
+  if (unseen('lastWeek') && after.day >= after.seasonLength - 6) return 'lastWeek';
 
   return null;
 }
@@ -157,7 +214,7 @@ const SURVIVOR_EPILOGUES: Record<ArchetypeId, Record<Exclude<EndingId, 'silence'
   athlete: {
     hope: 'Enkaz kaldırma ekiplerine öncülük etti; sırtında taşıdığı ağırlık bu kez yeni bir hayatın taşlarıydı.',
     ironFist: 'En tehlikeli gecelerden sağ çıktı ama sessiz sokaklarda bile gölgeleri izlemeyi bırakmadı.',
-    ashes: 'Yıpranmış tırmanış ipini duvara astı; kırk beş günün yorgunluğunu ilk kez güneşli bir avluda bıraktı.',
+    ashes: 'Yıpranmış tırmanış ipini duvara astı; {gün} günün yorgunluğunu ilk kez güneşli bir avluda bıraktı.',
   },
   journalist: {
     hope: 'Tuttuğu günlükler şehrin hafızası oldu; nehrin öte yakasından dönen kız kardeşiyle köprü başında buluştu.',
@@ -167,7 +224,7 @@ const SURVIVOR_EPILOGUES: Record<ArchetypeId, Record<Exclude<EndingId, 'silence'
   student: {
     hope: 'Kareli defterindeki su arıtma ve ilaç formülleriyle üniversiteye döndü; artık yalnızca ders değil hayat öğretiyor.',
     ironFist: 'Laboratuvardan kalan defteri sert kış günlerinde hayatta kalma kılavuzuna dönüştü; gençliği bodrumda kaldı.',
-    ashes: 'Ailesine yazıp gönderemediği kırk beş mektubu ilk postayla ulaştırdı.',
+    ashes: 'Ailesine yazıp gönderemediği {gün} mektubu ilk postayla ulaştırdı.',
   },
   retiree: {
     hope: 'Ceplerindeki tohum zarfları baharda mahalle bahçesinde filizlendi; bodrumdaki lamba artık güneşle yer değiştirdi.',
@@ -176,53 +233,81 @@ const SURVIVOR_EPILOGUES: Record<ArchetypeId, Record<Exclude<EndingId, 'silence'
   },
 };
 
+/** Ölenlerin anısına archetipe özgü sonsöz satırları ({gün}: öldüğü gün). */
+const FALLEN_EPILOGUES: Record<ArchetypeId, string> = {
+  doctor: '{gün}. günde kuşatma onu aldı. Sargı bezlerinin arasında hâlâ onun el yazısıyla tutulmuş ilaç çizelgesi duruyor.',
+  mechanic: '{gün}. günde kuşatma onu aldı. Tezgâhtaki anahtar takımına kimse dokunmadı; yerli yerinde, onu bekler gibi.',
+  cook: '{gün}. günde kuşatma onu aldı. Ocağın başında artık başkası duruyor, ama tencereye hâlâ onun tuz ölçüsüyle tuz atılıyor.',
+  veteran: '{gün}. günde kuşatma onu aldı. Kapının yanındaki nöbet sandalyesi o günden beri boş bırakıldı.',
+  engineer: '{gün}. günde kuşatma onu aldı. Çatıdaki anten hâlâ onun bağladığı tellerle ayakta.',
+  merchant: '{gün}. günde kuşatma onu aldı. Defterinin son sayfasında kimseye borç yazılmamış.',
+  athlete: '{gün}. günde kuşatma onu aldı. Merdiven boşluğuna astığı ip, son dönüşünü bekliyor gibi sallanıyor.',
+  journalist: '{gün}. günde kuşatma onu aldı. Defteri yarım kaldı; son satırını ekipten biri tamamladı.',
+  student: '{gün}. günde kuşatma onu aldı. Kareli defterindeki formüller şimdi başka ellerde suyu temizliyor.',
+  retiree: '{gün}. günde kuşatma onu aldı. Saksıdaki fide, onun bıraktığı tek vasiyet gibi büyümeye devam ediyor.',
+};
+
+/** Ahlaki sona ulaşmak için gereken eşikler. Sicil her iyi/kötü kararla ±1–2 oynar. */
+export const ENDING_THRESHOLDS = {
+  /** Umut sonu: sicil en az bu kadar ve en az `hopeHelped` kişiye yardım (ya da Kilise'nin güveni). */
+  hopeMoral: 8,
+  hopeHelped: 5,
+  hopeChurchRep: 20,
+  /** Demir yumruk sonu: sicil en fazla bu kadar. */
+  ironFistMoral: -4,
+} as const;
+
+export function endingIdFor(state: GameState): EndingId {
+  const survivors = activeCharacters(state);
+  const churchRep = state.factions?.church?.reputation ?? 0;
+  const T = ENDING_THRESHOLDS;
+  if (state.gameOver?.reason === 'allDead' || survivors.length === 0) return 'silence';
+  if (state.moralRecord >= T.hopeMoral && (state.helped >= T.hopeHelped || churchRep >= T.hopeChurchRep)) return 'hope';
+  if (state.moralRecord <= T.ironFistMoral) return 'ironFist';
+  return 'ashes';
+}
+
+/** Kaybedilenleri anan kısa paragraf (kimse ölmediyse ya da gitmediyse null). */
+function memorialParagraph(state: GameState): string | null {
+  const dead = state.characters.filter((c) => c.status === 'dead').map((c) => c.name);
+  const left = state.characters.filter((c) => c.status === 'left').map((c) => c.name);
+  if (dead.length === 0 && left.length === 0) {
+    return 'Bodrum duvarında tek bir çentik bile yok: kapıdan giren herkes kapıdan sağ çıktı. Bu, kuşatmanın en nadir mucizesiydi.';
+  }
+  const parts: string[] = [];
+  if (dead.length > 0) parts.push(`Duvardaki çentiklerin yanında ${listNames(dead)} adı yazılı kaldı.`);
+  if (left.length > 0) parts.push(`${listNames(left)} bir gece kapıdan çıkıp gitti; dönüp dönmeyeceklerini kimse bilmiyor.`);
+  return parts.join(' ');
+}
+
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} ve ${names[names.length - 1]}`;
+}
+
 /** Oyun sonu durumuna, ahlaki kayda ve ekip kaderine göre 4 dallanan sondan birini hesaplar. */
 export function computeBranchingEnding(state: GameState): BranchingEnding {
   const survivors = activeCharacters(state);
-  const churchRep = state.factions?.church?.reputation ?? 0;
-
-  let id: EndingId;
-  if (state.gameOver?.reason === 'allDead' || survivors.length === 0) {
-    id = 'silence';
-  } else if (state.moralRecord >= 2 && (state.helped >= 2 || churchRep >= 20)) {
-    id = 'hope';
-  } else if (state.moralRecord <= -2) {
-    id = 'ironFist';
-  } else {
-    id = 'ashes';
-  }
+  const id = endingIdFor(state);
+  const days = String(state.seasonLength);
 
   const epilogues: CharacterEpilogue[] = state.characters.map((c) => {
+    const ended = String(c.endedDay ?? state.day);
+    let line: string;
     if (c.status === 'dead') {
-      return {
-        charId: c.id,
-        name: c.name,
-        archetype: c.archetype,
-        status: c.status,
-        line: `${c.endedDay ?? state.day}. günde kuşatma onu aldı; bodrum duvarındaki çentikte adı sessizce kaldı.`,
-      };
+      line = FALLEN_EPILOGUES[c.archetype].replace('{gün}', ended);
+    } else if (c.status === 'left') {
+      line = `${ended}. günde ağırlığa dayanamayıp karanlığa karıştı; ateşkes sonrası izine rastlanmadı.`;
+    } else if (id === 'silence') {
+      line = 'Bodrumda yalnızca soğuyan bir soba kaldı.';
+    } else {
+      line = SURVIVOR_EPILOGUES[c.archetype][id].replace('{gün}', days);
     }
-    if (c.status === 'left') {
-      return {
-        charId: c.id,
-        name: c.name,
-        archetype: c.archetype,
-        status: c.status,
-        line: `${c.endedDay ?? state.day}. günde ağırlığa dayanamayıp karanlığa karıştı; ateşkes sonrası izine rastlanmadı.`,
-      };
-    }
-    const line =
-      id === 'silence'
-        ? 'Bodrumda yalnızca soğuyan bir soba kaldı.'
-        : SURVIVOR_EPILOGUES[c.archetype][id];
-    return {
-      charId: c.id,
-      name: c.name,
-      archetype: c.archetype,
-      status: c.status,
-      line,
-    };
+    return { charId: c.id, name: c.name, archetype: c.archetype, status: c.status, line };
   });
+
+  const memorial = id === 'silence' ? null : memorialParagraph(state);
+  const withMemorial = (paragraphs: string[]) => (memorial ? [...paragraphs, memorial] : paragraphs);
 
   if (id === 'hope') {
     return {
@@ -230,10 +315,10 @@ export function computeBranchingEnding(state: GameState): BranchingEnding {
       eyebrow: `${state.seasonLength}. GÜN · ATEŞKES VE UMUT SONU`,
       title: 'Şafakta Açılan Kapı',
       subtitle: 'İnsanlığınızı kaybetmeden kuşatmadan çıktınız.',
-      paragraphs: [
+      paragraphs: withMemorial([
         `${state.seasonLength} günlük karanlığın ardından telsizde ilk kez silah sesleri değil, ateşkes bildirisi yankılandı. Bodrum kapısı dışarı açıldığında avluda komşularınızın yüzleri vardı.`,
-        `Paylaştığınız lokmalar, geri çevirmediğiniz kapılar ve zor gecelerde koruduğunuz vicdan bu şehri yeniden ayağa kaldıracak ilk harç oldu. ${survivors.length} kişi güneşin altına başı dik çıktı.`,
-      ],
+        `Paylaştığınız lokmalar, geri çevirmediğiniz kapılar ve zor gecelerde koruduğunuz vicdan bu şehri yeniden ayağa kaldıracak ilk harç oldu. Yardım ettiğiniz ${state.helped} kişiden bazıları o sabah kapınızı çaldı. ${survivors.length} kişi güneşin altına başı dik çıktı.`,
+      ]),
       epilogues,
     };
   }
@@ -244,10 +329,10 @@ export function computeBranchingEnding(state: GameState): BranchingEnding {
       eyebrow: `${state.seasonLength}. GÜN · DEMİR YUMRUK SONU`,
       title: 'Soğuk Kalenin Hayatta Kalanları',
       subtitle: 'Hayatta kaldınız — ama bunun bedeli ağır oldu.',
-      paragraphs: [
+      paragraphs: withMemorial([
         `Ateşkes ilan edildiğinde bodrumunuz hâlâ ayaktaydı; barikatlar sağlam, depolar doluydu. Fakat nefes almak için kapattığınız kapılar ve sert kararlar duvarların arasında ağır bir sessizlik bıraktı.`,
-        `${survivors.length} kişi kuşatmayı atlattı. Şehir yeniden kurulacak, ancak geceleri verilen emirlerin yankısı kolay kolay silinmeyecek.`,
-      ],
+        `${survivors.length} kişi kuşatmayı atlattı. Şehir yeniden kurulacak, ancak geceleri verilen emirlerin yankısı kolay kolay silinmeyecek. Sokakta karşılaştığınız bazı yüzler başlarını çeviriyor; nedenini ikiniz de biliyorsunuz.`,
+      ]),
       epilogues,
     };
   }
@@ -256,28 +341,40 @@ export function computeBranchingEnding(state: GameState): BranchingEnding {
     return {
       id,
       eyebrow: `${state.seasonLength}. GÜN · KÜLLERİN ORTASINDA SON`,
-      title: 'Kırk Beş Günün Ardından',
+      title: `${state.seasonLength} Günün Ardından`,
       subtitle: 'Ne aziz ne zalim — yalnızca hayatta kalan insanlar.',
-      paragraphs: [
+      paragraphs: withMemorial([
         `Silahlar sustuğunda gökyüzünden hâlâ ince bir kül yağıyordu. Bazı geceler merhamet ettiniz, bazı geceler yalnızca ertesi sabahı görmek için gözünüzü yumdunuz.`,
         `Bodrumdan çıkan ${survivors.length} kişi, yıkık sokaklara bakarken tek bir şeyi biliyordu: en zor kış geride kaldı.`,
-      ],
+      ]),
       epilogues,
     };
   }
 
+  const lastDay = state.day - 1;
   return {
     id: 'silence',
-    eyebrow: `${state.day}. GÜN · SESSİZLİK SONU`,
+    eyebrow: `${lastDay}. GÜN · SESSİZLİK SONU`,
     title: 'Sığınak Sessizliğe Büründü',
     subtitle: 'Soba söndü, duvardaki çentikler yarım kaldı.',
     paragraphs: [
-      `Kuşatmanın ${state.day}. gününde bodrumun son lambası da titreyip söndü. Pencereden süzülen rüzgâr boş ranzaların ve yarım kalmış not defterlerinin üzerinden geçti.`,
-      `Ateşkes haftalar sonra ilan edildiğinde bu kapıyı içeriden açacak kimse kalmamıştı.`,
+      `Kuşatmanın ${lastDay}. gününde bodrumun son lambası da titreyip söndü. Pencereden süzülen rüzgâr boş ranzaların ve yarım kalmış not defterlerinin üzerinden geçti.`,
+      state.seasonLength - lastDay > 0
+        ? `Ateşkes ${state.seasonLength - lastDay} gün sonra ilan edildiğinde bu kapıyı içeriden açacak kimse kalmamıştı.`
+        : 'Ateşkes ilan edildiğinde bu kapıyı içeriden açacak kimse kalmamıştı.',
     ],
     epilogues,
   };
 }
+
+/** Son birkaç gün içinde ölen ya da giden en yeni ekip üyesi (yas diyalogları için). */
+function recentLoss(state: GameState, withinDays = 4): Character | undefined {
+  return state.characters
+    .filter((c) => c.status !== 'active' && c.endedDay !== undefined && state.day - c.endedDay <= withinDays)
+    .sort((a, b) => (b.endedDay ?? 0) - (a.endedDay ?? 0))[0];
+}
+
+const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0]!;
 
 /** Sığınak içi karakter konuşma balonu ve bağlamsal fısıltı seçici (sayısız, ikonsuz, doğal 1. tekil insan cümleleri) */
 export function pickShelterBubble(char: Character, state: GameState, tick: number): string {
@@ -345,6 +442,20 @@ export function pickShelterBubble(char: Character, state: GameState, tick: numbe
     } else if ((state.structures.stove ?? 0) > 0 && char.archetype === 'cook') {
       lines.push('Tencerenin altını kısayım da dibi tutmasın.', 'Elimizdeki erzağı idareli kullanırsak kışı çıkarırız.');
     } else {
+      const lost = recentLoss(state);
+      const daysLeft = state.seasonLength - state.day;
+      if (lost) {
+        const n = firstName(lost);
+        lines.push(
+          lost.status === 'dead' ? `Yatağını toplamaya kimsenin eli varmıyor; sanki ${n} birazdan dönecek.` : `${n} keşke gitmeseydi… nerede şimdi kim bilir.`,
+          lost.status === 'dead' ? `${n} olsaydı şimdi bir espri patlatırdı.` : `Belki ${n} bir gün kapıyı yeniden çalar.`,
+        );
+      }
+      if (daysLeft >= 0 && daysLeft <= 6) {
+        lines.push(`${daysLeft === 0 ? 'Bugün' : `${daysLeft} gün`} kaldı diyorlar. Saymamaya çalışıyorum ama olmuyor.`, 'Ateşkes gelirse ilk iş güneşte oturacağım.');
+      } else if (state.day > state.winterEnd && state.day - state.winterEnd <= 4) {
+        lines.push('Oluklardan su sesi geliyor; kış gerçekten bitiyor mu?', 'Kar eriyince sokaklar başka türlü kokuyor.');
+      }
       const rel = state.relationships.find((r) => r.charA === char.id || r.charB === char.id);
       if (rel?.lastDialogue) {
         lines.push(rel.lastDialogue.length > 58 ? `${rel.lastDialogue.slice(0, 55)}…` : rel.lastDialogue);
@@ -416,6 +527,37 @@ export function pickPairDialogue(
     pairs.push({
       lineA: 'Erzak hesabını tekrar kontrol ettim, payları dikkatli dağıtalım.',
       lineB: 'Herkes kendi nöbetini aksatmasın yeter.',
+    });
+  }
+
+  const lost = recentLoss(state);
+  if (lost) {
+    const n = firstName(lost);
+    pairs.push(
+      lost.status === 'dead'
+        ? {
+            lineA: `${firstB}, ${n} için ayırdığımız eşyaları ne yapacağız?`,
+            lineB: `Bir süre dursun ${firstA}. Henüz hazır değilim.`,
+          }
+        : {
+            lineA: `${n} gerçekten bir daha dönmeyecek mi?`,
+            lineB: 'Bilmiyorum. Ama kapıyı geceleri kilitlemeden önce bir kez daha bakıyorum.',
+          },
+    );
+  }
+
+  const daysLeft = state.seasonLength - state.day;
+  if (daysLeft >= 0 && daysLeft <= 6) {
+    pairs.push({
+      lineA: `Telsizdeki adam yine "yakında" dedi. Sence bu sefer doğru mu ${firstB}?`,
+      lineB: `Son günlerde dikkatsiz olan ölür ${firstA}. Ateşkes ilan edilene kadar hiçbir şey bitmiş sayılmaz.`,
+    });
+  }
+
+  if (Math.max(charA.hunger, charB.hunger) >= 60) {
+    pairs.push({
+      lineA: 'Dün akşamki çorbaya çorba demek zor. Su içinde üç mercimek.',
+      lineB: 'Sıcaktı ama. Bu şehirde sıcak olan her şey nimet.',
     });
   }
 

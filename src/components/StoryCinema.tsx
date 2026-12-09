@@ -21,7 +21,7 @@ const ENDING_MOODS: Record<EndingId, StoryMood> = {
   silence: 'snow',
 };
 
-/** Dönüm noktası bölüm sinematiği (İlk Baskın, Kış Bastırıyor, Cephe Yaklaşıyor, Demir Köprü) */
+/** Dönüm noktası bölüm sinematiği (İlk Baskın, İlk Kayıp, Kış, Cephe, Köprü, Kar Suları, Son Hafta) */
 export function ChapterCinema({
   chapterId,
   onDone,

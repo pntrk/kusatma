@@ -253,6 +253,17 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       if (action.value !== 'none' && count(state.inventory, action.value as ItemId) <= 0) {
         return { ok: false, error: `Depoda ${ITEMS[action.value as ItemId]?.name ?? action.value} yok.` };
       }
+      // Zırh, alet ve çanta kişiye özeldir: tek yelek iki kişiyi birden korumaz. (Silahlar gece
+      // depodaki sayıya göre dağıtılır ve yoksa daha zayıfına düşülür, o yüzden burada sayılmaz.)
+      if (action.value !== 'none' && action.slot !== 'weapon') {
+        const slot = action.slot;
+        const wornByOthers = state.characters.filter(
+          (c, i) => i !== idx && c.status === 'active' && c.equipment[slot] === action.value,
+        ).length;
+        if (count(state.inventory, action.value as ItemId) - wornByOthers <= 0) {
+          return { ok: false, error: `${ITEMS[action.value as ItemId]?.name ?? action.value} başka birinin üzerinde; depoda boşta yok.` };
+        }
+      }
       const characters = state.characters.map((c, i) => {
         if (i !== idx) return c;
         const equipment = { ...c.equipment };

@@ -449,7 +449,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'school',
     title: 'Laboratuvardaki Firari',
     description:
-      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Tüfeği yerde duruyor.',
+      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Tabancası yerde duruyor.',
     choices: [
       {
         id: 'sakla',
@@ -475,7 +475,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       },
       {
         id: 'tufegini_al',
-        label: 'Tüfeğini al, git',
+        label: 'Tabancasını al, git',
         summary: 'Asker itiraz etmedi; belki de kurtulduğuna sevindi.',
         moralDelta: -1,
         moraleDelta: -1,
@@ -638,7 +638,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       {
         id: 'iceri_al',
         label: 'İçeri al, yarasını sar',
-        summary: '{char} yarayı sardı. Asker sabaha karşı sessizce gitti; kapının önüne pusulasını bırakmıştı.',
+        summary: '{char} yarayı sardı. Asker sabaha karşı sessizce gitti; kapının önüne el fenerini bırakmıştı.',
         moralDelta: 3,
         moraleDelta: 2,
         costItems: { bandage: 1, cleanWater: 1 },

@@ -207,14 +207,14 @@ export function homeRaidPhase(ctx: TurnContext): void {
   const snapState = { ...prevState, characters, structures, powerStorage, inventory: inv };
   const defense = homeDefense(snapState, alloc);
   const nobodyHome = defense.guards.length + defense.sleepers.length === 0;
-  const baseChance = raidChance(prevState, nobodyHome);
+  const baseChance = raidChance(snapState, nobodyHome);
   // İz bırakan dönüşler bu gecenin baskın olasılığını artırır (koruma varsa etkisiz).
   const trailBonus = baseChance > 0 ? ctx.trail * NIGHT_MISSIONS.trail.raidPerTrail : 0;
   let rChance = trailBonus > 0 ? Math.min(NIGHT_MISSIONS.trail.maxRaid, baseChance + trailBonus) : baseChance;
   const followed = trailBonus > 0;
   // Kin besleyen sığınak misilleme fırsatı kollar.
   const avenger = ctx.rivals
-    .filter((r) => r.knowsYou && r.grudge >= RAID.grudge.retaliate)
+    .filter((r) => r.knowsYou && r.grudge >= RAID.grudge.retaliate && r.crew >= 2)
     .sort((a, b) => b.grudge - a.grudge)[0];
   if (avenger && baseChance > 0) rChance = Math.min(0.85, rChance + RAID.retaliationChance);
 
@@ -294,6 +294,7 @@ export function homeRaidPhase(ctx: TurnContext): void {
 
     if (revenge && avenger) {
       avenger.grudge = Math.max(0, avenger.grudge - 35);
+      avenger.defense.molotov = Math.max(0, avenger.defense.molotov - out.spent.attacker.molotov);
       if (out.success) for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) addItem(avenger.stash, id, q);
     }
   }
@@ -325,6 +326,10 @@ function rivalWarPhase(ctx: TurnContext): void {
 
   target.defense.bearTrap = Math.max(0, target.defense.bearTrap - out.spent.defender.bearTrap);
   target.defense.molotov = Math.max(0, target.defense.molotov - out.spent.defender.molotov);
+  for (const [id, q] of Object.entries(out.spent.defender.ammo) as [ItemId, number][]) {
+    target.stash[id] = Math.max(0, (target.stash[id] ?? 0) - q);
+  }
+  if (attacker) attacker.defense.molotov = Math.max(0, attacker.defense.molotov - out.spent.attacker.molotov);
   const who = attacker ? attacker.name : 'Yağmacılar';
   const where = DISTRICTS[target.district]?.name ?? 'şehir';
   if (out.success) {

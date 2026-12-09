@@ -18,7 +18,7 @@ import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, roomClimate, snowTrailDelta } from '../climate';
 import { assignSleepSpots, sleepRecovery, type SleepSpot } from '../sleep';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
-import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isBroken } from '../helpers';
+import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, inflictCondition, isBroken } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
 import { DILEMMA_TEMPLATES, fillChar } from '../dilemmas';
 import {
@@ -40,7 +40,17 @@ export function scavengePhase(ctx: TurnContext): void {
   let { moralRecord, moralDeltaToday } = ctx;
 
   // 4. GECE: SİLAH TAHSİSİ, KEŞİF, İKİLEMLER, NÖBET VE BASKIN
-  const alloc = allocateWeapons(prevState);
+  // Silahlar gündüzden sonraki durumla dağıtılır: gün içinde morali çöken (ya da toparlanan) karakter,
+  // atölyede yapılan silah ve harcanan mermi hesaba girer. Böylece "kim çıkıyor" tek yerde belirlenir.
+  const alloc = allocateWeapons({ ...prevState, characters, inventory: inv });
+  ctx.alloc = alloc;
+  for (const c of active()) {
+    const k = c.orders.night.kind;
+    if ((k === 'scavenge' || k === 'raidPlayer') && isBroken(c)) {
+      ctx.stayedHome.add(c.id);
+      entries.push({ tone: 'bad', text: `${c.name} bu gece kapıdan çıkacak gücü kendinde bulamadı; bir köşeye kıvrılıp sabahı bekledi.` });
+    }
+  }
   let triggeredDilemma: PendingDilemma | null = prevState.pendingDilemma;
 
   const activeEvents = prevState.cityEvents ?? [];
@@ -62,6 +72,8 @@ export function scavengePhase(ctx: TurnContext): void {
     if (route.closed) {
       // Emirler günden güne kalır: yol bu gece karla kapandıysa yarı yoldan döner.
       c.fatigue = clamp(c.fatigue + 8);
+      ctx.stayedHome.add(c.id);
+      delete alloc.scavengers[c.id];
       entries.push({
         tone: 'neutral',
         text: `${c.name}, ${locDef.name} yolunu bele kadar karla kapalı buldu ve eli boş döndü.`,
@@ -247,7 +259,7 @@ export function scavengePhase(ctx: TurnContext): void {
           const dmg = hit(14, 26, 8, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.min(2, c.wound + 1) as 0 | 1 | 2;
-          if (rng.chance(0.3)) c.specialCondition = 'infection';
+          if (rng.chance(0.3)) inflictCondition(c, 'infection');
           c.morale = clamp(c.morale - 8);
           entries.push({
             tone: 'bad',
@@ -277,7 +289,7 @@ export function scavengePhase(ctx: TurnContext): void {
           const dmg = hit(10, 18, 5, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
-          if (rng.chance(0.35)) c.specialCondition = 'infection';
+          if (rng.chance(0.35)) inflictCondition(c, 'infection');
           entries.push({
             tone: 'bad',
             text: `${c.name}, ${locDef.name} çıkışında pusuya düştü; yaralı halde kaçmayı başardı.`,
@@ -308,7 +320,7 @@ export function scavengePhase(ctx: TurnContext): void {
           const dmg = hit(16, 30, 8, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.min(2, c.wound + 1) as 0 | 1 | 2;
-          if (rng.chance(0.4)) c.specialCondition = 'infection';
+          if (rng.chance(0.4)) inflictCondition(c, 'infection');
           c.morale = clamp(c.morale - 10);
           entries.push({
             tone: 'bad',
@@ -329,6 +341,7 @@ export function scavengePhase(ctx: TurnContext): void {
       factions,
       route,
       passed: route.districts.slice(1),
+      weapon: weaponInfo.weapon,
     });
     if (road) {
       entries.push(road.entry);
@@ -556,8 +569,13 @@ export function sleepPhase(ctx: TurnContext): void {
       const spot = spots[c.id] ?? 'floor';
       const r = sleepRecovery(c, spot, coldRoom);
       c.fatigue = clamp(c.fatigue - r.fatigue);
-      c.health = clamp(c.health + r.health);
+      if (c.health > 0) c.health = clamp(c.health + r.health);
       if (spot === 'table' || spot === 'floor') (rough[spot] ??= []).push(c.name.replace(/^Dr\. /, '').split(' ')[0]!);
+    } else if (ctx.stayedHome.has(c.id)) {
+      // Çıkamayan ya da yoldan dönen: yatakları dağıtılmıştı, kalan köşede kestirir.
+      const r = sleepRecovery(c, 'floor', coldRoom);
+      c.fatigue = clamp(c.fatigue - r.fatigue);
+      if (c.health > 0) c.health = clamp(c.health + r.health);
     }
   }
   const parts: string[] = [];

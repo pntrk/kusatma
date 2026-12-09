@@ -65,6 +65,8 @@ export interface TurnContext {
 
   // Gece aşaması
   alloc: WeaponAllocation;
+  /** Dışarı çıkma emri olduğu halde bu gece evde kalanlar (moral çöküşü, karla kapalı yol). */
+  stayedHome: Set<string>;
   triggeredDilemma: PendingDilemma | null;
   activeEvents: CityEvent[];
   hasSniperEvent: boolean;
@@ -140,6 +142,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     radioOperators: 0,
 
     alloc: allocateWeapons(prevState),
+    stayedHome: new Set<string>(),
     triggeredDilemma: prevState.pendingDilemma,
     memories: (prevState.memories ?? []).map((m) => ({ ...m })),
     offensives: (prevState.offensives ?? []).map((o) => ({ ...o })),

@@ -52,7 +52,7 @@ export function winterPhase(ctx: TurnContext): void {
     const recovered: Character[] = [];
     for (const c of residents) {
       c.morale = clamp(c.morale + fx.morale);
-      c.health = clamp(c.health + fx.health);
+      if (c.health > 0) c.health = clamp(c.health + fx.health);
       c.hunger = clamp(c.hunger + fx.hunger);
       const vulnerable =
         isVulnerableToCold(c) && !(purifierOnline && c.traits.includes('asthma') && c.archetype !== 'retiree');

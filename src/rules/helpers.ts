@@ -10,6 +10,7 @@ import type {
   Abundance,
   ArchetypeId,
   Character,
+  SpecialCondition,
   GameState,
   Inventory,
   ItemId,
@@ -59,6 +60,24 @@ export function nextLevelXp(xp: number): number | null {
 
 export function maxCharacters(xp: number): number {
   return Math.min(6, 1 + levelForXp(xp));
+}
+
+/**
+ * Karakterin tek özel durum yuvasına yeni bir durum yazar. Ağır durumlar (enfeksiyon, diyabet krizi,
+ * hipotermi, donma) birbirinin üstüne yazılıp tedavisiz iyileşmesin diye yalnızca boş yuva ya da
+ * sağlığa zarar vermeyen travma ezilir.
+ */
+export function inflictCondition(c: Character, cond: Exclude<SpecialCondition, 'none'>): boolean {
+  if (c.specialCondition === 'none' || c.specialCondition === cond || (c.specialCondition === 'trauma' && cond !== 'trauma')) {
+    c.specialCondition = cond;
+    return true;
+  }
+  return false;
+}
+
+/** Yalnızca belirtilen durum varsa iyileştirir; başka bir durumu yanlışlıkla silmez. */
+export function cureCondition(c: Character, cond: Exclude<SpecialCondition, 'none'>): void {
+  if (c.specialCondition === cond) c.specialCondition = 'none';
 }
 
 export function isWinter(state: GameState): boolean {
@@ -143,7 +162,7 @@ export function isDeviceOnline(
     case 'cooler':
       return (state.structures.cooler ?? 0) > 0 && state.powerStorage >= POWER.costs.cooler;
     case 'radio':
-      return (state.structures.radio ?? 0) > 0 && state.powerStorage >= 4;
+      return (state.structures.radio ?? 0) > 0 && state.powerStorage >= POWER.costs.radio;
   }
 }
 

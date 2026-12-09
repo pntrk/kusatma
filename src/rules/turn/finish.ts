@@ -21,16 +21,20 @@ export function finishPhase(ctx: TurnContext): GameState {
     const scene = due?.echoScene ? ECHO_SCENES[due.echoScene] : undefined;
     if (due && scene) {
       due.returnedDay = nextDay;
+      // Kararı veren öldüyse ya da gittiyse geçmiş yine de kapıyı çalar; kapıyı başkası açar.
+      const crew = active();
+      const original = crew.find((c) => c.name === due.charName);
+      const witness = original ?? crew.find((c) => c.orders.night.kind === 'guard') ?? crew[0]!;
       triggeredDilemma = {
         id: `echo_${due.id}`,
         day: nextDay,
-        charName: due.charName,
+        charName: witness.name,
         locationId: 'home',
         templateId: due.echoScene,
         title: scene.title,
-        description: fillChar(scene.description, due.charName),
+        description: fillChar(scene.description, witness.name),
         choices: scene.choices,
-        recall: due.text,
+        recall: original ? due.text : `${due.text} ${due.charName} artık aramızda değil; kapıyı ${witness.name} açtı.`,
       } satisfies PendingDilemma;
     } else if (day >= 3 && rng.chance(0.08)) {
       const seen = prevState.seenDilemmas ?? [];

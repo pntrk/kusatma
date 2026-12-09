@@ -1,10 +1,11 @@
 import { DISTRICTS, ITEMS, NIGHT_MISSIONS } from './content';
 import { districtOf, factionAttitude, factionName, revealDistrict, type RoutePlan } from './territory';
 import { clamp, addItem, removeItem } from './internal';
-import { canTargetLocation } from './helpers';
+import { canTargetLocation, inflictCondition } from './helpers';
 import type { Rng } from './rng';
 import type {
   Character,
+  WeaponChoice,
   DistrictId,
   DistrictState,
   FactionId,
@@ -100,6 +101,8 @@ export interface RoadContext {
   route: RoutePlan;
   /** Geçilen mahalleler (ev hariç, hedef dahil). */
   passed: DistrictId[];
+  /** Bu gece gerçekten yanına aldığı silah (yoksa 'none'). */
+  weapon?: WeaponChoice;
 }
 
 export interface RoadOutcome {
@@ -207,7 +210,7 @@ export const ROAD_EVENTS: RoadEventDef[] = [
       hurt(r.c, r.rng.int(4, 9));
       r.c.morale = clamp(r.c.morale - 4);
       return {
-        entry: entry('bad', `${r.c.name}, Çete barikatında geçiş parası ödeyemedi; hırpalanıp yolundan çevrildi. Peşine birini taktılar.`),
+        entry: entry('bad', `${r.c.name}, Çete barikatında geçiş parası ödeyemedi; hırpalanıp dolambaçlı yoldan geçmek zorunda kaldı. Peşine birini taktılar.`),
         trail: 1,
       };
     },
@@ -239,12 +242,12 @@ export const ROAD_EVENTS: RoadEventDef[] = [
     id: 'dogs',
     weight: 2,
     run: (r) => {
-      const armed = r.c.equipment.weapon !== 'none';
+      const armed = (r.weapon ?? r.c.equipment.weapon) !== 'none';
       if (armed) {
         return { entry: entry('neutral', `${r.c.name}, aç bir köpek sürüsünü silahını savurarak uzak tuttu.`) };
       }
       hurt(r.c, r.rng.int(3, 7));
-      if (r.rng.chance(0.15)) r.c.specialCondition = 'infection';
+      if (r.rng.chance(0.15)) inflictCondition(r.c, 'infection');
       return { entry: entry('bad', `${r.c.name}, silahsız olduğu için aç köpeklerden ısırık aldı.`) };
     },
   },

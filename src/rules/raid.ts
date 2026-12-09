@@ -572,7 +572,8 @@ export function rivalSnapshot(r: RivalShelter, day: number): ShelterSnapshot {
 
 /** Bot sığınağın misilleme ekibi. */
 export function rivalSquad(r: RivalShelter, day: number): AttackSquad {
-  const size = Math.max(2, Math.min(r.crew - 1, 1 + r.tier));
+  // Biri sığınakta kalır; tek kişilik ekip baskına tek başına çıkar.
+  const size = Math.max(1, Math.min(r.crew - 1, 1 + r.tier));
   const growth = Math.floor(day / 12) * 0.4;
   const fighters: RaidFighter[] = [];
   for (let i = 0; i < size; i++) {

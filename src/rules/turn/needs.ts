@@ -1,5 +1,5 @@
 import { SURVIVAL } from '../content';
-import { isBroken } from '../helpers';
+import { inflictCondition, isBroken } from '../helpers';
 import { clamp, syncRelationships } from '../internal';
 import type { TurnContext } from './context';
 
@@ -13,6 +13,8 @@ export function needsPhase(ctx: TurnContext): void {
   const hasOptimist = active().some((c) => c.traits.includes('optimist') && !isBroken(c));
 
   for (const c of active()) {
+    // Gece yaralanıp sağlığı sıfıra inen karakter sabaha çıkamaz (sonradan iyileşme onu geri getirmez).
+    const downedTonight = c.health <= 0;
     const H = SURVIVAL.hunger;
     const hungerGain = c.archetype === 'athlete' ? H.athleteGain : c.archetype === 'retiree' ? H.retireeGain : H.dailyGain;
     c.hunger = clamp(c.hunger + hungerGain);
@@ -48,7 +50,7 @@ export function needsPhase(ctx: TurnContext): void {
 
     if (c.archetype === 'veteran' && rng.chance(0.14)) {
       c.morale = clamp(c.morale - 7);
-      if (c.morale < 30) c.specialCondition = 'trauma';
+      if (c.morale < 30) inflictCondition(c, 'trauma');
     }
     if (hasRetiree && c.archetype !== 'retiree') {
       c.morale = clamp(c.morale + 2);
@@ -60,8 +62,9 @@ export function needsPhase(ctx: TurnContext): void {
     if (c.health <= 0) {
       c.status = 'dead';
       c.endedDay = day;
-      const cause =
-        c.thirst >= SURVIVAL.thirst.severe
+      const cause = downedTonight
+        ? 'gece aldığı yaralara'
+        : c.thirst >= SURVIVAL.thirst.severe
           ? 'susuzluğa'
           : c.hunger >= SURVIVAL.hunger.severe
             ? 'açlığa'

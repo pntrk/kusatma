@@ -1,6 +1,6 @@
 // Denge simülasyonu: bot birçok sezon oynar ve özet istatistikleri yazar.
 // Kullanım: npm run sim -- [sezon sayısı=200] [başlangıç tohumu=1] [--json]
-import { SKILL_IDS, skillRank, DISTRICT_IDS, HOME_DISTRICT, activeCharacters, closedRoads, newGame, resolveTurn, roomClimate, type Character, type GameState } from '../src/rules';
+import { endingIdFor, type EndingId, SKILL_IDS, skillRank, DISTRICT_IDS, HOME_DISTRICT, activeCharacters, closedRoads, newGame, resolveTurn, roomClimate, type Character, type GameState } from '../src/rules';
 import { planDay } from '../src/sim/bot';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -22,6 +22,7 @@ function deathCause(c: Character): Cause {
 interface SeasonResult {
   seed: number;
   outcome: 'ceasefire' | 'allDead';
+  ending: EndingId;
   lastDay: number;
   score: number;
   survivors: number;
@@ -178,6 +179,7 @@ function playOne(seed: number): SeasonResult {
     nightHurts,
     lateHurts,
     outcome: s.gameOver?.reason ?? 'allDead',
+    ending: endingIdFor(s),
     lastDay: s.day - 1,
     score: s.gameOver?.score ?? 0,
     survivors: activeCharacters(s).length,
@@ -256,6 +258,9 @@ const summary = {
   avgLeftPerSeason: Number(avg((r) => r.left)),
   avgStructures: Number(avg((r) => r.structures)),
   avgMoralRecord: Number(avg((r) => r.moralRecord)),
+  endings: Object.fromEntries(
+    (['hope', 'ashes', 'ironFist', 'silence'] as const).map((id) => [id, results.filter((r) => r.ending === id).length]),
+  ),
   deathCauses: Object.fromEntries(causeCounts),
   hungryDayShare: results.reduce((a, r) => a + r.hungryDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
   thirstyDayShare: results.reduce((a, r) => a + r.thirstyDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
@@ -285,6 +290,7 @@ if (asJson) {
   console.log(`Sezon başına ölüm / ayrılma: ${summary.avgDeathsPerSeason.toFixed(2)} / ${summary.avgLeftPerSeason}`);
   console.log(`Kurulan yapı (ort.)       : ${summary.avgStructures}`);
   console.log(`Ahlaki sicil (ort.)       : ${summary.avgMoralRecord}`);
+  console.log(`Son (umut/kül/demir/sessiz): ${summary.endings.hope} / ${summary.endings.ashes} / ${summary.endings.ironFist} / ${summary.endings.silence}`);
   console.log(`Çok aç geçen gün oranı    : %${(100 * summary.hungryDayShare).toFixed(1)} (karakter-gün)`);
   console.log(`Çok susuz geçen gün oranı : %${(100 * summary.thirstyDayShare).toFixed(1)} (karakter-gün)`);
   console.log(`Kirli sudan hastalanma    : ${summary.avgDirtyDrinkIllness} kez / sezon (kaynatılan gün ${summary.avgBoils})`);
