@@ -36,7 +36,7 @@ export const RAID_GRACE_DAYS = 5;
 /** Hayatta kalma ihtiyaçlarının denge sayıları. Değiştirince `npm run sim` ile etkisine bak. */
 export const SURVIVAL = {
   hunger: {
-    dailyGain: 18,
+    dailyGain: 21,
     athleteGain: 24,
     retireeGain: 14,
     /** Otomatik yemekte bu açlığın üstünde yer. */
@@ -48,7 +48,7 @@ export const SURVIVAL = {
     moderateHealthLoss: 4,
   },
   thirst: {
-    dailyGain: 22,
+    dailyGain: 23,
     athleteGain: 26,
     /** Otomatik içmede bu susuzluğun üstünde içer. */
     drinkThreshold: 25,
@@ -59,7 +59,7 @@ export const SURVIVAL = {
     /** Kirli su günde bir kez kaynatılır (ocak/sobada boilFuel, açık ateşte boilFuelOpenFire yakıt); hastalık çarpanı. */
     boilFuel: 1,
     boilFuelOpenFire: 2,
-    boiledIllnessMult: 0.25,
+    boiledIllnessMult: 0.5,
     severe: 90,
     severeHealthLoss: 18,
     severeMoraleLoss: 8,
