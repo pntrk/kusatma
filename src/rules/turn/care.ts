@@ -1,5 +1,5 @@
 import { ITEMS, SCARCITY, SURVIVAL } from '../content';
-import { waterTainted } from '../scarcity';
+import { burnHeat, heatStock, waterTainted } from '../scarcity';
 import { count, isBroken } from '../helpers';
 import { clamp, removeItem } from '../internal';
 import type { TurnContext } from './context';
@@ -11,6 +11,12 @@ export function carePhase(ctx: TurnContext): void {
 
   // 2. YEMEK, İLAÇ, ÖZEL HASTALIKLAR VE BAĞIMLILIKLAR
   const tainted = waterTainted(ctx.prevState);
+  // Temiz su bitince kirli su önce kaynatılır: bir tencere bütün grubun o günkü suyunu kaynatır.
+  // Ocak ya da sobada 1 odun değeri, ocaksız (tuğla arasında açık ateş) 2. Kaynatmak mikrobu
+  // öldürür, külü ve kimyasalı gidermez.
+  const hasCooker = (structures.stove ?? 0) > 0 || (structures.heater ?? 0) > 0;
+  const boilFuel = hasCooker ? SURVIVAL.thirst.boilFuel : SURVIVAL.thirst.boilFuelOpenFire;
+  let boiledToday = false;
   for (const c of active()) {
     let ateItem: 'meal' | 'canned' | 'vegetables' | 'rawFood' | null = null;
     if (c.orders.eat === 'auto') {
@@ -55,9 +61,20 @@ export function carePhase(ctx: TurnContext): void {
       } else if (count(inv, 'dirtyWater') > 0) {
         removeItem(inv, 'dirtyWater', 1);
         c.thirst = clamp(c.thirst - SURVIVAL.thirst.dirtyWaterRelief);
+        if (!boiledToday && heatStock(inv) >= boilFuel) {
+          burnHeat(inv, boilFuel);
+          boiledToday = true;
+          entries.push({
+            tone: 'neutral',
+            text: hasCooker
+              ? 'Temiz su bitti; kirli su ocakta kaynatılıp içildi (1 odun).'
+              : `Temiz su bitti; kirli su tuğlaların arasında yakılan ateşte kaynatıldı (${boilFuel} odun). Ocak olsa daha az yakardı.`,
+          });
+        }
+        const boilMult = boiledToday ? SURVIVAL.thirst.boiledIllnessMult : 1;
         const illness = Math.min(
           0.9,
-          SURVIVAL.thirst.dirtyWaterIllnessChance * (tainted ? SCARCITY.taint.illnessMult : 1),
+          SURVIVAL.thirst.dirtyWaterIllnessChance * boilMult * (tainted ? SCARCITY.taint.illnessMult : 1),
         );
         if (rng.chance(illness)) {
           c.illness = Math.max(c.illness, 1) as 0 | 1 | 2;
@@ -65,7 +82,9 @@ export function carePhase(ctx: TurnContext): void {
             tone: 'bad',
             text: tainted
               ? `${c.name} küllü, kirlenmiş sudan içmek zorunda kaldı ve hastalandı.`
-              : `${c.name} temiz su kalmadığı için kirli su içti ve hastalandı.`,
+              : boiledToday
+                ? `${c.name} kaynatılmış suya rağmen hastalandı; kirli su içti.`
+                : `${c.name} temiz su kalmadığı için kirli su içti ve hastalandı.`,
           });
         }
       }

@@ -35,11 +35,11 @@ export const NIGHT_THREAT: { levels: NightThreatLevel[]; underArmed: { risk: num
       blurb: 'Sokaklarda çoğunlukla senin gibi aç insanlar var. Bıçak yeter.',
     },
     {
-      level: 2, name: 'Gergin', fromDay: 9, risk: 1.08, enemy: 0.5, damage: 1.08, escape: 0.03, weaponPower: 1.6, armorMitigation: 1,
+      level: 2, name: 'Gergin', fromDay: 9, risk: 1.08, enemy: 0.5, damage: 1.12, escape: 0.03, weaponPower: 1.6, armorMitigation: 1,
       blurb: 'Çeteler gece de dolaşmaya başladı. Silahsız çıkma.',
     },
     {
-      level: 3, name: 'Tehlikeli', fromDay: 17, risk: 1.18, enemy: 1.1, damage: 1.18, escape: 0.06, weaponPower: 2.4, armorMitigation: 0.9,
+      level: 3, name: 'Tehlikeli', fromDay: 17, risk: 1.18, enemy: 1.1, damage: 1.5, escape: 0.06, weaponPower: 2.4, armorMitigation: 0.9,
       blurb: 'Yağmacılar gruplar halinde ve silahlı. Pala ya da daha iyisi, sırtta palto ya da mont.',
     },
     {
@@ -47,7 +47,7 @@ export const NIGHT_THREAT: { levels: NightThreatLevel[]; underArmed: { risk: num
       blurb: 'Gece ateşli silahların. Menzilli silah ve korumalı mont olmadan dönmek zor.',
     },
     {
-      level: 5, name: 'Kanlı', fromDay: 35, risk: 1.42, enemy: 2.5, damage: 1.42, escape: 0.14, weaponPower: 3.5, armorMitigation: 0.55,
+      level: 5, name: 'Kanlı', fromDay: 35, risk: 1.42, enemy: 2.5, damage: 1.7, escape: 0.14, weaponPower: 3.5, armorMitigation: 0.55,
       blurb: 'Kuşatmanın son haftaları: herkes çaresiz. Tabanca ve çelik yelek şart.',
     },
   ],

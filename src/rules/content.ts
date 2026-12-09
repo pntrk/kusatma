@@ -36,7 +36,7 @@ export const RAID_GRACE_DAYS = 5;
 /** Hayatta kalma ihtiyaçlarının denge sayıları. Değiştirince `npm run sim` ile etkisine bak. */
 export const SURVIVAL = {
   hunger: {
-    dailyGain: 18,
+    dailyGain: 21,
     athleteGain: 24,
     retireeGain: 14,
     /** Otomatik yemekte bu açlığın üstünde yer. */
@@ -48,7 +48,7 @@ export const SURVIVAL = {
     moderateHealthLoss: 4,
   },
   thirst: {
-    dailyGain: 22,
+    dailyGain: 23,
     athleteGain: 26,
     /** Otomatik içmede bu susuzluğun üstünde içer. */
     drinkThreshold: 25,
@@ -56,6 +56,10 @@ export const SURVIVAL = {
     dirtyWaterRelief: 40,
     /** Temiz su yokken kirli su içenin hastalanma olasılığı. */
     dirtyWaterIllnessChance: 0.3,
+    /** Kirli su günde bir kez kaynatılır (ocak/sobada boilFuel, açık ateşte boilFuelOpenFire yakıt); hastalık çarpanı. */
+    boilFuel: 1,
+    boilFuelOpenFire: 2,
+    boiledIllnessMult: 0.5,
     severe: 90,
     severeHealthLoss: 18,
     severeMoraleLoss: 8,
@@ -113,9 +117,11 @@ export const CLIMATE = {
     dryDelta: 1,
   },
   room: {
-    /** Toprak altındaki bodrumun kendi ısısı ve dış havadan etkilenme oranı. */
-    base: 4,
-    outdoorShare: 0.35,
+    /** Toprak altındaki bodrumun kendi ısısı ve dış havadan etkilenme oranı.
+     *  base = toprak ısısı (~10°C) × (1 − outdoorShare): ılık günde bodrum dışarıdan
+     *  soğuk ama abartısız (15°C'de ~14°C), kışta dışarıdan belirgin ılık kalır. */
+    base: 5.5,
+    outdoorShare: 0.45,
     /** Her kişinin bedeni odayı ısıtır (en çok maxCrowd kişi sayılır). */
     perPerson: 0.8,
     maxCrowd: 8,

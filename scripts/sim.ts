@@ -34,6 +34,7 @@ interface SeasonResult {
   hungryDays: number;
   thirstyDays: number;
   dirtyDrinks: number;
+  boils: number;
   scoutedDistricts: number;
   captures: number;
   routeIncidents: number;
@@ -77,6 +78,7 @@ function playOne(seed: number): SeasonResult {
   let hungryDays = 0;
   let thirstyDays = 0;
   let dirtyDrinks = 0;
+  let boils = 0;
   let captures = 0;
   let routeIncidents = 0;
   let requestsPosted = 0;
@@ -126,6 +128,7 @@ function playOne(seed: number): SeasonResult {
       if (c.hunger >= 65) hungryDays++;
       if (c.thirst >= 65) thirstyDays++;
     }
+    boils += next.reports[0]!.entries.filter((e) => e.text.includes('kaynatıl')).length;
     dirtyDrinks += next.reports[0]!.entries.filter((e) => e.text.includes('kirli su içti') || e.text.includes('kirlenmiş sudan')).length;
     for (const id of DISTRICT_IDS) if (next.districts[id].controller !== planned.districts[id].controller) captures++;
     routeIncidents += next.reports[0]!.entries.filter(
@@ -187,6 +190,7 @@ function playOne(seed: number): SeasonResult {
     hungryDays,
     thirstyDays,
     dirtyDrinks,
+    boils,
     scoutedDistricts: DISTRICT_IDS.filter((id) => s.districts[id].fog === 'scouted').length,
     captures,
     routeIncidents,
@@ -256,6 +260,7 @@ const summary = {
   hungryDayShare: results.reduce((a, r) => a + r.hungryDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
   thirstyDayShare: results.reduce((a, r) => a + r.thirstyDays, 0) / Math.max(1, results.reduce((a, r) => a + r.charDays, 0)),
   avgDirtyDrinkIllness: Number(avg((r) => r.dirtyDrinks)),
+  avgBoils: Number(avg((r) => r.boils)),
   avgScoutedDistricts: Number(avg((r) => r.scoutedDistricts)),
   avgCaptures: Number(avg((r) => r.captures)),
   avgRouteIncidents: Number(avg((r) => r.routeIncidents)),
@@ -282,7 +287,7 @@ if (asJson) {
   console.log(`Ahlaki sicil (ort.)       : ${summary.avgMoralRecord}`);
   console.log(`Çok aç geçen gün oranı    : %${(100 * summary.hungryDayShare).toFixed(1)} (karakter-gün)`);
   console.log(`Çok susuz geçen gün oranı : %${(100 * summary.thirstyDayShare).toFixed(1)} (karakter-gün)`);
-  console.log(`Kirli sudan hastalanma    : ${summary.avgDirtyDrinkIllness} kez / sezon`);
+  console.log(`Kirli sudan hastalanma    : ${summary.avgDirtyDrinkIllness} kez / sezon (kaynatılan gün ${summary.avgBoils})`);
   console.log(`Keşfedilen mahalle (ort.) : ${summary.avgScoutedDistricts} / ${DISTRICT_IDS.length}`);
   console.log(`El değiştiren bölge       : ${summary.avgCaptures} / sezon`);
   console.log(`Fraksiyon saldırısı       : ${avg((r) => r.offensives)} / sezon`);
