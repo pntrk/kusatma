@@ -1,6 +1,6 @@
 import { DISTRICTS, DISTRICT_IDS, GARDEN, ITEMS, RECIPES_BY_ID, SLEEP, STRUCTURES, SURVIVAL } from '../content';
 import { weatherOn } from '../scarcity';
-import { computeAbundance, isBroken } from '../helpers';
+import { computeAbundance, isBroken, isWeak } from '../helpers';
 import { clamp, addItem } from '../internal';
 import { recipeBonus, workbenchMultiplier } from '../upgrades';
 import { MASTERY, skillRank } from '../mastery';
@@ -34,7 +34,11 @@ export function dayTasksPhase(ctx: TurnContext): void {
     }
     if (c.orders.day.kind === 'craft') {
       const pts =
-        2 + (c.archetype === 'mechanic' ? 1 : 0) - (c.fatigue >= 70 ? 1 : 0) + MASTERY.craftWork[skillRank(c, 'craft')];
+        2 +
+        (c.archetype === 'mechanic' ? 1 : 0) -
+        (c.fatigue >= 70 ? 1 : 0) -
+        (isWeak(c) ? SURVIVAL.weakness.work : 0) +
+        MASTERY.craftWork[skillRank(c, 'craft')];
       workPoints += Math.max(1, pts);
       c.fatigue = clamp(c.fatigue + 10);
     } else if (c.orders.day.kind === 'treat') {

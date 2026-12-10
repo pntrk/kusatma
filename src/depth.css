@@ -88,3 +88,24 @@
   background: rgba(122, 170, 214, 0.16);
   color: #cfe3f5;
 }
+
+/* Üst çubukta kalan gün: "Gıda 9 · 4g" */
+.tb-days {
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  color: rgba(236, 226, 204, 0.72);
+  background: rgba(255, 255, 255, 0.07);
+  font-variant-numeric: tabular-nums;
+}
+.tb-pill.warn .tb-days {
+  color: #f1c46b;
+  background: rgba(241, 196, 107, 0.14);
+}
+.tb-pill.bad .tb-days {
+  color: #ff9a8a;
+  background: rgba(255, 110, 90, 0.16);
+}

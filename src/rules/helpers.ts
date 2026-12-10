@@ -342,6 +342,11 @@ export interface BackpackSlotBreakdown {
   maxPotentialSlots: number;
 }
 
+/** Açlıktan bitkin mi (üst üste günlerce orta açlıkta kalmış)? */
+export function isWeak(c: Pick<Character, 'weakDays'>): boolean {
+  return (c.weakDays ?? 0) >= SURVIVAL.weakness.days;
+}
+
 export function backpackSlotBreakdown(c: Character, state?: GameState): BackpackSlotBreakdown {
   const arch = ARCHETYPES[c.archetype];
   const baseSlots = arch.baseBackpackSlots;
@@ -363,6 +368,7 @@ export function backpackSlotBreakdown(c: Character, state?: GameState): Backpack
   if (c.thirst >= 75) penaltySlots += 1;
   if (c.wound >= 2) penaltySlots += 2;
   else if (c.wound === 1) penaltySlots += 1;
+  if (isWeak(c)) penaltySlots += SURVIVAL.weakness.slots;
 
   const masteryBonus = MASTERY.scoutSlots[skillRank(c, 'scout')] ?? 0;
   const maxPotentialSlots = baseSlots + traitBonus + packBonus + toolBonus + masteryBonus;
@@ -418,6 +424,7 @@ export function characterPowerBreakdown(
   if (c.fatigue >= 75) penalty += 0.7;
   if (c.hunger >= 75) penalty += 0.6;
   if (c.thirst >= 75) penalty += 0.8;
+  if (isWeak(c)) penalty += SURVIVAL.weakness.power;
 
   const equippedPower10 = Math.max(1.0, Number((basePower10 + traitBonus + weaponBonus + armorBonus - penalty).toFixed(1)));
   const combatScore = Math.max(
@@ -583,7 +590,7 @@ export function exposureReasons(state: GameState): { label: string; add: number 
 export function raidChance(state: GameState, nobodyHome: boolean): number {
   if (state.day <= 5) return 0;
   if ((state.raidShieldUntil ?? 0) >= state.day) return 0;
-  let base = 0.16 + Math.min(0.24, (state.day - 5) * 0.008);
+  let base = 0.16 + Math.min(0.3, (state.day - 5) * 0.009);
   const barricades = state.structures.barricade ?? 0;
   const alarmUnits = state.structures.trapAlarm ?? 0;
   const alarmOnline = isDeviceOnline(state, 'trapAlarm');

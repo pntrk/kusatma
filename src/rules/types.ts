@@ -235,6 +235,11 @@ export interface Character {
   brokenDays: number;
   equipment: CharacterEquipment;
   orders: CharacterOrders;
+  /**
+   * Açlıktan bitkinlik sayacı: orta açlıkta geçen her gün +1, tok (açlık < recoverBelow) her gün −1.
+   * SURVIVAL.weakness.days ve üstünde karakter bitkindir (eski kayıtlarda yok = 0).
+   */
+  weakDays?: number;
   /** Hasta diğerlerinden ayrı yatırılıyor (karantina): bulaştırmaz, ama yalnız ve soğuk köşede yatar. */
   isolated?: boolean;
   /** Ustalık deneyimi (src/rules/mastery.ts). Eski kayıtlarda yok. */

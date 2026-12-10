@@ -21,6 +21,8 @@ import {
   type GameState,
   type Inventory,
   waterCapacity,
+  dailyFoodUse,
+  SURVIVAL,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Alert, Screen } from '../alerts';
@@ -49,6 +51,19 @@ interface Resource {
   unit?: string;
   tone?: 'bad' | 'warn';
   title: string;
+  /** Bu hızla kaç gün yeter (yaklaşık). */
+  days?: number;
+}
+
+/** Günlük tüketime göre kalan gün; tüketim yoksa gösterilmez. */
+function daysLeft(stock: number, perDay: number): number | undefined {
+  if (perDay <= 0) return undefined;
+  return Math.floor(stock / perDay);
+}
+
+function daysTone(days: number | undefined, tone: Resource['tone']): Resource['tone'] {
+  if (tone || days === undefined) return tone;
+  return days <= 1 ? 'bad' : days <= 2 ? 'warn' : undefined;
 }
 
 function resources(state: GameState, previous: GameState | null): Resource[] {
@@ -65,6 +80,10 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
   const prevRoom = previous ? roomClimate(previous) : null;
   const spoil = expectedSpoilage(state);
   const pBal = dailyPowerBalance(state);
+  const foodDays = daysLeft(food, dailyFoodUse(state));
+  const waterDays = daysLeft(water, Math.max(1, Math.ceil((crew * SURVIVAL.thirst.dailyGain) / SURVIVAL.thirst.cleanWaterRelief)));
+  const woodDays = daysLeft(heatStock(inv), room.need);
+  const runway = (d: number | undefined) => (d === undefined ? '' : ` Bu hızla ~${d} gün yeter.`);
   return [
     {
       id: 'food',
@@ -72,8 +91,9 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       icon: <StatIcon kind="hunger" size={15} />,
       value: food,
       prev: pInv ? sum(pInv, FOOD) : null,
-      tone: food === 0 ? 'bad' : food <= crew ? 'warn' : undefined,
-      title: `Pişmiş yemek ${count(inv, 'meal')}, konserve ${count(inv, 'canned')}, sebze ${count(inv, 'vegetables')}, çiğ ${count(inv, 'rawFood')}. Bu gece ~${spoil.toFixed(1)} birim bozulabilir${coolerRunning(state) ? ' (erzak dolabı çalışıyor)' : ''}; konserve bozulmaz.`,
+      tone: daysTone(foodDays, food === 0 ? 'bad' : food <= crew ? 'warn' : undefined),
+      days: foodDays,
+      title: `${runway(foodDays).trim()} Pişmiş yemek ${count(inv, 'meal')}, konserve ${count(inv, 'canned')}, sebze ${count(inv, 'vegetables')}, çiğ ${count(inv, 'rawFood')}. Bu gece ~${spoil.toFixed(1)} birim bozulabilir${coolerRunning(state) ? ' (erzak dolabı çalışıyor)' : ''}; konserve bozulmaz.`,
     },
     {
       id: 'water',
@@ -81,8 +101,9 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       icon: <StatIcon kind="thirst" size={15} />,
       value: water,
       prev: pInv ? count(pInv, 'cleanWater') + count(pInv, 'dirtyWater') : null,
-      tone: water === 0 ? 'bad' : water < crew ? 'warn' : undefined,
-      title: `Su ${water}/${waterCapacity(state.structures)}: ${count(inv, 'cleanWater')} içme suyu, ${count(inv, 'dirtyWater')} ham su (ocakta günde bir tencere, 1 odun). Fazlası dökülür; su deposu kapasiteyi artırır.${
+      tone: daysTone(waterDays, water === 0 ? 'bad' : water < crew ? 'warn' : undefined),
+      days: waterDays,
+      title: `${runway(waterDays).trim()} Su ${water}/${waterCapacity(state.structures)}: ${count(inv, 'cleanWater')} içme suyu, ${count(inv, 'dirtyWater')} ham su (ocakta günde bir tencere, 1 odun). Fazlası dökülür; su deposu kapasiteyi artırır.${
         (state.structures.rainCollector ?? 0) > 0 ? ` Toplayıcı bu gece ${rainMin === rainMax ? rainMin : `${rainMin}–${rainMax}`} su getirir.` : ''
       }${waterTainted(state) ? ' Su kaynakları kül ve yakıtla kirli: kaynatmak da tam temizlemez.' : ''}`,
     },
@@ -101,7 +122,8 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       value: wood,
       prev: pInv ? count(pInv, 'wood') : null,
       tone: room.short ? 'bad' : heatStock(inv) < room.need * 3 && room.need > 0 ? 'warn' : undefined,
-      title: `Odun ${wood}, kömür ${count(inv, 'charcoal')} (kömür 2 odun değeri). Soba bu gece ${room.need} odun değeri yakmak istiyor.`,
+      days: woodDays,
+      title: `${runway(woodDays).trim()} Odun ${wood}, kömür ${count(inv, 'charcoal')} (kömür 2 odun değeri). Soba bu gece ${room.need} odun değeri yakmak istiyor.`,
     },
     {
       id: 'temp',
@@ -265,6 +287,11 @@ export function TopBar({
                   {r.value}
                   {r.unit && <small>{r.unit}</small>}
                 </strong>
+                {r.days !== undefined && r.days < 30 && (
+                  <span className="tb-days" title={`Bu hızla ~${r.days} gün yeter`}>
+                    {r.days}g
+                  </span>
+                )}
                 {delta !== 0 && (
                   <span key={`${r.id}-d-${state.day}`} className={`tb-delta ${delta > 0 ? 'up' : 'down'}`}>
                     {delta > 0 ? `+${delta}` : delta}

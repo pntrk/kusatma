@@ -24,6 +24,7 @@ import {
   skillRank,
   topSkill,
   type SkillId,
+  isWeak,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -162,6 +163,7 @@ function CrewRow({
     c.wound > 0 && (c.wound === 2 ? 'Ağır yaralı' : 'Yaralı'),
     c.illness > 0 && (c.illness === 2 ? 'Ağır hasta' : 'Hasta'),
     broken && 'Morali çöktü',
+    isWeak(c) && 'Bitkin (açlıktan)',
   ].filter(Boolean) as string[];
   const bestFood = pickBestFoodInStock(state);
   const bestWater = pickBestWaterInStock(state);

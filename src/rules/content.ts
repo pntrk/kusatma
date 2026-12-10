@@ -40,6 +40,17 @@ export const SURVIVAL = {
    * Sığmayan su (yağmur, kar, çeşme, ganimet) gün sonunda dökülür; önce ham su gider.
    */
   waterStorage: { base: 14, perTank: 25 },
+  /**
+   * Açlıktan bitkinlik: üst üste `days` gün orta açlıkta (≥ hunger.moderate) kalan zayıf düşer.
+   * Bitkin: çanta −slots, savaş gücü −power, atölyede −work puan. Açlık recoverBelow altında kaldıkça
+   * sayaç her gün 1 azalır; yani bir kez düşen birkaç gün iyi beslenmeden toparlanmaz.
+   */
+  weakness: { days: 3, recoverBelow: 40, max: 6, slots: 2, power: 1.2, work: 1 },
+  /**
+   * Gece kilerden gizlice yemek: morali çökmek üzere (< moraleBelow) ya da bencil ve aç biri, uyanık
+   * nöbetçi yoksa `chance` olasılıkla bir porsiyon yer. Fark edilirse ekibin morali düşer.
+   */
+  pilfer: { moraleBelow: 30, hungerAbove: 55, chance: 0.35, guardStops: 0.85, othersMorale: -4 },
   hunger: {
     dailyGain: 21,
     athleteGain: 24,

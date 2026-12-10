@@ -1,6 +1,6 @@
-import { SURVIVAL } from '../content';
-import { isBroken } from '../helpers';
-import { clamp, syncRelationships } from '../internal';
+import { ITEMS, SURVIVAL } from '../content';
+import { isBroken, isWeak } from '../helpers';
+import { clamp, removeItem, syncRelationships } from '../internal';
 import type { TurnContext } from './context';
 
 /** 6. Günlük ihtiyaçlar, ilişkiler, ölüm ve terk. */
@@ -12,6 +12,8 @@ export function needsPhase(ctx: TurnContext): void {
   const hasRetiree = active().some((c) => c.archetype === 'retiree' && !isBroken(c));
   const hasOptimist = active().some((c) => c.traits.includes('optimist') && !isBroken(c));
 
+  pilferPhase(ctx);
+
   const ration = SURVIVAL.rations[prevState.rationPolicy ?? 'measured'];
   for (const c of active()) {
     const H = SURVIVAL.hunger;
@@ -22,6 +24,17 @@ export function needsPhase(ctx: TurnContext): void {
     c.hunger = clamp(c.hunger + hungerGain);
     if (onPolicy && ration.dailyMorale) c.morale = clamp(c.morale + ration.dailyMorale);
     if (onPolicy && ration.dailyFatigue) c.fatigue = clamp(c.fatigue + ration.dailyFatigue);
+
+    // Açlıktan bitkinlik: günlerce aç kalan zayıf düşer, toparlanması da günler sürer.
+    const Wk = SURVIVAL.weakness;
+    const wasWeak = isWeak(c);
+    if (c.hunger >= H.moderate) c.weakDays = Math.min(Wk.max, (c.weakDays ?? 0) + 1);
+    else if (c.hunger < Wk.recoverBelow && (c.weakDays ?? 0) > 0) c.weakDays = (c.weakDays ?? 0) - 1 || undefined;
+    if (!wasWeak && isWeak(c)) {
+      entries.push({ tone: 'bad', text: `${c.name} günlerdir aç; bitkin düştü. Daha az taşır, zor dövüşür, işte yavaş.` });
+    } else if (wasWeak && !isWeak(c)) {
+      entries.push({ tone: 'good', text: `${c.name} birkaç gün doyunca toparlandı; bitkinliği geçti.` });
+    }
 
     if (c.hunger >= H.severe) {
       c.health = clamp(c.health - H.severeHealthLoss);
@@ -94,4 +107,40 @@ export function needsPhase(ctx: TurnContext): void {
   const relationships = syncRelationships(rng, characters, prevState.relationships ?? [], moralDeltaToday);
 
   ctx.relationships = relationships;
+}
+
+const PILFER_FOOD = ['meal', 'vegetables', 'canned', 'rawFood'] as const;
+
+/**
+ * Gece kilerden gizlice yemek: morali çökmek üzere olan ya da bencil ve aç biri, kimse görmezse
+ * bir porsiyon yer. Uyanık nöbetçi çoğu zaman yakalar. Sabah eksik fark edilir, ekibin morali düşer.
+ */
+function pilferPhase(ctx: TurnContext): void {
+  const { rng, entries, inv, active } = ctx;
+  const P = SURVIVAL.pilfer;
+  const home = active().filter((c) => c.orders.night.kind !== 'scavenge' && c.orders.night.kind !== 'raidPlayer');
+  const guards = home.filter((c) => c.orders.night.kind === 'guard' && !isBroken(c));
+  for (const c of home) {
+    const tempted = c.morale < P.moraleBelow || (c.traits.includes('selfish') && c.hunger >= P.hungerAbove);
+    if (!tempted || guards.some((g) => g.id === c.id)) continue;
+    const food = PILFER_FOOD.find((f) => (inv[f] ?? 0) > 0);
+    if (!food || !rng.chance(P.chance)) continue;
+    const guard = guards[0];
+    if (guard && rng.chance(P.guardStops)) {
+      c.morale = clamp(c.morale - 3);
+      entries.push({
+        tone: 'neutral',
+        text: `${guard.name} nöbette, gece kilere uzanan ${c.name}'i gördü; bir şey almadan yatağına döndü.`,
+      });
+      continue;
+    }
+    removeItem(inv, food, 1);
+    c.hunger = clamp(c.hunger - (ITEMS[food].nutrition ?? 25));
+    for (const o of active()) if (o.id !== c.id) o.morale = clamp(o.morale + P.othersMorale);
+    entries.push({
+      tone: 'bad',
+      text: `Sabah kilerde bir ${ITEMS[food].name.toLocaleLowerCase('tr')} eksikti; ${c.name} gece gizlice yemiş. Ekipte güven sarsıldı.`,
+    });
+    break; // bir gecede tek olay
+  }
 }
