@@ -260,7 +260,15 @@ function round1(n: number): number {
 // Çözümleme
 // ---------------------------------------------------------------------------
 
-export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng): RaidOutcome {
+/** Oyuncular arası baskına özgü katlar (tek oyunculu baskınlar varsayılanla değişmez). */
+export interface RaidOptions {
+  /** Savunanın evinde olmanın getirdiği güç katı. */
+  defenseMult?: number;
+  /** Taşınabilecek ganimetin katı (aynı sığınağa üst üste baskında azalır). */
+  lootMult?: number;
+}
+
+export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng, opts: RaidOptions = {}): RaidOutcome {
   const out: RaidOutcome = {
     detected: false,
     breached: false,
@@ -359,6 +367,7 @@ export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng): R
   for (const d of fighting) {
     if (d.ammo) out.spent.defender.ammo[d.ammo] = (out.spent.defender.ammo[d.ammo] ?? 0) + 1;
   }
+  defense *= opts.defenseMult ?? 1;
   out.defensePower = defense;
   out.winChance = winChanceOf(out.attackPower, defense);
   out.success = rng.chance(out.winChance);
@@ -389,7 +398,7 @@ export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng): R
     const capacityShare = out.winChance >= 0.75 ? 1 : 0.75;
     const rawCarry = Math.floor(squad.fighters.reduce((sum, f) => sum + f.carry, 0) * capacityShare);
     const stealInfo = raidStealCapacity(rawCarry, out.defensePower, out.entry);
-    let capacity = stealInfo.capacity;
+    let capacity = Math.floor(stealInfo.capacity * (opts.lootMult ?? 1));
     out.savedByDefense = stealInfo.savedByDefense;
     const share = hiddenShare(s.hiddenStash);
     const open: Partial<Record<ItemId, number>> = {};

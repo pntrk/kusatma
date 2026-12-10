@@ -1078,3 +1078,11 @@ export function computeAbundance(locationId: LocationId, stock: Partial<Record<I
 export function traitNameList(c: Character): string {
   return c.traits.map((t) => TRAITS[t].name).join(', ');
 }
+
+/** Baskın hedefinin adı: bot sığınak ya da (çevrimiçi şehirde) başka bir oyuncunun sığınağı. */
+export function raidTargetName(state: GameState, targetId: string): string | undefined {
+  return (
+    (state.rivals ?? []).find((r) => r.id === targetId)?.name ??
+    (state.sharedCity?.targets ?? []).find((t) => t.id === targetId)?.name
+  );
+}

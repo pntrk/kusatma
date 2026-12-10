@@ -5,6 +5,9 @@ import type { GameState, Inventory, ItemId } from '../src/rules/types';
 import { memoryStore } from './persist';
 import { World, allotStock } from './world';
 import { Rng } from '../src/rules/rng';
+import { resolvePvpNightRaid } from '../src/rules/pvp';
+import { fighterFromCharacter, homeSnapshot, resolveRaid } from '../src/rules/raid';
+import { allocateWeapons } from '../src/rules/helpers';
 
 function makeWorld(turnSeconds = 600, seedStart = 7) {
   let now = 1_000_000;
@@ -195,59 +198,115 @@ describe('oyuncular arası baskın', () => {
     return { world, a, d };
   }
 
-  it('ganimet savunanın deposundan düşer; eşya yoktan var olmaz', () => {
+  function orderRaid(world: World, a: ReturnType<typeof raidReady>['a'], targetId: string, mode: 'raid' | 'scout' = 'raid') {
+    const c = a.state.characters.find((x) => x.status === 'active')!;
+    const charId = c.id;
+    return {
+      charId,
+      r: world.applyActions(a, [{ type: 'setNightTask', charId, task: { kind: 'raidPlayer', targetPlayerId: targetId, weapon: c.equipment.weapon, mode } }]),
+    };
+  }
+
+  it('ganimet savunanın deposundan düşer; eşya yoktan var olmaz (saf çözüm)', () => {
     let successes = 0;
-    for (let i = 0; i < 25; i++) {
-      const { world, a, d } = raidReady(100 + i * 13);
-      const items: ItemId[] = ['canned', 'wood', 'cleanWater', 'bandage', 'ammo'];
-      const before = items.map((it) => worldItems(world, it));
-      const charId = a.state.characters.find((c) => c.status === 'active')!.id;
-      const r = world.raid(a, d.id, charId);
-      expect(r.ok).toBe(true);
-      if (!r.ok) continue;
-      if (r.value.log.success) successes++;
+    for (let i = 0; i < 40; i++) {
+      const { a, d } = raidReady(100 + i * 13);
+      const c = a.state.characters.find((x) => x.status === 'active')!;
+      c.orders.night = { kind: 'raidPlayer', targetPlayerId: d.id, weapon: c.equipment.weapon };
+      const items: ItemId[] = ['canned', 'wood', 'cleanWater', 'bandage'];
+      const before = items.map((it) => count(a.state.inventory, it) + count(d.state.inventory, it));
+      const res = resolvePvpNightRaid(a.state, a.name, d.state, d.id, d.name, new Rng(500 + i));
+      expect(res.mode).toBe('raid');
+      if (res.outcome?.success) successes++;
       items.forEach((it, j) => {
-        // Mermi yalnızca harcanarak azalabilir; hiçbir eşya artamaz.
-        expect(worldItems(world, it)).toBeLessThanOrEqual(before[j]!);
+        expect(count(res.attacker.inventory, it) + count(res.defender.inventory, it)).toBe(before[j]!);
       });
-      const lootTotal = total(r.value.log.loot);
-      expect(total(a.state.inventory)).toBeGreaterThanOrEqual(lootTotal - 1);
+      expect(res.attackerEntries.length).toBeGreaterThan(0);
+      expect(res.defenderEntries.length).toBeGreaterThan(0);
     }
     expect(successes).toBeGreaterThan(0);
   });
 
-  it('kalkan sunucuda hesaplanır: yeni oyuncu, soyulduktan sonra ve turda bir baskın', () => {
+  it('baskın gece emridir: gece çözülür, iki sabah raporuna düşer, emir tek gecelik', () => {
     const { world, a, d } = raidReady();
-    const charId = a.state.characters.find((c) => c.status === 'active')!.id;
-    d.joinedTurn = world.data.turn;
-    expect(world.raid(a, d.id, charId).ok).toBe(false);
-    d.joinedTurn = 1;
-    expect(world.raid(a, d.id, charId).ok).toBe(true);
-    // Aynı tur ikinci baskın yok.
-    expect(world.raid(a, d.id, charId).ok).toBe(false);
-    // Soyulan ev kalkan alır.
-    d.lastRaidedTurn = world.data.turn;
-    a.lastRaidTurn = null;
-    expect(world.shieldTurnsLeft(d)).toBeGreaterThan(0);
-    expect(world.raid(a, d.id, charId).ok).toBe(false);
+    world.resync();
+    const { charId, r } = orderRaid(world, a, d.id);
+    expect(r.ok).toBe(true);
+    // Gündüz hiçbir şey olmaz.
+    expect(world.data.raidLogs).toHaveLength(0);
+    const results = world.resolveNight();
+    expect(world.data.raidLogs).toHaveLength(1);
+    const aText = results.get(a.id)!.after.reports[0]!.entries.map((e) => e.text).join(' ');
+    const dText = results.get(d.id)!.after.reports[0]!.entries.map((e) => e.text).join(' ');
+    expect(aText).toContain('Savunan');
+    expect(dText).toMatch(/gece sığınağına baskın yaptı/);
+    expect(a.state.characters.find((c) => c.id === charId)!.orders.night.kind).toBe('sleep');
+    expect(a.newbieShieldBroken).toBe(true);
   });
 
-  it('baskına çıkan yeni oyuncu kendi kalkanını kaybeder', () => {
+  it('kalkan: yeni oyuncuya emir verilemez, gece kalkan açıldıysa ekip döner, soyulan ev kalkan alır', () => {
+    const { world, a, d } = raidReady();
+    d.joinedTurn = world.data.turn;
+    world.resync();
+    expect(orderRaid(world, a, d.id).r.ok).toBe(false);
+    // Gözetleme kalkana takılmaz.
+    expect(orderRaid(world, a, d.id, 'scout').r.ok).toBe(true);
+    d.joinedTurn = 1;
+    world.resync();
+    expect(orderRaid(world, a, d.id).r.ok).toBe(true);
+    // Emirden sonra kalkan açılırsa (ör. başkası soydu) baskın yapılmaz.
+    d.lastRaidedTurn = world.data.turn;
+    const res = world.resolveNight();
+    expect(world.data.raidLogs).toHaveLength(0);
+    expect(res.get(a.id)!.after.reports[0]!.entries.some((e) => /koruma kalkanı/.test(e.text))).toBe(true);
+  });
+
+  it('gözetleme ganimetsiz bilgi getirir ve yeni oyuncu kalkanını bozmaz', () => {
     const { world, a, d } = raidReady();
     a.joinedTurn = world.data.turn;
-    expect(world.shieldTurnsLeft(a)).toBeGreaterThan(0);
-    const charId = a.state.characters.find((c) => c.status === 'active')!.id;
-    expect(world.raid(a, d.id, charId).ok).toBe(true);
-    expect(world.shieldTurnsLeft(a)).toBe(0);
+    world.resync();
+    expect(orderRaid(world, a, d.id, 'scout').r.ok).toBe(true);
+    const res = world.resolveNight();
+    expect(a.newbieShieldBroken).toBe(false);
+    expect(world.data.raidLogs).toHaveLength(0);
+    expect(res.get(a.id)!.after.reports[0]!.entries.some((e) => /gözetledi|fark edildi/.test(e.text))).toBe(true);
   });
 
-  it('kendine, var olmayan karaktere ya da yorgun biriyle baskın yapılamaz', () => {
+  it('kendine ya da bilinmeyen sığınağa emir verilemez; bir gecede tek hedef', () => {
     const { world, a, d } = raidReady();
+    const e = world.join('Üçüncü').player;
+    e.joinedTurn = 1;
+    world.resync();
+    expect(orderRaid(world, a, a.id).r.ok).toBe(false);
+    expect(orderRaid(world, a, 'uydurma').r.ok).toBe(false);
+    const [c1, c2] = a.state.characters.filter((x) => x.status === 'active');
+    expect(world.applyActions(a, [{ type: 'setNightTask', charId: c1!.id, task: { kind: 'raidPlayer', targetPlayerId: d.id, weapon: 'none' } }]).ok).toBe(true);
+    if (c2) {
+      expect(world.applyActions(a, [{ type: 'setNightTask', charId: c2.id, task: { kind: 'raidPlayer', targetPlayerId: e.id, weapon: 'none' } }]).ok).toBe(false);
+    }
+  });
+
+  it('savunanın ev avantajı ve tekrar baskında azalan ganimet', () => {
+    // Aynı ekip, aynı ev: ev avantajı kazanma şansını düşürür.
+    const { a, d } = raidReady();
     const c = a.state.characters.find((x) => x.status === 'active')!;
-    expect(world.raid(a, a.id, c.id).ok).toBe(false);
-    expect(world.raid(a, d.id, 'uydurma').ok).toBe(false);
-    c.fatigue = 90;
-    expect(world.raid(a, d.id, c.id).ok).toBe(false);
+    c.orders.night = { kind: 'raidPlayer', targetPlayerId: d.id, weapon: c.equipment.weapon };
+    const res = resolvePvpNightRaid(a.state, a.name, d.state, d.id, d.name, new Rng(3));
+    const plain = resolveRaid(
+      { name: 'x', fighters: [fighterFromCharacter(c, allocateWeapons(a.state).scavengers[c.id]!.weapon, allocateWeapons(a.state).scavengers[c.id]!.hasAmmo, a.state)], molotov: 0, breachCharge: 0 },
+      homeSnapshot(d.state, allocateWeapons(d.state), d.name),
+      new Rng(3),
+    );
+    if (res.outcome!.breached && plain.breached) expect(res.outcome!.winChance).toBeLessThan(plain.winChance);
+    // Tekrar: ganimet en çok yarı.
+    let fresh = 0;
+    let repeat = 0;
+    for (let i = 0; i < 60; i++) {
+      fresh += total(resolvePvpNightRaid(a.state, a.name, d.state, d.id, d.name, new Rng(900 + i)).loot);
+      repeat += total(resolvePvpNightRaid(a.state, a.name, d.state, d.id, d.name, new Rng(900 + i), { recentRaids: 1 }).loot);
+    }
+    expect(fresh).toBeGreaterThan(0);
+    expect(repeat).toBeLessThanOrEqual(Math.ceil(fresh * 0.5) + 2);
   });
 });
 

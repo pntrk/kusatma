@@ -55,13 +55,24 @@ function pushMe(p: PlayerRecord) {
   sendTo(p.id, { type: 'game:sync', me: world.me(p) });
 }
 
+/** Sunucuda durumu başkası yüzünden değişen oyunculara (ortak tüccar, takas, yeni komşu) güncel durum. */
+function flushDirty(except?: string) {
+  for (const id of world.dirty) {
+    const p = world.data.players[id];
+    if (p && id !== except) pushMe(p);
+  }
+  world.dirty.clear();
+}
+
 function deliverNight(results: Map<string, NightResult> | null) {
   if (!results) return;
+  for (const id of results.keys()) world.dirty.delete(id);
   for (const [id, r] of results) {
     const p = world.data.players[id];
     if (!p) continue;
     sendTo(id, { type: 'game:night', before: r.before, after: r.after, me: world.me(p) });
   }
+  flushDirty();
   broadcastCity();
 }
 
@@ -70,6 +81,7 @@ function auth(req: Request, res: Response): PlayerRecord | null {
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   const p = world.authenticate(token);
   if (!p) res.status(401).json({ error: 'Oturum geçersiz. Sayfayı yenileyip yeniden katıl.' });
+  else res.locals.playerId = p.id;
   return p;
 }
 
@@ -85,6 +97,12 @@ function reply<T>(res: Response, r: { ok: true; value: T } | { ok: false; error:
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
+  // Her istekten sonra, isteği gönderen dışında durumu değişen oyunculara güncel durum gider.
+  // (Baskınlar artık gece emri: gece çözümüyle birlikte gelir.)
+  app.use((_req, res, next) => {
+    res.on('finish', () => flushDirty(res.locals.playerId as string | undefined));
+    next();
+  });
   const httpServer = createServer(app);
   wss = new WebSocketServer({ server: httpServer });
 
@@ -177,17 +195,6 @@ async function startServer() {
     if (reply(res, r, (offer) => ({ offer, me: world.me(p) })) && r.ok) {
       const seller = world.data.players[r.value.sellerId];
       if (seller) pushMe(seller);
-      broadcastCity();
-    }
-  });
-
-  // Oyuncular arası baskın: ekip ve savunma sunucudaki gerçek durumdan kurulur, iki depo birlikte değişir.
-  app.post('/api/city/raid', (req, res) => {
-    const p = auth(req, res);
-    if (!p) return;
-    const r = world.raid(p, req.body?.targetPlayerId, req.body?.characterId);
-    if (reply(res, r, (v) => ({ raid: v.log, me: world.me(p) })) && r.ok) {
-      pushMe(r.value.defender);
       broadcastCity();
     }
   });

@@ -417,18 +417,6 @@ export function useGame() {
     } else setError(res.error);
   };
 
-  const executePlayerRaid = async (targetPlayerId: string, raiderCharId: string) => {
-    if (lockedByReady()) return;
-    const res = await api<{ me: MeInfo; raid: { summary: string } }>('/api/city/raid', tokenRef.current, {
-      targetPlayerId,
-      characterId: raiderCharId,
-    });
-    if (res.ok) {
-      adopt(res.data.me, true);
-      setNotice(res.data.raid.summary);
-    } else setError(res.error);
-  };
-
   /**
    * Günü bitir. Tek oyunculuda gece hemen çözülür ve sonucu döner.
    * Çevrimiçide yalnızca "hazırım" denir; gece sunucuda herkes için birlikte çözülünce gelir (null döner).
@@ -501,7 +489,6 @@ export function useGame() {
     createCityTradeOffer,
     cancelCityTradeOffer,
     acceptCityTradeOffer,
-    executePlayerRaid,
     endTurn,
     cancelReady,
     restart,

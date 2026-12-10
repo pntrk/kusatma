@@ -115,7 +115,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     prevState,
     rng: new Rng(prevState.rngState),
     day: prevState.day,
-    entries: [],
+    entries: [...(prevState.sharedCity?.pvpEntries ?? [])],
     inv: { ...prevState.inventory },
     durability: { ...prevState.durability },
     structures: { ...prevState.structures },

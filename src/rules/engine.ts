@@ -221,7 +221,25 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           error: `${LOCATIONS[action.task.locationId].name} yolu karla kapandı. Kar oturunca ya da başka yoldan açılabilir.`,
         };
       }
-      if (action.task.kind === 'raidPlayer') {
+      const playerTarget =
+        action.task.kind === 'raidPlayer'
+          ? (state.sharedCity?.targets ?? []).find((t) => t.id === (action.task as { targetPlayerId: string }).targetPlayerId)
+          : undefined;
+      if (action.task.kind === 'raidPlayer' && playerTarget) {
+        const target = playerTarget;
+        if (target.shieldTurnsLeft > 0 && action.task.mode !== 'scout') {
+          return { ok: false, error: `Baskın yapılamaz: ${target.name} koruma kalkanı altında (${target.shieldTurnsLeft} tur).` };
+        }
+        const other = state.characters.find(
+          (c) =>
+            c.id !== char.id &&
+            c.status === 'active' &&
+            c.orders.night.kind === 'raidPlayer' &&
+            c.orders.night.targetPlayerId !== target.id &&
+            (state.sharedCity?.targets ?? []).some((t) => c.orders.night.kind === 'raidPlayer' && t.id === c.orders.night.targetPlayerId),
+        );
+        if (other) return { ok: false, error: 'Bir gecede yalnızca bir sığınağa baskın yapılabilir.' };
+      } else if (action.task.kind === 'raidPlayer') {
         const rival = (state.rivals ?? []).find((r) => r.id === (action.task as { targetPlayerId: string }).targetPlayerId);
         const blocker = rivalRaidBlocker(rival, state.day);
         if (blocker && action.task.mode !== 'scout') return { ok: false, error: `Baskın yapılamaz: ${blocker}.` };

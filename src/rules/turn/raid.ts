@@ -43,7 +43,7 @@ function applyDamage(c: Character, dmg: number): void {
 }
 
 /** Baskının aşamalarını tek cümlelik parçalara döker (iki taraf için ortak). */
-function raidBeats(out: RaidOutcome, attackers: string, defenders: string): string[] {
+export function raidBeats(out: RaidOutcome, attackers: string, defenders: string): string[] {
   const beats: string[] = [];
   beats.push(out.detected ? `${defenders} yaklaşanları fark etti.` : `${attackers} fark edilmeden kapıya kadar geldi.`);
   const door: string[] = [];
@@ -64,8 +64,10 @@ function raidBeats(out: RaidOutcome, attackers: string, defenders: string): stri
 export function raidOutPhase(ctx: TurnContext): void {
   const { rng, day, entries, inv, durability, active, xpGain, alloc, prevState } = ctx;
   const groups = new Map<string, Character[]>();
+  // Çevrimiçi şehirde oyunculara yapılan baskınlar sunucuda çözülür; burada yalnızca raporları gelir.
+  const handled = new Set(prevState.sharedCity?.pvpHandled ?? []);
   for (const c of active()) {
-    if (c.orders.night.kind !== 'raidPlayer' || isBroken(c)) continue;
+    if (c.orders.night.kind !== 'raidPlayer' || isBroken(c) || handled.has(c.id)) continue;
     const list = groups.get(c.orders.night.targetPlayerId) ?? [];
     list.push(c);
     groups.set(c.orders.night.targetPlayerId, list);

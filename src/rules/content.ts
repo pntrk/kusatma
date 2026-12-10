@@ -177,6 +177,26 @@ export const SHARED_CITY = {
 } as const;
 
 /**
+ * Oyuncular arası gece baskını (yalnız çevrimiçi şehir). Baskın gece emriyle verilir ve bütün
+ * gecelerle birlikte çözülür; savunan evinde olduğu için güçlüdür.
+ * - homeAdvantage: savunma gücünün katı (eşit güçte saldıranın kazanma şansı ~%35–40 olsun diye).
+ * - repeatWindow / repeatLootDecay: aynı sığınak bu kadar tur içinde yeniden soyulursa her
+ *   önceki başarılı baskın için ganimet bu katla azalır (zayıfı sürekli sağmak kârsızlaşır).
+ * - bullyRatio: saldıranın yaşayan kişi sayısı savunanın bu katı ya da fazlasıysa "zayıfı ezme"
+ *   sayılır: ek vicdan (bullyMoral) ve ekipte ek moral kaybı (bullyMorale).
+ * - maxTargetsPerNight: bir sığınak bir gecede en çok bu kadar sığınağa baskın yapabilir.
+ */
+export const PVP_RAID = {
+  homeAdvantage: 1.3,
+  repeatWindow: 6,
+  repeatLootDecay: 0.5,
+  bullyRatio: 2,
+  bullyMoral: -3,
+  bullyMorale: 6,
+  maxTargetsPerNight: 1,
+} as const;
+
+/**
  * Sıcaklık ve kar: dış hava, bodrumun ısısı, sobanın ayarı, sıcaklığın sağlığa etkisi,
  * kar birikmesi, karla kapanan yollar ve kar eritme. Değiştirince `npm run sim` ile bak.
  */

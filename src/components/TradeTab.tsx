@@ -36,9 +36,7 @@ export function TradeTab({
   createCityTradeOffer,
   acceptCityTradeOffer,
   cancelCityTradeOffer,
-  executePlayerRaid,
   online,
-  raidedThisTurn,
   view,
 }: {
   view: MarketView;
@@ -53,10 +51,8 @@ export function TradeTab({
   createCityTradeOffer: (offerItem: ItemId, offerQty: number, requestItem: ItemId, requestQty: number) => Promise<void>;
   acceptCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
   cancelCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
-  executePlayerRaid: (targetPlayerId: string, characterId: string) => Promise<void>;
   /** Sunucuya bağlı çevrimiçi oyun mu (değilse telsiz bölümü yalnızca bilgi verir). */
   online: boolean;
-  raidedThisTurn: boolean;
 }) {
   const ownItems = ITEM_IDS.filter((id) => count(state.inventory, id) > 0);
 
@@ -263,18 +259,17 @@ export function TradeTab({
         <div className="card" style={{ marginTop: '1rem' }}>
           <div className="section-head">
             <div>
-              <h4>Diğer sığınaklar ve baskın</h4>
+              <h4>Diğer sığınaklar ve gece baskını</h4>
               <p className="muted small">
-                Koruma kalkanı olmayan sığınaklara gece baskını düzenleyebilirsin. Dikkat: Alarm ve tuzak sistemi kurulu
-                sığınaklara yapılan baskınlar deşifre olabilir ve ahlaki sicilini düşürür.
+                Baskın bir gece emridir: seçtiğin kişi bu gece o sığınağa gider, gece herkesle birlikte çözülür ve sonucu
+                sabah raporunda görürsün. Evinde olan taraf güçlüdür; dışarıdakiler savunmaya katılmaz. Bir gecede tek
+                sığınağa gidilir, yakın zamanda soyulmuş evden az şey çıkar, kendinden çok küçük sığınağa saldırmak
+                ekibin moralini ve sicilini düşürür.
               </p>
             </div>
             <div className="raider-picker">
-              <span className="small muted mono">Baskıncı Seç:</span>
-              <select
-                value={effectiveRaiderId}
-                onChange={(e) => setSelectedRaiderId(e.target.value)}
-              >
+              <span className="small muted mono">Kim gidecek:</span>
+              <select value={effectiveRaiderId} onChange={(e) => setSelectedRaiderId(e.target.value)}>
                 {active.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} (Savaş: {combatPower(c, c.equipment.weapon, true, state)})
@@ -287,41 +282,68 @@ export function TradeTab({
           <div className="grid tight">
             {otherShelters.map((sh) => {
               const isProtected = sh.shielded;
-              const closed = isProtected || sh.finished || raidedThisTurn || !effectiveRaiderId;
+              const goers = active.filter(
+                (c) => c.orders.night.kind === 'raidPlayer' && c.orders.night.targetPlayerId === sh.playerId,
+              );
+              const order = (mode: 'raid' | 'scout') => {
+                const c = active.find((x) => x.id === effectiveRaiderId);
+                if (!c) return;
+                dispatch({
+                  type: 'setNightTask',
+                  charId: c.id,
+                  task: { kind: 'raidPlayer', targetPlayerId: sh.playerId, weapon: c.equipment.weapon, mode },
+                });
+              };
               return (
                 <div key={sh.playerId} className="card shelter-node-card">
                   <div className="facility-head">
                     <strong>{sh.playerName}</strong>
                     <Chip tone={isProtected ? 'cold' : 'warn'}>
-                      {sh.finished ? 'Sezonu bitti' : isProtected ? `Kalkan (${sh.shieldTurnsLeft} tur)` : 'Baskına Açık'}
+                      {sh.finished ? 'Sezonu bitti' : isProtected ? `Kalkan (${sh.shieldTurnsLeft} tur)` : 'Baskına açık'}
                     </Chip>
                   </div>
                   <div className="small muted mono">
                     Bölge: {sh.district} · Gün: {sh.day} · Kişi: {sh.survivorCount}
                   </div>
                   <div className="chips">
-                    <Chip tone="neutral">
-                      Savunma izlenimi: {sh.defenseEstimate}
-                    </Chip>
-                    {sh.hasTrapAlarm && <Chip tone="bad">Tuzak & Alarm Aktif</Chip>}
+                    <Chip tone="neutral">Savunma izlenimi: {sh.defenseEstimate}</Chip>
+                    {sh.hasTrapAlarm && <Chip tone="bad">Tuzak ve alarm var</Chip>}
                     <Chip tone={sh.moralTier === 'İnsancıl' ? 'good' : sh.moralTier === 'Acımasız' ? 'bad' : 'neutral'}>
                       Sicil: {sh.moralTier}
                     </Chip>
                   </div>
-                  <button
-                    type="button"
-                    className={closed ? 'small' : 'small primary'}
-                    disabled={closed}
-                    onClick={() => void executePlayerRaid(sh.playerId, effectiveRaiderId)}
-                  >
-                    {sh.finished
-                      ? 'Sığınak boş'
-                      : isProtected
-                        ? 'Koruma Kalkanı Aktif'
-                        : raidedThisTurn
-                          ? 'Bu tur baskına çıktın'
-                          : 'Baskın Düzenle'}
-                  </button>
+                  {goers.length > 0 && (
+                    <div className="raid-goers small">
+                      Bu gece:{' '}
+                      {goers.map((c) => (
+                        <span key={c.id} className="raid-goer">
+                          {c.name.split(' ')[0]} ({c.orders.night.kind === 'raidPlayer' && c.orders.night.mode === 'scout' ? 'gözetleme' : 'baskın'}){' '}
+                          <button
+                            type="button"
+                            className="raid-recall"
+                            onClick={() => dispatch({ type: 'setNightTask', charId: c.id, task: { kind: 'sleep' } })}
+                          >
+                            geri çağır
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {!sh.finished && (
+                    <div className="raid-actions">
+                      <button
+                        type="button"
+                        className={isProtected || !effectiveRaiderId ? 'small' : 'small primary'}
+                        disabled={isProtected || !effectiveRaiderId}
+                        onClick={() => order('raid')}
+                      >
+                        {isProtected ? 'Kalkan var' : 'Bu gece baskına gönder'}
+                      </button>
+                      <button type="button" className="small" disabled={!effectiveRaiderId} onClick={() => order('scout')}>
+                        Gözetlemeye gönder
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}

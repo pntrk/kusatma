@@ -1,12 +1,14 @@
 /**
- * Oyuncular arası baskın: iki oyuncunun gerçek durumu üzerinden çözülür ve iki tarafın deposunu
- * aynı anda değiştirir. Saldıranın aldığı her eşya savunanın deposundan düşer (eşya yoktan var olmaz).
- * Saf ve tohumlu; sunucu çağırır, istemci yalnızca sonucu görür.
+ * Oyuncular arası gece baskını: gece emriyle verilir, bütün gecelerle birlikte sunucuda çözülür ve
+ * iki tarafın gerçek durumunu birlikte değiştirir. Saldıranın aldığı her eşya savunanın deposundan
+ * düşer (eşya yoktan var olmaz). Savunan evinde olduğu için güçlüdür (PVP_RAID.homeAdvantage).
+ * Saf ve tohumlu; sunucu çağırır, istemci yalnızca sonucu (sabah raporunda) görür.
  */
-import { RAID } from './content';
-import { activeCharacters, allocateWeapons, ammoOf, count } from './helpers';
+import { PVP_RAID, RAID } from './content';
+import { activeCharacters, allocateWeapons, ammoOf, count, isBroken } from './helpers';
 import { clamp, reconcileEquipment, removeItem, addItem } from './internal';
-import { fighterFromCharacter, homeSnapshot, resolveRaid, type RaidOutcome } from './raid';
+import { detectionChance, fighterFromCharacter, homeSnapshot, resolveRaid, type AttackSquad, type RaidOutcome } from './raid';
+import { raidBeats } from './turn/raid';
 import type { Rng } from './rng';
 import type { Character, GameState, Inventory, ItemId, ReportEntry } from './types';
 
@@ -20,12 +22,34 @@ export function pvpRaiderBlocker(state: GameState, charId: string): string | nul
   return null;
 }
 
-export interface PvpRaidResult {
+export interface PvpNightRaidOptions {
+  /** Bu hedefin yakın zamanda kaç kez başarıyla soyulduğu (ganimet azalır). */
+  recentRaids?: number;
+  itemName?: (id: ItemId) => string;
+}
+
+export interface PvpNightRaidResult {
   attacker: GameState;
   defender: GameState;
-  outcome: RaidOutcome;
+  /** Baskına gerçekten çıkan (ya da gözetlemeye giden) kişiler. */
+  members: string[];
+  mode: 'raid' | 'scout' | 'none';
+  outcome: RaidOutcome | null;
   /** Savunanın deposundan gerçekten çıkıp saldırana geçen eşyalar. */
   loot: Inventory;
+  /** Saldıranın yaşayan kişi sayısı savunanın PVP_RAID.bullyRatio katı ya da fazlası. */
+  bully: boolean;
+  /** Gözcüler fark edildi mi. */
+  seen: boolean;
+  attackerEntries: ReportEntry[];
+  defenderEntries: ReportEntry[];
+}
+
+/** Saldıranın bu hedefe gece emri verilmiş, gidebilecek durumdaki kişileri. */
+export function pvpRaidMembers(state: GameState, targetId: string): Character[] {
+  return activeCharacters(state).filter(
+    (c) => c.orders.night.kind === 'raidPlayer' && c.orders.night.targetPlayerId === targetId && !isBroken(c),
+  );
 }
 
 function applyDamage(c: Character, dmg: number): void {
@@ -34,47 +58,106 @@ function applyDamage(c: Character, dmg: number): void {
   else if (dmg >= 7) c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
 }
 
-/** Son rapora (sabah raporu) bir satır ekler; hiç rapor yoksa yeni bir rapor açar. */
-function pushReport(state: GameState, entry: ReportEntry): GameState['reports'] {
-  const latest = state.reports[0];
-  if (latest) {
-    return [{ ...latest, entries: [entry, ...latest.entries] }, ...state.reports.slice(1)];
-  }
-  return [{ day: state.day, entries: [entry] }, ...state.reports];
+function names(list: { name: string }[]): string {
+  if (list.length <= 1) return list[0]?.name ?? '';
+  return `${list
+    .slice(0, -1)
+    .map((c) => c.name)
+    .join(', ')} ve ${list[list.length - 1]!.name}`;
 }
 
 /**
- * Bir oyuncunun bir karakteriyle başka bir oyuncunun sığınağına baskını.
- * Ekip sunucudaki gerçek karakter, silah ve mermiden kurulur; savunma savunanın gerçek durumundan.
+ * Saldıranın bu hedefe emir verilmiş ekibi savunanın o geceki evine (nöbetçiler, uyuyanlar,
+ * kapı, tuzaklar; dışarıdakiler evde değil) karşı çıkar. Herkes gözcüyse yalnızca gözetlenir.
  */
-export function resolvePvpRaid(
+export function resolvePvpNightRaid(
   attackerState: GameState,
   attackerName: string,
-  charId: string,
   defenderState: GameState,
+  defenderId: string,
   defenderName: string,
   rng: Rng,
-  itemName: (id: ItemId) => string = (id) => id,
-): PvpRaidResult {
-  const blocker = pvpRaiderBlocker(attackerState, charId);
-  if (blocker) throw new Error(blocker);
+  opts: PvpNightRaidOptions = {},
+): PvpNightRaidResult {
+  const itemName = opts.itemName ?? ((id: ItemId) => id);
   const attacker: GameState = structuredClone(attackerState);
   const defender: GameState = structuredClone(defenderState);
-  const raider = attacker.characters.find((c) => c.id === charId)!;
-
-  const weapon = raider.equipment.weapon;
-  const usable = weapon !== 'none' && count(attacker.inventory, weapon) > 0 ? weapon : 'none';
-  const ammoItem = usable === 'none' ? undefined : ammoOf(usable);
-  const hasAmmo = ammoItem ? count(attacker.inventory, ammoItem) > 0 : false;
-  const squad = {
-    name: attackerName,
-    fighters: [fighterFromCharacter(raider, usable, hasAmmo, attacker)],
-    molotov: 0,
-    breachCharge: 0,
+  const res: PvpNightRaidResult = {
+    attacker,
+    defender,
+    members: [],
+    mode: 'none',
+    outcome: null,
+    loot: {},
+    bully: false,
+    seen: false,
+    attackerEntries: [],
+    defenderEntries: [],
   };
 
+  const ordered = pvpRaidMembers(attacker, defenderId);
+  const members = ordered.filter((c) => !pvpRaiderBlocker(attacker, c.id));
+  for (const c of ordered) {
+    const why = pvpRaiderBlocker(attacker, c.id);
+    if (why) res.attackerEntries.push({ tone: 'neutral', tag: 'raid', text: `${why.replace(/\.$/, '')}; ${defenderName} baskınına katılmadı.` });
+  }
+  if (members.length === 0) return res;
+  res.members = members.map((m) => m.id);
+  const who = names(members);
+
+  const aAlloc = allocateWeapons(attacker);
+  const fighters = members.map((m) => {
+    const w = aAlloc.scavengers[m.id] ?? { weapon: 'none' as const, hasAmmo: false };
+    return fighterFromCharacter(m, w.weapon, w.hasAmmo, attacker);
+  });
   const snap = homeSnapshot(defender, allocateWeapons(defender), defenderName);
-  const outcome = resolveRaid(squad, snap, rng);
+  const scoutOnly = members.every((m) => m.orders.night.kind === 'raidPlayer' && m.orders.night.mode === 'scout');
+
+  if (scoutOnly) {
+    res.mode = 'scout';
+    for (const m of members) m.fatigue = clamp(m.fatigue + RAID.scoutFatigue);
+    const squad: AttackSquad = { name: attackerName, fighters, molotov: 0, breachCharge: 0 };
+    res.seen = rng.chance(detectionChance(squad, snap) * 0.5);
+    if (res.seen) {
+      res.attackerEntries.push({ tone: 'bad', tag: 'raid', text: `${who}, ${defenderName} çevresinde fark edildi ve geri çekildi.` });
+      res.defenderEntries.push({
+        tone: 'event',
+        tag: 'defense',
+        text: `Gece ${attackerName} sığınağından birileri kapının çevresinde dolaştı; nöbetçiler görünce kaçtılar.`,
+      });
+    } else {
+      const guards = snap.defenders.filter((d) => d.awake).length;
+      const armed = snap.defenders.filter((d) => d.ammo).length;
+      const traps = snap.bearTrap + snap.barbedWire;
+      res.attackerEntries.push({
+        tone: 'good',
+        tag: 'raid',
+        text: `${who}, ${defenderName} sığınağını gözetledi: evde ${snap.defenders.length} kişi, ${guards} nöbetçi, ${armed} ateşli silahlı; kapı ${snap.steelDoor > 0 ? `çelik (seviye ${snap.steelDoor})` : 'ahşap'}, barikat ${snap.barricade}, ${traps > 0 ? `${traps} tuzak` : 'tuzak görülmedi'}${snap.trapAlarm > 0 ? ', alarm var' : ''}.`,
+      });
+      attacker.xp += 5;
+    }
+    attacker.characters = reconcileEquipment(attacker.characters, attacker.inventory);
+    return res;
+  }
+
+  res.mode = 'raid';
+  const aInv: Inventory = attacker.inventory;
+  let wantMolotov = 0;
+  let wantCharge = 0;
+  for (const m of members) {
+    if (m.orders.night.kind !== 'raidPlayer') continue;
+    wantMolotov += m.orders.night.kit?.molotov ?? 0;
+    wantCharge += m.orders.night.kit?.breachCharge ?? 0;
+  }
+  const squad: AttackSquad = {
+    name: attackerName,
+    fighters,
+    molotov: Math.min(wantMolotov, count(aInv, 'molotov')),
+    breachCharge: Math.min(wantCharge, count(aInv, 'breachCharge')),
+  };
+  const lootMult = Math.pow(PVP_RAID.repeatLootDecay, Math.max(0, opts.recentRaids ?? 0));
+  const outcome = resolveRaid(squad, snap, rng, { defenseMult: PVP_RAID.homeAdvantage, lootMult });
+  res.outcome = outcome;
 
   // Savunan: harcanan tuzak/molotof/mermi, yaralar, çalınanlar.
   const dInv: Inventory = defender.inventory;
@@ -87,13 +170,12 @@ export function resolvePvpRaid(
     const c = defender.characters.find((x) => x.id === h.id);
     if (c) applyDamage(c, h.damage);
   }
-  const loot: Inventory = {};
   if (outcome.success) {
     for (const [id, q] of Object.entries(outcome.loot) as [ItemId, number][]) {
       const taken = Math.min(q, count(dInv, id));
       if (taken <= 0) continue;
       removeItem(dInv, id, taken);
-      loot[id] = taken;
+      res.loot[id] = taken;
     }
     for (const c of defender.characters) {
       if (c.status !== 'active') continue;
@@ -101,42 +183,75 @@ export function resolvePvpRaid(
     }
   }
   defender.characters = reconcileEquipment(defender.characters, dInv);
-  const lootLine = (Object.entries(loot) as [ItemId, number][]).map(([id, q]) => `${q} ${itemName(id)}`).join(', ');
-  const who = outcome.identified ? attackerName : 'Kimliği belirsiz bir grup';
-  defender.reports = pushReport(defender, {
-    tone: outcome.success ? 'bad' : 'good',
-    tag: 'defense',
-    text: outcome.success
-      ? `${who} sığınağına baskın yaptı ve savunmayı aştı.${lootLine ? ` Depodan çalınanlar: ${lootLine}.` : ' Depodan bir şey alamadan kaçtılar.'}`
-      : `${who} sığınağına baskın yaptı ama ${outcome.breached ? 'nöbetçiler onları püskürttü' : 'kapıyı aşamadı'}.`,
-    ...(Object.keys(loot).length > 0 ? { items: { ...loot }, itemKind: 'stolen' as const } : {}),
-  });
 
-  // Saldıran: mermi, yara, yorgunluk, ganimet, vicdan.
-  const aInv: Inventory = attacker.inventory;
-  if (ammoItem && hasAmmo) removeItem(aInv, ammoItem, 1);
+  // Saldıran: tek kullanımlıklar, mermi, aşınma, yara, yorgunluk, ganimet, vicdan.
+  removeItem(aInv, 'molotov', Math.min(count(aInv, 'molotov'), outcome.spent.attacker.molotov));
+  removeItem(aInv, 'breachCharge', Math.min(count(aInv, 'breachCharge'), outcome.spent.attacker.breachCharge));
+  for (const m of members) {
+    m.fatigue = clamp(m.fatigue + RAID.fatigue);
+    const w = aAlloc.scavengers[m.id];
+    if (w && w.weapon !== 'none') {
+      const ammo = ammoOf(w.weapon);
+      if (outcome.breached && w.hasAmmo && ammo && count(aInv, ammo) > 0) removeItem(aInv, ammo, 1);
+      attacker.durability[w.weapon] = Math.max(10, (attacker.durability[w.weapon] ?? 100) - rng.int(6, 12));
+    }
+  }
   for (const h of outcome.attackerHurt) {
     const c = attacker.characters.find((x) => x.id === h.id);
     if (c) applyDamage(c, h.damage);
   }
-  for (const [id, q] of Object.entries(loot) as [ItemId, number][]) addItem(aInv, id, q);
+  for (const [id, q] of Object.entries(res.loot) as [ItemId, number][]) addItem(aInv, id, q);
+
+  const liveA = activeCharacters(attackerState).length;
+  const liveD = Math.max(1, activeCharacters(defenderState).length);
+  res.bully = liveA >= liveD * PVP_RAID.bullyRatio;
   for (const c of attacker.characters) {
     if (c.status !== 'active') continue;
-    const drop = c.id === charId ? 10 : c.traits.includes('empathetic') || c.archetype === 'doctor' ? 12 : 6;
+    const inSquad = res.members.includes(c.id);
+    let drop = inSquad ? 4 : 0;
+    if (c.traits.includes('empathetic') || c.archetype === 'doctor') drop += 8;
+    else if (!c.traits.includes('selfish') && !c.traits.includes('cynic')) drop += 2;
+    if (!outcome.success && inSquad) drop += 6;
+    if (res.bully) drop += PVP_RAID.bullyMorale;
     c.morale = clamp(c.morale - drop);
-    if (c.id === charId) c.fatigue = clamp(c.fatigue + RAID.fatigue);
   }
   attacker.characters = reconcileEquipment(attacker.characters, aInv);
-  attacker.moralRecord -= 2;
+  attacker.moralRecord += RAID.moral.tier2 + (res.bully ? PVP_RAID.bullyMoral : 0);
   attacker.xp += outcome.success ? 10 : 3;
-  attacker.reports = pushReport(attacker, {
-    tone: outcome.success ? 'event' : 'bad',
+
+  const pct = Math.round(outcome.winChance * 100);
+  const beats = raidBeats(outcome, who, defenderName);
+  const lootLine = (Object.entries(res.loot) as [ItemId, number][]).map(([id, q]) => `${q} ${itemName(id)}`).join(', ');
+  const aHurt =
+    outcome.attackerHurt.length > 0 ? ` Yaralananlar: ${outcome.attackerHurt.map((h) => `${h.name} (-${h.damage})`).join(', ')}.` : '';
+  const dHurt =
+    outcome.defenderHurt.length > 0 ? ` Yaralananlar: ${outcome.defenderHurt.map((h) => `${h.name} (-${h.damage})`).join(', ')}.` : '';
+  const repeat = (opts.recentRaids ?? 0) > 0 ? ' Bu ev yakın zamanda soyulmuştu; geride az şey kalmıştı.' : '';
+  res.attackerEntries.push({
+    tone: outcome.success ? 'good' : 'bad',
     tag: 'raid',
     text: outcome.success
-      ? `${raider.name}, ${defenderName} sığınağına girdi.${lootLine ? ` Getirilenler: ${lootLine}.` : ' Eli boş döndü.'}`
-      : `${raider.name}, ${defenderName} sığınağına giremedi${outcome.breached ? '; içeride püskürtüldü' : '; kapı dayandı'}.`,
-    ...(Object.keys(loot).length > 0 ? { items: { ...loot }, itemKind: 'loot' as const } : {}),
+      ? `${who}, ${defenderName} baskınını kazandı (%${pct}). ${beats.join(' ')} Getirilen: ${lootLine || 'kayda değer bir şey yok'}.${repeat}${aHurt}`
+      : outcome.breached
+        ? `${who}, ${defenderName} baskınında püskürtüldü (%${pct} şansla girdiler). ${beats.join(' ')}${aHurt}`
+        : `${who}, ${defenderName} kapısını aşamadan geri çekildi. ${beats.join(' ')}${aHurt}`,
+    ...(Object.keys(res.loot).length > 0 ? { items: { ...res.loot }, itemKind: 'loot' as const } : {}),
   });
-
-  return { attacker, defender, outcome, loot };
+  if (res.bully) {
+    res.attackerEntries.push({
+      tone: 'bad',
+      tag: 'raid',
+      text: `Kendinden çok daha küçük bir sığınağa saldırmak ekipte iz bıraktı; kimse gözünü kaldırıp konuşmuyor.`,
+    });
+  }
+  const whoD = outcome.identified ? attackerName : 'Kimliği belirsiz bir grup';
+  res.defenderEntries.push({
+    tone: outcome.success ? 'bad' : 'good',
+    tag: 'defense',
+    text: outcome.success
+      ? `${whoD} gece sığınağına baskın yaptı ve savunmayı aştı.${lootLine ? ` Depodan çalınanlar: ${lootLine}.` : ' Depodan bir şey alamadan kaçtılar.'}${dHurt}`
+      : `${whoD} gece sığınağına baskın yaptı ama ${outcome.breached ? 'evdekiler onları püskürttü' : 'kapıyı aşamadı'}.${dHurt}`,
+    ...(Object.keys(res.loot).length > 0 ? { items: { ...res.loot }, itemKind: 'stolen' as const } : {}),
+  });
+  return res;
 }

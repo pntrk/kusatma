@@ -98,7 +98,6 @@ export function App() {
     createCityTradeOffer,
     acceptCityTradeOffer,
     cancelCityTradeOffer,
-    executePlayerRaid,
     online,
     turnInfo,
     nightResult,
@@ -426,9 +425,7 @@ export function App() {
                 createCityTradeOffer={createCityTradeOffer}
                 acceptCityTradeOffer={acceptCityTradeOffer}
                 cancelCityTradeOffer={cancelCityTradeOffer}
-                executePlayerRaid={executePlayerRaid}
                 online={online}
-                raidedThisTurn={!!turnInfo?.raidedThisTurn}
               />
             )}
           </>

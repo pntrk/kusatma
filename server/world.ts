@@ -12,14 +12,14 @@
  * Bu sınıf ağdan habersizdir (HTTP/WebSocket server.ts'te); bu yüzden testlerle doğrudan sınanır.
  */
 import { createHash, randomBytes } from 'crypto';
-import { ITEMS, LOCATIONS, LOCATION_IDS, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { ITEMS, LOCATIONS, LOCATION_IDS, PVP_RAID, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
 import { sanitizeAction } from '../src/rules/actionGuard';
 import { activeCharacters, allocateWeapons, count, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
 import { generateTraderStock } from '../src/rules/internal';
 import { regenLocationStock } from '../src/rules/turn/world';
 import { buildNightTactic, type NightTacticEvent } from '../src/rules/nightTactics';
-import { pvpRaiderBlocker, resolvePvpRaid } from '../src/rules/pvp';
+import { resolvePvpNightRaid } from '../src/rules/pvp';
 import { defenseTier, homeSnapshot } from '../src/rules/raid';
 import { Rng } from '../src/rules/rng';
 import { resolveTurn } from '../src/rules/engine';
@@ -33,6 +33,8 @@ import type {
   OnlinePlayerShelter,
   RadioMessage,
   RaidLogEntry,
+  ReportEntry,
+  SharedRaidTarget,
 } from '../src/rules/types';
 
 export interface WorldConfig {
@@ -214,13 +216,25 @@ export class World {
     const s = p.state;
     p.state = {
       ...s,
-      sharedCity: { rivalsAt: {} },
+      sharedCity: { rivalsAt: {}, targets: this.raidTargets(p) },
       locations: s.locations.map((l) => ({ ...l, stock: { ...city.stock[l.id] } })),
       trader: {
         stock: { ...city.trader },
         restockDay: s.day + Math.max(1, city.traderRestockTurn - this.data.turn),
       },
     };
+  }
+
+  /** Bu oyuncunun gece baskın emri verebileceği sığınaklar. */
+  private raidTargets(p: PlayerRecord): SharedRaidTarget[] {
+    return Object.values(this.data.players)
+      .filter((o) => o.id !== p.id && !o.state.gameOver)
+      .map((o) => ({ id: o.id, name: o.name, shieldTurnsLeft: this.shieldTurnsLeft(o) }));
+  }
+
+  /** Bütün oyuncuları ortak şehirle yeniden eşitler (yönetim/test). */
+  resync(): void {
+    this.syncAll();
   }
 
   private syncAll(except?: string): void {
@@ -287,7 +301,7 @@ export class World {
       undo: [],
     };
     this.data.players[id] = player;
-    this.syncPlayer(player);
+    this.syncAll(id);
     this.changed();
     return { player, token };
   }
@@ -446,6 +460,10 @@ export class World {
       } else next[loc] = { ...city.stock[loc] };
     }
 
+    // Oyuncular arası gece baskınları: aramadan önce, herkesin gece başındaki evine karşı çözülür.
+    const original = new Map(live.map((p) => [p.id, p.state]));
+    const pvp = this.resolvePvpRaids(live, rng);
+
     for (const p of live) {
       const mine = allotted.get(p.id) ?? {};
       const rivalsAt: Partial<Record<LocationId, number>> = {};
@@ -453,11 +471,12 @@ export class World {
         const others = live.reduce((n, o) => (o.id === p.id ? n : n + (plans.get(o.id)!.present[loc] ?? 0)), 0);
         if (others > 0 && (plans.get(p.id)!.present[loc] ?? 0) > 0) rivalsAt[loc] = others;
       }
-      const before = p.state;
+      const before = original.get(p.id)!;
+      const mineP = pvp.get(p.id);
       const injected: GameState = {
-        ...before,
-        sharedCity: { rivalsAt },
-        locations: before.locations.map((l) => ({ ...l, stock: { ...(mine[l.id] ?? (searched.has(l.id) ? {} : city.stock[l.id])) } })),
+        ...p.state,
+        sharedCity: { rivalsAt, pvpHandled: mineP?.handled ?? [], pvpEntries: mineP?.entries ?? [] },
+        locations: p.state.locations.map((l) => ({ ...l, stock: { ...(mine[l.id] ?? (searched.has(l.id) ? {} : city.stock[l.id])) } })),
       };
       const after = resolveTurn(injected);
       // Kalanlar ortak rafa döner; aranmayan mekânda yalnızca artış (konvoy gibi olaylar) eklenir.
@@ -473,11 +492,21 @@ export class World {
           }
         }
       }
-      p.state = after;
-      p.nightTactic = buildNightTactic(before, after);
+      // Baskın emri tek gecelik: dönenler ertesi gece kendiliğinden yeniden saldırmaz.
+      const handled = new Set(mineP?.handled ?? []);
+      p.state =
+        handled.size === 0
+          ? after
+          : {
+              ...after,
+              characters: after.characters.map((c) =>
+                handled.has(c.id) ? { ...c, orders: { ...c.orders, night: { kind: 'sleep' as const } } } : c,
+              ),
+            };
+      p.nightTactic = buildNightTactic(before, p.state);
       p.ready = false;
       p.undo = [];
-      results.set(p.id, { before, after });
+      results.set(p.id, { before, after: p.state });
     }
 
     this.data.turn += 1;
@@ -625,52 +654,95 @@ export class World {
   // Baskın
   // -------------------------------------------------------------------------
 
-  raid(attacker: PlayerRecord, targetId: unknown, charId: unknown): Result<{ log: RaidLogEntry; defender: PlayerRecord }> {
-    const locked = this.lockedError(attacker);
-    if (locked) return fail(locked, 409);
-    if (typeof targetId !== 'string' || typeof charId !== 'string') return fail('Geçersiz baskın isteği.');
-    const target = this.data.players[targetId];
-    if (!target) return fail('Hedef sığınak bulunamadı.', 404);
-    if (target.id === attacker.id) return fail('Kendi sığınağına baskın yapamazsın.');
-    if (target.state.gameOver) return fail('Bu sığınakta artık kimse yok.');
-    if (attacker.lastRaidTurn === this.data.turn) return fail('Bu tur zaten bir baskına çıktın; ekip toparlanmalı.');
-    const left = this.shieldTurnsLeft(target);
-    if (left > 0) return fail(`${target.name} koruma kalkanı altında (${left} tur daha).`);
-    const blocker = pvpRaiderBlocker(attacker.state, charId);
-    if (blocker) return fail(blocker);
+  /** Bu hedefin son PVP_RAID.repeatWindow turda kaç kez başarıyla soyulduğu. */
+  private recentRaidsOn(targetId: string): number {
+    return this.data.raidLogs.filter(
+      (l) => l.defenderId === targetId && l.success && this.data.turn - l.turn < PVP_RAID.repeatWindow,
+    ).length;
+  }
 
-    const rng = new Rng(this.cfg.seed());
-    const res = resolvePvpRaid(attacker.state, attacker.name, charId, target.state, target.name, rng, (id) => ITEMS[id].name);
-    attacker.state = res.attacker;
-    target.state = res.defender;
-    attacker.lastRaidTurn = this.data.turn;
-    attacker.newbieShieldBroken = true;
-    attacker.undo = [];
-    target.undo = [];
-    if (res.outcome.success) target.lastRaidedTurn = this.data.turn;
-
-    const identified = res.outcome.identified;
-    const lootText =
-      (Object.entries(res.loot) as [ItemId, number][]).map(([k, q]) => `${q} ${ITEMS[k].name}`).join(', ') || 'hiçbir şey';
-    const log: RaidLogEntry = {
-      id: this.nextId('raid'),
-      turn: this.data.turn,
-      attackerId: identified ? attacker.id : 'unknown',
-      attackerName: identified ? attacker.name : 'Kimliği belirsiz yağmacılar',
-      defenderId: target.id,
-      defenderName: target.name,
-      success: res.outcome.success,
-      witnessIdentified: identified,
-      loot: res.loot,
-      summary: res.outcome.success
-        ? `${identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.`
-        : `${target.name} nöbetçileri gece baskınını püskürttü.${identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ''}`,
+  /**
+   * Gece baskın emirleri: her sığınak en çok bir sığınağa gider; baskınlar rastgele sırayla çözülür ve
+   * savunanın o gecenin başındaki evine (dışarıdakiler evde değil) karşı yapılır. İki tarafın durumu
+   * birlikte değişir; raporları sabah raporuna düşsün diye satırlar döner.
+   */
+  private resolvePvpRaids(live: PlayerRecord[], rng: Rng): Map<string, { handled: string[]; entries: ReportEntry[] }> {
+    const out = new Map<string, { handled: string[]; entries: ReportEntry[] }>();
+    const slot = (id: string) => {
+      let v = out.get(id);
+      if (!v) out.set(id, (v = { handled: [], entries: [] }));
+      return v;
     };
-    this.data.raidLogs.unshift(log);
-    this.data.raidLogs.length = Math.min(this.data.raidLogs.length, 30);
-    this.systemRadio('GECE BASKIN RAPORU', log.summary);
-    this.changed();
-    return ok({ log, defender: target });
+    const raids: { attacker: PlayerRecord; targetId: string }[] = [];
+    for (const p of live) {
+      const targets: string[] = [];
+      for (const c of p.state.characters) {
+        if (c.status !== 'active' || c.orders.night.kind !== 'raidPlayer') continue;
+        const t = c.orders.night.targetPlayerId;
+        if (!this.data.players[t]) continue;
+        slot(p.id).handled.push(c.id);
+        if (!targets.includes(t)) targets.push(t);
+      }
+      targets.forEach((t, i) => {
+        if (i < PVP_RAID.maxTargetsPerNight) raids.push({ attacker: p, targetId: t });
+        else slot(p.id).entries.push({ tone: 'neutral', tag: 'raid', text: `Bir gecede yalnızca bir sığınağa gidilebilir; ${this.data.players[t]!.name} baskını yapılmadı.` });
+      });
+    }
+    for (let i = raids.length - 1; i > 0; i--) {
+      const j = rng.int(0, i);
+      [raids[i], raids[j]] = [raids[j]!, raids[i]!];
+    }
+
+    for (const { attacker, targetId } of raids) {
+      const target = this.data.players[targetId]!;
+      const aSlot = slot(attacker.id);
+      if (target.state.gameOver) {
+        aSlot.entries.push({ tone: 'neutral', tag: 'raid', text: `${target.name} sığınağında artık kimse yok; ekip eli boş döndü.` });
+        continue;
+      }
+      const scoutOnly = attacker.state.characters.every(
+        (c) => c.status !== 'active' || c.orders.night.kind !== 'raidPlayer' || c.orders.night.targetPlayerId !== targetId || c.orders.night.mode === 'scout',
+      );
+      const left = this.shieldTurnsLeft(target);
+      if (left > 0 && !scoutOnly) {
+        aSlot.entries.push({ tone: 'neutral', tag: 'raid', text: `${target.name} koruma kalkanı altında (${left} tur); ekip kapıya varmadan geri döndü.` });
+        continue;
+      }
+      const res = resolvePvpNightRaid(attacker.state, attacker.name, target.state, target.id, target.name, rng, {
+        recentRaids: this.recentRaidsOn(target.id),
+        itemName: (id) => ITEMS[id].name,
+      });
+      attacker.state = res.attacker;
+      target.state = res.defender;
+      aSlot.entries.push(...res.attackerEntries);
+      slot(target.id).entries.push(...res.defenderEntries);
+      if (res.mode !== 'raid' || !res.outcome) continue;
+
+      attacker.lastRaidTurn = this.data.turn;
+      attacker.newbieShieldBroken = true;
+      const o = res.outcome;
+      if (o.success) target.lastRaidedTurn = this.data.turn;
+      const lootText =
+        (Object.entries(res.loot) as [ItemId, number][]).map(([k, q]) => `${q} ${ITEMS[k].name}`).join(', ') || 'hiçbir şey';
+      const log: RaidLogEntry = {
+        id: this.nextId('raid'),
+        turn: this.data.turn,
+        attackerId: o.identified ? attacker.id : 'unknown',
+        attackerName: o.identified ? attacker.name : 'Kimliği belirsiz yağmacılar',
+        defenderId: target.id,
+        defenderName: target.name,
+        success: o.success,
+        witnessIdentified: o.identified,
+        loot: res.loot,
+        summary: o.success
+          ? `${o.identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.`
+          : `${target.name} gece baskınını püskürttü.${o.identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ''}`,
+      };
+      this.data.raidLogs.unshift(log);
+      this.data.raidLogs.length = Math.min(this.data.raidLogs.length, 60);
+      this.systemRadio('GECE BASKIN RAPORU', log.summary);
+    }
+    return out;
   }
 
   // -------------------------------------------------------------------------

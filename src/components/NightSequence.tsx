@@ -19,6 +19,7 @@ import {
   type NightTacticChoice,
   type NightTacticEvent,
   type NightLog,
+  raidTargetName,
 } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
@@ -363,7 +364,7 @@ function NightScene({
               {scouts.map((c, i) => {
                 const n = c.orders.night;
                 if (n.kind === 'raidPlayer') {
-                  const r = (before.rivals ?? []).find((x) => x.id === n.targetPlayerId);
+                  const rName = raidTargetName(before, n.targetPlayerId);
                   return (
                     <li key={c.id} className="ns-lane ns-raid" style={{ animationDelay: `${i * 120}ms` }}>
                       <img className="ns-face" src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
@@ -373,7 +374,7 @@ function NightScene({
                       <span className="ns-dest">
                         <img src={LOCATION_IMAGES.apartment} alt="" />
                         <span>
-                          <strong>{firstName(c)}</strong> {r?.name ?? 'Sığınak'}
+                          <strong>{firstName(c)}</strong> {rName ?? 'Sığınak'}
                           <em>{n.mode === 'scout' ? 'gözetleme' : 'baskın'}</em>
                         </span>
                       </span>

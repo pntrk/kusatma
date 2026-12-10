@@ -176,6 +176,14 @@ export type NightTask =
       mode?: 'raid' | 'scout';
     };
 
+/** Çevrimiçi şehirde gece baskını için seçilebilen başka bir oyuncunun sığınağı. */
+export interface SharedRaidTarget {
+  id: string;
+  name: string;
+  /** Kalkan altındaysa kaç tur kaldığı (0 = açık). */
+  shieldTurnsLeft: number;
+}
+
 /** Baskına giden kişinin yanına aldığı tek kullanımlık malzeme. */
 export interface RaidKit {
   molotov?: number;
@@ -746,9 +754,16 @@ export interface GameState {
   /**
    * Çevrimiçi ortak şehir. Varsa mekân stokları ve tüccar sunucuda ortaktır: gece çözümü mekânları
    * ve tüccarı kendisi yenilemez (sunucu bir kez yeniler). rivalsAt: bu gece aynı mekânı arayan
-   * başka sığınaklardan kişi sayısı.
+   * başka sığınaklardan kişi sayısı. targets: gece baskın emri verilebilecek oyuncu sığınakları.
+   * pvpHandled: baskını sunucuda zaten çözülmüş kişiler (gece çözümü onları atlar); pvpEntries: o
+   * baskınların sabah raporuna düşecek satırları.
    */
-  sharedCity?: { rivalsAt: Partial<Record<LocationId, number>> };
+  sharedCity?: {
+    rivalsAt: Partial<Record<LocationId, number>>;
+    targets?: SharedRaidTarget[];
+    pvpHandled?: string[];
+    pvpEntries?: ReportEntry[];
+  };
 }
 
 export type GameAction =

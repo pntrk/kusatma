@@ -33,3 +33,27 @@
     gap: 0.25rem 0.7rem;
   }
 }
+
+/* Gece baskın emri (diğer sığınaklar) */
+.shelter-node-card .raid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.shelter-node-card .raid-goers {
+  margin-top: 0.4rem;
+  color: var(--warn, #d9a441);
+}
+.shelter-node-card .raid-goer {
+  margin-right: 0.5rem;
+}
+.shelter-node-card .raid-recall {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: inherit;
+}

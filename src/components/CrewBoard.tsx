@@ -25,6 +25,7 @@ import {
   topSkill,
   type SkillId,
   isWeak,
+  raidTargetName,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -295,7 +296,7 @@ function CrewRow({
           {night.kind === 'raidPlayer' && (
             <button type="button" className="seg-target raid-chip" onClick={onOpenRaids} title="Baskın planını aç">
               {night.mode === 'scout' ? '👁' : '🗡'}{' '}
-              {(state.rivals ?? []).find((r) => r.id === night.targetPlayerId)?.name ?? 'Baskın'}
+              {raidTargetName(state, night.targetPlayerId) ?? 'Baskın'}
             </button>
           )}
         </div>
@@ -511,7 +512,7 @@ export function CrewBoard({
                       }`;
                     }
                     if (n.kind === 'raidPlayer') {
-                      const target = (state.rivals ?? []).find((r) => r.id === n.targetPlayerId)?.name ?? 'bir sığınak';
+                      const target = raidTargetName(state, n.targetPlayerId) ?? 'bir sığınak';
                       return `${c.name.split(' ')[0]} → ${target} (${n.mode === 'scout' ? 'gözetleme' : 'baskın'})`;
                     }
                     return '';
