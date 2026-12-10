@@ -107,7 +107,25 @@ export const SCARCITY = {
   winterSpoilMult: 0.5,
 
   /** Kuşatma uzadıkça şehirde yiyecek daha zor yenilenir. */
-  siege: { foodRegenDecayPerDay: 0.012, minFoodRegenMult: 0.4 },
+  /**
+   * Kuşatma sıkılaşır: şehirde yiyecek ve ilaç günden güne daha zor yenilenir (aranmış, boşaltılmış
+   * evler, kapanan eczaneler). İlaç da aynı eğriyi izler.
+   */
+  siege: { foodRegenDecayPerDay: 0.025, minFoodRegenMult: 0.1 },
+  /** Savaş enflasyonu: kara borsada alış fiyatı her gün bu oranda artar (en çok maxMult kat). */
+  inflation: { perDay: 0.02, fromDay: 6, maxMult: 1.8 },
+  /**
+   * Bakılmayan yara mikrop kapar: o gün bandaj/kit/doktor görmeyen yaralının enfeksiyon olasılığı
+   * (hafif / ağır yara). Enfeksiyon her gün sağlık yer; antibiyotik ya da steril kit ister.
+   */
+  woundInfection: { light: 0.2, heavy: 0.35 },
+  /**
+   * Göze batan sığınak: sobayı sıcakta yakmak bacadan duman çıkarır; kiler dolu diye söylenti yayılır.
+   * hoardPerPerson: kişi başı bu kadar yiyecek+ilaçtan fazlası söylentiye yol açar.
+   */
+  exposure: { smoke: 0.05, hoardPerPerson: 8, hoard: 0.05 },
+  /** Topçu bombardımanı: avludaki bir düzeneğin isabet alma olasılığı ve o gece sokak riskinin çarpanı. */
+  shelling: { hitChance: 0.45, encounterMult: 1.35 },
   taint: { days: 3, illnessMult: 2 },
 } as const;
 

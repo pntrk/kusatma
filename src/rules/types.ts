@@ -438,7 +438,7 @@ export interface TraderState {
 
 export interface CityEvent {
   id: string;
-  kind: 'epidemic' | 'convoy' | 'gridSpark' | 'sniperCurfew' | 'waterTaint';
+  kind: 'epidemic' | 'convoy' | 'gridSpark' | 'sniperCurfew' | 'waterTaint' | 'shelling';
   title: string;
   description: string;
   targetLocation?: LocationId;

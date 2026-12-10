@@ -25,6 +25,7 @@ import {
   type ItemId,
   type RivalShelter,
   type WeaponChoice,
+  exposureReasons,
 } from '@kusatma/rules';
 import { ARCHETYPE_PORTRAITS } from '../art';
 import type { Dispatch } from '../store';
@@ -67,6 +68,14 @@ export function DefensePanel({ state, dispatch }: { state: GameState; dispatch: 
           Baskın riski %{sim.raidChancePct} · <span className={`${tone}-text`}>püskürtme %{sim.repelSuccessPct}</span>
         </span>
       </summary>
+      {exposureReasons(state).length > 0 && (
+        <p className="dp-exposure small">
+          Sığınak göze batıyor:{' '}
+          {exposureReasons(state)
+            .map((r) => `${r.label} (+%${Math.round(r.add * 100)})`)
+            .join(' · ')}
+        </p>
+      )}
       <div className="dp-grid">
         <div className="dp-stat">
           <span>Giriş</span>

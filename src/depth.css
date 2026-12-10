@@ -71,3 +71,13 @@
   .strategy-command-deck .deck-tab .deck-badge { font-size: 0.64rem; }
   .strategy-command-deck .deck-tab:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
 }
+
+/* Göze batan sığınak uyarısı (duman, dolu kiler). */
+.dp-exposure {
+  margin: 6px 0 8px;
+  padding: 6px 9px;
+  border-left: 3px solid #d99b38;
+  background: rgba(217, 155, 56, 0.1);
+  color: #f6cd7b;
+  border-radius: 6px;
+}

@@ -35,6 +35,7 @@ const UPCOMING_HINTS: Record<CityEvent['kind'], string> = {
   epidemic: 'Salgın bekleniyor: antibiyotik ve temiz su ayır, keşfi azalt.',
   waterTaint: 'Kuyular kirlenecek: şimdiden temiz su biriktir, filtreyi çalıştır.',
   sniperCurfew: 'Bulvarlarda keskin nişancı: o gecelerde keşfi azalt ya da temkinli git.',
+  shelling: 'Topçu ateşi bekleniyor: o gece keşfe çıkma; avludaki düzenekler isabet alabilir.',
 };
 
 export function ShelterTab({

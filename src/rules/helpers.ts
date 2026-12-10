@@ -5,7 +5,7 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -554,6 +554,29 @@ export function homeDefense(
   return { total, guards, sleepers };
 }
 
+/**
+ * Sığınağı göze batıran şeylerin baskın olasılığına katkısı: sıcak yanan sobanın dumanı ve
+ * dolu kiler söylentisi. Ayrıntı: exposureReasons.
+ */
+export function exposureRaidBonus(state: GameState): number {
+  return exposureReasons(state).reduce((sum, r) => sum + r.add, 0);
+}
+
+export function exposureReasons(state: GameState): { label: string; add: number }[] {
+  const E = SCARCITY.exposure;
+  const out: { label: string; add: number }[] = [];
+  if ((state.heaterMode ?? 'save') === 'warm' && (state.structures.heater ?? 0) > 0) {
+    out.push({ label: 'Bacadan duman görünüyor (soba sıcakta)', add: E.smoke });
+  }
+  const crew = Math.max(1, activeCharacters(state).length);
+  const goods = (['meal', 'canned', 'rawFood', 'vegetables', 'bandage', 'meds', 'antibiotics', 'sterileKit'] as const).reduce(
+    (sum, id) => sum + count(state.inventory, id),
+    0,
+  );
+  if (goods > crew * E.hoardPerPerson) out.push({ label: 'Kilerin dolu olduğu söyleniyor', add: E.hoard });
+  return out;
+}
+
 export function raidChance(state: GameState, nobodyHome: boolean): number {
   if (state.day <= 5) return 0;
   if ((state.raidShieldUntil ?? 0) >= state.day) return 0;
@@ -566,7 +589,7 @@ export function raidChance(state: GameState, nobodyHome: boolean): number {
   base -= barricades * 0.03 + effectiveAlarms * 0.04;
   if (floodlightActive) base *= 0.75;
   if (state.factions?.gang?.reputation >= 20) base -= 0.06;
-  base += homeRaidModifier(state);
+  base += homeRaidModifier(state) + exposureRaidBonus(state);
   if (nobodyHome) base += 0.25;
   return Math.max(0.05, Math.min(0.65, base));
 }
@@ -644,6 +667,7 @@ export function simulateScavenge(
   if (c.archetype === 'journalist') encounterRisk *= 1.15;
   encounterRisk *= MASTERY.scoutRisk[skillRank(c, 'scout')] ?? 1;
   if (state.cityEvents?.some((e) => e.kind === 'sniperCurfew')) encounterRisk *= 1.25;
+  if (state.cityEvents?.some((e) => e.kind === 'shelling')) encounterRisk *= SCARCITY.shelling.encounterMult;
   if (stance === 'aggressive') encounterRisk *= 1.35;
   if (stance === 'cautious') encounterRisk *= 0.75;
   if (mission === 'scout') encounterRisk *= NIGHT_MISSIONS.scout.riskMult;
@@ -934,8 +958,14 @@ export function sellPrice(state: GameState, item: ItemId): number {
   return Math.max(1, Math.min(price, buyPrice(state, item) - 1));
 }
 
+/** Kuşatma uzadıkça kara borsa fiyatlarının çarpanı (1 = savaş başı). */
+export function warInflation(day: number): number {
+  const I = SCARCITY.inflation;
+  return Math.min(I.maxMult, 1 + Math.max(0, day - I.fromDay) * I.perDay);
+}
+
 export function buyPrice(state: GameState, item: ItemId): number {
-  let price = Math.ceil(ITEMS[item].baseValue * 1.6);
+  let price = Math.ceil(ITEMS[item].baseValue * 1.6 * warInflation(state.day ?? 1));
   if (hasActiveArchetype(state, 'merchant')) {
     price = Math.max(2, Math.floor(price * 0.8));
   }

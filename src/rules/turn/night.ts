@@ -10,6 +10,7 @@ import {
   WEAPONS,
   CLIMATE,
   NIGHT_SCOPE_RISK,
+  SCARCITY,
 } from '../content';
 import { MASTERY, skillRank } from '../mastery';
 import { threatModifiers } from '../nightThreat';
@@ -188,6 +189,7 @@ export function scavengePhase(ctx: TurnContext): void {
     if (c.archetype === 'journalist') encounterRisk *= 1.15;
     encounterRisk *= MASTERY.scoutRisk[skillRank(c, 'scout')] ?? 1;
     if (hasSniperEvent) encounterRisk *= 1.25;
+    if (activeEvents.some((e) => e.kind === 'shelling')) encounterRisk *= SCARCITY.shelling.encounterMult;
     if (stance === 'aggressive') encounterRisk *= 1.35;
     if (stance === 'cautious') encounterRisk *= 0.75;
     if (mission === 'scout') encounterRisk *= NIGHT_MISSIONS.scout.riskMult;

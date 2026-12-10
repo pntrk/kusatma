@@ -1,5 +1,5 @@
 import { powerCapacity } from '../helpers';
-import { ITEMS, LOCATIONS, SCARCITY } from '../content';
+import { ITEMS, LOCATIONS, SCARCITY, STRUCTURES } from '../content';
 import { restockChance } from '../loot';
 import { computeAbundance, hasActiveArchetype } from '../helpers';
 import { clamp, generateTraderStock } from '../internal';
@@ -14,7 +14,7 @@ export function worldPhase(ctx: TurnContext): void {
   let { powerStorage } = ctx;
 
   // 7. BÖLGE YENİLENMESİ, DİNAMİK ŞEHİR OLAYLARI VE TÜCCAR
-  // Kuşatma uzadıkça yiyecek daha zor yenilenir
+  // Kuşatma uzadıkça yiyecek ve ilaç daha zor yenilenir
   const siegeFoodMult = Math.max(
     SCARCITY.siege.minFoodRegenMult,
     1 - SCARCITY.siege.foodRegenDecayPerDay * day,
@@ -24,7 +24,8 @@ export function worldPhase(ctx: TurnContext): void {
     for (const [k, maxQty] of Object.entries(def.stock) as [ItemId, number][]) {
       const cur = loc.stock[k] ?? 0;
       const base = restockChance(k, maxQty);
-      const regenChance = ITEMS[k].category === 'food' ? base * siegeFoodMult : base;
+      const cat = ITEMS[k].category;
+      const regenChance = cat === 'food' || cat === 'medical' ? base * siegeFoodMult : base;
       if (cur < maxQty && rng.chance(regenChance)) {
         loc.stock[k] = cur + 1;
       }
@@ -85,7 +86,7 @@ const TAINT_TEXT = `Kuyular ve yağmur suyu kül ve yakıtla kirlendi. ${SCARCIT
 
 /** Bir şehir olayı üretir (henüz etkisi yok; startCityEvent başlatır). */
 export function rollCityEvent(rng: Rng, startDay: number): CityEvent {
-  const eventRoll = rng.int(1, 5);
+  const eventRoll = rng.int(1, 6);
   if (eventRoll === 1) {
     const targetLoc: LocationId = rng.pick(['supermarket', 'checkpoint', 'hospital'] as const);
     return {
@@ -125,6 +126,15 @@ export function rollCityEvent(rng: Rng, startDay: number): CityEvent {
       daysRemaining: SCARCITY.taint.days,
     };
   }
+  if (eventRoll === 6) {
+    return {
+      id: `ev_shelling_${startDay}`,
+      kind: 'shelling',
+      title: 'Topçu Bombardımanı',
+      description: 'Şehre top mermisi düşüyor. Avludaki düzenekler isabet alabilir; gece sokakta enkaz ve şarapnel tehlikesi var.',
+      daysRemaining: 1,
+    };
+  }
   return {
     id: `ev_sniper_${startDay}`,
     kind: 'sniperCurfew',
@@ -146,6 +156,8 @@ export function heardText(e: CityEvent, inDays: number): string {
       return `Telsiz: ${when} mahallelerde ateşli salgın bekleniyor. Antibiyotik ve temiz su ayır, keşifleri azalt.`;
     case 'waterTaint':
       return `Telsiz: ${when} yakıt deposu vuruldu, kuyulara kül ve yakıt karışacak (${SCARCITY.taint.days} gün). Şimdiden temiz su biriktir.`;
+    case 'shelling':
+      return `Telsiz: ${when} mahalleye topçu ateşi bekleniyor. O gece keşfe çıkmak çok riskli; avludaki düzenekler isabet alabilir.`;
     case 'sniperCurfew':
       return `Telsiz: ${when} bulvarlara keskin nişancı yerleşiyor (2 gece). O gecelerde keşfi azalt ya da temkinli git.`;
   }
@@ -171,6 +183,16 @@ function startCityEvent(ctx: TurnContext, e: CityEvent, wasHeard: boolean): void
         ? 'Şehir şebekesine kısa süreliğine elektrik geldi! Aküler şebekeden şarj oldu (+35 Ah).'
         : 'Şehir şebekesine kısa süreliğine elektrik geldi ama şarj edecek akü yoktu.',
     });
+  } else if (e.kind === 'shelling') {
+    // Bodrum korunaklı; avludaki açık düzenekler (yağmur toplayıcı, bahçe, güneş paneli) isabet alabilir.
+    const exposed = (['rainCollector', 'garden', 'solarPanel'] as const).filter((id) => (ctx.structures[id] ?? 0) > 0);
+    if (exposed.length > 0 && ctx.rng.chance(SCARCITY.shelling.hitChance)) {
+      const hit = ctx.rng.pick(exposed);
+      ctx.structures[hit] = (ctx.structures[hit] ?? 1) - 1;
+      entries.push({ tone: 'bad', text: `${prefix}Gece topçu ateşi başladı. Avluya düşen bir mermi ${STRUCTURES[hit].name} düzeneğini parçaladı; yeniden kurmak gerekecek.` });
+    } else {
+      entries.push({ tone: 'bad', text: `${prefix}Gece topçu ateşi başladı. Bodrum sarsıldı ama sığınağa isabet olmadı.` });
+    }
   } else if (e.kind === 'epidemic') {
     entries.push({ tone: 'bad', text: `${prefix}Mahallelerde ateşli salgın hastalık başladı. Önümüzdeki 2 gün enfeksiyon riski yüksek.` });
   } else if (e.kind === 'waterTaint') {

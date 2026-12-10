@@ -115,7 +115,7 @@ export const HEATER_MODE_LABELS: Record<HeaterMode, string> = {
 export const HEATER_MODE_HINTS: Record<HeaterMode, string> = {
   off: 'Yakıt harcamaz; oda dış havaya ve kalabalığa kalır.',
   save: `Odayı ${CLIMATE.targets.save}°C'ye çıkaracak kadar yakar: zarar yok, yakıt idareli.`,
-  warm: `Odayı ${CLIMATE.targets.warm}°C'ye çıkarır: moral ve iyileşme artar, donma geçer; daha çok yakıt.`,
+  warm: `Odayı ${CLIMATE.targets.warm}°C'ye çıkarır: moral ve iyileşme artar, donma geçer; daha çok yakıt. Bacadan çıkan duman uzaktan görünür: baskın olasılığı artar.`,
 };
 
 export function tempBand(temp: number): TempBand {

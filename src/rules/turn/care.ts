@@ -109,6 +109,8 @@ export function carePhase(ctx: TurnContext): void {
     }
 
     // İlaç, steril müdahale kiti ve bandaj tüketimi
+    const woundBefore = c.wound;
+    let woundDressed = false;
     if (c.orders.medicine === 'auto') {
       const doctorPresent = doctorsTreating > 0 || active().some((x) => x.archetype === 'doctor' && !isBroken(x));
       const purifierActive =
@@ -125,6 +127,7 @@ export function carePhase(ctx: TurnContext): void {
 
       if ((c.wound > 0 || c.specialCondition === 'infection' || c.illness >= 2) && count(inv, 'sterileKit') > 0) {
         removeItem(inv, 'sterileKit', 1);
+        woundDressed = true;
         c.specialCondition = 'none';
         c.wound = 0;
         c.illness = Math.max(0, c.illness - 1) as 0 | 1 | 2;
@@ -145,6 +148,7 @@ export function carePhase(ctx: TurnContext): void {
 
       if (c.wound > 0 && count(inv, 'bandage') > 0) {
         removeItem(inv, 'bandage', 1);
+        woundDressed = true;
         c.wound = Math.max(0, c.wound - (doctorPresent ? 2 : 1)) as 0 | 1 | 2;
         c.health = clamp(c.health + (doctorPresent ? 18 : 10));
         entries.push({ tone: 'good', text: `${c.name} için bandaj kullanıldı.` });
@@ -172,6 +176,18 @@ export function carePhase(ctx: TurnContext): void {
       }
       if (c.illness > 0 && rng.chance(0.35 * doctorsTreating)) {
         c.illness = (c.illness - 1) as 0 | 1 | 2;
+      }
+    }
+
+    // Bakılmayan yara mikrop kapar: bandaj, kit ya da revirde bakım görmeyen yaralı enfeksiyona yakalanabilir.
+    if (woundBefore > 0 && c.wound > 0 && !woundDressed && doctorsTreating === 0 && c.specialCondition === 'none') {
+      const W = SCARCITY.woundInfection;
+      if (rng.chance(c.wound >= 2 ? W.heavy : W.light)) {
+        c.specialCondition = 'infection';
+        entries.push({
+          tone: 'bad',
+          text: `${c.name} yarası sarılmadığı için mikrop kaptı; ateşi yükseliyor. Antibiyotik ya da steril kit gerekiyor.`,
+        });
       }
     }
 
