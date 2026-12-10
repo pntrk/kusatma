@@ -221,6 +221,20 @@ function CrewRow({
           >
             💧 {bestWater === 'cleanWater' ? `Su İçir (${count(state.inventory, 'cleanWater')})` : bestWater === 'dirtyWater' ? `Kirli Su (${count(state.inventory, 'dirtyWater')})` : 'Su Yok'}
           </button>
+          {(c.illness > 0 || c.specialCondition === 'infection' || c.isolated) && (
+            <button
+              type="button"
+              className={`small crew-isolate-btn ${c.isolated ? 'on' : ''}`}
+              onClick={() => dispatch({ type: 'setIsolation', charId: c.id, isolated: !c.isolated })}
+              title={
+                c.isolated
+                  ? 'Ayrı yatıyor: kimseye bulaştırmaz ama her gün moral −3, yorgunluk +4. Tıkla: ekibe geri al.'
+                  : 'Hastayı ayrı yatır: hastalık ekibe bulaşmaz. Bedeli: yalnızlık (moral −3/gün) ve soğuk köşe (yorgunluk +4).'
+              }
+            >
+              {c.isolated ? '🚪 Ayrı yatıyor' : '🚪 Ayrı yatır'}
+            </button>
+          )}
         </div>
       </div>
 

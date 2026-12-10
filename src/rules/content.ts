@@ -123,7 +123,7 @@ export const SCARCITY = {
    * Göze batan sığınak: sobayı sıcakta yakmak bacadan duman çıkarır; kiler dolu diye söylenti yayılır.
    * hoardPerPerson: kişi başı bu kadar yiyecek+ilaçtan fazlası söylentiye yol açar.
    */
-  exposure: { smoke: 0.05, hoardPerPerson: 8, hoard: 0.05 },
+  exposure: { smoke: 0.05, hoardPerPerson: 8, hoard: 0.05, lights: 0.04 },
   /** Topçu bombardımanı: avludaki bir düzeneğin isabet alma olasılığı ve o gece sokak riskinin çarpanı. */
   shelling: { hitChance: 0.45, encounterMult: 1.35 },
   taint: { days: 3, illnessMult: 2 },
@@ -178,7 +178,12 @@ export const CLIMATE = {
   /** Yaşlı ve astımlıların soğuk algınlığı çarpanı. */
   vulnerableMult: 1.75,
   /** Soğuk ve kalabalık odada hastalığın yayılma olasılığı (hasta başına, kişi başına). */
-  contagion: { below: 8, minCrowd: 4, chance: 0.05 },
+  /**
+   * Bulaşıcı hastalık: her hasta (ayrı yatırılmamışsa) her sağlam kişiye `base` olasılıkla bulaştırır;
+   * soğuk (below altı) ve kalabalık (minCrowd+) odada `chance`. Ayrı yatan hasta bulaştırmaz ama
+   * her gün `isolationMorale` moral kaybeder ve `isolationFatigue` yorgun uyanır.
+   */
+  contagion: { below: 8, minCrowd: 4, chance: 0.1, base: 0.05, isolationMorale: -3, isolationFatigue: 4 },
   /** Sıcak odada hipotermi geçer, donmanın iyileşme olasılığı. */
   frostbiteHealChance: 0.25,
   frostbiteHealthLoss: 3,

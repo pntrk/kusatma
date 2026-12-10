@@ -254,6 +254,17 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       return { ok: true, state: { ...state, characters } };
     }
 
+    case 'setIsolation': {
+      const idx = state.characters.findIndex((c) => c.id === action.charId && c.status === 'active');
+      if (idx === -1) return { ok: false, error: 'Karakter bulunamadı.' };
+      const c = state.characters[idx];
+      if (action.isolated && c.illness === 0 && c.specialCondition !== 'infection') {
+        return { ok: false, error: `${c.name} hasta değil; ayrı yatırmaya gerek yok.` };
+      }
+      const characters = state.characters.map((x, i) => (i === idx ? { ...x, isolated: action.isolated || undefined } : x));
+      return { ok: true, state: { ...state, characters } };
+    }
+
     case 'setEquipment': {
       const idx = state.characters.findIndex((c) => c.id === action.charId && c.status === 'active');
       if (idx === -1) return { ok: false, error: 'Karakter bulunamadı.' };

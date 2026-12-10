@@ -81,3 +81,10 @@
   color: #f6cd7b;
   border-radius: 6px;
 }
+
+/* Karantina düğmesi: hasta ayrı yatırılınca belirgin. */
+.crew-isolate-btn.on {
+  border-color: rgba(122, 170, 214, 0.6);
+  background: rgba(122, 170, 214, 0.16);
+  color: #cfe3f5;
+}

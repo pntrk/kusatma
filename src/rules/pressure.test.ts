@@ -39,12 +39,12 @@ describe('bakılmayan yara', () => {
 });
 
 describe('göze batan sığınak', () => {
-  it('sıcak soba dumanı ve dolu kiler baskın olasılığını artırır', () => {
+  it('sıcak soba dumanı, sızan ışık ve dolu kiler baskın olasılığını artırır', () => {
     const base: GameState = { ...newGame(9), day: 15, raidShieldUntil: 0, structures: { ...newGame(9).structures, heater: 1 } };
-    const quiet = { ...base, heaterMode: 'save' as const, inventory: { ...base.inventory, canned: 0 } };
-    const loud = { ...base, heaterMode: 'warm' as const, inventory: { ...base.inventory, canned: 40 } };
+    const quiet = { ...base, heaterMode: 'save' as const, powerSwitches: { nightLights: false }, inventory: { ...base.inventory, canned: 0 } };
+    const loud = { ...base, heaterMode: 'warm' as const, powerSwitches: { nightLights: true }, powerStorage: 20, inventory: { ...base.inventory, canned: 40 } };
     expect(exposureReasons(quiet)).toHaveLength(0);
-    expect(exposureReasons(loud)).toHaveLength(2);
+    expect(exposureReasons(loud)).toHaveLength(3);
     expect(raidChance(loud, false)).toBeGreaterThan(raidChance(quiet, false));
   });
 });

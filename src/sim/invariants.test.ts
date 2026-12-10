@@ -78,3 +78,37 @@ describe('ticaret', () => {
     expect(applyAction(s, { type: 'factionAction', factionId: 'military', actionKind: 'pass' }).ok).toBe(false);
   });
 });
+
+describe('hasta ayırma (karantina)', () => {
+  it('sağlam kişi ayrı yatırılamaz, hasta yatırılabilir ve iyileşince ekibe döner', () => {
+    let s = newGame(21);
+    const [a] = s.characters;
+    expect(applyAction(s, { type: 'setIsolation', charId: a.id, isolated: true }).ok).toBe(false);
+    s = { ...s, characters: s.characters.map((c) => (c.id === a.id ? { ...c, illness: 1 as const } : c)) };
+    s = ok(s, { type: 'setIsolation', charId: a.id, isolated: true });
+    expect(s.characters[0].isolated).toBe(true);
+    s = { ...s, characters: s.characters.map((c) => (c.id === a.id ? { ...c, illness: 0 as const } : c)) };
+    s = resolveTurn({ ...s, pendingDilemma: null });
+    expect(s.characters.find((c) => c.id === a.id)!.isolated).toBeFalsy();
+  });
+
+  it('ayrı yatan hasta bulaştırmaz', () => {
+    const spreadCount = (isolated: boolean) =>
+      Array.from({ length: 80 }, (_, i) => {
+        const s0 = newGame(700 + i);
+        const s: GameState = {
+          ...s0,
+          pendingDilemma: null,
+          cityEvents: [],
+          characters: s0.characters.map((c, k) =>
+            k === 0
+              ? { ...c, illness: 2 as const, isolated, orders: { ...c.orders, medicine: 'none' as const } }
+              : { ...c, illness: 0 as const, orders: { ...c.orders, night: { kind: 'sleep' as const } } },
+          ),
+        };
+        return resolveTurn(s).reports[0].entries.some((e) => /bulaştı|yayıldı/.test(e.text)) ? 1 : 0;
+      }).reduce((a: number, b: number) => a + b, 0);
+    expect(spreadCount(false)).toBeGreaterThan(0);
+    expect(spreadCount(true)).toBe(0);
+  });
+});

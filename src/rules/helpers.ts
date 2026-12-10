@@ -233,8 +233,8 @@ export function dailyPowerBalance(
       1,
       1,
       POWER.costs.nightLights,
-      'Bodrum tavan lambalarını besler; gece karanlık stresini ve moral düşüşünü önler.',
-      'Karanlıkta kalan ekibin gece morali düşer (−4 moral).',
+      'Bodrum tavan lambalarını besler; gece karanlık stresini ve moral düşüşünü önler. Ama pencerelerden sızan ışık sığınağı belli eder (baskın olasılığı +%4).',
+      'Karanlıkta kalan ekibin gece morali düşer (−4 moral); karartılmış sığınak dışarıdan daha zor fark edilir.',
     ),
     trapAlarm: makeDevice(
       'trapAlarm',
@@ -567,6 +567,9 @@ export function exposureReasons(state: GameState): { label: string; add: number 
   const out: { label: string; add: number }[] = [];
   if ((state.heaterMode ?? 'save') === 'warm' && (state.structures.heater ?? 0) > 0) {
     out.push({ label: 'Bacadan duman görünüyor (soba sıcakta)', add: E.smoke });
+  }
+  if (isPowerSwitchOn(state, 'nightLights') && state.powerStorage > 0) {
+    out.push({ label: 'Pencerelerden ışık sızıyor (iç aydınlatma açık)', add: E.lights });
   }
   const crew = Math.max(1, activeCharacters(state).length);
   const goods = (['meal', 'canned', 'rawFood', 'vegetables', 'bandage', 'meds', 'antibiotics', 'sterileKit'] as const).reduce(

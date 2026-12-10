@@ -296,6 +296,11 @@ export function planDay(input: GameState): GameState {
   crew.forEach((c, i) => {
     state = act(state, { type: 'setEat', charId: c.id, eat: 'auto' });
     state = act(state, { type: 'setMedicine', charId: c.id, medicine: 'auto' });
+    // Hasta varsa ve ekip kalabalıksa ayrı yatır (bulaşmasın).
+    const sick = c.illness > 0 || c.specialCondition === 'infection';
+    if (sick !== Boolean(c.isolated) && (!sick || crew.length >= 3)) {
+      state = act(state, { type: 'setIsolation', charId: c.id, isolated: sick });
+    }
 
     const tired = c.fatigue >= 60 || c.health < 50;
     const hasGarden = (state.structures.garden ?? 0) > 0;

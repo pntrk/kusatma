@@ -82,22 +82,40 @@ export function winterPhase(ctx: TurnContext): void {
       }
     }
 
-    // Soğuk ve kalabalık odada hastalık yayılır (hava filtresi açıksa bulaş yarıya iner).
+    // Hastalık bulaşır: ayrı yatırılmayan her hasta odadaki sağlamlara bulaştırabilir. Soğuk ve kalabalık
+    // odada bulaş artar, hava filtresi yarıya indirir. Ayrı yatan hasta bulaştırmaz ama yalnızlık ve soğuk köşe yıpratır.
     const C = CLIMATE.contagion;
-    if (room.temp < C.below && residents.length >= C.minCrowd) {
-      const sick = residents.filter((c) => c.illness > 0 && !caught.includes(c) && !worsened.includes(c)).length;
-      if (sick > 0) {
-        const spread: Character[] = [];
-        for (const c of residents) {
-          if (c.illness > 0) continue;
-          if (rng.chance(Math.min(0.5, sick * C.chance * (purifierOnline ? 0.5 : 1)))) {
-            c.illness = 1;
-            spread.push(c);
-          }
+    const coldCrowd = room.temp < C.below && residents.length >= C.minCrowd;
+    const sources = residents.filter(
+      (c) => (c.illness > 0 || c.specialCondition === 'infection') && !c.isolated && !caught.includes(c) && !worsened.includes(c),
+    ).length;
+    if (sources > 0) {
+      const per = (coldCrowd ? C.chance : C.base) * (purifierOnline ? 0.5 : 1);
+      const spread: Character[] = [];
+      for (const c of residents) {
+        if (c.illness > 0 || c.isolated) continue;
+        if (rng.chance(Math.min(0.5, sources * per))) {
+          c.illness = 1;
+          spread.push(c);
         }
-        if (spread.length > 0) {
-          entries.push({ tone: 'bad', text: `Soğuk ve kalabalık odada hastalık yayıldı: ${names(spread)} öksürmeye başladı.` });
-        }
+      }
+      if (spread.length > 0) {
+        entries.push({
+          tone: 'bad',
+          text: coldCrowd
+            ? `Soğuk ve kalabalık odada hastalık yayıldı: ${names(spread)} öksürmeye başladı.`
+            : `Hastalık bulaştı: ${names(spread)} öksürmeye başladı. Hastayı ayrı yatırmak yayılmayı durdurur.`,
+        });
+      }
+    }
+    for (const c of residents) {
+      if (!c.isolated) continue;
+      if (c.illness === 0 && c.specialCondition !== 'infection') {
+        c.isolated = undefined;
+        entries.push({ tone: 'good', text: `${c.name} iyileşti ve ekibin yanına döndü.` });
+      } else {
+        c.morale = clamp(c.morale + C.isolationMorale);
+        c.fatigue = clamp(c.fatigue + C.isolationFatigue);
       }
     }
 

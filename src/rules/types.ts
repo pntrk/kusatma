@@ -233,6 +233,8 @@ export interface Character {
   brokenDays: number;
   equipment: CharacterEquipment;
   orders: CharacterOrders;
+  /** Hasta diğerlerinden ayrı yatırılıyor (karantina): bulaştırmaz, ama yalnız ve soğuk köşede yatar. */
+  isolated?: boolean;
   /** Ustalık deneyimi (src/rules/mastery.ts). Eski kayıtlarda yok. */
   skills?: Partial<Record<SkillId, number>>;
   /** Gündüz yapılan son beslenme, su içme veya yemek pişirme eylemi (sahnedeki canlı poz ve balon için). */
@@ -735,6 +737,8 @@ export type GameAction =
   | { type: 'setNightTask'; charId: string; task: NightTask }
   | { type: 'setEat'; charId: string; eat: EatChoice }
   | { type: 'setMedicine'; charId: string; medicine: MedicineChoice }
+  /** Hastayı ayrı yatır (karantina) ya da ekibe geri al. */
+  | { type: 'setIsolation'; charId: string; isolated: boolean }
   | { type: 'setEquipment'; charId: string; slot: 'weapon' | 'armor' | 'tool' | 'pack'; value: string }
   | { type: 'repairEquipment'; item: ItemId }
   | { type: 'upgradeWeapon'; weapon: 'knife' | 'pistol' | 'rifle' }
