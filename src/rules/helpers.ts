@@ -5,7 +5,7 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -986,6 +986,11 @@ export function sellPrice(state: GameState, item: ItemId): number {
   if (traderRep >= 25) {
     price = Math.ceil(price * 1.15);
   }
+  if (state.sharedCity) {
+    // Ortak şehirde satış fiyatı da piyasayla oynar; tüccar sattığının en çok sellMargin katını öder.
+    price = Math.ceil(price * marketMult(state, item));
+    return Math.max(1, Math.min(price, Math.floor(buyPrice(state, item) * MARKET.sellMargin)));
+  }
   // Tüccar hiçbir eşyayı sattığından pahalıya almaz (al-sat döngüsüyle sonsuz kredi olmasın).
   return Math.max(1, Math.min(price, buyPrice(state, item) - 1));
 }
@@ -1002,8 +1007,20 @@ export function warInflation(day: number): number {
   return Math.min(I.maxMult, 1 + Math.max(0, day - I.fromDay) * I.perDay);
 }
 
+/** Ortak şehirde eşyanın piyasa katı (talep baskısı × kıtlık); tek oyunculuda 1. */
+export function marketMult(state: GameState, item: ItemId): number {
+  const sc = state.sharedCity;
+  if (!sc) return 1;
+  const M = MARKET;
+  const base = Math.max(M.minMult, Math.min(M.maxMult, 1 + (sc.pressure?.[item] ?? 0)));
+  const cat = ITEMS[item].category;
+  const ratio = cat === 'food' ? sc.supply?.food : cat === 'medical' ? sc.supply?.medical : undefined;
+  const scarcity = ratio === undefined ? 1 : 1 + M.scarcityWeight * Math.max(0, 1 - Math.min(1, ratio));
+  return Math.min(M.maxMult, base * scarcity);
+}
+
 export function buyPrice(state: GameState, item: ItemId): number {
-  let price = Math.ceil(ITEMS[item].baseValue * 1.6 * warInflation(state.day ?? 1));
+  let price = Math.ceil(ITEMS[item].baseValue * 1.6 * warInflation(state.day ?? 1) * marketMult(state, item));
   if (hasActiveArchetype(state, 'merchant')) {
     price = Math.max(2, Math.floor(price * 0.8));
   }

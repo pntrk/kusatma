@@ -1,4 +1,4 @@
-import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
+import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, MARKET, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships, reconcileEquipment } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
@@ -163,6 +163,13 @@ export function newGame(seed: number): GameState {
 
   state.rngState = rng.currentState;
   return state;
+}
+
+/** Ortak şehirde bir alım/satımın talep baskısına etkisi (tek oyunculuda değişmez). */
+function pushMarket(state: GameState, item: ItemId, delta: number): GameState['sharedCity'] {
+  const sc = state.sharedCity;
+  if (!sc) return sc;
+  return { ...sc, pressure: { ...sc.pressure, [item]: (sc.pressure?.[item] ?? 0) + delta } };
 }
 
 export function applyAction(state: GameState, action: GameAction): ActionResult {
@@ -687,6 +694,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
               ? { ...state.durability, [action.item]: 100 }
               : state.durability,
           trader: { ...state.trader, stock: traderStock },
+          ...(state.sharedCity ? { sharedCity: pushMarket(state, action.item, MARKET.buyPush) } : {}),
           xp: state.xp + 2,
         },
       };
@@ -699,12 +707,18 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       const price = sellPrice(state, action.item);
       const inv: Inventory = { ...state.inventory };
       removeItem(inv, action.item, 1);
+      // Ortak şehirde satılan mal tüccarın tezgâhına geçer; başka sığınak alabilir.
+      const trader = state.sharedCity
+        ? { ...state.trader, stock: { ...state.trader.stock, [action.item]: count(state.trader.stock, action.item) + 1 } }
+        : state.trader;
       return {
         ok: true,
         state: {
           ...state,
           tradeCredit: state.tradeCredit + price,
           inventory: inv,
+          trader,
+          ...(state.sharedCity ? { sharedCity: pushMarket(state, action.item, -MARKET.sellPush) } : {}),
           xp: state.xp + 1,
         },
       };

@@ -13,6 +13,7 @@ import {
   allocateWeapons,
   buyPrice,
   count,
+  marketMult,
   dailyPowerBalance,
   districtsOf,
   factionAttitude,
@@ -28,6 +29,7 @@ import {
   type DistrictId,
   type FactionId,
   type GameState,
+  type ItemId,
   type LocationId,
   type NightMission,
 } from '@kusatma/rules';
@@ -153,7 +155,23 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
             {!hasMerchant && !hasEngineer && (
               <Chip tone="neutral">Para geçmiyor; yalnızca mal karşılığı takas kredisi işliyor.</Chip>
             )}
+            {state.sharedCity?.supply && (
+              <>
+                <Chip tone={state.sharedCity.supply.food < 0.4 ? 'bad' : 'neutral'}>
+                  Şehirde yiyecek: %{Math.round(state.sharedCity.supply.food * 100)}
+                </Chip>
+                <Chip tone={state.sharedCity.supply.medical < 0.4 ? 'bad' : 'neutral'}>
+                  Şehirde ilaç: %{Math.round(state.sharedCity.supply.medical * 100)}
+                </Chip>
+              </>
+            )}
           </div>
+          {state.sharedCity && (
+            <p className="muted small">
+              Ortak tezgâh: herkes aynı tüccardan alır, sattığın mal tezgâha geçer. Çok alınan mal pahalanır, çok satılan
+              ucuzlar; fiyatlar her gece biraz yatışır. Şehirde yiyecek ve ilaç azaldıkça bunlar da pahalanır.
+            </p>
+          )}
         </div>
       </div>
 
@@ -180,6 +198,7 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
                         <div className="muted small">
                           {CATEGORY_NAMES[ITEMS[id].category]}
                           {ITEMS[id].nutrition ? ` · +${ITEMS[id].nutrition} tok` : ''}
+                          <MarketTrend state={state} item={id} />
                         </div>
                       </div>
                     </div>
@@ -219,6 +238,7 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
                         <div className="muted small">
                           {CATEGORY_NAMES[ITEMS[id].category]}
                           {isBoosted && <span className="good-text"> · ×2 Mühendis fiyatı</span>}
+                          <MarketTrend state={state} item={id} />
                         </div>
                       </div>
                     </div>
@@ -234,6 +254,15 @@ export function TraderStall({ state, dispatch, compact = false }: { state: GameS
       </div>
     </>
   );
+}
+
+/** Ortak şehirde fiyatın yönü (talep ve kıtlık). Tek oyunculuda görünmez. */
+function MarketTrend({ state, item }: { state: GameState; item: ItemId }) {
+  if (!state.sharedCity) return null;
+  const m = marketMult(state, item);
+  if (m > 1.04) return <span className="bad-text" title={`Piyasa katı ×${m.toFixed(2)}`}> · ▲ pahalı ×{m.toFixed(2)}</span>;
+  if (m < 0.96) return <span className="good-text" title={`Piyasa katı ×${m.toFixed(2)}`}> · ▼ ucuz ×{m.toFixed(2)}</span>;
+  return null;
 }
 
 /** Kilise mahzeni: bağış kolileri. */

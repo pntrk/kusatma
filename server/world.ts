@@ -12,7 +12,7 @@
  * Bu sınıf ağdan habersizdir (HTTP/WebSocket server.ts'te); bu yüzden testlerle doğrudan sınanır.
  */
 import { createHash, randomBytes } from 'crypto';
-import { ITEMS, LOCATIONS, LOCATION_IDS, PVP_RAID, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { ITEMS, LOCATIONS, LOCATION_IDS, MARKET, PVP_RAID, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
 import { sanitizeAction } from '../src/rules/actionGuard';
 import { activeCharacters, allocateWeapons, count, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
@@ -76,6 +76,10 @@ export interface SharedCity {
   trader: Inventory;
   /** Tüccarın yenileneceği şehir turu. */
   traderRestockTurn: number;
+  /** Piyasa: eşya başına talep baskısı (MARKET). */
+  pressure?: Partial<Record<ItemId, number>>;
+  /** Oyuncuların tüccara sattığı ve tezgâhta duran mal: yenilenmede kaybolmaz. */
+  consigned?: Inventory;
 }
 
 export interface WorldData {
@@ -198,6 +202,8 @@ export class World {
       };
     }
     for (const id of LOCATION_IDS) this.data.city.stock[id] ??= { ...LOCATIONS[id].stock };
+    this.data.city.pressure ??= {};
+    this.data.city.consigned ??= {};
     return this.data.city;
   }
 
@@ -216,13 +222,29 @@ export class World {
     const s = p.state;
     p.state = {
       ...s,
-      sharedCity: { rivalsAt: {}, targets: this.raidTargets(p) },
+      sharedCity: { rivalsAt: {}, targets: this.raidTargets(p), pressure: { ...city.pressure }, supply: this.citySupply() },
       locations: s.locations.map((l) => ({ ...l, stock: { ...city.stock[l.id] } })),
       trader: {
         stock: { ...city.trader },
         restockDay: s.day + Math.max(1, city.traderRestockTurn - this.data.turn),
       },
     };
+  }
+
+  /** Şehrin mekânlarındaki yiyecek ve ilacın başlangıç stoğuna oranı (piyasada kıtlık fiyatı). */
+  citySupply(): { food: number; medical: number } {
+    const city = this.ensureCity();
+    const sum = (cat: 'food' | 'medical', pick: (id: LocationId) => Inventory) =>
+      LOCATION_IDS.reduce(
+        (n, loc) =>
+          n + (Object.entries(pick(loc)) as [ItemId, number][]).reduce((m, [id, q]) => m + (ITEMS[id].category === cat ? q : 0), 0),
+        0,
+      );
+    const ratio = (cat: 'food' | 'medical') => {
+      const init = sum(cat, (loc) => LOCATIONS[loc].stock);
+      return init > 0 ? Math.round((sum(cat, (loc) => city.stock[loc]) / init) * 100) / 100 : 1;
+    };
+    return { food: ratio('food'), medical: ratio('medical') };
   }
 
   /** Bu oyuncunun gece baskın emri verebileceği sığınaklar. */
@@ -244,22 +266,38 @@ export class World {
     }
   }
 
-  /** Oyuncunun tüccardan aldıkları ortak tüccardan düşer. Ortakta yoksa (başkası almışsa) reddedilir. */
+  /**
+   * Oyuncunun tüccarla alışverişi ortak tüccara işlenir: aldıkları ortak tezgâhtan düşer (başkası
+   * almışsa reddedilir), sattıkları tezgâha eklenir ve talep baskısı ortak piyasaya geçer.
+   * Değişiklik yoksa null, işlendiyse '' döner.
+   */
   private settleTrader(before: GameState, after: GameState): string | null {
     const city = this.ensureCity();
-    const taken: Inventory = {};
+    const delta: Inventory = {};
     const ids = new Set([...Object.keys(before.trader.stock), ...Object.keys(after.trader.stock)]) as Set<ItemId>;
     for (const id of ids) {
       const d = (before.trader.stock[id] ?? 0) - (after.trader.stock[id] ?? 0);
-      if (d > 0) taken[id] = d;
+      if (d !== 0) delta[id] = d;
     }
-    if (Object.keys(taken).length === 0) return null;
-    for (const [id, q] of Object.entries(taken) as [ItemId, number][]) {
-      if ((city.trader[id] ?? 0) < q) return `Tüccarda ${ITEMS[id].name} kalmadı; başka bir sığınak senden önce aldı.`;
+    const pb = before.sharedCity?.pressure ?? {};
+    const pa = after.sharedCity?.pressure ?? {};
+    const pushed = new Set([...Object.keys(pb), ...Object.keys(pa)]) as Set<ItemId>;
+    const pressure: Partial<Record<ItemId, number>> = {};
+    for (const id of pushed) {
+      const d = (pa[id] ?? 0) - (pb[id] ?? 0);
+      if (Math.abs(d) > 1e-9) pressure[id] = d;
     }
-    for (const [id, q] of Object.entries(taken) as [ItemId, number][]) {
+    if (Object.keys(delta).length === 0 && Object.keys(pressure).length === 0) return null;
+    for (const [id, q] of Object.entries(delta) as [ItemId, number][]) {
+      if (q > 0 && (city.trader[id] ?? 0) < q) return `Tüccarda ${ITEMS[id].name} kalmadı; başka bir sığınak senden önce aldı.`;
+    }
+    for (const [id, q] of Object.entries(delta) as [ItemId, number][]) {
+      if (q < 0) city.consigned![id] = (city.consigned![id] ?? 0) - q;
       city.trader[id] = (city.trader[id] ?? 0) - q;
       if ((city.trader[id] ?? 0) <= 0) delete city.trader[id];
+    }
+    for (const [id, d] of Object.entries(pressure) as [ItemId, number][]) {
+      city.pressure![id] = Math.round(((city.pressure![id] ?? 0) + d) * 1000) / 1000;
     }
     return '';
   }
@@ -522,8 +560,24 @@ export class World {
       regenLocationStock(loc, next[loc], this.data.turn, rng, scale);
     }
     city.stock = next;
+    // Piyasa baskısı her gece söner.
+    for (const id of Object.keys(city.pressure ?? {}) as ItemId[]) {
+      const v = (city.pressure![id] ?? 0) * (1 - MARKET.decay);
+      if (Math.abs(v) < 0.01) delete city.pressure![id];
+      else city.pressure![id] = Math.round(v * 1000) / 1000;
+    }
     if (this.data.turn >= city.traderRestockTurn) {
-      city.trader = generateTraderStock(rng, this.data.turn, this.traderScale());
+      // Yeni mal gelir; oyuncuların satıp henüz alınmamış malı tezgâhta kalır (kalem başına en çok 20).
+      const fresh = generateTraderStock(rng, this.data.turn, this.traderScale());
+      const kept: Inventory = {};
+      for (const [id, q] of Object.entries(city.consigned ?? {}) as [ItemId, number][]) {
+        const k = Math.min(q, city.trader[id] ?? 0, 20);
+        if (k <= 0) continue;
+        kept[id] = k;
+        fresh[id] = Math.min(20, (fresh[id] ?? 0) + k);
+      }
+      city.consigned = kept;
+      city.trader = fresh;
       city.traderRestockTurn = this.data.turn + SHARED_CITY.traderRestockTurns;
     }
     this.data.nextNightAt = this.cfg.now() + this.cfg.turnSeconds * 1000;

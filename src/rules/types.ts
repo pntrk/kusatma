@@ -763,6 +763,10 @@ export interface GameState {
     targets?: SharedRaidTarget[];
     pvpHandled?: string[];
     pvpEntries?: ReportEntry[];
+    /** Eşya başına talep baskısı (MARKET): + pahalı, − ucuz. */
+    pressure?: Partial<Record<ItemId, number>>;
+    /** Şehir mekânlarındaki yiyecek/ilaç stoğunun başlangıca oranı (0–1). */
+    supply?: { food: number; medical: number };
   };
 }
 

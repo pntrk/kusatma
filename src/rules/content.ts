@@ -177,6 +177,25 @@ export const SHARED_CITY = {
 } as const;
 
 /**
+ * Çevrimiçi şehrin piyasası (yalnız ortak şehirde; tek oyunculu fiyatlar değişmez).
+ * - Her eşyanın bir talep baskısı var: tüccardan alınan her birim baskıyı buyPush artırır, satılan her
+ *   birim sellPush azaltır; her gece baskı decay oranında söner. Fiyat katı = 1 + baskı (min–max arası).
+ * - Kıtlık: şehrin mekânlarındaki yiyecek/ilaç başlangıç stoğuna göre azaldıkça bu eşyalar pahalanır
+ *   (stok sıfırda +scarcityWeight).
+ * - Satılan mal ortak tüccarın tezgâhına geçer (başka sığınak alabilir). Tüccar sattığı fiyatın en çok
+ *   sellMargin katını öder: al-sat döngüsüyle kredi üretilemez.
+ */
+export const MARKET = {
+  buyPush: 0.06,
+  sellPush: 0.05,
+  decay: 0.3,
+  minMult: 0.6,
+  maxMult: 2.5,
+  scarcityWeight: 0.8,
+  sellMargin: 0.7,
+} as const;
+
+/**
  * Oyuncular arası gece baskını (yalnız çevrimiçi şehir). Baskın gece emriyle verilir ve bütün
  * gecelerle birlikte çözülür; savunan evinde olduğu için güçlüdür.
  * - homeAdvantage: savunma gücünün katı (eşit güçte saldıranın kazanma şansı ~%35–40 olsun diye).

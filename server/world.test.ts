@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { MARKET, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { count } from '../src/rules/helpers';
-import type { GameState, Inventory, ItemId } from '../src/rules/types';
+import type { GameState, Inventory, ItemId, LocationId } from '../src/rules/types';
 import { memoryStore } from './persist';
 import { World, allotStock } from './world';
 import { Rng } from '../src/rules/rng';
 import { resolvePvpNightRaid } from '../src/rules/pvp';
 import { fighterFromCharacter, homeSnapshot, resolveRaid } from '../src/rules/raid';
-import { allocateWeapons } from '../src/rules/helpers';
+import { allocateWeapons, buyPrice, marketMult } from '../src/rules/helpers';
 
 function makeWorld(turnSeconds = 600, seedStart = 7) {
   let now = 1_000_000;
@@ -438,5 +438,86 @@ describe('ortak şehir', () => {
     for (const n of ['A', 'B', 'C', 'D']) four.join(n);
     expect(one.regenScale()).toBe(1);
     expect(four.regenScale()).toBeCloseTo(4 * SHARED_CITY.regenPerPlayer);
+  });
+});
+
+describe('piyasa', () => {
+  function market() {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    a.state.tradeCredit = 2000;
+    b.state.tradeCredit = 2000;
+    world.resync();
+    return { world, a, b };
+  }
+
+  it('satılan mal ortak tezgâha geçer ve başkası alabilir', () => {
+    const { world, a, b } = market();
+    a.state.inventory.coffee = 3;
+    world.resync();
+    const before = world.data.city!.trader.coffee ?? 0;
+    const credit = a.state.tradeCredit;
+    expect(world.applyActions(a, [{ type: 'sell', item: 'coffee' }]).ok).toBe(true);
+    expect(a.state.tradeCredit).toBeGreaterThan(credit);
+    expect(world.data.city!.trader.coffee).toBe(before + 1);
+    expect(count(b.state.trader.stock, 'coffee')).toBe(before + 1);
+    expect(world.applyActions(b, [{ type: 'buy', item: 'coffee' }]).ok).toBe(true);
+    expect(count(b.state.inventory, 'coffee')).toBeGreaterThan(0);
+  });
+
+  it('çok alınan mal herkes için pahalanır, gece yatışır', () => {
+    const { world, a, b } = market();
+    const item = (Object.keys(world.data.city!.trader) as ItemId[]).find((id) => (world.data.city!.trader[id] ?? 0) >= 3)!;
+    const p0 = buyPrice(b.state, item);
+    expect(world.applyActions(a, [{ type: 'buy', item }, { type: 'buy', item }, { type: 'buy', item }]).ok).toBe(true);
+    const p1 = buyPrice(b.state, item);
+    expect(world.data.city!.pressure![item]).toBeCloseTo(3 * MARKET.buyPush);
+    expect(marketMult(b.state, item)).toBeGreaterThan(marketMult({ ...b.state, sharedCity: { rivalsAt: {} } }, item));
+    expect(p1).toBeGreaterThanOrEqual(p0);
+    world.resolveNight();
+    expect(world.data.city!.pressure![item] ?? 0).toBeLessThan(3 * MARKET.buyPush);
+  });
+
+  it('al-sat döngüsüyle kredi üretilemez', () => {
+    const { world, a } = market();
+    for (const item of Object.keys(world.data.city!.trader) as ItemId[]) {
+      const n = Math.min(5, world.data.city!.trader[item] ?? 0);
+      if (n === 0) continue;
+      const c0 = a.state.tradeCredit;
+      const buys = Array.from({ length: n }, () => ({ type: 'buy' as const, item }));
+      const sells = Array.from({ length: n }, () => ({ type: 'sell' as const, item }));
+      expect(world.applyActions(a, buys).ok).toBe(true);
+      expect(world.applyActions(a, sells).ok).toBe(true);
+      expect(a.state.tradeCredit).toBeLessThan(c0);
+    }
+  });
+
+  it('şehirde yiyecek azaldıkça yiyecek pahalanır', () => {
+    const { world, a } = market();
+    const full = buyPrice(a.state, 'canned');
+    for (const loc of Object.keys(world.data.city!.stock) as LocationId[]) world.data.city!.stock[loc] = {};
+    world.resync();
+    expect(a.state.sharedCity!.supply!.food).toBe(0);
+    expect(buyPrice(a.state, 'canned')).toBeGreaterThan(full);
+  });
+
+  it('oyuncunun sattığı mal tüccar yenilenince kaybolmaz', () => {
+    const { world, a } = market();
+    a.state.inventory.cigarettes = 4;
+    world.resync();
+    const before = world.data.city!.trader.cigarettes ?? 0;
+    world.applyActions(a, Array.from({ length: 4 }, () => ({ type: 'sell' as const, item: 'cigarettes' as const })));
+    world.data.city!.traderRestockTurn = world.data.turn + 1;
+    world.resolveNight();
+    expect(world.data.city!.trader.cigarettes ?? 0).toBeGreaterThanOrEqual(Math.min(20, 4));
+    expect(before).toBeGreaterThanOrEqual(0);
+  });
+
+  it('tek oyunculu fiyatlar değişmez', () => {
+    const { a } = market();
+    const sp = { ...a.state };
+    delete sp.sharedCity;
+    expect(marketMult(sp, 'canned')).toBe(1);
   });
 });
