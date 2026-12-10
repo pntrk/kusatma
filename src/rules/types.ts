@@ -139,10 +139,7 @@ export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
 export type MedicineChoice = 'auto' | 'none';
 
-export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' | 'water' | 'chores' };
-
-/** Ev işleri: gündüz evde kalanların emeğiyle, oyuncunun belirlediği sırayla yapılır. */
-export type ChoreId = 'boil' | 'nurse' | 'clean' | 'pantry' | 'mend';
+export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' | 'water' };
 
 /**
  * Gece görevinin türü:
@@ -740,12 +737,6 @@ export interface GameState {
   rationPolicy?: RationPolicy;
   /** Yaklaşan şehir olayları (eski kayıtlarda yok). */
   upcomingEvents?: UpcomingEvent[];
-  /** Ev işleri öncelik sırası; listede olmayan iş yapılmaz (yoksa varsayılan sıra). */
-  choreOrder?: ChoreId[];
-  /** Temizlik yapılmadan geçen gün sayısı (kir birikir). */
-  grime?: number;
-  /** Dün hangi ev işlerinin yapıldığı (arayüz için). */
-  choresDone?: ChoreId[];
 }
 
 export type GameAction =
@@ -755,8 +746,6 @@ export type GameAction =
   | { type: 'setMedicine'; charId: string; medicine: MedicineChoice }
   /** Hastayı ayrı yatır (karantina) ya da ekibe geri al. */
   | { type: 'setIsolation'; charId: string; isolated: boolean }
-  /** Ev işleri sırası (yapılmayacak işler listeden çıkarılır). */
-  | { type: 'setChoreOrder'; order: ChoreId[] }
   | { type: 'setEquipment'; charId: string; slot: 'weapon' | 'armor' | 'tool' | 'pack'; value: string }
   | { type: 'repairEquipment'; item: ItemId }
   | { type: 'upgradeWeapon'; weapon: 'knife' | 'pistol' | 'rifle' }

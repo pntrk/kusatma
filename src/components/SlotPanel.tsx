@@ -34,7 +34,6 @@ const TASK_VERB: Record<DayTask['kind'], string> = {
   rest: 'Dinlenenler',
   treat: 'Revirdekiler',
   water: 'Su taşıyanlar',
-  chores: 'Ev işlerindekiler',
 };
 
 const TASK_HINT: Record<DayTask['kind'], string> = {
@@ -44,7 +43,6 @@ const TASK_HINT: Record<DayTask['kind'], string> = {
   rest: 'Dinlenen yorgunluk atar; yatakta ve çekyatta uzanan daha çok toparlanır.',
   treat: 'Revirdekiler yaralıları tedavi eder.',
   water: 'Mahalle çeşmesinden bidonla su taşır; su kaynatılarak içilir.',
-  chores: 'Ev işlerini sırasıyla yapar: su kaynatma, hasta bakımı, temizlik, kiler, tamir.',
 };
 
 function daysText(d: number | null): string {

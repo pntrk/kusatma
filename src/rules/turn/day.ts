@@ -23,7 +23,7 @@ export function dayTasksPhase(ctx: TurnContext): void {
 
   // Gündüz dinlenenler boş yatak ve çekyatlara uzanır.
   const restSpots = assignSpots(
-    active().filter((c) => !isBroken(c) && !['craft', 'treat', 'garden', 'radio', 'water', 'chores'].includes(c.orders.day.kind)),
+    active().filter((c) => !isBroken(c) && !['craft', 'treat', 'garden', 'radio', 'water'].includes(c.orders.day.kind)),
     ctx.structures,
   );
   for (const c of active()) {
@@ -66,8 +66,6 @@ export function dayTasksPhase(ctx: TurnContext): void {
             : `${c.name} su bidonlarını taşırken enkazda düşüp yaralandı.`,
         });
       }
-    } else if (c.orders.day.kind === 'chores') {
-      // Ev işleri emeği ve yorgunluğu choresPhase'de.
     } else if (c.orders.day.kind === 'radio') {
       radioOperators += c.archetype === 'journalist' || c.archetype === 'engineer' ? 2 : 1;
       c.fatigue = clamp(c.fatigue + 5);

@@ -21,7 +21,6 @@ import { useState } from 'react';
 import { ARCHETYPE_PORTRAITS } from '../art';
 import type { Dispatch } from '../store';
 import { CrewBoard } from './CrewBoard';
-import { ChoresPanel } from './ChoresPanel';
 import { DefensePanel } from './RaidPanels';
 import { ReportView } from './ReportList';
 import { Shelter3DScene } from './Shelter3DScene';
@@ -272,7 +271,6 @@ export function ShelterTab({
                 onOpenRaids={onOpenRaids}
                 onAutoPlan={onAutoPlan}
               />
-              <ChoresPanel state={state} dispatch={dispatch} />
             </div>
           )}
 

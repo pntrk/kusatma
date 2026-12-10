@@ -105,8 +105,6 @@ export function finishPhase(ctx: TurnContext): GameState {
     memories,
     cityEvents: nextEvents,
     upcomingEvents: ctx.upcomingEvents,
-    grime: ctx.grime,
-    choresDone: ctx.choresDone,
     locations,
     districts,
     factions,

@@ -47,7 +47,6 @@ const DAY_TASKS: { value: DayKind; label: string; needs?: 'garden' | 'radio' }[]
   { value: 'garden', label: 'Bahçe', needs: 'garden' },
   { value: 'radio', label: 'Telsiz', needs: 'radio' },
   { value: 'water', label: 'Su' },
-  { value: 'chores', label: 'Ev' },
 ];
 
 const NIGHT_TASKS: { value: NightKind; label: string }[] = [
@@ -260,7 +259,7 @@ function CrewRow({
                 type="button"
                 className={c.orders.day.kind === t.value ? 'on' : ''}
                 disabled={!!t.needs && (state.structures[t.needs] ?? 0) === 0}
-                title={hint?.title ?? (t.value === 'water' ? 'Gündüz mahalle çeşmesinden 2–4 bidon su taşır (yorgunluk +12; keskin nişancı ya da bombardıman günü tehlikeli)' : t.value === 'chores' ? 'Ev işlerine 4 emek verir (dinlenen biri 1). İşler Ev İşleri panelindeki sırayla yapılır.' : undefined)}
+                title={hint?.title ?? (t.value === 'water' ? 'Gündüz mahalle çeşmesinden 2–4 bidon su taşır (yorgunluk +12; keskin nişancı ya da bombardıman günü tehlikeli)' : undefined)}
                 onClick={() => dispatch({ type: 'setDayTask', charId: c.id, task: { kind: t.value } })}
               >
                 {t.label}

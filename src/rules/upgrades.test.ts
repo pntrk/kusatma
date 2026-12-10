@@ -84,7 +84,6 @@ describe('yapı yükseltmeleri', () => {
       ...base,
       structures: { ...base.structures, waterFilter: 1, rainCollector: 0, distiller: 0 },
       structureLevels: { waterFilter: 2 },
-      choreOrder: [],
       inventory: { ...base.inventory, dirtyWater: 5 },
     };
     const next = resolveTurn(s);

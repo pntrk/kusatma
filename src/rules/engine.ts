@@ -1,6 +1,5 @@
 import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
-import { CHORE_IDS } from './chores';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships, reconcileEquipment } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
@@ -18,7 +17,6 @@ import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
 import { powerPhase } from './turn/power';
 import { dayTasksPhase, craftingPhase } from './turn/day';
-import { choresPhase } from './turn/chores';
 import { carePhase } from './turn/care';
 import { passiveProductionPhase } from './turn/passive';
 import { spoilagePhase } from './turn/spoilage';
@@ -694,12 +692,6 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       };
     }
 
-    case 'setChoreOrder': {
-      const seen = new Set<string>();
-      const order = action.order.filter((id) => CHORE_IDS.includes(id) && !seen.has(id) && (seen.add(id), true));
-      return { ok: true, state: { ...state, choreOrder: order } };
-    }
-
     case 'setRationPolicy': {
       if (!['generous', 'measured', 'strict'].includes(action.policy)) return { ok: false, error: 'Geçersiz tayın düzeni.' };
       return { ok: true, state: { ...state, rationPolicy: action.policy } };
@@ -1129,7 +1121,6 @@ export function resolveTurn(prevState: GameState): GameState {
   const ctx = createTurnContext(prevState);
   powerPhase(ctx);
   dayTasksPhase(ctx);
-  choresPhase(ctx);
   craftingPhase(ctx);
   carePhase(ctx);
   passiveProductionPhase(ctx);
