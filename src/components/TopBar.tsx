@@ -165,6 +165,8 @@ export function TopBar({
   onOpenHelp,
   showGuideButton,
   onShowGuide,
+  endTurnLabel = 'Geceyi başlat',
+  endTurnDisabled = false,
 }: {
   state: GameState;
   previous: GameState | null;
@@ -180,6 +182,9 @@ export function TopBar({
   onOpenHelp?: () => void;
   showGuideButton?: boolean;
   onShowGuide?: () => void;
+  /** Çevrimiçide gece herkes için birlikte çöktüğünden düğme "hazırım" anlamına gelir. */
+  endTurnLabel?: string;
+  endTurnDisabled?: boolean;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -407,12 +412,12 @@ export function TopBar({
           <button
             className="tb-end"
             data-guide="end-turn"
-            disabled={!!state.gameOver}
+            disabled={!!state.gameOver || endTurnDisabled}
             onClick={onEndTurn}
             title="Kısayol: N"
           >
             <StatIcon kind="night" size={16} />
-            <span>Geceyi başlat</span>
+            <span>{endTurnLabel}</span>
           </button>
         </div>
       </div>

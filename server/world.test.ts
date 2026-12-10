@@ -1,0 +1,279 @@
+import { describe, expect, it } from 'vitest';
+import { RAID_GRACE_DAYS } from '../src/rules/content';
+import { count } from '../src/rules/helpers';
+import type { GameState, Inventory, ItemId } from '../src/rules/types';
+import { memoryStore } from './persist';
+import { World } from './world';
+
+function makeWorld(turnSeconds = 600, seedStart = 7) {
+  let now = 1_000_000;
+  let seed = seedStart;
+  const world = new World({ turnSeconds, earlyWhenAllReady: true, now: () => now, seed: () => seed++ });
+  return { world, advance: (ms: number) => (now += ms) };
+}
+
+function total(inv: Inventory): number {
+  return Object.values(inv).reduce((a, q) => a + (q ?? 0), 0);
+}
+
+/** Saldıranın deposu + savunanın deposu + emanetteki ilanlar: eşya yoktan var olmamalı. */
+function worldItems(world: World, item: ItemId): number {
+  const inPlayers = Object.values(world.data.players).reduce((n, p) => n + count(p.state.inventory, item), 0);
+  const inEscrow = world.data.offers.filter((o) => o.offerItem === item).reduce((n, o) => n + o.offerQty, 0);
+  return inPlayers + inEscrow;
+}
+
+function strongRaider(state: GameState): GameState {
+  const s = structuredClone(state);
+  const c = s.characters.find((x) => x.status === 'active')!;
+  c.health = 100;
+  c.fatigue = 0;
+  s.inventory.pistol = (s.inventory.pistol ?? 0) + 1;
+  s.inventory.ammo = (s.inventory.ammo ?? 0) + 5;
+  c.equipment.weapon = 'pistol';
+  return s;
+}
+
+describe('oturum ve kimlik', () => {
+  it('anahtar yalnızca özetiyle saklanır ve oyuncuyu bulur', () => {
+    const { world } = makeWorld();
+    const { player, token } = world.join('Ayşe');
+    expect(player.tokenHash).not.toContain(token);
+    expect(JSON.stringify(world.data)).not.toContain(token);
+    expect(world.authenticate(token)?.id).toBe(player.id);
+    expect(world.authenticate('yanlis-anahtar-1234567890')).toBeNull();
+    expect(world.authenticate(undefined)).toBeNull();
+  });
+
+  it('ad temizlenir', () => {
+    const { world } = makeWorld();
+    expect(world.join('<script>x</script>').player.name).toBe('scriptxscript');
+    expect(world.join('').player.name).toBe('Sığınak');
+  });
+});
+
+describe('emirler sunucuda doğrulanır', () => {
+  it('geçerli emir uygulanır, uydurma emir reddedilir', () => {
+    const { world } = makeWorld();
+    const { player } = world.join('A');
+    const c = player.state.characters[0]!;
+    expect(world.applyActions(player, [{ type: 'setDayTask', charId: c.id, task: { kind: 'rest' } }]).ok).toBe(true);
+    expect(world.applyActions(player, [{ type: 'addItems', item: 'canned', qty: 99 }]).ok).toBe(false);
+    expect(world.applyActions(player, [{ type: 'buy', item: 'hayaliEşya' }]).ok).toBe(false);
+    // Yalnız mutfak tarifleri anında yapılır; çelik kapı anında kurulamaz.
+    expect(world.applyActions(player, [{ type: 'instantKitchenAction', recipeId: 'build_steelDoor' }]).ok).toBe(false);
+  });
+
+  it('istemcinin uydurduğu gece müdahalesi ödülü işe yaramaz', () => {
+    const { world } = makeWorld();
+    const { player } = world.join('A');
+    const before = count(player.state.inventory, 'canned');
+    const fake = {
+      id: 'sahte',
+      day: player.state.day,
+      choices: [{ id: 'x', rewardItems: { canned: 50 } }],
+    };
+    const r = world.applyActions(player, [{ type: 'resolveNightTactic', event: fake, choiceId: 'x' }]);
+    expect(r.ok).toBe(false);
+    expect(count(player.state.inventory, 'canned')).toBe(before);
+  });
+
+  it('hazır olan oyuncunun emirleri kilitlidir', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    world.join('B');
+    world.setReady(a, true);
+    const c = a.state.characters[0]!;
+    const r = world.applyActions(a, [{ type: 'setDayTask', charId: c.id, task: { kind: 'rest' } }]);
+    expect(r.ok).toBe(false);
+    world.setReady(a, false);
+    expect(world.applyActions(a, [{ type: 'setDayTask', charId: c.id, task: { kind: 'rest' } }]).ok).toBe(true);
+  });
+
+  it('geri alma yalnızca sunucudaki önceki durumu getirir', () => {
+    const { world } = makeWorld();
+    const p = world.join('A').player;
+    const c = p.state.characters[0]!;
+    const start = p.state;
+    world.applyActions(p, [{ type: 'setDayTask', charId: c.id, task: { kind: 'rest' } }]);
+    expect(world.undo(p).ok).toBe(true);
+    expect(p.state).toBe(start);
+    expect(world.undo(p).ok).toBe(false);
+  });
+});
+
+describe('ortak saat', () => {
+  it('kimse geceyi tek başına ilerletemez; herkes hazırsa ya da süre dolunca birlikte çözülür', () => {
+    const { world, advance } = makeWorld(600);
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    expect(world.setReady(a, true).ok).toBe(true);
+    expect(world.data.turn).toBe(1);
+    expect(a.state.day).toBe(1);
+    const r = world.setReady(b, true);
+    expect(r.ok && r.value.resolved?.size).toBe(2);
+    expect(world.data.turn).toBe(2);
+    expect(a.state.day).toBe(2);
+    expect(b.state.day).toBe(2);
+    expect(a.ready).toBe(false);
+
+    // Kimse hazır olmasa da süre dolunca gece çöker.
+    expect(world.tick()).toBeNull();
+    advance(600_000);
+    expect(world.tick()?.size).toBe(2);
+    expect(world.data.turn).toBe(3);
+  });
+
+  it('karar bekleyen oyuncu hazır olamaz', () => {
+    const { world } = makeWorld();
+    const p = world.join('A').player;
+    p.state = { ...p.state, pendingDilemma: { id: 'x' } as GameState['pendingDilemma'] };
+    expect(world.setReady(p, true).ok).toBe(false);
+  });
+});
+
+describe('emanetli takas', () => {
+  it('ilan açılınca eşya emanete geçer, kabulde iki depo birlikte değişir; toplam korunur', () => {
+    const { world } = makeWorld();
+    const seller = world.join('Satıcı').player;
+    const buyer = world.join('Alıcı').player;
+    seller.state.inventory.bandage = 3;
+    buyer.state.inventory.wood = 10;
+    const buyerBandage = count(buyer.state.inventory, 'bandage');
+    const bandage0 = worldItems(world, 'bandage');
+    const wood0 = worldItems(world, 'wood');
+
+    const r = world.createOffer(seller, { offerItem: 'bandage', offerQty: 2, requestItem: 'wood', requestQty: 4 });
+    expect(r.ok).toBe(true);
+    expect(count(seller.state.inventory, 'bandage')).toBe(1);
+    expect(worldItems(world, 'bandage')).toBe(bandage0);
+
+    const sellerWood = count(seller.state.inventory, 'wood');
+    expect(world.acceptOffer(buyer, r.ok ? r.value.id : '').ok).toBe(true);
+    expect(count(buyer.state.inventory, 'bandage')).toBe(buyerBandage + 2);
+    expect(count(buyer.state.inventory, 'wood')).toBe(6);
+    expect(count(seller.state.inventory, 'wood')).toBe(sellerWood + 4);
+    expect(worldItems(world, 'bandage')).toBe(bandage0);
+    expect(worldItems(world, 'wood')).toBe(wood0);
+  });
+
+  it('ilan iptalinde eşya geri döner; elde olmayan eşya ilana konamaz', () => {
+    const { world } = makeWorld();
+    const s = world.join('S').player;
+    s.state.inventory.coffee = 2;
+    expect(world.createOffer(s, { offerItem: 'coffee', offerQty: 5, requestItem: 'wood', requestQty: 1 }).ok).toBe(false);
+    const r = world.createOffer(s, { offerItem: 'coffee', offerQty: 2, requestItem: 'wood', requestQty: 1 });
+    expect(count(s.state.inventory, 'coffee')).toBe(0);
+    expect(world.cancelOffer(s, r.ok ? r.value.id : '').ok).toBe(true);
+    expect(count(s.state.inventory, 'coffee')).toBe(2);
+  });
+
+  it('karşılığı olmayan alıcı kabul edemez, başkasının ilanı iptal edilemez', () => {
+    const { world } = makeWorld();
+    const s = world.join('S').player;
+    const b = world.join('B').player;
+    s.state.inventory.coffee = 2;
+    delete b.state.inventory.cigarettes;
+    const r = world.createOffer(s, { offerItem: 'coffee', offerQty: 1, requestItem: 'cigarettes', requestQty: 3 });
+    const id = r.ok ? r.value.id : '';
+    expect(world.acceptOffer(b, id).ok).toBe(false);
+    expect(world.cancelOffer(b, id).ok).toBe(false);
+    expect(world.data.offers).toHaveLength(1);
+  });
+});
+
+describe('oyuncular arası baskın', () => {
+  function raidReady(seedStart = 7) {
+    const { world } = makeWorld(600, seedStart);
+    const a = world.join('Saldıran').player;
+    const d = world.join('Savunan').player;
+    world.data.turn = RAID_GRACE_DAYS + 3;
+    a.joinedTurn = d.joinedTurn = 1;
+    a.state = strongRaider(a.state);
+    d.state.inventory.canned = 12;
+    return { world, a, d };
+  }
+
+  it('ganimet savunanın deposundan düşer; eşya yoktan var olmaz', () => {
+    let successes = 0;
+    for (let i = 0; i < 25; i++) {
+      const { world, a, d } = raidReady(100 + i * 13);
+      const items: ItemId[] = ['canned', 'wood', 'cleanWater', 'bandage', 'ammo'];
+      const before = items.map((it) => worldItems(world, it));
+      const charId = a.state.characters.find((c) => c.status === 'active')!.id;
+      const r = world.raid(a, d.id, charId);
+      expect(r.ok).toBe(true);
+      if (!r.ok) continue;
+      if (r.value.log.success) successes++;
+      items.forEach((it, j) => {
+        // Mermi yalnızca harcanarak azalabilir; hiçbir eşya artamaz.
+        expect(worldItems(world, it)).toBeLessThanOrEqual(before[j]!);
+      });
+      const lootTotal = total(r.value.log.loot);
+      expect(total(a.state.inventory)).toBeGreaterThanOrEqual(lootTotal - 1);
+    }
+    expect(successes).toBeGreaterThan(0);
+  });
+
+  it('kalkan sunucuda hesaplanır: yeni oyuncu, soyulduktan sonra ve turda bir baskın', () => {
+    const { world, a, d } = raidReady();
+    const charId = a.state.characters.find((c) => c.status === 'active')!.id;
+    d.joinedTurn = world.data.turn;
+    expect(world.raid(a, d.id, charId).ok).toBe(false);
+    d.joinedTurn = 1;
+    expect(world.raid(a, d.id, charId).ok).toBe(true);
+    // Aynı tur ikinci baskın yok.
+    expect(world.raid(a, d.id, charId).ok).toBe(false);
+    // Soyulan ev kalkan alır.
+    d.lastRaidedTurn = world.data.turn;
+    a.lastRaidTurn = null;
+    expect(world.shieldTurnsLeft(d)).toBeGreaterThan(0);
+    expect(world.raid(a, d.id, charId).ok).toBe(false);
+  });
+
+  it('baskına çıkan yeni oyuncu kendi kalkanını kaybeder', () => {
+    const { world, a, d } = raidReady();
+    a.joinedTurn = world.data.turn;
+    expect(world.shieldTurnsLeft(a)).toBeGreaterThan(0);
+    const charId = a.state.characters.find((c) => c.status === 'active')!.id;
+    expect(world.raid(a, d.id, charId).ok).toBe(true);
+    expect(world.shieldTurnsLeft(a)).toBe(0);
+  });
+
+  it('kendine, var olmayan karaktere ya da yorgun biriyle baskın yapılamaz', () => {
+    const { world, a, d } = raidReady();
+    const c = a.state.characters.find((x) => x.status === 'active')!;
+    expect(world.raid(a, a.id, c.id).ok).toBe(false);
+    expect(world.raid(a, d.id, 'uydurma').ok).toBe(false);
+    c.fatigue = 90;
+    expect(world.raid(a, d.id, c.id).ok).toBe(false);
+  });
+});
+
+describe('herkese açık görünüm', () => {
+  it('depo ve kesin savunma puanı yayınlanmaz', () => {
+    const { world } = makeWorld();
+    world.join('A');
+    const city = world.publicCity(() => true);
+    const json = JSON.stringify(city);
+    expect(json).not.toContain('inventory');
+    expect(json).not.toContain('stashPreview');
+    expect(json).not.toContain('tokenHash');
+    expect(city.shelters[0]).not.toHaveProperty('defenseScore');
+  });
+});
+
+describe('kalıcı kayıt', () => {
+  it('kayıttan yeniden açılan şehir aynı oyuncuları ve anahtarları tanır', () => {
+    const { world } = makeWorld();
+    const { player, token } = world.join('A');
+    world.setReady(player, true);
+    const store = memoryStore();
+    store.save(world.data);
+    const reopened = new World({ turnSeconds: 600, earlyWhenAllReady: true }, store.load()!);
+    const p = reopened.authenticate(token);
+    expect(p?.id).toBe(player.id);
+    expect(reopened.data.turn).toBe(world.data.turn);
+    expect(p?.state.day).toBe(player.state.day);
+  });
+});

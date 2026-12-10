@@ -812,6 +812,10 @@ export interface WeaponAllocation {
 // MULTIPLAYER SHARED CITY TYPES
 // ============================================================================
 
+/**
+ * Şehirdeki bir oyuncu sığınağının herkese açık görünüşü. Depo ve kesin savunma puanı yayınlanmaz;
+ * dışarıdan yalnızca kaba savunma izlenimi, kalabalık ve alarm kutusu görülür.
+ */
 export interface OnlinePlayerShelter {
   playerId: string;
   playerName: string;
@@ -819,16 +823,20 @@ export interface OnlinePlayerShelter {
   district: string;
   mapX: number;
   mapZ: number;
+  /** Oyuncunun kendi sezonundaki günü. */
   day: number;
   survivorCount: number;
   defenseEstimate: 'Düşük' | 'Orta' | 'Yüksek' | 'Tahkimatlı';
-  defenseScore: number;
   moralTier: 'İnsancıl' | 'Temkinli' | 'Acımasız';
-  protectedUntilDay: number;
+  /** Koruma kalkanı bu turun sonuna kadar sürer mi (sunucu hesaplar). */
+  shielded: boolean;
+  /** Kalkanın kalan tur sayısı (0 = kalkan yok). */
+  shieldTurnsLeft: number;
   hasTrapAlarm: boolean;
   online: boolean;
   readyForNextTurn: boolean;
-  stashPreview: Partial<Record<ItemId, number>>;
+  /** Sezonu bitti (ekip öldü ya da ateşkes). */
+  finished: boolean;
 }
 
 export interface CityTradeOffer {
@@ -839,7 +847,8 @@ export interface CityTradeOffer {
   offerQty: number;
   requestItem: ItemId;
   requestQty: number;
-  createdAtDay: number;
+  /** İlanın açıldığı şehir turu. Verilen eşya ilan açıkken sunucuda emanette durur. */
+  createdAtTurn: number;
 }
 
 export interface RadioMessage {
@@ -854,7 +863,8 @@ export interface RadioMessage {
 
 export interface RaidLogEntry {
   id: string;
-  day: number;
+  /** Baskının olduğu şehir turu. */
+  turn: number;
   attackerId: string;
   attackerName: string;
   defenderId: string;
@@ -867,9 +877,14 @@ export interface RaidLogEntry {
 
 export interface MultiplayerCityState {
   cityName: string;
-  globalDay: number;
-  activeCityEvent: CityEvent | null;
-  sharedLocations: Record<LocationId, Abundance>;
+  /** Ortak şehir turu: her gece sunucuda herkes için birlikte çözülür. */
+  turn: number;
+  /** Bu turun gecesinin çözüleceği an (Unix ms). */
+  nextNightAt: number;
+  /** Bir turun uzunluğu (saniye). */
+  turnSeconds: number;
+  /** Herkes hazır olunca gece erken çöker mi. */
+  earlyWhenAllReady: boolean;
   shelters: OnlinePlayerShelter[];
   tradeOffers: CityTradeOffer[];
   radioMessages: RadioMessage[];

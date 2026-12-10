@@ -520,7 +520,7 @@ export function CityMap3DScene({
               {/* Online Player Shelters in the Shared City */}
               {onlineOthers.map((sh, idx) => {
                 const pos = onlineShelterTo2D(sh.mapX, sh.mapZ, idx);
-                const isProtected = sh.protectedUntilDay >= state.day;
+                const isProtected = sh.shielded;
                 return (
                   <button
                     key={sh.playerId}

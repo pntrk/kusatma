@@ -2,7 +2,7 @@
 
 Kuşatma altındaki bir şehirde bir sığınağı ve küçük bir sivil grubu yönettiğin, strateji ağırlıklı bir hayatta kalma oyunu. Tasarım belgesi: [GDD.md](GDD.md).
 
-Şu anki sürüm tek oyunculu bir çekirdek döngü sunar. "Günü bitir" düğmesi turu çözer, kayıt tarayıcının `localStorage`'ında tutulur. Yanında deneysel bir çok oyunculu şehir sunucusu vardır (aşağıya bak).
+Oyun iki biçimde açılır. Sunucu yoksa (ör. statik Vercel yayını) tek oyunculu çalışır: "Geceyi başlat" turu hemen çözer, kayıt tarayıcının `localStorage`'ında tutulur. Çok oyunculu sunucuyla açılırsa oyunun durumu sunucuda tutulur ve bütün sığınakların gecesi ortak bir saatte birlikte çözülür (aşağıya bak).
 
 ## Çalıştırma
 
@@ -39,7 +39,9 @@ src/
   art.ts              Görsel yolları ve harita koordinatları
 public/art/           Karakalem görseller
 scripts/sim.ts        Denge simülasyonu
-server.ts             Express + WebSocket şehir sunucusu (dev modunda Vite'ı da sunar)
+server.ts             Express + WebSocket ağ katmanı (dev modunda Vite'ı da sunar)
+server/world.ts       Çevrimiçi şehrin gerçeği: oyuncu durumları, ortak saat, emanetli takas, baskın, kalkan
+server/persist.ts     Şehrin kalıcı kaydı (JSON dosyası)
 ```
 
 Kurallar motoru `@kusatma/rules` takma adıyla içe aktarılır.
@@ -67,12 +69,27 @@ Açlık, susuzluk ve bölge yenilenmesi gibi denge sayıları `content.ts` için
 - `engine.test.ts`: tohum tekrarlanabilirliği, önceki durumun değişmemesi, tam sezon boyunca değişmezler (envanter eksiye düşmez, göstergeler 0-100 arasında kalır), eylem doğrulamaları.
 - `golden.test.ts`: 50 sezonun parmak izi. Yeniden düzenlemede (refactor) değişmemelidir. Kuralları bilerek değiştirdiğinde `npx vitest run -u` ile güncelle ve `npm run sim` ile dengeye etkisine bak.
 
-## Çok oyunculu şehir sunucusu (deneysel)
+## Çok oyunculu şehir sunucusu
 
-`server.ts` ortak şehir durumunu (sığınaklar, telsiz, takas ilanları, oyuncular arası baskın) bellekte tutar ve WebSocket ile yayınlar. Şu an yalnızca bir gösterimdir:
+Çevrimiçide oyunun gerçeği sunucudadır; tarayıcı yalnızca emir gönderir.
 
-- Durum sunucu yeniden başlayınca silinir, diğer sığınaklar elle yazılmış örneklerdir.
-- Kimlik doğrulama yoktur ve sunucu istemcinin gönderdiği değerlere (baskın gücü, gün) güvenir.
-- Takas kabul edildiğinde satıcının deposu güncellenmez.
+- **Oturum.** İlk açılışta sunucu yeni bir oyun açar ve gizli bir oturum anahtarı verir (tarayıcıda `kusatma/session-token`). Her istek bu anahtarla gelir; oyuncu kim olduğunu kendisi söyleyemez. Sunucu anahtarın yalnızca özetini saklar.
+- **Emirler.** Her eylem `src/rules/actionGuard.ts` ile biçim olarak doğrulanır, sonra sunucudaki durum üzerinde `applyAction` ile uygulanır. Tarayıcı sonucu hemen gösterir ama sunucunun cevabını esas alır. Gece müdahalesinin içeriği istemciden alınmaz; sunucu kendi ürettiği olayı kullanır.
+- **Ortak saat.** Şehir tur tur ilerler. "Hazırım" diyen oyuncunun emirleri kilitlenir. Tur süresi dolunca ya da sezonu süren herkes hazırsa bütün oyuncuların gecesi aynı anda `resolveTurn` ile çözülür ve sonuç her oyuncuya ayrı gönderilir.
+- **Takas emanetli.** İlan açılınca verilen eşya satıcının deposundan düşer; kabulde iki depo birlikte değişir, iptalde eşya geri döner. Kuşanılmış eşya ilana konamaz.
+- **Baskın.** Ekip saldıranın sunucudaki gerçek karakterinden, silahından ve mermisinden kurulur; savunma savunanın gerçek durumundan. Çalınan her eşya savunanın deposundan düşer (`src/rules/pvp.ts`). Turda bir baskın. Yeni oyuncu kalkanı `RAID_GRACE_DAYS` tur, soyulan eve `RAID.shieldDays` tur kalkan; başkasına baskın yapan yeni oyuncu kendi kalkanını kaybeder.
+- **Görünürlük.** Başka oyuncuların deposu ve kesin savunma puanı yayınlanmaz; yalnızca kaba savunma izlenimi, kalabalık, alarm kutusu ve sicil görünür.
+- **Kayıt.** Şehir her değişiklikten kısa süre sonra `DATA_FILE`'a yazılır; sunucu yeniden başlayınca oyuncular ve anahtarları korunur.
 
-Gerçek çok oyunculu yapı için tur çözümünün sunucuya taşınması planlanıyor (GDD bölüm 12).
+Ayarlar (ortam değişkeni):
+
+| Değişken | Varsayılan | Anlamı |
+| --- | --- | --- |
+| `TURN_SECONDS` | 43200 (12 saat) | Bir turun uzunluğu |
+| `EARLY_WHEN_READY` | `true` | Herkes hazırsa gece süreyi beklemeden çöker |
+| `DATA_FILE` | `./data/world.json` | Kalıcı kayıt dosyası |
+| `PORT` | 3000 | Sunucu portu |
+
+Yerelde iki tarayıcıyla denemek için: `TURN_SECONDS=120 npm run dev`, sonra oyunu iki ayrı tarayıcı profilinde aç.
+
+Vercel yalnızca statik sayfa yayınlar; çok oyunculu sunucu WebSocket destekleyen ayrı bir barındırmada (ör. Render, Railway, Fly.io ya da bir VPS) `npm run build && npm start` ile çalıştırılmalı. Sonraki aşamalar (ortak mekân stokları, tek tüccar, gece emri olarak baskın) [çevrimiçi rekabet incelemesinde](https://claude.ai/artifact/6cLJUNF9NAZMNCdLaFcb2C) sıralandı.

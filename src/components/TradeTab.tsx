@@ -35,7 +35,10 @@ export function TradeTab({
   sendRadioMessage,
   createCityTradeOffer,
   acceptCityTradeOffer,
+  cancelCityTradeOffer,
   executePlayerRaid,
+  online,
+  raidedThisTurn,
   view,
 }: {
   view: MarketView;
@@ -49,7 +52,11 @@ export function TradeTab({
   sendRadioMessage: (text: string) => Promise<void>;
   createCityTradeOffer: (offerItem: ItemId, offerQty: number, requestItem: ItemId, requestQty: number) => Promise<void>;
   acceptCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
+  cancelCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
   executePlayerRaid: (targetPlayerId: string, characterId: string) => Promise<void>;
+  /** Sunucuya bağlı çevrimiçi oyun mu (değilse telsiz bölümü yalnızca bilgi verir). */
+  online: boolean;
+  raidedThisTurn: boolean;
 }) {
   const ownItems = ITEM_IDS.filter((id) => count(state.inventory, id) > 0);
 
@@ -69,7 +76,15 @@ export function TradeTab({
   return (
     <div className="stack">
       {/* MULTIPLAYER ONLINE SHARED CITY HUB */}
-      {(view === 'online') && (
+      {view === 'online' && !online && (
+        <Section title="Telsiz ve diğer sığınaklar" subtitle="Bu sürüm sunucusuz, tek oyunculu çalışıyor.">
+          <p className="muted small">
+            Çevrimiçi şehir için oyun, çok oyunculu sunucuyla birlikte açılmalı. O zaman diğer sığınaklarla takas, telsiz ve
+            baskın burada görünür.
+          </p>
+        </Section>
+      )}
+      {(view === 'online' && online) && (
       <Section
         title="Telsiz ve diğer sığınaklar"
         subtitle="Aynı kuşatma altındaki diğer sığınaklarla 104.8 MHz frekansından haberleş, açık takas ilanları ver veya gece baskını düzenle."
@@ -222,6 +237,11 @@ export function TradeTab({
                         </div>
                       </div>
                     </div>
+                    {isOwn && (
+                      <button type="button" className="small" onClick={() => void cancelCityTradeOffer(offer)}>
+                        İlanı Kaldır
+                      </button>
+                    )}
                     {!isOwn && (
                       <button
                         type="button"
@@ -266,13 +286,14 @@ export function TradeTab({
 
           <div className="grid tight">
             {otherShelters.map((sh) => {
-              const isProtected = sh.protectedUntilDay >= state.day;
+              const isProtected = sh.shielded;
+              const closed = isProtected || sh.finished || raidedThisTurn || !effectiveRaiderId;
               return (
                 <div key={sh.playerId} className="card shelter-node-card">
                   <div className="facility-head">
                     <strong>{sh.playerName}</strong>
                     <Chip tone={isProtected ? 'cold' : 'warn'}>
-                      {isProtected ? `Kalkan (${sh.protectedUntilDay}. güne dek)` : 'Baskına Açık'}
+                      {sh.finished ? 'Sezonu bitti' : isProtected ? `Kalkan (${sh.shieldTurnsLeft} tur)` : 'Baskına Açık'}
                     </Chip>
                   </div>
                   <div className="small muted mono">
@@ -280,7 +301,7 @@ export function TradeTab({
                   </div>
                   <div className="chips">
                     <Chip tone="neutral">
-                      Savunma: {sh.defenseEstimate} ({sh.defenseScore})
+                      Savunma izlenimi: {sh.defenseEstimate}
                     </Chip>
                     {sh.hasTrapAlarm && <Chip tone="bad">Tuzak & Alarm Aktif</Chip>}
                     <Chip tone={sh.moralTier === 'İnsancıl' ? 'good' : sh.moralTier === 'Acımasız' ? 'bad' : 'neutral'}>
@@ -289,11 +310,17 @@ export function TradeTab({
                   </div>
                   <button
                     type="button"
-                    className={isProtected || !effectiveRaiderId ? 'small' : 'small primary'}
-                    disabled={isProtected || !effectiveRaiderId}
+                    className={closed ? 'small' : 'small primary'}
+                    disabled={closed}
                     onClick={() => void executePlayerRaid(sh.playerId, effectiveRaiderId)}
                   >
-                    {isProtected ? 'Koruma Kalkanı Aktif' : 'Gece Baskını Düzenle'}
+                    {sh.finished
+                      ? 'Sığınak boş'
+                      : isProtected
+                        ? 'Koruma Kalkanı Aktif'
+                        : raidedThisTurn
+                          ? 'Bu tur baskına çıktın'
+                          : 'Baskın Düzenle'}
                   </button>
                 </div>
               );
@@ -306,7 +333,7 @@ export function TradeTab({
               <ul className="raid-log-list">
                 {(cityState?.raidLogs ?? []).slice(0, 4).map((log) => (
                   <li key={log.id} className="small">
-                    <span className="mono muted">[{log.day}. Gün]</span> {log.summary}
+                    <span className="mono muted">[{log.turn}. tur]</span> {log.summary}
                   </li>
                 ))}
               </ul>

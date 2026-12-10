@@ -30,6 +30,7 @@ import { ReportList } from './components/ReportList';
 import { ShelterTab } from './components/ShelterTab';
 import { StorageTab, type WorkshopView } from './components/StorageTab';
 import { TopBar } from './components/TopBar';
+import { TurnClock } from './components/TurnClock';
 import { TradeTab, type MarketView } from './components/TradeTab';
 import { SubTabs } from './components/ui';
 import { OFFLINE, useGame, type Dispatch } from './store';
@@ -96,7 +97,13 @@ export function App() {
     sendRadioMessage,
     createCityTradeOffer,
     acceptCityTradeOffer,
+    cancelCityTradeOffer,
     executePlayerRaid,
+    online,
+    turnInfo,
+    nightResult,
+    consumeNightResult,
+    cancelReady,
   } = useGame();
   const [screen, setScreen] = useState<Screen>('shelter');
   const [cityView, setCityView] = useState<CityView>('map');
@@ -232,9 +239,20 @@ export function App() {
   };
 
   const onEndTurn = () => {
-    setNightRun(endTurn());
-    go('shelter');
+    const run = endTurn();
+    // Çevrimiçide gece sunucuda herkes için birlikte çöker; sonuç gelince sahne oynar.
+    if (run) {
+      setNightRun(run);
+      go('shelter');
+    }
   };
+
+  useEffect(() => {
+    if (!nightResult) return;
+    setNightRun(nightResult);
+    consumeNightResult();
+    go('shelter');
+  }, [nightResult]);
 
   const onResolveNightTactic = (event: NightTacticEvent, choiceId: string) => {
     dispatch({ type: 'resolveNightTactic', event, choiceId });
@@ -335,7 +353,17 @@ export function App() {
         onOpenHelp={() => setHelpOpen(true)}
         showGuideButton={guide.hidden && !!guide.progress.current}
         onShowGuide={guide.show}
+        endTurnLabel={online ? (turnInfo?.ready ? 'Gece bekleniyor' : 'Hazırım') : undefined}
+        endTurnDisabled={online && !!turnInfo?.ready}
       />
+      {online && (
+        <TurnClock
+          city={cityState}
+          ready={!!turnInfo?.ready}
+          shieldTurnsLeft={turnInfo?.shieldTurnsLeft ?? 0}
+          onCancelReady={cancelReady}
+        />
+      )}
 
       {error && (
         <div className="toast" role="alert" onClick={clearError}>
@@ -397,7 +425,10 @@ export function App() {
                 sendRadioMessage={sendRadioMessage}
                 createCityTradeOffer={createCityTradeOffer}
                 acceptCityTradeOffer={acceptCityTradeOffer}
+                cancelCityTradeOffer={cancelCityTradeOffer}
                 executePlayerRaid={executePlayerRaid}
+                online={online}
+                raidedThisTurn={!!turnInfo?.raidedThisTurn}
               />
             )}
           </>

@@ -1,529 +1,232 @@
-import express from 'express';
+/**
+ * Kuşatma çok oyunculu sunucusu. Oyunun gerçeği server/world.ts'tedir; burası yalnızca ağ:
+ * - HTTP: oturum açma, emirler, takas, baskın, telsiz. Her istek gizli oturum anahtarıyla gelir
+ *   (Authorization: Bearer <anahtar>); oyuncu kimliği anahtardan bulunur, istemci kim olduğunu söyleyemez.
+ * - WebSocket: şehir görünümü herkese, oyuncunun kendi durumu ve gece sonucu yalnızca ona gider.
+ *   WebSocket'ten şehre yazılamaz; yalnızca kimlik doğrulanır.
+ *
+ * Ayarlar (ortam değişkeni):
+ *   TURN_SECONDS        bir turun uzunluğu, varsayılan 43200 (12 saat)
+ *   EARLY_WHEN_READY    herkes hazırsa gece erken çöksün mü, varsayılan true
+ *   DATA_FILE           kayıt dosyası, varsayılan ./data/world.json
+ *   PORT                varsayılan 3000
+ */
+import express, { type Request, type Response } from 'express';
 import { createServer } from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ITEMS, RAID } from './src/rules/content';
-import { Rng } from './src/rules/rng';
-import { resolveRaid, sanitizeSquad, syntheticSnapshot, type ShelterSnapshot } from './src/rules/raid';
-import type {
-  Abundance,
-  CityEvent,
-  CityTradeOffer,
-  ItemId,
-  LocationId,
-  MultiplayerCityState,
-  OnlinePlayerShelter,
-  RaidLogEntry,
-} from './src/rules/types';
+import { debouncedSaver, fileStore } from './server/persist';
+import { World, type NightResult, type PlayerRecord } from './server/world';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT ?? 3000);
+const TURN_SECONDS = Math.max(30, Number(process.env.TURN_SECONDS ?? 43200));
+const EARLY_WHEN_READY = process.env.EARLY_WHEN_READY !== 'false';
+const DATA_FILE = process.env.DATA_FILE ?? path.join(__dirname, 'data', 'world.json');
 
-/**
- * Oyuncuların son bildirdiği sığınak anlık görüntüleri (depo, savunma, nöbetçiler).
- * Herkese yayınlanan cityState'ten ayrı tutulur: başka oyuncular depoyu göremez.
- */
-const shelterSnapshots = new Map<string, ShelterSnapshot>();
+const store = fileStore(DATA_FILE);
+const world = new World({ turnSeconds: TURN_SECONDS, earlyWhenAllReady: EARLY_WHEN_READY }, store.load() ?? undefined);
+const saver = debouncedSaver(store, () => world.data);
+world.onChange = () => saver.schedule();
 
-// Sunucu yetkili (server-authoritative) ortak şehir durumu
-const cityState: MultiplayerCityState = {
-  cityName: 'Vardovia Kuşatma Bölgesi #04',
-  globalDay: 1,
-  activeCityEvent: {
-    id: 'city_ev_1',
-    kind: 'convoy',
-    title: 'Merkez Bulvar İnsani Yardım Konvoyu',
-    description: 'BM konvoyundan düşen erzak ve antibiyotik sandıkları Süpermarket çevresine dağıldı.',
-    targetLocation: 'supermarket',
-    daysRemaining: 2,
-  },
-  sharedLocations: {
-    apartment: 'rich',
-    school: 'rich',
-    elderly: 'medium',
-    supermarket: 'rich',
-    hospital: 'medium',
-    factory: 'rich',
-    mall: 'medium',
-    checkpoint: 'rich',
-    hardware: 'rich',
-    bakery: 'rich',
-    pharmacy: 'medium',
-    gasStation: 'medium',
-    railyard: 'rich',
-    policeStation: 'rich',
-  },
-  shelters: [
-    {
-      playerId: 'shelter_kuzey_01',
-      playerName: 'Komutan_Kaan',
-      shelterName: 'Kuzey Su Kulesi Sığınağı',
-      district: 'Eski Mahalle',
-      mapX: -13.5,
-      mapZ: -0.5,
-      day: 6,
-      survivorCount: 3,
-      defenseEstimate: 'Yüksek',
-      defenseScore: 7.4,
-      moralTier: 'Temkinli',
-      protectedUntilDay: 5,
-      hasTrapAlarm: true,
-      online: true,
-      readyForNextTurn: false,
-      stashPreview: { canned: 8, ammo: 12, scrap: 10, meds: 4, fuel: 4 },
-    },
-    {
-      playerId: 'shelter_liman_02',
-      playerName: 'Dr_Elif',
-      shelterName: 'Eski Eczane Mahzeni',
-      district: 'Merkez Bulvar',
-      mapX: -1.8,
-      mapZ: 5.2,
-      day: 7,
-      survivorCount: 4,
-      defenseEstimate: 'Orta',
-      defenseScore: 4.8,
-      moralTier: 'İnsancıl',
-      protectedUntilDay: 5,
-      hasTrapAlarm: false,
-      online: true,
-      readyForNextTurn: true,
-      stashPreview: { antibiotics: 6, bandage: 8, insulin: 4, cleanWater: 9, vegetables: 6 },
-    },
-    {
-      playerId: 'shelter_demir_03',
-      playerName: 'Tamirci_Baris',
-      shelterName: 'Trafo İstasyonu Bodrumu',
-      district: 'Sanayi Bölgesi',
-      mapX: 5.2,
-      mapZ: 4.5,
-      day: 8,
-      survivorCount: 2,
-      defenseEstimate: 'Düşük',
-      defenseScore: 3.1,
-      moralTier: 'Acımasız',
-      protectedUntilDay: 5,
-      hasTrapAlarm: false,
-      online: true,
-      readyForNextTurn: false,
-      stashPreview: { electronics: 8, parts: 12, battery: 8, weaponParts: 4, wood: 12 },
-    },
-    {
-      playerId: 'shelter_fener_04',
-      playerName: 'Gozcu_Zeynep',
-      shelterName: 'Saat Kulesi Altı',
-      district: 'Nehir Kıyısı',
-      mapX: 2.4,
-      mapZ: -4.2,
-      day: 3,
-      survivorCount: 2,
-      defenseEstimate: 'Orta',
-      defenseScore: 4.2,
-      moralTier: 'İnsancıl',
-      protectedUntilDay: 5, // Yeni oyuncu koruması (İlk 5 gün)
-      hasTrapAlarm: true,
-      online: true,
-      readyForNextTurn: true,
-      stashPreview: { canned: 5, coffee: 6, cigarettes: 6, seeds: 5 },
-    },
-  ],
-  tradeOffers: [
-    {
-      id: 'offer_init_1',
-      sellerId: 'shelter_liman_02',
-      sellerName: 'Dr_Elif (Eski Eczane)',
-      offerItem: 'antibiotics',
-      offerQty: 1,
-      requestItem: 'wood',
-      requestQty: 3,
-      createdAtDay: 1,
-    },
-    {
-      id: 'offer_init_2',
-      sellerId: 'shelter_liman_02',
-      sellerName: 'Dr_Elif (Eski Eczane)',
-      offerItem: 'insulin',
-      offerQty: 1,
-      requestItem: 'canned',
-      requestQty: 2,
-      createdAtDay: 1,
-    },
-    {
-      id: 'offer_init_3',
-      sellerId: 'shelter_demir_03',
-      sellerName: 'Tamirci_Baris (Trafo Bodrumu)',
-      offerItem: 'weaponParts',
-      offerQty: 1,
-      requestItem: 'cleanWater',
-      requestQty: 2,
-      createdAtDay: 1,
-    },
-    {
-      id: 'offer_init_4',
-      sellerId: 'shelter_kuzey_01',
-      sellerName: 'Komutan_Kaan (Su Kulesi)',
-      offerItem: 'ammo',
-      offerQty: 4,
-      requestItem: 'bandage',
-      requestQty: 2,
-      createdAtDay: 1,
-    },
-  ],
-  radioMessages: [
-    {
-      id: 'msg_1',
-      senderId: 'system',
-      senderName: 'ŞEHİR TELSİZ AĞI [104.8 MHz]',
-      frequency: '104.8 MHz',
-      text: 'Kuşatma 1. hafta: Köprü geçişleri hasarlı. Ortak frekanstan diğer sığınaklarla takas ve yardımlaşma yapılabilir.',
-      timestamp: '06:00',
-      isSystem: true,
-    },
-    {
-      id: 'msg_2',
-      senderId: 'shelter_liman_02',
-      senderName: 'Dr_Elif',
-      frequency: '104.8 MHz',
-      text: 'Eski Eczane Mahzeni konuşuyor: Elimde fazla antibiyotik ve insülin var. Yakacak odun veya konserve ile takas edebilirim.',
-      timestamp: '06:14',
-    },
-    {
-      id: 'msg_3',
-      senderId: 'shelter_kuzey_01',
-      senderName: 'Komutan_Kaan',
-      frequency: '104.8 MHz',
-      text: 'Kuzey cephesinde keskin nişancı ateşi var. Gece keşfe çıkacaklar el feneri ve temkinli duruş kullansın.',
-      timestamp: '06:28',
-    },
-  ],
-  raidLogs: [],
-};
+/** Oyuncu kimliği → açık bağlantıları. */
+const sockets = new Map<string, Set<WebSocket>>();
+let wss: WebSocketServer;
 
-const clientSockets = new Map<WebSocket, string>();
+const isOnline = (id: string) => (sockets.get(id)?.size ?? 0) > 0;
 
-function broadcastCityState(wss: WebSocketServer) {
-  const payload = JSON.stringify({
-    type: 'city:sync',
-    state: cityState,
-  });
-  for (const client of wss.clients) {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(payload);
-    }
-  }
+function send(ws: WebSocket, msg: unknown) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
 
-function nowTimeStr(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+function sendTo(playerId: string, msg: unknown) {
+  for (const ws of sockets.get(playerId) ?? []) send(ws, msg);
+}
+
+function broadcastCity() {
+  const payload = { type: 'city:sync', state: world.publicCity(isOnline) };
+  for (const ws of wss.clients) send(ws, payload);
+}
+
+function pushMe(p: PlayerRecord) {
+  sendTo(p.id, { type: 'game:sync', me: world.me(p) });
+}
+
+function deliverNight(results: Map<string, NightResult> | null) {
+  if (!results) return;
+  for (const [id, r] of results) {
+    const p = world.data.players[id];
+    if (!p) continue;
+    sendTo(id, { type: 'game:night', before: r.before, after: r.after, me: world.me(p) });
+  }
+  broadcastCity();
+}
+
+function auth(req: Request, res: Response): PlayerRecord | null {
+  const header = req.headers.authorization ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const p = world.authenticate(token);
+  if (!p) res.status(401).json({ error: 'Oturum geçersiz. Sayfayı yenileyip yeniden katıl.' });
+  return p;
+}
+
+function reply<T>(res: Response, r: { ok: true; value: T } | { ok: false; error: string; status?: number }, body: (v: T) => unknown) {
+  if (!r.ok) {
+    res.status(r.status ?? 400).json({ error: r.error });
+    return false;
+  }
+  res.json(body(r.value));
+  return true;
 }
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
-
+  app.use(express.json({ limit: '64kb' }));
   const httpServer = createServer(app);
-  const wss = new WebSocketServer({ server: httpServer });
+  wss = new WebSocketServer({ server: httpServer });
 
-  // REST API: Şehir durumunu getir
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, turn: world.data.turn });
+  });
+
   app.get('/api/city', (_req, res) => {
-    res.json(cityState);
+    res.json(world.publicCity(isOnline));
   });
 
-  // REST API: Oyuncu sığınağını kaydet / güncelle
-  app.post('/api/city/register', (req, res) => {
-    const body = req.body as Partial<OnlinePlayerShelter> & { snapshot?: ShelterSnapshot };
-    if (!body.playerId) {
-      res.status(400).json({ error: 'playerId gerekli' });
+  // Oturum: yeni oyuncu sunucuda yeni bir oyun açar. Anahtar yalnızca burada bir kez döner.
+  app.post('/api/session/join', (req, res) => {
+    const { player, token } = world.join(req.body?.name);
+    res.json({ token, me: world.me(player), city: world.publicCity(isOnline) });
+    broadcastCity();
+  });
+
+  app.get('/api/game/me', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    res.json({ me: world.me(p), city: world.publicCity(isOnline) });
+  });
+
+  app.post('/api/game/rename', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    world.rename(p, req.body?.name);
+    res.json({ me: world.me(p) });
+    broadcastCity();
+  });
+
+  app.post('/api/game/actions', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    const actions = Array.isArray(req.body?.actions) ? (req.body.actions as unknown[]) : [];
+    const r = world.applyActions(p, actions);
+    if (!r.ok) {
+      // Hata olsa da istemci sunucudaki gerçek durumla yeniden eşitlenir.
+      res.status(r.status ?? 400).json({ error: r.error, me: world.me(p) });
       return;
     }
-    if (body.snapshot && typeof body.snapshot === 'object' && Array.isArray(body.snapshot.defenders)) {
-      shelterSnapshots.set(body.playerId, { ...body.snapshot, id: body.playerId });
-    }
-
-    const existingIdx = cityState.shelters.findIndex((s) => s.playerId === body.playerId);
-    const shelter: OnlinePlayerShelter = {
-      playerId: body.playerId,
-      playerName: body.playerName || 'Sığınak_Lideri',
-      shelterName: body.shelterName || 'Eski Mahalle Bodrumu',
-      district: body.district || 'Eski Mahalle',
-      mapX: body.mapX ?? -7.5,
-      mapZ: body.mapZ ?? 1.5,
-      day: body.day ?? 1,
-      survivorCount: body.survivorCount ?? 2,
-      defenseEstimate: body.defenseEstimate || 'Orta',
-      defenseScore: body.defenseScore ?? 4.5,
-      moralTier: body.moralTier || 'Temkinli',
-      protectedUntilDay: body.protectedUntilDay ?? 5,
-      hasTrapAlarm: body.hasTrapAlarm ?? false,
-      online: true,
-      readyForNextTurn: body.readyForNextTurn ?? false,
-      stashPreview: body.stashPreview ?? { canned: 3, wood: 5, cleanWater: 3 },
-    };
-    delete (shelter as { snapshot?: unknown }).snapshot;
-
-    if (existingIdx >= 0) {
-      cityState.shelters[existingIdx] = {
-        ...cityState.shelters[existingIdx]!,
-        ...shelter,
-      };
-    } else {
-      cityState.shelters.unshift(shelter);
-    }
-
-    cityState.globalDay = Math.max(cityState.globalDay, shelter.day);
-    broadcastCityState(wss);
-    res.json({ ok: true, state: cityState });
+    res.json({ me: world.me(p) });
   });
 
-  // REST API: Telsiz mesajı gönder
+  app.post('/api/game/undo', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    reply(res, world.undo(p), () => ({ me: world.me(p) }));
+  });
+
+  app.post('/api/game/ready', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    const r = world.setReady(p, req.body?.ready !== false);
+    if (reply(res, r, () => ({ me: world.me(p) }))) {
+      if (r.ok && r.value.resolved) deliverNight(r.value.resolved);
+      else broadcastCity();
+    }
+  });
+
+  app.post('/api/game/restart', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.restart(p), () => ({ me: world.me(p) }))) broadcastCity();
+  });
+
   app.post('/api/city/radio', (req, res) => {
-    const { senderId, senderName, text, frequency } = req.body as {
-      senderId: string;
-      senderName: string;
-      text: string;
-      frequency?: string;
-    };
-    if (!text || !text.trim()) {
-      res.status(400).json({ error: 'Mesaj boş olamaz' });
-      return;
-    }
-
-    const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    if (!cityState.radioMessages.some((m) => m.id === msgId)) {
-      cityState.radioMessages.unshift({
-        id: msgId,
-        senderId: senderId || 'anon',
-        senderName: senderName || 'Bilinmeyen Sığınak',
-        frequency: frequency || '104.8 MHz',
-        text: text.trim().slice(0, 260),
-        timestamp: nowTimeStr(),
-      });
-      if (cityState.radioMessages.length > 40) {
-        cityState.radioMessages.length = 40;
-      }
-    }
-
-    broadcastCityState(wss);
-    res.json({ ok: true, state: cityState });
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.radio(p, req.body?.text), () => ({ ok: true }))) broadcastCity();
   });
 
-  // REST API: Açık takas teklifi oluştur
   app.post('/api/city/trade/create', (req, res) => {
-    const { sellerId, sellerName, offerItem, offerQty, requestItem, requestQty, day } = req.body as {
-      sellerId: string;
-      sellerName: string;
-      offerItem: ItemId;
-      offerQty: number;
-      requestItem: ItemId;
-      requestQty: number;
-      day?: number;
-    };
-
-    if (!ITEMS[offerItem] || !ITEMS[requestItem] || offerQty <= 0 || requestQty <= 0) {
-      res.status(400).json({ error: 'Geçersiz takas teklifi.' });
-      return;
-    }
-
-    const offer: CityTradeOffer = {
-      id: `offer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      sellerId,
-      sellerName: sellerName || 'Sığınak',
-      offerItem,
-      offerQty,
-      requestItem,
-      requestQty,
-      createdAtDay: day ?? cityState.globalDay,
-    };
-
-    cityState.tradeOffers.unshift(offer);
-    cityState.radioMessages.unshift({
-      id: `msg_trade_${offer.id}`,
-      senderId: 'system',
-      senderName: 'TELSİZ TAKAS İLANI',
-      frequency: '104.8 MHz',
-      text: `${offer.sellerName}: ${offer.offerQty} ${ITEMS[offer.offerItem].name} veriyor → karşılığında ${offer.requestQty} ${ITEMS[offer.requestItem].name} arıyor.`,
-      timestamp: nowTimeStr(),
-      isSystem: true,
-    });
-
-    broadcastCityState(wss);
-    res.json({ ok: true, offer, state: cityState });
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.createOffer(p, req.body ?? {}), (offer) => ({ offer, me: world.me(p) }))) broadcastCity();
   });
 
-  // REST API: Açık takas teklifini kabul et
+  app.post('/api/city/trade/cancel', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.cancelOffer(p, req.body?.offerId), (offer) => ({ offer, me: world.me(p) }))) broadcastCity();
+  });
+
   app.post('/api/city/trade/accept', (req, res) => {
-    const { offerId, buyerName } = req.body as { offerId: string; buyerId: string; buyerName: string };
-    const idx = cityState.tradeOffers.findIndex((o) => o.id === offerId);
-    if (idx === -1) {
-      res.status(404).json({ error: 'Bu takas teklifi artık mevcut değil.' });
-      return;
+    const p = auth(req, res);
+    if (!p) return;
+    const r = world.acceptOffer(p, req.body?.offerId);
+    if (reply(res, r, (offer) => ({ offer, me: world.me(p) })) && r.ok) {
+      const seller = world.data.players[r.value.sellerId];
+      if (seller) pushMe(seller);
+      broadcastCity();
     }
-    const offer = cityState.tradeOffers[idx]!;
-    cityState.tradeOffers.splice(idx, 1);
-
-    cityState.radioMessages.unshift({
-      id: `msg_trade_done_${Date.now()}`,
-      senderId: 'system',
-      senderName: 'TAKAS TAMAMLANDI',
-      frequency: '104.8 MHz',
-      text: `${buyerName || 'Bir sığınak'}, ${offer.sellerName} ile takası tamamladı (${offer.offerQty} ${ITEMS[offer.offerItem].name} ⇄ ${offer.requestQty} ${ITEMS[offer.requestItem].name}).`,
-      timestamp: nowTimeStr(),
-      isSystem: true,
-    });
-
-    broadcastCityState(wss);
-    res.json({ ok: true, offer, state: cityState });
   });
 
-  // REST API: Oyuncular arası gece baskını. Çözümleme kural katmanındaki resolveRaid ile sunucuda yapılır:
-  // hedefin savunması sunucudaki anlık görüntüden gelir, zar sunucuda atılır; istemcinin "güç" iddiasına güvenilmez.
+  // Oyuncular arası baskın: ekip ve savunma sunucudaki gerçek durumdan kurulur, iki depo birlikte değişir.
   app.post('/api/city/raid', (req, res) => {
-    const { attackerId, attackerName, targetPlayerId, currentDay, squad: rawSquad } = req.body as {
-      attackerId: string;
-      attackerName: string;
-      targetPlayerId: string;
-      currentDay: number;
-      squad?: unknown;
-    };
-
-    const target = cityState.shelters.find((s) => s.playerId === targetPlayerId);
-    if (!target) {
-      res.status(404).json({ error: 'Hedef sığınak bulunamadı.' });
-      return;
+    const p = auth(req, res);
+    if (!p) return;
+    const r = world.raid(p, req.body?.targetPlayerId, req.body?.characterId);
+    if (reply(res, r, (v) => ({ raid: v.log, me: world.me(p) })) && r.ok) {
+      pushMe(r.value.defender);
+      broadcastCity();
     }
-    if (attackerId === targetPlayerId) {
-      res.status(400).json({ error: 'Kendi sığınağına baskın yapamazsın.' });
-      return;
-    }
-
-    // 1. Yeni oyuncu koruması (İlk 5 tur) ve baskın sonrası koruma kontrolü
-    if (target.day <= 5 || currentDay <= target.protectedUntilDay) {
-      res.status(400).json({
-        error: `${target.shelterName} koruma kalkanı altında (${target.protectedUntilDay}. güne kadar baskın yapılamaz).`,
-      });
-      return;
-    }
-
-    const squad = sanitizeSquad(rawSquad);
-    if (!squad) {
-      res.status(400).json({ error: 'Baskın ekibi geçersiz.' });
-      return;
-    }
-    const snapshot =
-      shelterSnapshots.get(target.playerId) ??
-      syntheticSnapshot(target.playerId, target.shelterName, target.survivorCount, target.defenseScore, target.stashPreview, target.hasTrapAlarm);
-    const rng = new Rng((Date.now() ^ (Math.random() * 0xffffffff)) >>> 0);
-    const outcome = resolveRaid(squad, snapshot, rng);
-    const success = outcome.success;
-    const witnessIdentified = outcome.identified;
-    const loot = outcome.loot;
-
-    if (success) {
-      for (const [k, q] of Object.entries(loot) as [ItemId, number][]) {
-        snapshot.stash[k] = Math.max(0, (snapshot.stash[k] ?? 0) - q);
-        if (target.stashPreview[k] !== undefined) target.stashPreview[k] = Math.max(0, (target.stashPreview[k] ?? 0) - q);
-      }
-      // Soyulan eve baskından sonra koruma tanınır
-      target.protectedUntilDay = currentDay + RAID.shieldDays;
-    }
-    snapshot.bearTrap = Math.max(0, snapshot.bearTrap - outcome.spent.defender.bearTrap);
-    snapshot.molotov = Math.max(0, snapshot.molotov - outcome.spent.defender.molotov);
-    shelterSnapshots.set(target.playerId, snapshot);
-
-    const lootText =
-      Object.entries(loot)
-        .map(([k, q]) => `${q} ${ITEMS[k as ItemId].name}`)
-        .join(', ') || 'Yok';
-
-    const logEntry: RaidLogEntry = {
-      id: `raid_${Date.now()}`,
-      day: currentDay,
-      attackerId,
-      attackerName: witnessIdentified ? attackerName : 'Kimliği Belirsiz Yağmacılar',
-      defenderId: target.playerId,
-      defenderName: target.shelterName,
-      success,
-      witnessIdentified,
-      loot,
-      summary: success
-        ? `${witnessIdentified ? attackerName : 'Meçhul bir grup'}, ${target.shelterName} savunmasını aşarak şunları yağmaladı: ${lootText}. (${target.shelterName} için 2 gün koruma aktif)`
-        : `${target.shelterName} nöbetçileri gece baskınını püskürttü!${witnessIdentified ? ` Alarm sistemi saldırganın ${attackerName} olduğunu tespit etti!` : ''}`,
-    };
-
-    cityState.raidLogs.unshift(logEntry);
-    cityState.radioMessages.unshift({
-      id: `msg_${logEntry.id}`,
-      senderId: 'system',
-      senderName: 'GECE BASKIN RAPORU',
-      frequency: '104.8 MHz',
-      text: logEntry.summary,
-      timestamp: nowTimeStr(),
-      isSystem: true,
-    });
-
-    broadcastCityState(wss);
-    res.json({ ok: true, raid: logEntry, outcome, state: cityState });
   });
 
-  // WebSocket bağlantıları
+  // WebSocket: yalnızca kimlik doğrulama ve dinleme. Şehre buradan yazılamaz.
   wss.on('connection', (ws) => {
-    ws.send(JSON.stringify({ type: 'city:sync', state: cityState }));
-
+    let playerId: string | null = null;
+    send(ws, { type: 'city:sync', state: world.publicCity(isOnline) });
     ws.on('message', (raw) => {
       try {
-        const data = JSON.parse(String(raw)) as {
-          type: string;
-          playerId?: string;
-          ready?: boolean;
-          locationAbundance?: Record<LocationId, Abundance>;
-          activeEvent?: CityEvent | null;
-        };
-
-        if (data.type === 'player:hello' && data.playerId) {
-          clientSockets.set(ws, data.playerId);
-          const sh = cityState.shelters.find((s) => s.playerId === data.playerId);
-          if (sh) sh.online = true;
-          broadcastCityState(wss);
-        } else if (data.type === 'player:ready' && data.playerId) {
-          const sh = cityState.shelters.find((s) => s.playerId === data.playerId);
-          if (sh) {
-            sh.readyForNextTurn = !!data.ready;
-          }
-          if (data.locationAbundance) {
-            cityState.sharedLocations = { ...cityState.sharedLocations, ...data.locationAbundance };
-          }
-          if (data.activeEvent !== undefined) {
-            cityState.activeCityEvent = data.activeEvent;
-          }
-          broadcastCityState(wss);
+        const data = JSON.parse(String(raw)) as { type?: string; token?: string };
+        if (data.type === 'player:hello' && !playerId) {
+          const p = world.authenticate(data.token);
+          if (!p) return;
+          playerId = p.id;
+          if (!sockets.has(p.id)) sockets.set(p.id, new Set());
+          sockets.get(p.id)!.add(ws);
+          pushMe(p);
+          broadcastCity();
         }
       } catch {
-        // ignore malformed WS message
+        // bozuk mesaj yok sayılır
       }
     });
-
     ws.on('close', () => {
-      const pid = clientSockets.get(ws);
-      clientSockets.delete(ws);
-      if (pid) {
-        const sh = cityState.shelters.find((s) => s.playerId === pid);
-        if (sh) sh.online = false;
-        broadcastCityState(wss);
-      }
+      if (!playerId) return;
+      const set = sockets.get(playerId);
+      set?.delete(ws);
+      if (set && set.size === 0) sockets.delete(playerId);
+      broadcastCity();
     });
   });
 
-  // Vite dev middleware veya production static servis
+  // Ortak saat: tur süresi dolunca bütün gecelerin birlikte çözülmesi.
+  setInterval(() => deliverNight(world.tick()), 5000);
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
+    const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(__dirname, 'dist');
@@ -533,8 +236,15 @@ async function startServer() {
     });
   }
 
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(sig, () => {
+      saver.flush();
+      process.exit(0);
+    });
+  }
+
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`KUŞATMA sunucusu http://0.0.0.0:${PORT} adresinde çalışıyor`);
+    console.log(`KUŞATMA sunucusu http://0.0.0.0:${PORT} · tur ${TURN_SECONDS} sn · kayıt ${DATA_FILE}`);
   });
 }
 

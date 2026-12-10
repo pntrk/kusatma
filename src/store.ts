@@ -1,14 +1,7 @@
 import {
   ITEMS,
-  activeCharacters,
-  allocateWeapons,
-  ammoOf,
   applyAction,
   count,
-  defenseTier,
-  fighterFromCharacter,
-  homeDefense,
-  homeSnapshot,
   newGame,
   normalizeGameState,
   resolveTurn,
@@ -24,18 +17,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export const OFFLINE = import.meta.env.VITE_OFFLINE === 'true';
 
 const SAVE_KEY = 'kusatma/save-v2';
-const PLAYER_ID_KEY = 'kusatma/player-id';
 const PLAYER_NAME_KEY = 'kusatma/player-name';
+/** Sunucunun verdiği gizli oturum anahtarı (oyuncu kimliği bundan bulunur). */
+const SESSION_KEY = 'kusatma/session-token';
 
-function getOrInitPlayerId(): string {
+function readToken(): string | null {
   try {
-    const existing = localStorage.getItem(PLAYER_ID_KEY);
-    if (existing) return existing;
-    const id = `player_${Math.random().toString(36).slice(2, 9)}`;
-    localStorage.setItem(PLAYER_ID_KEY, id);
-    return id;
+    return localStorage.getItem(SESSION_KEY);
   } catch {
-    return 'player_local';
+    return null;
+  }
+}
+
+function writeToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(SESSION_KEY, token);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore
   }
 }
 
@@ -64,131 +63,242 @@ function randomSeed(): number {
 
 export type Dispatch = (action: GameAction) => void;
 
+/**
+ * offline: tek oyunculu, durum tarayıcıda.
+ * online: durum sunucuda; tarayıcı emir gönderir, sunucunun cevabını esas alır.
+ * checking: açılışta sunucu aranıyor (birkaç saniye).
+ */
+export type NetMode = 'checking' | 'online' | 'offline';
+
+/** Sunucunun oyuncuya döndüğü kendi bilgileri. */
+export interface MeInfo {
+  playerId: string;
+  playerName: string;
+  state: GameState;
+  ready: boolean;
+  canUndo: boolean;
+  shieldTurnsLeft: number;
+  raidedThisTurn: boolean;
+}
+
+export interface NightRun {
+  before: GameState;
+  after: GameState;
+}
+
+type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string; me?: MeInfo };
+
+async function api<T>(path: string, token: string | null, body?: unknown): Promise<ApiResult<T>> {
+  try {
+    const res = await fetch(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => ({}))) as T & { error?: string; me?: MeInfo };
+    if (!res.ok) return { ok: false, status: res.status, error: data.error ?? 'Sunucu isteği reddetti.', me: data.me };
+    return { ok: true, data };
+  } catch {
+    return { ok: false, status: 0, error: 'Sunucuya ulaşılamadı.' };
+  }
+}
+
+/** Sunucu var mı (statik yayında yoktur; o zaman oyun tek oyunculu açılır). */
+async function serverAvailable(): Promise<boolean> {
+  if (OFFLINE) return false;
+  try {
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => ctrl.abort(), 2500);
+    const res = await fetch('/api/health', { signal: ctrl.signal });
+    window.clearTimeout(t);
+    if (!res.ok) return false;
+    const data = (await res.json()) as { ok?: boolean };
+    return data.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 export function useGame() {
+  const [mode, setMode] = useState<NetMode>(OFFLINE ? 'offline' : 'checking');
   const [state, setState] = useState<GameState>(() => load() ?? newGame(randomSeed()));
   /** Bir önceki günün durumu: kaynak değişimlerini göstermek için (kaydedilmez). */
   const [previous, setPrevious] = useState<GameState | null>(null);
-  /** Gün içindeki eylemlerin geri alma yığını (gece başlayınca temizlenir). */
+  /** Gün içindeki eylemlerin geri alma yığını (gece başlayınca temizlenir). Yalnızca tek oyunculuda. */
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [playerId] = useState<string>(getOrInitPlayerId);
+  const [playerId, setPlayerId] = useState<string>('');
   const [playerName, setPlayerNameState] = useState<string>(getOrInitPlayerName);
   const [cityState, setCityState] = useState<MultiplayerCityState | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [me, setMe] = useState<Omit<MeInfo, 'state'> | null>(null);
+  /** Sunucuda çözülen gecenin sonucu: arayüz gece sahnesini bundan oynatır. */
+  const [nightResult, setNightResult] = useState<NightRun | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const tokenRef = useRef<string | null>(readToken());
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  /** Sunucuya giden emir kuyruğu: sırayla gider, cevaplar sırayla işlenir. */
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingRef = useRef(0);
+  const online = mode === 'online';
 
   useEffect(() => {
+    if (mode !== 'offline') return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(state));
     } catch {
       // ignore storage quota
     }
-  }, [state]);
+  }, [state, mode]);
 
-  const syncShelterToServer = useCallback(
-    async (currentState: GameState, nameOverride?: string) => {
-      if (OFFLINE) return;
-      try {
-        const active = activeCharacters(currentState);
-        const alloc = allocateWeapons(currentState);
-        const def = homeDefense(currentState, alloc);
-        const snapshot = homeSnapshot(currentState, alloc, `${nameOverride ?? playerName} Bodrumu`);
-        const defEst = defenseTier(snapshot);
-        const moralTier =
-          currentState.moralRecord >= 3 ? 'İnsancıl' : currentState.moralRecord <= -3 ? 'Acımasız' : 'Temkinli';
+  const adopt = useCallback((info: MeInfo | undefined, force = false) => {
+    if (!info) return;
+    const { state: serverState, ...rest } = info;
+    setMe(rest);
+    setPlayerId(rest.playerId);
+    setPlayerNameState(rest.playerName);
+    // Yolda emir varken gelen eski durum, iyimser durumun üstüne yazılmaz.
+    if (force || pendingRef.current === 0) setState(serverState);
+  }, []);
 
-        const res = await fetch('/api/city/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            playerId,
-            playerName: nameOverride ?? playerName,
-            shelterName: `${nameOverride ?? playerName} Bodrumu`,
-            district: 'Eski Mahalle',
-            mapX: -7.5,
-            mapZ: 1.5,
-            day: currentState.day,
-            survivorCount: active.length,
-            defenseEstimate: defEst,
-            defenseScore: Number(def.total.toFixed(1)),
-            moralTier,
-            protectedUntilDay: Math.max(5, currentState.day <= 5 ? 5 : 0),
-            hasTrapAlarm: (currentState.structures.trapAlarm ?? 0) > 0,
-            snapshot,
-            stashPreview: {
-              canned: count(currentState.inventory, 'canned'),
-              wood: count(currentState.inventory, 'wood'),
-              meds: count(currentState.inventory, 'meds'),
-              scrap: count(currentState.inventory, 'scrap'),
-            },
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { state: MultiplayerCityState };
-          setCityState(data.state);
-        }
-      } catch {
-        // offline fallback
-      }
+  /** Gece çözüldü: önceki ve yeni durum birlikte gelir. */
+  const onNight = useCallback(
+    (before: GameState, after: GameState, info?: MeInfo) => {
+      pendingRef.current = 0;
+      setPrevious(before);
+      setNightResult({ before, after });
+      if (info) adopt(info, true);
+      else setState(after);
     },
-    [playerId, playerName],
+    [adopt],
   );
 
-  // WebSocket bağlantısı ve otomatik yeniden bağlanma
+  // Açılış: sunucu varsa oturum aç (ya da sürdür), yoksa tek oyunculu devam et.
   useEffect(() => {
+    if (OFFLINE) return;
+    let cancelled = false;
+    (async () => {
+      if (!(await serverAvailable())) {
+        if (!cancelled) setMode('offline');
+        return;
+      }
+      let res: ApiResult<{ me: MeInfo; city: MultiplayerCityState; token?: string }> = {
+        ok: false,
+        status: 401,
+        error: '',
+      };
+      if (tokenRef.current) res = await api('/api/game/me', tokenRef.current);
+      if (!res.ok && res.status === 401) {
+        res = await api('/api/session/join', null, { name: getOrInitPlayerName() });
+        if (res.ok && res.data.token) {
+          tokenRef.current = res.data.token;
+          writeToken(res.data.token);
+        }
+      }
+      if (cancelled) return;
+      if (!res.ok) {
+        setMode('offline');
+        setError('Çevrimiçi şehre bağlanılamadı; tek oyunculu devam ediliyor.');
+        return;
+      }
+      adopt(res.data.me, true);
+      setCityState(res.data.city);
+      setUndoStack([]);
+      setMode('online');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [adopt]);
+
+  // WebSocket: şehir görünümü, kendi durumun ve gece sonucu buradan gelir.
+  useEffect(() => {
+    if (!online) return;
     let closedByUnmount = false;
     let reconnectTimer: number | undefined;
 
     function connect() {
-      if (OFFLINE) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${window.location.host}`);
       wsRef.current = ws;
-
       ws.onopen = () => {
         setWsConnected(true);
-        ws.send(JSON.stringify({ type: 'player:hello', playerId }));
+        ws.send(JSON.stringify({ type: 'player:hello', token: tokenRef.current }));
       };
-
       ws.onmessage = (ev) => {
         try {
-          const msg = JSON.parse(String(ev.data)) as { type: string; state?: MultiplayerCityState };
-          if (msg.type === 'city:sync' && msg.state) {
-            setCityState(msg.state);
-          }
+          const msg = JSON.parse(String(ev.data)) as {
+            type: string;
+            state?: MultiplayerCityState;
+            me?: MeInfo;
+            before?: GameState;
+            after?: GameState;
+          };
+          if (msg.type === 'city:sync' && msg.state) setCityState(msg.state);
+          else if (msg.type === 'game:sync') adopt(msg.me);
+          else if (msg.type === 'game:night' && msg.before && msg.after) onNight(msg.before, msg.after, msg.me);
         } catch {
           // ignore
         }
       };
-
       ws.onclose = () => {
         setWsConnected(false);
-        if (!closedByUnmount) {
-          reconnectTimer = window.setTimeout(connect, 2500);
-        }
+        if (!closedByUnmount) reconnectTimer = window.setTimeout(connect, 2500);
       };
     }
 
     connect();
-    syncShelterToServer(state);
-
     return () => {
       closedByUnmount = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [playerId]);
+  }, [online, adopt, onNight]);
 
+  // Bağlantı koptuysa gece kaçmasın: hazırken arada bir sunucuya sor.
+  useEffect(() => {
+    if (!online || !me?.ready) return;
+    const t = window.setInterval(async () => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) return;
+      const res = await api<{ me: MeInfo }>('/api/game/me', tokenRef.current);
+      if (res.ok && res.data.me.state.day !== stateRef.current.day) onNight(stateRef.current, res.data.me.state, res.data.me);
+    }, 15000);
+    return () => window.clearInterval(t);
+  }, [online, me?.ready, onNight]);
+
+  /** Emirleri sunucuya sırayla gönderir; iyimser durum hemen gösterilir, sunucu cevabı esastır. */
+  const sendActions = (actions: GameAction[]) => {
+    pendingRef.current += 1;
+    queueRef.current = queueRef.current.then(async () => {
+      const res = await api<{ me: MeInfo }>('/api/game/actions', tokenRef.current, { actions });
+      pendingRef.current = Math.max(0, pendingRef.current - 1);
+      if (res.ok) adopt(res.data.me);
+      else {
+        setError(res.error);
+        if (res.me) adopt(res.me, pendingRef.current === 0);
+      }
+    });
+  };
+
+  const renameTimer = useRef<number | undefined>(undefined);
   const setPlayerName = (name: string) => {
     const clean = name.trim().slice(0, 24) || 'Sığınak_74';
-    setPlayerNameState(clean);
+    setPlayerNameState(name.slice(0, 24));
     try {
       localStorage.setItem(PLAYER_NAME_KEY, clean);
     } catch {
       // ignore
     }
-    syncShelterToServer(state, clean);
+    if (!online) return;
+    window.clearTimeout(renameTimer.current);
+    renameTimer.current = window.setTimeout(() => {
+      void api<{ me: MeInfo }>('/api/game/rename', tokenRef.current, { name: clean });
+    }, 800);
   };
 
   // Bilgi bildirimleri kendiliğinden kapanır
@@ -200,10 +310,24 @@ export function useGame() {
 
   const pushUndo = (s: GameState) => setUndoStack((stack) => [...stack.slice(-29), s]);
 
+  const blockedWhileChecking = () => {
+    if (mode !== 'checking') return false;
+    setNotice('Şehir sunucusuna bağlanılıyor…');
+    return true;
+  };
+
+  const lockedByReady = () => {
+    if (!online || !me?.ready) return false;
+    setError('Gece emirlerin kilitli. Değiştirmek için "Emirleri değiştir"e bas.');
+    return true;
+  };
+
   const dispatch: Dispatch = (action) => {
+    if (blockedWhileChecking() || lockedByReady()) return;
     const res = applyAction(state, action);
     if (res.ok) {
-      pushUndo(state);
+      if (online) sendActions([action]);
+      else pushUndo(state);
       setState(res.state);
       setError(null);
     } else {
@@ -213,24 +337,37 @@ export function useGame() {
 
   /** Birden çok eylemi sırayla uygular (tek geri alma adımı). Başarısız eylemler atlanır. */
   const dispatchMany = (actions: GameAction[]): number => {
+    if (blockedWhileChecking() || lockedByReady()) return 0;
     let next = state;
-    let applied = 0;
+    const applied: GameAction[] = [];
     for (const a of actions) {
       const res = applyAction(next, a);
       if (res.ok) {
         next = res.state;
-        applied++;
+        applied.push(a);
       }
     }
-    if (applied > 0) {
-      pushUndo(state);
+    if (applied.length > 0) {
+      if (online) sendActions(applied);
+      else pushUndo(state);
       setState(next);
       setError(null);
     }
-    return applied;
+    return applied.length;
   };
 
   const undo = () => {
+    if (online) {
+      if (lockedByReady()) return;
+      queueRef.current = queueRef.current.then(async () => {
+        const res = await api<{ me: MeInfo }>('/api/game/undo', tokenRef.current, {});
+        if (res.ok) {
+          adopt(res.data.me, true);
+          setNotice('Son işlem geri alındı.');
+        } else setError(res.error);
+      });
+      return;
+    }
     const last = undoStack[undoStack.length - 1];
     if (!last) return;
     setUndoStack((stack) => stack.slice(0, -1));
@@ -244,23 +381,8 @@ export function useGame() {
       setError('Telsiz mesajı göndermek için sığınakta Telsiz İstasyonu kurulu olmalı.');
       return;
     }
-    try {
-      const res = await fetch('/api/city/radio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          senderId: playerId,
-          senderName: playerName,
-          text,
-        }),
-      });
-      if (!res.ok) {
-        const err = (await res.json()) as { error?: string };
-        setError(err.error ?? 'Telsiz mesajı gönderilemedi.');
-      }
-    } catch {
-      setError('Telsiz sunucusuna ulaşılamadı.');
-    }
+    const res = await api('/api/city/radio', tokenRef.current, { text });
+    if (!res.ok) setError(res.error);
   };
 
   const createCityTradeOffer = async (offerItem: ItemId, offerQty: number, requestItem: ItemId, requestQty: number) => {
@@ -268,30 +390,19 @@ export function useGame() {
       setError(`Depoda yeterli ${ITEMS[offerItem].name} yok.`);
       return;
     }
-    try {
-      const res = await fetch('/api/city/trade/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sellerId: playerId,
-          sellerName: playerName,
-          offerItem,
-          offerQty,
-          requestItem,
-          requestQty,
-          day: state.day,
-        }),
-      });
-      if (res.ok) {
-        const inv = { ...state.inventory };
-        inv[offerItem] = (inv[offerItem] ?? 0) - offerQty;
-        if ((inv[offerItem] ?? 0) <= 0) delete inv[offerItem];
-        setState({ ...state, inventory: inv, xp: state.xp + 3 });
-        setNotice(`Takas teklifi şehir telsiz ağında yayınlandı: ${offerQty} ${ITEMS[offerItem].name}.`);
-      }
-    } catch {
-      setError('Takas teklifi oluşturulamadı.');
-    }
+    const res = await api<{ me: MeInfo }>('/api/city/trade/create', tokenRef.current, { offerItem, offerQty, requestItem, requestQty });
+    if (res.ok) {
+      adopt(res.data.me, true);
+      setNotice(`İlan yayında. ${offerQty} ${ITEMS[offerItem].name} takas olana dek emanette duruyor.`);
+    } else setError(res.error);
+  };
+
+  const cancelCityTradeOffer = async (offer: CityTradeOffer) => {
+    const res = await api<{ me: MeInfo }>('/api/city/trade/cancel', tokenRef.current, { offerId: offer.id });
+    if (res.ok) {
+      adopt(res.data.me, true);
+      setNotice(`İlan kaldırıldı; ${offer.offerQty} ${ITEMS[offer.offerItem].name} depoya döndü.`);
+    } else setError(res.error);
   };
 
   const acceptCityTradeOffer = async (offer: CityTradeOffer) => {
@@ -299,144 +410,72 @@ export function useGame() {
       setError(`Bu teklifi kabul etmek için ${offer.requestQty} ${ITEMS[offer.requestItem].name} gerekli.`);
       return;
     }
-    try {
-      const res = await fetch('/api/city/trade/accept', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          offerId: offer.id,
-          buyerId: playerId,
-          buyerName: playerName,
-        }),
-      });
-      if (res.ok) {
-        const inv = { ...state.inventory };
-        inv[offer.requestItem] = (inv[offer.requestItem] ?? 0) - offer.requestQty;
-        if ((inv[offer.requestItem] ?? 0) <= 0) delete inv[offer.requestItem];
-        inv[offer.offerItem] = (inv[offer.offerItem] ?? 0) + offer.offerQty;
-        setState({ ...state, inventory: inv, xp: state.xp + 5 });
-        setNotice(`${offer.sellerName} ile takas tamamlandı: +${offer.offerQty} ${ITEMS[offer.offerItem].name} alındı.`);
-      } else {
-        const err = (await res.json()) as { error?: string };
-        setError(err.error ?? 'Teklif kabul edilemedi.');
-      }
-    } catch {
-      setError('Takas sunucusuna ulaşılamadı.');
-    }
+    const res = await api<{ me: MeInfo }>('/api/city/trade/accept', tokenRef.current, { offerId: offer.id });
+    if (res.ok) {
+      adopt(res.data.me, true);
+      setNotice(`${offer.sellerName} ile takas tamamlandı: +${offer.offerQty} ${ITEMS[offer.offerItem].name}.`);
+    } else setError(res.error);
   };
 
   const executePlayerRaid = async (targetPlayerId: string, raiderCharId: string) => {
-    const char = activeCharacters(state).find((c) => c.id === raiderCharId);
-    if (!char) {
-      setError('Baskın için geçerli bir karakter seçilmeli.');
-      return;
-    }
-    const weapon = char.equipment.weapon;
-    const ammoItem = ammoOf(weapon);
-    const hasAmmo = ammoItem ? count(state.inventory, ammoItem) > 0 : false;
-    const usable = weapon !== 'none' && count(state.inventory, weapon) > 0 ? weapon : 'none';
-    const squad = { name: playerName, fighters: [fighterFromCharacter(char, usable, hasAmmo, state)], molotov: 0, breachCharge: 0 };
-
-    try {
-      const res = await fetch('/api/city/raid', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          attackerId: playerId,
-          attackerName: playerName,
-          targetPlayerId,
-          squad,
-          currentDay: state.day,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        raid?: { success: boolean; witnessIdentified: boolean; loot: Partial<Record<ItemId, number>>; summary: string };
-      };
-      if (!res.ok || !data.raid) {
-        setError(data.error ?? 'Baskın gerçekleştirilemedi.');
-        return;
-      }
-
-      const raid = data.raid;
-      const inv = { ...state.inventory };
-      if (ammoItem && hasAmmo) {
-        inv[ammoItem] = Math.max(0, (inv[ammoItem] ?? 1) - 1);
-        if (inv[ammoItem] === 0) delete inv[ammoItem];
-      }
-      for (const [k, q] of Object.entries(raid.loot) as [ItemId, number][]) {
-        inv[k] = (inv[k] ?? 0) + q;
-      }
-
-      // Baskın yapan karakterler suçluluk ve moral kaybı yaşar (GDD Bölüm 9)
-      const characters = state.characters.map((c) => {
-        if (c.status !== 'active') return c;
-        const drop = c.id === raiderCharId ? 10 : c.traits.includes('empathetic') || c.archetype === 'doctor' ? 12 : 6;
-        const hpDrop = c.id === raiderCharId && !raid.success ? 14 : 0;
-        return {
-          ...c,
-          morale: Math.max(0, c.morale - drop),
-          health: Math.max(5, c.health - hpDrop),
-          fatigue: Math.min(100, c.fatigue + (c.id === raiderCharId ? 24 : 0)),
-        };
-      });
-
-      const latest = state.reports[0];
-      const reports = latest
-        ? [
-            {
-              ...latest,
-              entries: [
-                { tone: raid.success ? ('event' as const) : ('bad' as const), text: `[Oyuncu Baskını] ${raid.summary}` },
-                ...latest.entries,
-              ],
-            },
-            ...state.reports.slice(1),
-          ]
-        : state.reports;
-
-      setState({
-        ...state,
-        inventory: inv,
-        characters,
-        moralRecord: state.moralRecord - 2,
-        xp: state.xp + (raid.success ? 10 : 3),
-        reports,
-      });
-      setNotice(raid.summary);
-    } catch {
-      setError('Baskın işlemi sırasında sunucu hatası oluştu.');
-    }
+    if (lockedByReady()) return;
+    const res = await api<{ me: MeInfo; raid: { summary: string } }>('/api/city/raid', tokenRef.current, {
+      targetPlayerId,
+      characterId: raiderCharId,
+    });
+    if (res.ok) {
+      adopt(res.data.me, true);
+      setNotice(res.data.raid.summary);
+    } else setError(res.error);
   };
 
-  const endTurn = () => {
+  /**
+   * Günü bitir. Tek oyunculuda gece hemen çözülür ve sonucu döner.
+   * Çevrimiçide yalnızca "hazırım" denir; gece sunucuda herkes için birlikte çözülünce gelir (null döner).
+   */
+  const endTurn = (): NightRun | null => {
+    if (blockedWhileChecking()) return null;
+    if (online) {
+      queueRef.current = queueRef.current.then(async () => {
+        const res = await api<{ me: MeInfo }>('/api/game/ready', tokenRef.current, { ready: true });
+        if (res.ok) adopt(res.data.me);
+        else setError(res.error);
+      });
+      return null;
+    }
     const next = resolveTurn(state);
     setUndoStack([]);
     setPrevious(state);
     setState(next);
     setError(null);
-    syncShelterToServer(next);
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(
-        JSON.stringify({
-          type: 'player:ready',
-          playerId,
-          ready: true,
-          activeEvent: next.cityEvents[0] ?? null,
-        }),
-      );
-    }
     return { before: state, after: next };
   };
 
+  /** Çevrimiçide "hazırım" geri alınır; emirler yeniden değiştirilebilir. */
+  const cancelReady = () => {
+    if (!online) return;
+    queueRef.current = queueRef.current.then(async () => {
+      const res = await api<{ me: MeInfo }>('/api/game/ready', tokenRef.current, { ready: false });
+      if (res.ok) adopt(res.data.me);
+      else setError(res.error);
+    });
+  };
+
   const restart = () => {
+    if (online) {
+      void api<{ me: MeInfo }>('/api/game/restart', tokenRef.current, {}).then((res) => {
+        if (res.ok) {
+          setPrevious(null);
+          adopt(res.data.me, true);
+        } else setError(res.error);
+      });
+      return;
+    }
     const fresh = newGame(randomSeed());
     setUndoStack([]);
     setPrevious(null);
     setState(fresh);
     setError(null);
-    syncShelterToServer(fresh);
   };
 
   return {
@@ -444,20 +483,27 @@ export function useGame() {
     previous,
     error,
     notice,
+    mode,
+    online,
     playerId,
     playerName,
     setPlayerName,
     cityState,
     wsConnected,
+    turnInfo: me,
+    nightResult,
+    consumeNightResult: () => setNightResult(null),
     dispatch,
     dispatchMany,
     undo,
-    canUndo: undoStack.length > 0,
+    canUndo: online ? Boolean(me?.canUndo) && !me?.ready : undoStack.length > 0,
     sendRadioMessage,
     createCityTradeOffer,
+    cancelCityTradeOffer,
     acceptCityTradeOffer,
     executePlayerRaid,
     endTurn,
+    cancelReady,
     restart,
     clearError: () => setError(null),
     clearNotice: () => setNotice(null),
