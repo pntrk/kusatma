@@ -145,7 +145,8 @@ export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
 export type MedicineChoice = 'auto' | 'none';
 
-export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' | 'water' };
+/** Gündüz işi. cook: mutfakta yemek pişirir, suyu arıtır (src/rules/kitchen.ts). */
+export type DayTask = { kind: 'rest' | 'craft' | 'cook' | 'treat' | 'garden' | 'radio' | 'water' };
 
 /**
  * Gece görevinin türü:
@@ -184,6 +185,10 @@ export interface SharedRaidTarget {
   shieldTurnsLeft: number;
   /** Aranızda yürürlükte bir anlaşma varsa türü (baskın yapılamaz; gözetleme serbest). */
   pact?: PactKind;
+  /** Sığınağın bu geceki savunma puanı (src/rules/score.ts). */
+  defenseScore?: number;
+  /** Bot sığınak mı. */
+  bot?: boolean;
 }
 
 /**
@@ -883,6 +888,10 @@ export interface OnlinePlayerShelter {
   day: number;
   survivorCount: number;
   defenseEstimate: 'Düşük' | 'Orta' | 'Yüksek' | 'Tahkimatlı';
+  /** Savunma puanı (src/rules/score.ts). */
+  defenseScore?: number;
+  /** Bilgisayarın yönettiği sığınak. */
+  bot?: boolean;
   moralTier: 'İnsancıl' | 'Temkinli' | 'Acımasız';
   /** Koruma kalkanı bu turun sonuna kadar sürer mi (sunucu hesaplar). */
   shielded: boolean;

@@ -32,6 +32,7 @@ import {
   WEAPON_IDS,
   combatPower,
   previewRivalRaid,
+  kitchenBlocker,
   rivalRaidBlocker,
   type Character,
   type WeaponChoice,
@@ -308,7 +309,10 @@ export function planDay(input: GameState): GameState {
     // Su azsa dinç biri gündüz çeşmeden su taşır.
     const fetchWater = !tired && waterUnits(state) < crew.length * 3 && i === (crew.length > 1 ? 1 : 0);
     const dayKind = fetchWater ? 'water' : tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
-    state = act(state, { type: 'setDayTask', charId: c.id, task: { kind: dayKind } });
+    // Boş kalacak biri mutfağa girer: elde pişecek ya da arıtılacak bir şey varsa.
+    const kitchenWork = count(state.inventory, 'rawFood') > 0 || count(state.inventory, 'dirtyWater') >= 2;
+    const kind = dayKind === 'rest' && !tired && kitchenWork && kitchenBlocker(state) === null ? 'cook' : dayKind;
+    state = act(state, { type: 'setDayTask', charId: c.id, task: { kind } });
 
     const canScavenge = !tired && !isBroken(c) && (target !== null || scout !== null);
     const isScout = i === 0 && canScavenge && (crew.length > 1 || lowFood);

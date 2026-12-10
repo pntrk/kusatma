@@ -93,6 +93,7 @@ const SINGLE_ART = new Set<StructureId>(['barricade', 'batteryBank', 'trapAlarm'
 const DAY_TASK_LABELS: Record<Character['orders']['day']['kind'], string> = {
   rest: 'Dinleniyor',
   craft: 'Atölyede',
+  cook: 'Mutfakta',
   treat: 'Revirde',
   garden: 'Bahçede',
   radio: 'Telsizde',
@@ -203,6 +204,15 @@ function getCharacterStation(
 
   // 4) Gündüz ve gece görev istasyonları
   const task = c.orders.day.kind;
+  if (task === 'cook') {
+    // Mutfak: ocak başı.
+    const spots = [
+      { x: 456, faceLeft: false },
+      { x: 494, faceLeft: true },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', true);
+  }
   if (task === 'craft') {
     const spots = [
       { x: 1034, faceLeft: false },

@@ -31,6 +31,7 @@ import './simple.css';
 import './depth.css';
 import './figures.css';
 import './online.css';
+import './command.css';
 import './mobile.css';
 
 createRoot(document.getElementById('root')!).render(

@@ -243,27 +243,30 @@ export function WelcomeModal({ onStart, closing }: { onStart: (withGuide: boolea
       <div className="modal welcome">
         <div className="gameover-eyebrow mono">1. GÜN</div>
         <h2>Şehir kuşatma altında</h2>
-        <p className="muted">Ateşkese kadar 45 gün dayanman gerekiyor. Her gün üç şeye karar verirsin:</p>
+        <p className="muted">
+          Şehirde beş sığınak daha var; saat kendiliğinden işler, gece herkes için aynı anda çöker. Sığınağında en çok üç kişi
+          kalabilir. Ateşkese kadar dayan.
+        </p>
         <ol className="welcome-steps">
           <li style={{ ['--i' as string]: 0 }}>
             <span aria-hidden="true">☀</span>
             <div>
               <strong>Gündüz</strong>
-              <p>Kim üretecek, kim dinlenecek, kim yaraları saracak.</p>
+              <p>Komuta ekranında herkese iş ver: mutfak, atölye, su, revir. Atölyede geceye savunma hazırla.</p>
             </div>
           </li>
           <li style={{ ['--i' as string]: 1 }}>
             <span aria-hidden="true">☾</span>
             <div>
               <strong>Gece</strong>
-              <p>Kim keşfe çıkacak, kim nöbet tutacak. Şehrin çoğu sisin içinde.</p>
+              <p>Kim uyuyacak, kim nöbet tutacak, kim nereye yağmaya ya da baskına gidecek; yanına ne alacak.</p>
             </div>
           </li>
           <li style={{ ['--i' as string]: 2 }}>
-            <span aria-hidden="true">❄</span>
+            <span aria-hidden="true">⛨</span>
             <div>
-              <strong>Kış</strong>
-              <p>18. günde başlar. Soba, odun ve temiz su olmadan kimse dayanamaz.</p>
+              <strong>Saldırı ve savunma</strong>
+              <p>Savunma puanın baskında evini, saldırı puanın dışarıdakileri korur. Kış 18. günde başlar.</p>
             </div>
           </li>
         </ol>

@@ -30,10 +30,12 @@ import { ReportList } from './components/ReportList';
 import { ShelterTab } from './components/ShelterTab';
 import { StorageTab, type WorkshopView } from './components/StorageTab';
 import { TopBar } from './components/TopBar';
+import { CommandTab } from './components/CommandTab';
+import { DayClock } from './components/DayClock';
 import { TurnClock } from './components/TurnClock';
 import { TradeTab, type MarketView } from './components/TradeTab';
 import { SubTabs } from './components/ui';
-import { OFFLINE, useGame, type Dispatch } from './store';
+import { SOLO, useGame, type Dispatch } from './store';
 import { installAudioUnlock, installUiSounds, play } from './sound';
 import { pickMood, setMusicMood } from './music';
 
@@ -65,7 +67,7 @@ const CITY_VIEWS: { id: CityView; label: string }[] = [
   { id: 'raids', label: 'Baskın' },
   { id: 'market', label: 'Pazar' },
   { id: 'diplomacy', label: 'Fraksiyonlar' },
-  ...(OFFLINE ? [] : [{ id: 'online' as const, label: 'Telsiz' }]),
+  ...(SOLO ? [] : [{ id: 'online' as const, label: 'Telsiz ve anlaşmalar' }]),
 ];
 
 const WORKSHOP_VIEWS: { id: WorkshopView; label: string }[] = [
@@ -107,8 +109,12 @@ export function App() {
     nightResult,
     consumeNightResult,
     cancelReady,
+    isLocal,
+    localSpeed,
+    setLocalSpeed,
+    setClockHold,
   } = useGame();
-  const [screen, setScreen] = useState<Screen>('shelter');
+  const [screen, setScreen] = useState<Screen>('command');
   const [cityView, setCityView] = useState<CityView>('map');
   const [workshopView, setWorkshopView] = useState<WorkshopView>('craft');
   const [journalOpen, setJournalOpen] = useState(false);
@@ -154,7 +160,8 @@ export function App() {
     };
   }, []);
   // Önsöz: tarayıcıda ilk kez yeni bir oyuna başlanırken kendiliğinden, sonra alt bilgiden isteğe bağlı.
-  const [prologueOpen, setPrologueOpen] = useState(() => !prologueSeen() && state.day === 1 && !state.gameOver);
+  // Strateji oyununda önsöz kendiliğinden açılmaz (yalnız tek oyunculu kipte); alt bilgiden izlenebilir.
+  const [prologueOpen, setPrologueOpen] = useState(() => SOLO && !prologueSeen() && state.day === 1 && !state.gameOver);
   const lastClicked = useRef<HTMLElement | null>(null);
 
   // Görsel geri bildirim için son tıklanan düğmeyi hatırla
@@ -241,12 +248,17 @@ export function App() {
     setGuidePulse((n) => n + 1);
   };
 
+  // Botlu şehirde gece sahnesi, sabah raporu, bölüm sineması ya da bekleyen karar ekrandayken saat durur.
+  useEffect(() => {
+    setClockHold(!!nightRun || !!activeChapter || prologueOpen || !!state.pendingDilemma || !!state.gameOver);
+  }, [nightRun, activeChapter, prologueOpen, state.pendingDilemma, state.gameOver, setClockHold, isLocal]);
+
   const onEndTurn = () => {
     const run = endTurn();
     // Çevrimiçide gece sunucuda herkes için birlikte çöker; sonuç gelince sahne oynar.
     if (run) {
       setNightRun(run);
-      go('shelter');
+      go('command');
     }
   };
 
@@ -254,7 +266,7 @@ export function App() {
     if (!nightResult) return;
     setNightRun(nightResult);
     consumeNightResult();
-    go('shelter');
+    go('command');
   }, [nightResult]);
 
   const onResolveNightTactic = (event: NightTacticEvent, choiceId: string) => {
@@ -281,9 +293,10 @@ export function App() {
   };
 
   const onRestart = () => {
+    if (isLocal && !state.gameOver && !window.confirm('Şehir ve bütün sığınaklar baştan kurulacak. Emin misin?')) return;
     setActiveChapter(null);
     restart();
-    go('shelter');
+    go('command');
   };
 
   const openPrologue = () => setPrologueOpen(true);
@@ -318,9 +331,10 @@ export function App() {
     }
     if (modalOpen || helpOpen) return;
     const k = e.key.toLowerCase();
-    if (k === '1') go('shelter');
-    else if (k === '2') go('city');
-    else if (k === '3') go('workshop');
+    if (k === '1') go('command');
+    else if (k === '2') go('shelter');
+    else if (k === '3') go('city');
+    else if (k === '4') go('workshop');
     else if (k === 'g') setJournalOpen((v) => !v);
     else if ((k === 'e' || k === 'i') && !journalOpen) setInventoryOpen(true);
     else if (k === 'p') onAutoPlan();
@@ -356,10 +370,23 @@ export function App() {
         onOpenHelp={() => setHelpOpen(true)}
         showGuideButton={guide.hidden && !!guide.progress.current}
         onShowGuide={guide.show}
-        endTurnLabel={online ? (turnInfo?.waiting ? 'Sezonu bekliyorsun' : turnInfo?.ready ? 'Gece bekleniyor' : 'Hazırım') : undefined}
+        endTurnLabel={
+          online
+            ? turnInfo?.waiting
+              ? 'Sezonu bekliyorsun'
+              : turnInfo?.ready
+                ? 'Gece bekleniyor'
+                : isLocal
+                  ? 'Hazırım, geceyi başlat'
+                  : 'Hazırım'
+            : undefined
+        }
         endTurnDisabled={online && (!!turnInfo?.ready || !!turnInfo?.waiting)}
       />
-      {online && (
+      {online && isLocal && (
+        <DayClock city={cityState} ready={!!turnInfo?.ready} speed={localSpeed} onSpeed={setLocalSpeed} onCancelReady={cancelReady} />
+      )}
+      {online && !isLocal && (
         <TurnClock
           city={cityState}
           ready={!!turnInfo?.ready}
@@ -386,6 +413,15 @@ export function App() {
       )}
 
       <main className="main-content screen-enter" key={`${screen}-${currentView ?? ''}`}>
+        {screen === 'command' && (
+          <CommandTab
+            state={state}
+            dispatch={fxDispatch}
+            dispatchMany={dispatchMany}
+            onOpenWorkshop={() => go('workshop')}
+            onOpenCity={() => go('city')}
+          />
+        )}
         {screen === 'shelter' && (
           <ShelterTab
             state={state}
@@ -412,7 +448,7 @@ export function App() {
                 previous={previous}
                 cityState={cityState}
                 dispatch={fxDispatch}
-                onJumpToMultiplayer={() => setCityView(OFFLINE ? 'market' : 'online')}
+                onJumpToMultiplayer={() => setCityView(SOLO ? 'market' : 'online')}
                 onOpenShelter={() => go('shelter')}
                 onOpenMarket={() => setCityView('market')}
               />
@@ -529,7 +565,7 @@ export function App() {
           Önsözü izle
         </button>
         <button className="link" onClick={onRestart}>
-          Yeni sezon başlat
+          {isLocal && !state.gameOver ? 'Şehri sıfırla' : 'Yeni sezon başlat'}
         </button>
       </footer>
     </div>

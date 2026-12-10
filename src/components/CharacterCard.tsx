@@ -61,6 +61,7 @@ type NightKind = 'sleep' | 'guard' | 'scavenge';
 const DAY_BADGE: Record<DayKind, string> = {
   rest: 'Gündüz: Dinleniyor',
   craft: 'Gündüz: Atölyede',
+  cook: 'Gündüz: Mutfakta',
   treat: 'Gündüz: Revirde',
   garden: 'Gündüz: Bahçede',
   radio: 'Gündüz: Telsizde',

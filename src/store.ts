@@ -14,14 +14,35 @@ import {
   type MultiplayerCityState,
 } from '@kusatma/rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { localCity, resetLocalCity, type LocalCity, type LocalMessage } from './localCity';
 
-/** Sunucusuz (tek oyunculu, statik) derlemede çok oyunculu ağ çağrıları kapatılır. */
+/** Sunucusuz (statik) derleme: gerçek sunucu aranmaz, şehir tarayıcıda botlarla kurulur. */
 export const OFFLINE = import.meta.env.VITE_OFFLINE === 'true';
+
+/** Adreste ?mod=tek varsa eski tek oyunculu (saatsiz, botsuz) oyun açılır. */
+export const SOLO = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('mod') === 'tek';
+  } catch {
+    return false;
+  }
+})();
+
+/** Sunucu yoksa tarayıcıda çalışan botlu şehir (src/localCity.ts). */
+let local: LocalCity | null = null;
 
 const SAVE_KEY = 'kusatma/save-v2';
 const PLAYER_NAME_KEY = 'kusatma/player-name';
 /** Sunucunun verdiği gizli oturum anahtarı (oyuncu kimliği bundan bulunur). */
 const SESSION_KEY = 'kusatma/session-token';
+
+function readLocalToken(): string | null {
+  try {
+    return localStorage.getItem('kusatma/local-token');
+  } catch {
+    return null;
+  }
+}
 
 function readToken(): string | null {
   try {
@@ -110,6 +131,14 @@ export interface NightRun {
 type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string; me?: MeInfo };
 
 async function api<T>(path: string, token: string | null, body?: unknown): Promise<ApiResult<T>> {
+  if (local) {
+    try {
+      const r = local.api(path, token, body);
+      return r.ok ? { ok: true, data: r.data as T } : { ok: false, status: r.status, error: r.error, me: r.me as MeInfo | undefined };
+    } catch {
+      return { ok: false, status: 500, error: 'Şehirde bir hata oldu.' };
+    }
+  }
   try {
     const res = await fetch(path, {
       method: body === undefined ? 'GET' : 'POST',
@@ -136,6 +165,7 @@ let sessionOpening: Promise<SessionResult> | null = null;
  * çalıştırması (StrictMode) ya da hızlı yeniden bağlanma sunucuda fazladan boş oyuncu açmasın.
  */
 function openSession(tokenRef: { current: string | null }): Promise<SessionResult> {
+  if (local) tokenRef.current = readLocalToken();
   sessionOpening ??= (async () => {
     let res: SessionResult = { ok: false, status: 401, error: '' };
     if (tokenRef.current) res = await api('/api/game/me', tokenRef.current);
@@ -143,7 +173,7 @@ function openSession(tokenRef: { current: string | null }): Promise<SessionResul
       res = await api('/api/session/join', null, { name: getOrInitPlayerName(), code: readJoinCode() });
       if (res.ok && res.data.token) {
         tokenRef.current = res.data.token;
-        writeToken(res.data.token);
+        if (!local) writeToken(res.data.token);
       }
     }
     return res;
@@ -181,7 +211,10 @@ async function serverAvailable(): Promise<boolean> {
 }
 
 export function useGame() {
-  const [mode, setMode] = useState<NetMode>(OFFLINE ? 'offline' : 'checking');
+  const [mode, setMode] = useState<NetMode>(SOLO ? 'offline' : 'checking');
+  /** Şehir tarayıcıda botlarla mı çalışıyor (sunucu yok). */
+  const [isLocal, setIsLocal] = useState(false);
+  const [localSpeed, setLocalSpeedState] = useState(240);
   const [state, setState] = useState<GameState>(() => load() ?? newGame(randomSeed()));
   /** Bir önceki günün durumu: kaynak değişimlerini göstermek için (kaydedilmez). */
   const [previous, setPrevious] = useState<GameState | null>(null);
@@ -236,14 +269,16 @@ export function useGame() {
     [adopt],
   );
 
-  // Açılış: sunucu varsa oturum aç (ya da sürdür), yoksa tek oyunculu devam et.
+  // Açılış: sunucu varsa oturum aç (ya da sürdür), yoksa tarayıcıda botlu şehir kur.
   useEffect(() => {
-    if (OFFLINE) return;
+    if (SOLO) return;
     let cancelled = false;
     (async () => {
       if (!(await serverAvailable())) {
-        if (!cancelled) setMode('offline');
-        return;
+        if (cancelled) return;
+        local = localCity();
+        setIsLocal(true);
+        setLocalSpeedState(local.speed);
       }
       const res = await openSession(tokenRef);
       if (cancelled) return;
@@ -266,9 +301,20 @@ export function useGame() {
     };
   }, [adopt]);
 
+  // Botlu şehir: iletiler WebSocket yerine doğrudan yerel şehirden gelir.
+  useEffect(() => {
+    if (!online || !isLocal || !local) return;
+    setWsConnected(true);
+    return local.subscribe((msg: LocalMessage) => {
+      if (msg.type === 'city:sync') setCityState(msg.state);
+      else if (msg.type === 'game:sync') adopt(msg.me as MeInfo);
+      else if (msg.type === 'game:night') onNight(msg.before, msg.after, msg.me as MeInfo);
+    });
+  }, [online, isLocal, adopt, onNight]);
+
   // WebSocket: şehir görünümü, kendi durumun ve gece sonucu buradan gelir.
   useEffect(() => {
-    if (!online) return;
+    if (!online || isLocal) return;
     let closedByUnmount = false;
     let reconnectTimer: number | undefined;
 
@@ -308,18 +354,18 @@ export function useGame() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [online, adopt, onNight]);
+  }, [online, isLocal, adopt, onNight]);
 
   // Bağlantı koptuysa gece kaçmasın: hazırken arada bir sunucuya sor.
   useEffect(() => {
-    if (!online || !me?.ready) return;
+    if (!online || isLocal || !me?.ready) return;
     const t = window.setInterval(async () => {
       if (wsRef.current?.readyState === WebSocket.OPEN) return;
       const res = await api<{ me: MeInfo }>('/api/game/me', tokenRef.current);
       if (res.ok && res.data.me.state.day !== stateRef.current.day) onNight(stateRef.current, res.data.me.state, res.data.me);
     }, 15000);
     return () => window.clearInterval(t);
-  }, [online, me?.ready, onNight]);
+  }, [online, isLocal, me?.ready, onNight]);
 
   /** Emirleri sunucuya sırayla gönderir; iyimser durum hemen gösterilir, sunucu cevabı esastır. */
   const sendActions = (actions: GameAction[]) => {
@@ -512,7 +558,27 @@ export function useGame() {
     });
   };
 
+  /** Botlu şehirde saati bekletir (gece sahnesi ve kararlar ekrandayken). */
+  const setClockHold = useCallback((on: boolean) => local?.hold(on), []);
+
+  const setLocalSpeed = (seconds: number) => {
+    if (!local) return;
+    local.setSpeed(seconds);
+    setLocalSpeedState(seconds);
+  };
+
+  /** Botlu şehri baştan kurar (bütün sığınaklar yeni sezona başlar). */
+  const resetCity = () => {
+    resetLocalCity();
+    local = null;
+    window.location.reload();
+  };
+
   const restart = () => {
+    if (isLocal && !state.gameOver) {
+      resetCity();
+      return;
+    }
     if (online) {
       void api<{ me: MeInfo }>('/api/game/restart', tokenRef.current, {}).then((res) => {
         if (res.ok) {
@@ -536,6 +602,11 @@ export function useGame() {
     notice,
     mode,
     online,
+    isLocal,
+    localSpeed,
+    setLocalSpeed,
+    setClockHold,
+    resetCity,
     playerId,
     playerName,
     setPlayerName,

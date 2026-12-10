@@ -5,7 +5,7 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, CREW_MAX, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -58,7 +58,7 @@ export function nextLevelXp(xp: number): number | null {
 }
 
 export function maxCharacters(xp: number): number {
-  return Math.min(6, 1 + levelForXp(xp));
+  return Math.min(CREW_MAX, 1 + levelForXp(xp));
 }
 
 export function isWinter(state: GameState): boolean {

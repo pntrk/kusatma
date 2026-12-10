@@ -29,6 +29,7 @@ const POWER_STRUCTURE_IDS = new Set<StructureId>([
 
 const TASK_VERB: Record<DayTask['kind'], string> = {
   craft: 'Atölyede çalışanlar',
+  cook: 'Mutfaktakiler',
   garden: 'Bahçede çalışanlar',
   radio: 'Telsizi dinleyenler',
   rest: 'Dinlenenler',
@@ -38,6 +39,7 @@ const TASK_VERB: Record<DayTask['kind'], string> = {
 
 const TASK_HINT: Record<DayTask['kind'], string> = {
   craft: 'Atölyedekiler kuyruktaki işleri ilerletir.',
+  cook: 'Aşçı gün boyu yemek pişirir ve suyu arıtır.',
   garden: 'Bahçıvan her gün sebze toplar.',
   radio: 'Telsizci sisli bölgeleri ve haberleri yakalar.',
   rest: 'Dinlenen yorgunluk atar; yatakta ve çekyatta uzanan daha çok toparlanır.',

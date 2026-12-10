@@ -311,7 +311,7 @@ describe('oyuncular arası baskın', () => {
 });
 
 describe('herkese açık görünüm', () => {
-  it('depo ve kesin savunma puanı yayınlanmaz', () => {
+  it('depo yayınlanmaz; savunma puanı yalnızca yuvarlanmış olarak görünür', () => {
     const { world } = makeWorld();
     world.join('A');
     const city = world.publicCity(() => true);
@@ -319,7 +319,7 @@ describe('herkese açık görünüm', () => {
     expect(json).not.toContain('inventory');
     expect(json).not.toContain('stashPreview');
     expect(json).not.toContain('tokenHash');
-    expect(city.shelters[0]).not.toHaveProperty('defenseScore');
+    expect(Number.isInteger(city.shelters[0]!.defenseScore)).toBe(true);
   });
 });
 

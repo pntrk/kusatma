@@ -1,0 +1,319 @@
+/* Komuta ekranı ve botlu şehrin gün saati (CommandTab.tsx, DayClock.tsx) */
+
+.day-clock {
+  margin: 0 auto 12px;
+  max-width: 1280px;
+  padding: 8px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  background: var(--bg-elev);
+}
+.day-clock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.day-clock-time {
+  font-size: 1.35rem;
+  color: var(--text-bright);
+  letter-spacing: 0.04em;
+}
+.day-clock.is-late .day-clock-time,
+.day-clock.is-late b {
+  color: var(--warn);
+}
+.day-clock-speed {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.day-clock-speed button.is-on {
+  border-color: var(--accent);
+  color: var(--text-bright);
+  background: var(--accent-glow);
+}
+.day-clock-track {
+  margin-top: 8px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3a3524, #2b2a31 70%, #191b2a);
+  overflow: hidden;
+}
+.day-clock-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--warn), var(--accent));
+  transition: width 0.5s linear;
+}
+.day-clock.is-ready .day-clock-fill {
+  background: var(--cold);
+}
+
+.cmd {
+  display: grid;
+  gap: 14px;
+}
+.cmd-h {
+  font-family: var(--serif);
+  font-size: var(--fs-lg, 1.15rem);
+  margin: 0 0 8px;
+}
+.cmd-warn {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  border-radius: 6px;
+  font-size: var(--fs-sm, 0.86rem);
+}
+
+.cmd-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
+}
+.cmd-score {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 10px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  min-width: 170px;
+}
+.cmd-score-label {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs, 0.78rem);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.cmd-score-value {
+  font-family: var(--mono);
+  font-size: 2rem;
+  line-height: 1.1;
+}
+.cmd-score-def .cmd-score-value {
+  color: var(--cold);
+}
+.cmd-score-atk .cmd-score-value {
+  color: var(--accent);
+}
+.cmd-score-tier {
+  color: var(--muted);
+}
+.cmd-def-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-content: center;
+  flex: 1 1 280px;
+}
+.cmd-def-parts span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs, 0.78rem);
+  background: var(--bg-elev);
+}
+
+.cmd-crew-grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+.cmd-person {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.cmd-person.is-broken {
+  opacity: 0.8;
+  border-color: var(--bad);
+}
+.cmd-person-head {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+.cmd-portrait {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+}
+.cmd-person-id {
+  display: grid;
+  gap: 2px;
+}
+.cmd-vitals {
+  display: flex;
+  gap: 10px;
+  font-size: var(--fs-xs, 0.78rem);
+  color: var(--muted);
+}
+.cmd-vitals span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.cmd-atk {
+  display: grid;
+  justify-items: end;
+}
+.cmd-atk strong {
+  font-family: var(--mono);
+  font-size: 1.4rem;
+  color: var(--accent);
+}
+.cmd-row {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.cmd-row-label {
+  padding-top: 6px;
+  font-size: var(--fs-xs, 0.78rem);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.cmd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cmd-chip {
+  padding: 5px 10px;
+  min-height: 32px;
+  border-radius: 999px;
+  font-size: var(--fs-sm, 0.86rem);
+}
+.cmd-chip.is-on {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  color: var(--text-bright);
+  font-weight: 600;
+}
+.cmd-chip.is-raid.is-on {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+}
+.cmd-plan {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px dashed var(--line-strong);
+}
+.cmd-field {
+  display: grid;
+  gap: 3px;
+  font-size: var(--fs-xs, 0.78rem);
+  color: var(--muted);
+}
+.cmd-field select {
+  width: 100%;
+  min-height: 34px;
+}
+.cmd-odds {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-sm, 0.86rem);
+}
+
+.cmd-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.cmd-def-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cmd-def-item {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  text-align: center;
+  min-height: 120px;
+}
+.cmd-def-item img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.cmd-def-icon {
+  font-size: 1.8rem;
+  line-height: 44px;
+}
+.cmd-def-name {
+  font-size: var(--fs-sm, 0.86rem);
+  font-weight: 600;
+}
+.cmd-def-gain {
+  font-family: var(--mono);
+  font-size: var(--fs-xs, 0.78rem);
+  color: var(--cold);
+}
+.cmd-def-queued {
+  font-size: var(--fs-micro, 0.72rem);
+  color: var(--good);
+}
+.cmd-def-block {
+  font-size: var(--fs-micro, 0.72rem);
+  color: var(--muted);
+}
+
+.cmd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm, 0.86rem);
+}
+.cmd-table th,
+.cmd-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 640px) {
+  .cmd-crew-grid {
+    grid-template-columns: 1fr;
+  }
+  .cmd-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .cmd-row-label {
+    padding-top: 0;
+  }
+  .day-clock-speed {
+    margin-left: 0;
+  }
+  .cmd-score {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+}

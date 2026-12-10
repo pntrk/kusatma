@@ -37,6 +37,7 @@ const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'steri
 const sum = (inv: Inventory, ids: readonly string[]) => ids.reduce((s, id) => s + count(inv, id as never), 0);
 
 const SCREENS: { id: Screen; label: string }[] = [
+  { id: 'command', label: 'Komuta' },
   { id: 'shelter', label: 'Sığınak' },
   { id: 'city', label: 'Şehir' },
   { id: 'workshop', label: 'Atölye' },

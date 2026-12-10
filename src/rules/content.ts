@@ -31,6 +31,22 @@ import type {
   TraitId,
 } from './types';
 
+/** Bir sığınakta en çok kaç kişi kalabilir (yatak, yiyecek ve gece planı buna göre ölçülü). */
+export const CREW_MAX = 3;
+
+/** Mutfak iş bölümü (src/rules/kitchen.ts). */
+export const KITCHEN = {
+  /** Aşçı başına günlük tarif sayısı (aşçı mesleği +1). */
+  runs: 2,
+  /** Kişi başına hedeflenen içme suyu stoğu. */
+  waterPerPerson: 2,
+  /** Kişi başına en çok hazır sıcak yemek (fazlası bozulmasın diye pişirilmez). */
+  mealsPerPerson: 3,
+  /** Aşçı mesleğinden gelen ek porsiyon (pişirme başına). */
+  cookBonus: 1,
+  fatigue: 6,
+} as const;
+
 export const RAID_GRACE_DAYS = 5;
 
 /** Hayatta kalma ihtiyaçlarının denge sayıları. Değiştirince `npm run sim` ile etkisine bak. */
@@ -169,11 +185,18 @@ export const SCARCITY = {
  * - traderRestockTurns: tüccar kaç turda bir yenilenir.
  */
 export const SHARED_CITY = {
-  regenPerPlayer: 0.8,
+  regenPerPlayer: 1,
   rivalRisk: 0.1,
   rivalMax: 3,
   traderPerPlayer: 0.5,
   traderRestockTurns: 4,
+  /**
+   * Mekân raflarının alabileceği en çok mal, sezonu süren sığınak başına bu kat büyür (en az 1).
+   * Kalabalık şehirde depo ve marketlerin arka odaları, evlerin kilerleri de aranır.
+   */
+  shelfPerPlayer: 0.5,
+  /** Ortak şehirde sokak yağmacılarının (bot olmayan) eve baskın olasılığı katı. */
+  npcRaidMult: 0.5,
 } as const;
 
 /**

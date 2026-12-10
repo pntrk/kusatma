@@ -11,7 +11,7 @@
  *
  * Bu sınıf ağdan habersizdir (HTTP/WebSocket server.ts'te); bu yüzden testlerle doğrudan sınanır.
  */
-import { createHash, randomBytes } from 'crypto';
+import { randomHex, randomToken, sha256Hex } from './sha256';
 import { ITEMS, ITEM_IDS, LOCATIONS, LOCATION_IDS, MARKET, PACTS, PVP_RAID, SEASON_SCORE, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
 import { sanitizeAction } from '../src/rules/actionGuard';
@@ -21,6 +21,7 @@ import { regenLocationStock } from '../src/rules/turn/world';
 import { buildNightTactic, type NightTacticEvent } from '../src/rules/nightTactics';
 import { resolvePvpNightRaid } from '../src/rules/pvp';
 import { defenseTier, homeSnapshot } from '../src/rules/raid';
+import { defenseScore } from '../src/rules/score';
 import { Rng } from '../src/rules/rng';
 import { resolveTurn } from '../src/rules/engine';
 import type {
@@ -82,6 +83,8 @@ export interface PlayerRecord {
   undo: GameState[];
   /** Sezona geç katıldı ya da sezonu bitip yeniden başladı: bir sonraki sezonu bekliyor. */
   waiting?: boolean;
+  /** Bilgisayarın yönettiği sığınak (yerel botlu şehir). Aynı kurallarla oynar; emirlerini setBotOrders verir. */
+  bot?: boolean;
 }
 
 /** Bütün sığınakların paylaştığı şehir: mekân stokları ve tek tüccar. */
@@ -142,7 +145,7 @@ const MAX_OFFERS_PER_PLAYER = 6;
 const MAX_OFFER_QTY = 20;
 
 export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+  return sha256Hex(token);
 }
 
 function fail<T>(error: string, status = 400): Result<T> {
@@ -236,6 +239,11 @@ export class World {
     return Math.max(1, this.livePlayers().length * SHARED_CITY.regenPerPlayer);
   }
 
+  /** Rafların taşıyabileceği en çok malın katı (kalabalık şehirde daha çok yer aranır). */
+  shelfScale(): number {
+    return Math.max(1, this.livePlayers().length * SHARED_CITY.shelfPerPlayer);
+  }
+
   traderScale(): number {
     return Math.max(1, this.livePlayers().length * SHARED_CITY.traderPerPlayer);
   }
@@ -277,7 +285,15 @@ export class World {
       .filter((o) => o.id !== p.id && this.isLive(o))
       .map((o) => {
         const pact = this.pactBetween(p.id, o.id);
-        return { id: o.id, name: o.name, shieldTurnsLeft: this.shieldTurnsLeft(o), ...(pact ? { pact: pact.kind } : {}) };
+        return {
+          id: o.id,
+          name: o.name,
+          shieldTurnsLeft: this.shieldTurnsLeft(o),
+          // Savunma puanı herkese açık ama yuvarlak: kimin evde, kimin nöbette olduğu ayrıntısı sızmasın.
+          defenseScore: Math.round(defenseScore(o.state)),
+          ...(o.bot ? { bot: true } : {}),
+          ...(pact ? { pact: pact.kind } : {}),
+        };
       });
   }
 
@@ -331,7 +347,7 @@ export class World {
 
   private nextId(prefix: string): string {
     this.data.seq += 1;
-    return `${prefix}_${this.data.seq}_${randomBytes(3).toString('hex')}`;
+    return `${prefix}_${this.data.seq}_${randomHex(3)}`;
   }
 
   private changed(): void {
@@ -352,7 +368,7 @@ export class World {
 
   join(rawName: unknown): { player: PlayerRecord; token: string } {
     const name = cleanName(rawName);
-    const token = randomBytes(24).toString('base64url');
+    const token = randomToken(24);
     const id = this.nextId('p');
     const used = new Set(Object.values(this.data.players).map((p) => p.slot));
     let slot = 0;
@@ -378,6 +394,29 @@ export class World {
     this.syncAll(id);
     this.changed();
     return { player, token };
+  }
+
+  /** Bilgisayarın yöneteceği bir sığınak ekler (yerel botlu şehir). Anahtarı yoktur; kimse adına giriş yapamaz. */
+  addBot(name: string): PlayerRecord {
+    const { player } = this.join(name);
+    player.bot = true;
+    player.tokenHash = '';
+    return player;
+  }
+
+  /**
+   * Botun bu turki emirleri: bot, kendi durumunu kurallarla (applyAction) değiştirmiş olarak verir.
+   * Tüccarla yaptığı alışveriş ortak tezgâha işlenir; uymayan plan reddedilir ve eski durum kalır.
+   */
+  setBotOrders(p: PlayerRecord, next: GameState): boolean {
+    if (!p.bot || !this.isLive(p)) return false;
+    const traded = this.settleTrader(p.state, next);
+    if (traded) return false;
+    p.state = next;
+    p.ready = true;
+    if (traded === '') this.syncAll(p.id);
+    this.changed();
+    return true;
   }
 
   /** Anahtardan oyuncu (anahtar sunucuda yalnızca özetiyle tutulur). */
@@ -477,6 +516,23 @@ export class World {
     p.ready = ready;
     this.changed();
     return ok({ resolved: this.tick() });
+  }
+
+  /** Tur süresini değiştirir (yerel şehirde hız ayarı). Kalan süre yeni süreden uzunsa kısalır. */
+  setTurnSeconds(sec: number): void {
+    const left = Math.max(0, this.data.nextNightAt - this.cfg.now());
+    this.cfg.turnSeconds = sec;
+    this.data.nextNightAt = this.cfg.now() + Math.min(left, sec * 1000);
+    this.changed();
+  }
+
+  get turnSeconds(): number {
+    return this.cfg.turnSeconds;
+  }
+
+  /** Saati öteler: yerel şehirde sayfa kapalıyken ya da arka plandayken zaman durur. */
+  shiftClock(ms: number): void {
+    this.data.nextNightAt += ms;
   }
 
   /** Sezonu süren oyuncular. */
@@ -606,14 +662,15 @@ export class World {
     this.expirePacts();
     // Ortak yenilenme (kuşatmanın ilerleyişi şehir turuyla ölçülür).
     const scale = this.regenScale();
+    const shelf = this.shelfScale();
     for (const loc of LOCATION_IDS) {
       for (const k of Object.keys(next[loc]) as ItemId[]) {
         // Olaylarla (konvoy) gelen fazlalık da rafın taşıyabileceğinden çok olamaz.
-        const cap = Math.ceil((LOCATIONS[loc].stock[k] ?? 0) * 1.5) + 4;
+        const cap = Math.ceil((LOCATIONS[loc].stock[k] ?? 0) * 1.5 * shelf) + 4;
         next[loc][k] = Math.min(cap, next[loc][k] ?? 0);
         if ((next[loc][k] ?? 0) <= 0) delete next[loc][k];
       }
-      regenLocationStock(loc, next[loc], this.data.turn, rng, scale);
+      regenLocationStock(loc, next[loc], this.data.turn, rng, scale, shelf);
     }
     city.stock = next;
     // Piyasa baskısı her gece söner.
@@ -1212,6 +1269,8 @@ export class World {
       day: s.day,
       survivorCount: activeCharacters(s).length,
       defenseEstimate: s.gameOver ? 'Düşük' : defenseTier(homeSnapshot(s, allocateWeapons(s))),
+      defenseScore: s.gameOver ? 0 : Math.round(defenseScore(s)),
+      ...(p.bot ? { bot: true } : {}),
       moralTier: s.moralRecord >= 3 ? 'İnsancıl' : s.moralRecord <= -3 ? 'Acımasız' : 'Temkinli',
       shielded: left > 0,
       shieldTurnsLeft: left,

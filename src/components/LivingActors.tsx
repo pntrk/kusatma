@@ -50,7 +50,7 @@ export function resolveActorPose(
   if (c.hunger >= 50) return 'eat';
   if (
     (state?.structures.stove ?? 0) > 0 &&
-    (c.archetype === 'cook' || (c.orders.day.kind === 'rest' && c.hunger >= 35))
+    (c.orders.day.kind === 'cook' || c.archetype === 'cook' || (c.orders.day.kind === 'rest' && c.hunger >= 35))
   ) {
     return 'cook';
   }

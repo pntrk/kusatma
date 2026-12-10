@@ -12,6 +12,7 @@ import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFactio
 import { rivalPenalties } from './factionWar';
 import { canSupportAt } from './nightMissions';
 import { applyNightTacticChoice } from './nightTactics';
+import { kitchenBlocker } from './kitchen';
 import { nextUpgrade, recipeBonus, structureLevel, upgradeBlocker } from './upgrades';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
@@ -196,6 +197,10 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       }
       if (action.task.kind === 'radio' && (state.structures.radio ?? 0) === 0) {
         return { ok: false, error: 'Önce Telsiz İstasyonu kurmalısın.' };
+      }
+      if (action.task.kind === 'cook') {
+        const blocked = kitchenBlocker(state);
+        if (blocked) return { ok: false, error: blocked };
       }
       const characters = state.characters.map((c, i) =>
         i === idx ? { ...c, orders: { ...c.orders, day: action.task } } : c,

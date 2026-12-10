@@ -1,4 +1,4 @@
-import { DISTRICTS, DISTRICT_IDS, GARDEN, ITEMS, RECIPES_BY_ID, SLEEP, STRUCTURES, SURVIVAL } from '../content';
+import { DISTRICTS, DISTRICT_IDS, GARDEN, ITEMS, KITCHEN, RECIPES_BY_ID, SLEEP, STRUCTURES, SURVIVAL } from '../content';
 import { weatherOn } from '../scarcity';
 import { computeAbundance, isBroken, isWeak } from '../helpers';
 import { clamp, addItem } from '../internal';
@@ -6,6 +6,8 @@ import { recipeBonus, workbenchMultiplier } from '../upgrades';
 import { MASTERY, skillRank } from '../mastery';
 import { assignSpots, dayRestRecovery } from '../sleep';
 import type { TurnContext } from './context';
+import type { Character } from '../types';
+import { kitchenRuns, kitchenSummary, runKitchen } from '../kitchen';
 
 /** 1a. Gündüz işleri: üretim, tedavi, bahçe, telsiz, dinlenme. */
 export function dayTasksPhase(ctx: TurnContext): void {
@@ -20,10 +22,11 @@ export function dayTasksPhase(ctx: TurnContext): void {
   let gardenMastery = 0;
   let waterCarried = 0;
   const waterCarriers: string[] = [];
+  const cooks: Character[] = [];
 
   // Gündüz dinlenenler boş yatak ve çekyatlara uzanır.
   const restSpots = assignSpots(
-    active().filter((c) => !isBroken(c) && !['craft', 'treat', 'garden', 'radio', 'water'].includes(c.orders.day.kind)),
+    active().filter((c) => !isBroken(c) && !['craft', 'cook', 'treat', 'garden', 'radio', 'water'].includes(c.orders.day.kind)),
     ctx.structures,
   );
   for (const c of active()) {
@@ -41,6 +44,9 @@ export function dayTasksPhase(ctx: TurnContext): void {
         MASTERY.craftWork[skillRank(c, 'craft')];
       workPoints += Math.max(1, pts);
       c.fatigue = clamp(c.fatigue + 10);
+    } else if (c.orders.day.kind === 'cook') {
+      cooks.push(c);
+      c.fatigue = clamp(c.fatigue + KITCHEN.fatigue);
     } else if (c.orders.day.kind === 'treat') {
       doctorsTreating += (c.archetype === 'doctor' ? 2 : 1) + MASTERY.treatPower[skillRank(c, 'treat')];
       c.fatigue = clamp(c.fatigue + 6);
@@ -73,6 +79,23 @@ export function dayTasksPhase(ctx: TurnContext): void {
       const r = dayRestRecovery(restSpots[c.id] ?? 'floor');
       c.fatigue = clamp(c.fatigue - r.fatigue);
       c.health = clamp(c.health + r.health);
+    }
+  }
+
+  if (cooks.length > 0) {
+    // Su taşıyanların getirdiği bidonlar da aynı gün mutfağa girer.
+    const runs = cooks.reduce((n, c) => n + kitchenRuns(c), 0);
+    const bonus = cooks.some((c) => c.archetype === 'cook') ? KITCHEN.cookBonus : 0;
+    const res = runKitchen(inv, { structures, structureLevels: ctx.prevState.structureLevels }, active().length, runs, bonus);
+    const names = cooks.map((c) => c.name).join(' ve ');
+    entries.push(
+      res.done.length > 0
+        ? { tone: 'good', text: `Mutfakta ${names}: ${kitchenSummary(res.made)} hazırlandı.` }
+        : { tone: 'neutral', text: `${names} mutfakta bekledi: pişirecek ya da arıtacak malzeme yoktu.` },
+    );
+    if (res.done.length > 0) {
+      for (const c of cooks) c.lastPoseAction = { pose: 'cook', label: 'Ocak başındayım; yemek de su da hazır.' };
+      xpGain(2 * res.done.length);
     }
   }
 
