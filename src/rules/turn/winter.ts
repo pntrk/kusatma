@@ -2,6 +2,7 @@ import { CLIMATE } from '../content';
 import { formatTemp, isVulnerableToCold, roomClimate, TEMP_BAND_LABELS } from '../climate';
 import { burnHeat, fuelText } from '../scarcity';
 import { clamp } from '../internal';
+import { CHORES } from '../chores';
 import type { Character } from '../types';
 import type { TurnContext } from './context';
 
@@ -90,7 +91,12 @@ export function winterPhase(ctx: TurnContext): void {
       (c) => (c.illness > 0 || c.specialCondition === 'infection') && !c.isolated && !caught.includes(c) && !worsened.includes(c),
     ).length;
     if (sources > 0) {
-      const per = (coldCrowd ? C.chance : C.base) * (purifierOnline ? 0.5 : 1);
+      const hygiene = ctx.choresDone.includes('clean')
+        ? CHORES.clean.contagionMult
+        : ctx.grime >= CHORES.grime.dirtyFrom
+          ? CHORES.grime.contagionMult
+          : 1;
+      const per = (coldCrowd ? C.chance : C.base) * (purifierOnline ? 0.5 : 1) * hygiene;
       const spread: Character[] = [];
       for (const c of residents) {
         if (c.illness > 0 || c.isolated) continue;

@@ -6,6 +6,7 @@ import { cloneRival, initialRivals } from '../rivals';
 import type {
   BlueprintId,
   Character,
+  ChoreId,
   CharacterRelationship,
   CityEvent,
   UpcomingEvent,
@@ -66,6 +67,10 @@ export interface TurnContext {
   /** Bugün telsiz başında biri vardı ve telsiz çalıştı (yaklaşan olaylar duyulur). */
   radioListened: boolean;
   upcomingEvents: UpcomingEvent[];
+  /** Bugün yapılan ev işleri. */
+  choresDone: ChoreId[];
+  /** Kir (temizlik yapılmayan gün sayısı). */
+  grime: number;
 
   // Gece aşaması
   alloc: WeaponAllocation;
@@ -144,6 +149,8 @@ export function createTurnContext(prevState: GameState): TurnContext {
     radioOperators: 0,
     radioListened: false,
     upcomingEvents: prevState.upcomingEvents ?? [],
+    choresDone: [],
+    grime: prevState.grime ?? 0,
 
     alloc: allocateWeapons(prevState),
     triggeredDilemma: prevState.pendingDilemma,

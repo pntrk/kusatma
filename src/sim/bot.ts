@@ -2,6 +2,7 @@
 // Bilinçli olarak "makul ama sıradan" bir oyuncu gibi davranır: amaç en iyi stratejiyi
 // bulmak değil, kural değişikliklerinin dengeyi nasıl etkilediğini karşılaştırmaktır.
 import { Rng } from '../rules/rng';
+import { DEFAULT_CHORE_ORDER, choreOrder } from '../rules/chores';
 import {
   HOME_DISTRICT,
   ITEMS,
@@ -294,6 +295,13 @@ export function planDay(input: GameState): GameState {
   const raid = raidPlan(state, crew);
   let guardAssigned = false;
 
+  // Oda kirlenmeye başladıysa temizlik öne alınır.
+  if ((state.grime ?? 0) >= 2 && choreOrder(state)[0] !== 'clean') {
+    state = act(state, { type: 'setChoreOrder', order: ['clean', ...choreOrder(state).filter((x) => x !== 'clean')] });
+  } else if ((state.grime ?? 0) === 0 && state.choreOrder) {
+    state = act(state, { type: 'setChoreOrder', order: DEFAULT_CHORE_ORDER });
+  }
+
   crew.forEach((c, i) => {
     state = act(state, { type: 'setEat', charId: c.id, eat: 'auto' });
     state = act(state, { type: 'setMedicine', charId: c.id, medicine: 'auto' });
@@ -307,7 +315,10 @@ export function planDay(input: GameState): GameState {
     const hasGarden = (state.structures.garden ?? 0) > 0;
     // Su azsa dinç biri gündüz çeşmeden su taşır.
     const fetchWater = !tired && waterUnits(state) < crew.length * 3 && i === (crew.length > 1 ? 1 : 0);
-    const dayKind = fetchWater ? 'water' : tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
+    // Kir birikiyorsa ya da hasta varsa ekibin sonuncusu ev işlerine kalır.
+    const needChores =
+      crew.length >= 3 && i === crew.length - 1 && ((state.grime ?? 0) >= 2 || crew.some((x) => x.wound > 0 || x.illness > 0));
+    const dayKind = fetchWater ? 'water' : tired ? 'rest' : needChores ? 'chores' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
     state = act(state, { type: 'setDayTask', charId: c.id, task: { kind: dayKind } });
 
     const canScavenge = !tired && !isBroken(c) && (target !== null || scout !== null);
@@ -390,7 +401,7 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
   const factions = ['trader', 'church', 'gang', 'military'] as const;
   const kinds = ['bribe', 'aid', 'intel', 'pass'] as const;
   const weapons = ['none', ...WEAPON_IDS] as const;
-  const dayKinds = ['rest', 'craft', 'treat', 'garden', 'radio', 'water'] as const;
+  const dayKinds = ['rest', 'craft', 'treat', 'garden', 'radio', 'water', 'chores'] as const;
 
   for (let i = 0; i < RANDOM_ACTIONS_PER_DAY; i++) {
     const c = rng.pick(crew);

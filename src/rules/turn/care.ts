@@ -2,6 +2,7 @@ import { ITEMS, SCARCITY, SURVIVAL } from '../content';
 import { burnHeat, heatStock, waterTainted } from '../scarcity';
 import { count, isBroken } from '../helpers';
 import { clamp, removeItem } from '../internal';
+import { CHORES } from '../chores';
 import type { TurnContext } from './context';
 
 /** 2. Yemek, ilaç, özel hastalıklar ve bağımlılıklar. */
@@ -181,7 +182,8 @@ export function carePhase(ctx: TurnContext): void {
     // Bakılmayan yara mikrop kapar: bandaj, kit ya da revirde bakım görmeyen yaralı enfeksiyona yakalanabilir.
     if (woundBefore > 0 && c.wound > 0 && !woundDressed && doctorsTreating === 0 && c.specialCondition === 'none') {
       const W = SCARCITY.woundInfection;
-      if (rng.chance(c.wound >= 2 ? W.heavy : W.light)) {
+      const nursed = ctx.choresDone.includes('nurse') ? CHORES.nurse.infectionMult : 1;
+      if (rng.chance((c.wound >= 2 ? W.heavy : W.light) * nursed)) {
         c.specialCondition = 'infection';
         entries.push({
           tone: 'bad',

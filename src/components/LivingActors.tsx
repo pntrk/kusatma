@@ -61,6 +61,7 @@ export function resolveActorPose(
   if (dayKind === 'garden') return 'garden';
   if (dayKind === 'radio') return 'radio';
   if (dayKind === 'treat') return 'treat';
+  if (dayKind === 'chores') return 'cook';
   if (c.orders.night.kind === 'guard') return 'guard';
   if (c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer') return 'scavenge';
   return 'warm';

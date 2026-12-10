@@ -65,6 +65,7 @@ const DAY_BADGE: Record<DayKind, string> = {
   garden: 'Gündüz: Bahçede',
   radio: 'Gündüz: Telsizde',
   water: 'Gündüz: Su taşıyor',
+  chores: 'Gündüz: Ev işlerinde',
 };
 
 const NIGHT_BADGE: Record<NightKind, string> = {
@@ -402,6 +403,7 @@ export function CharacterCard({
               { value: 'garden', label: 'Bahçe', disabled: (state.structures.garden ?? 0) === 0 },
               { value: 'radio', label: 'Telsiz', disabled: (state.structures.radio ?? 0) === 0 },
               { value: 'water', label: 'Su taşı' },
+              { value: 'chores', label: 'Ev işleri' },
             ]}
             onChange={(kind) => dispatch({ type: 'setDayTask', charId: c.id, task: { kind } })}
           />

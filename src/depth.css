@@ -109,3 +109,32 @@
   color: #ff9a8a;
   background: rgba(255, 110, 90, 0.16);
 }
+
+/* Ev işleri sırası */
+.chores-panel { margin-top: 12px; padding: 12px 14px; }
+.chores-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chores-head h3 { margin: 0; font-size: 15px; }
+.chores-labor { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,0.07); font-variant-numeric: tabular-nums; }
+.chores-labor.short { color: #f1c46b; background: rgba(241,196,107,0.14); }
+.chores-grime { font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+.chores-grime.warn { color: #f1c46b; background: rgba(241,196,107,0.12); }
+.chores-grime.bad { color: #ff9a8a; background: rgba(255,110,90,0.16); }
+.chores-hint { margin: 6px 0 8px; }
+.chores-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.chore-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 22px auto auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.035); }
+.chore-row.off, .chore-row.idle { opacity: 0.55; }
+.chore-rank { font-size: 12px; color: rgba(236,226,204,0.6); text-align: center; }
+.chore-name { display: flex; flex-direction: column; min-width: 0; }
+.chore-name strong { font-size: 13px; font-weight: 600; }
+.chore-name small { font-size: 11px; color: rgba(236,226,204,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chore-cost { font-size: 12px; text-align: center; border-radius: 6px; background: rgba(255,255,255,0.07); }
+.chore-status { font-size: 11px; white-space: nowrap; }
+.chore-status.done { color: #9fd39a; }
+.chore-status.short { color: #ff9a8a; font-weight: 600; }
+.chore-ctrl { display: flex; gap: 3px; }
+.chore-ctrl .tiny { min-width: 26px; height: 26px; padding: 0 6px; font-size: 11px; }
+@media (max-width: 600px) {
+  .chore-row { grid-template-columns: 18px minmax(0, 1fr) 20px auto; }
+  .chore-status { display: none; }
+  .chore-row.short .chore-name strong::after { content: ' · yetmiyor'; color: #ff9a8a; font-weight: 500; font-size: 11px; }
+}
