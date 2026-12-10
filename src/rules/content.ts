@@ -377,6 +377,20 @@ export const PERSONAL_USES: Partial<Record<ItemId, { morale: number; fatigue: nu
 /** Gece dürbünü takan kişinin gece görevinde karşılaşma riski çarpanı. */
 export const NIGHT_SCOPE_RISK = 0.8;
 
+/**
+ * Az kullanılan eşyalara somut görev: her eşya bir karara etki etsin.
+ * - Maymuncuk: kapıyı kırmadan açar; keşifte iz bırakma olasılığı azalır.
+ * - Kahve: nöbetçi gece kahveyle uyanık kalır; baskını fark etme artar, yorgunluk azalır (nöbetçi başı 1).
+ * - Alkol: bandaj yoksa yara alkolle temizlenir; mikrop kapma olasılığı düşer (yaralı başı 1).
+ * - Ağrı kesici: yaralı biri gece dışarı çıkarken alır; yaranın güç cezası yarıya iner (kişi başı 1).
+ */
+export const ITEM_ROLES = {
+  lockpickTrailMult: 0.5,
+  coffeeGuard: { detect: 0.05, fatigue: -6 },
+  alcoholInfectionMult: 0.4,
+  painkillerWoundMult: 0.5,
+} as const;
+
 /** Sobada yanan yakıtlar ve bir biriminin kaç odun yerine geçtiği. Önce kömür yakılır. */
 export const HEAT_FUEL: { item: ItemId; heat: number }[] = [
   { item: 'charcoal', heat: 2 },

@@ -1,4 +1,4 @@
-import { DISTRICTS, ITEMS, NIGHT_MISSIONS } from './content';
+import { DISTRICTS, ITEMS, ITEM_ROLES, NIGHT_MISSIONS } from './content';
 import { districtOf, factionAttitude, factionName, revealDistrict, type RoutePlan } from './territory';
 import { clamp, addItem, removeItem } from './internal';
 import { canTargetLocation } from './helpers';
@@ -72,7 +72,7 @@ export function partnersAt(characters: Character[], c: Character, locationId: Lo
 
 /** Dönüşte iz bırakma olasılığı. */
 export function trailChance(
-  c: Pick<Character, 'traits' | 'archetype'>,
+  c: Pick<Character, 'traits' | 'archetype'> & { equipment?: Pick<Character['equipment'], 'tool'> },
   stance: 'cautious' | 'aggressive',
   mission: NightMission,
   carried: number,
@@ -82,6 +82,8 @@ export function trailChance(
   if (carried >= t.heavyAt) p += t.heavy;
   if (mission === 'scout') p *= 0.5;
   if (c.traits.includes('silentStep') || c.archetype === 'student') p *= 0.6;
+  // Maymuncukla kapı kırılmadan açılır: geride iz kalmaz.
+  if (c.equipment?.tool === 'lockpick') p *= ITEM_ROLES.lockpickTrailMult;
   return p;
 }
 

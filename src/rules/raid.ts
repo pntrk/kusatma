@@ -15,7 +15,7 @@
  */
 import { MASTERY, skillRank } from './mastery';
 import { raiderExtra } from './nightThreat';
-import { ARMORS, ITEMS, ITEM_IDS, RAID, RAID_GRACE_DAYS, RAID_UNSTEALABLE, WEAPONS } from './content';
+import { ARMORS, ITEMS, ITEM_IDS, ITEM_ROLES, RAID, RAID_GRACE_DAYS, RAID_UNSTEALABLE, WEAPONS } from './content';
 import { carryCapacity, combatPower, isBroken } from './helpers';
 import type { Rng } from './rng';
 import type { Character, GameState, Inventory, ItemId, RivalShelter, WeaponAllocation, WeaponChoice } from './types';
@@ -470,6 +470,9 @@ export function defenderFromCharacter(
 ): ShelterDefender {
   const mult = weapon === 'none' ? 1 : WEAPONS[weapon].homeMult;
   const guardRank = awake ? skillRank(c, 'guard') : 0;
+  // Nöbetçi kahveyle uyanık kalır (depoda kahve varsa).
+  const coffee = awake && ((state as GameState).inventory?.coffee ?? 0) > 0 ? ITEM_ROLES.coffeeGuard.detect : 0;
+  const vigilance = (guardRank > 0 ? MASTERY.guardDetect[guardRank] : 0) + coffee;
   return {
     id: c.id,
     name: c.name,
@@ -478,7 +481,7 @@ export function defenderFromCharacter(
       (weapon === 'none' ? 1 : hasAmmo || !WEAPONS[weapon].ammo ? mult : 1) *
       (1 + MASTERY.guardPower[guardRank]),
     awake,
-    ...(guardRank > 0 ? { vigilance: MASTERY.guardDetect[guardRank] } : {}),
+    ...(vigilance > 0 ? { vigilance } : {}),
     mitigation: mitigationOf(c),
     ammo: hasAmmo && weapon !== 'none' ? WEAPONS[weapon].ammo : undefined,
   };

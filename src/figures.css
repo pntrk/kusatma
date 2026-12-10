@@ -1,0 +1,164 @@
+/*
+ * Figür motoru: eklemli yürüyüş.
+ * Uyluk kalçadan, baldır dizden, ayak bilekten döner; kol omuzdan, ön kol dirsekten.
+ * Bir adım döngüsü (--gait) iki adımdır: ön bacak 0%'da topukla basar, arka bacak yarım döngü geride.
+ * Açılar: figür sağa bakar; eksi açı uzvu öne (sağa), artı açı geriye götürür.
+ */
+.actor-svg {
+  --gait: 1.05s;
+}
+.actor-shin,
+.actor-foot,
+.actor-forearm {
+  transform-box: view-box;
+}
+
+/* Rahat duruş: ağırlık ön bacakta, arka diz hafif kırık (dimdik manken duruşu yerine). */
+.actor-svg:not(.pose-walk) .actor-leg-back .actor-shin {
+  transform: rotate(5deg);
+}
+.actor-svg:not(.pose-walk) .actor-leg-back {
+  transform: rotate(-2deg);
+}
+
+/* ---- Yürüyüş ---- */
+.actor-svg.pose-walk .actor-leg-front,
+.actor-svg.pose-walk .actor-leg-back {
+  animation: fig-thigh var(--gait) linear infinite;
+}
+.actor-svg.pose-walk .actor-leg-front .actor-shin,
+.actor-svg.pose-walk .actor-leg-back .actor-shin {
+  animation: fig-shin var(--gait) linear infinite;
+}
+.actor-svg.pose-walk .actor-leg-front .actor-foot,
+.actor-svg.pose-walk .actor-leg-back .actor-foot {
+  animation: fig-foot var(--gait) linear infinite;
+}
+.actor-svg.pose-walk .actor-leg-back,
+.actor-svg.pose-walk .actor-leg-back .actor-shin,
+.actor-svg.pose-walk .actor-leg-back .actor-foot {
+  animation-delay: calc(var(--gait) / -2);
+}
+/* Kollar karşı bacakla salınır: ön kol arka bacakla aynı fazda. */
+.actor-svg.pose-walk .actor-arm-front {
+  animation: fig-arm var(--gait) ease-in-out infinite;
+}
+.actor-svg.pose-walk .actor-arm-back {
+  animation: fig-arm var(--gait) ease-in-out infinite;
+  animation-delay: calc(var(--gait) / -2);
+}
+.actor-svg.pose-walk .actor-arm-front .actor-forearm {
+  animation: fig-forearm var(--gait) ease-in-out infinite;
+}
+.actor-svg.pose-walk .actor-arm-back .actor-forearm {
+  animation: fig-forearm var(--gait) ease-in-out infinite;
+  animation-delay: calc(var(--gait) / -2);
+}
+/* Gövde her adımda bir iner bir kalkar (topuk basışında en alçak), hafif öne eğik. */
+.actor-svg.pose-walk .actor-body-root {
+  animation: fig-bob calc(var(--gait) / 2) ease-in-out infinite;
+}
+
+@keyframes fig-thigh {
+  0% { transform: rotate(-21deg); }
+  12% { transform: rotate(-15deg); }
+  32% { transform: rotate(-2deg); }
+  52% { transform: rotate(14deg); }
+  62% { transform: rotate(17deg); }
+  76% { transform: rotate(-2deg); }
+  90% { transform: rotate(-19deg); }
+  100% { transform: rotate(-21deg); }
+}
+@keyframes fig-shin {
+  0% { transform: rotate(1deg); }
+  12% { transform: rotate(11deg); }
+  32% { transform: rotate(4deg); }
+  52% { transform: rotate(12deg); }
+  64% { transform: rotate(42deg); }
+  74% { transform: rotate(56deg); }
+  88% { transform: rotate(18deg); }
+  100% { transform: rotate(1deg); }
+}
+@keyframes fig-foot {
+  0% { transform: rotate(-11deg); }
+  10% { transform: rotate(0deg); }
+  48% { transform: rotate(4deg); }
+  60% { transform: rotate(22deg); }
+  70% { transform: rotate(4deg); }
+  88% { transform: rotate(-6deg); }
+  100% { transform: rotate(-11deg); }
+}
+@keyframes fig-arm {
+  0%, 100% { transform: rotate(15deg); }
+  50% { transform: rotate(-15deg); }
+}
+@keyframes fig-forearm {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(-24deg); }
+}
+@keyframes fig-bob {
+  0%, 100% { transform: translateY(0.9px) rotate(1.5deg); }
+  50% { transform: translateY(-1.5px) rotate(1.5deg); }
+}
+
+/* Yorgun ya da aç: kambur, kısa ve ağır adım. */
+.actor-svg.pose-walk.gait-slouch {
+  --gait: 1.25s;
+}
+.actor-svg.pose-walk.gait-slouch .actor-body-root {
+  animation-name: fig-bob-slouch;
+}
+@keyframes fig-bob-slouch {
+  0%, 100% { transform: translateY(1.4px) rotate(4deg); }
+  50% { transform: translateY(-0.6px) rotate(4deg); }
+}
+
+/* Yaralı (sargı ön bacakta): o bacak dizini bükmez, üstüne az basılır, gövde sağlam tarafa yatar. */
+.actor-svg.pose-walk.gait-limp {
+  --gait: 1.4s;
+}
+.actor-svg.pose-walk.gait-limp .actor-leg-front .actor-shin {
+  animation-name: fig-shin-stiff;
+}
+.actor-svg.pose-walk.gait-limp .actor-leg-front {
+  animation-name: fig-thigh-limp;
+}
+.actor-svg.pose-walk.gait-limp .actor-body-root {
+  animation: fig-limp-bob var(--gait) ease-in-out infinite;
+}
+@keyframes fig-shin-stiff {
+  0%, 100% { transform: rotate(0deg); }
+  70% { transform: rotate(14deg); }
+}
+@keyframes fig-thigh-limp {
+  0% { transform: rotate(-14deg); }
+  40% { transform: rotate(6deg); }
+  60% { transform: rotate(10deg); }
+  85% { transform: rotate(-10deg); }
+  100% { transform: rotate(-14deg); }
+}
+@keyframes fig-limp-bob {
+  0%, 100% { transform: translateY(0.4px) rotate(2deg); }
+  20% { transform: translateY(2.2px) rotate(5deg); }
+  55% { transform: translateY(-1.2px) rotate(0deg); }
+}
+
+/* Sohbet: el dirsekten açılıp kapanır. */
+.actor-svg.pose-chat .actor-arm-front .actor-forearm {
+  animation: fig-talk 1.3s ease-in-out infinite alternate;
+}
+@keyframes fig-talk {
+  from { transform: rotate(-8deg); }
+  to { transform: rotate(-38deg); }
+}
+
+/* Yürüyen figür sahnede yer değiştirirken sıçramasın. */
+.shelter-2d-actor-wrap.walking {
+  z-index: 8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actor-svg.pose-walk * {
+    animation-duration: calc(var(--gait) * 2) !important;
+  }
+}

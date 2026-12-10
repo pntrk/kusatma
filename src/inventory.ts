@@ -11,6 +11,7 @@ import {
   HEAT_FUEL,
   MANUAL_POWER_ITEMS,
   NIGHT_SCOPE_RISK,
+  ITEM_ROLES,
   PERSONAL_USES,
   RECIPES,
   SALVAGE,
@@ -84,6 +85,13 @@ export function itemUses(item: ItemId): string[] {
     if (a) out.push(`Zırh yuvasına takılır: +${a.power} güç, alınan hasar ×${a.mitigation}.`);
   }
   if (def.equippable === 'tool') out.push('Alet yuvasına takılır; gece keşfinde taşıyan kişiye yarar.');
+  if (item === 'crowbar') out.push('Baskında kapıyı zorlar (kapı kırma +2); kürekle birlikte köprü enkazını açar.');
+  if (item === 'shovel') out.push('Baskında kapıyı zorlar (kapı kırma +1); levyeyle birlikte köprü enkazını açar.');
+  if (item === 'flashlight') out.push('Karanlıkta yolu görür: gece görevinde karşılaşma riski ×0.85.');
+  if (item === 'warmCoat') out.push('Ayazda dışarı çıkan kişinin donma riski ×0.3. Kış keşfinin vazgeçilmezi.');
+  if (item === 'motoJacket') out.push('Ayazda donma riski ×0.65; hem korur hem ısıtır.');
+  if (item === 'plasticTank') out.push('Atölyede Su Deposu kurmak için gerekir: depo başına +25 su saklanır, fazlası dökülmez.');
+  if (item === 'wood') out.push('Yatak, barikat, ocak gibi yapıların ve kömürün ham maddesi.');
   if (def.equippable === 'pack') out.push('Çanta yuvasına takılır; keşifte daha çok ganimet taşınır.');
   if (def.slotBonus) out.push(`+${def.slotBonus} çanta slotu.`);
   const ammoFor = Object.values(WEAPONS).filter((w) => w.ammo === item).map((w) => w.name);
@@ -94,7 +102,13 @@ export function itemUses(item: ItemId): string[] {
   if (item === 'bearTrap' || item === 'barbedWire' || item === 'shockTrapMod')
     out.push('Depoda durdukça gece baskınlarında sığınağı korur.');
   if (item === 'cigarettes') out.push('Sigara tiryakileri her akşam 1 tane içer; bulamazsa morali düşer. Takasta çok geçer.');
-  if (item === 'coffee') out.push('Kahve tiryakileri her akşam 1 fincan içer: yorgunluk azalır; bulamazsa moral düşer.');
+  if (item === 'coffee') {
+    out.push('Kahve tiryakileri her akşam 1 fincan içer: yorgunluk azalır; bulamazsa moral düşer.');
+    out.push(`Nöbetçi gece 1 fincan içer: baskını fark etme +%${Math.round(ITEM_ROLES.coffeeGuard.detect * 100)}, yorgunluk ${ITEM_ROLES.coffeeGuard.fatigue}.`);
+  }
+  if (item === 'alcohol') out.push(`Bandaj yoksa yaralının yarası alkolle temizlenir: mikrop kapma olasılığı %${Math.round((1 - ITEM_ROLES.alcoholInfectionMult) * 100)} düşer.`);
+  if (item === 'painkillers') out.push('Yaralı biri gece keşfe ya da baskına çıkarken 1 tane alır: yaranın güç cezası yarıya iner.');
+  if (item === 'lockpick') out.push(`Kapıyı kırmadan açar: keşifte iz bırakma olasılığı %${Math.round((1 - ITEM_ROLES.lockpickTrailMult) * 100)} azalır; baskında kapıyı açmaya yardım eder.`);
   const personal = PERSONAL_USES[item];
   if (personal) out.push(`Bir kişiye elden verilebilir: ${personal.text}.`);
   const heat = HEAT_FUEL.find((f) => f.item === item);

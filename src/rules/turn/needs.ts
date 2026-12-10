@@ -1,5 +1,5 @@
-import { ITEMS, SURVIVAL } from '../content';
-import { isBroken, isWeak } from '../helpers';
+import { ITEMS, ITEM_ROLES, SURVIVAL } from '../content';
+import { count, isBroken, isWeak } from '../helpers';
 import { clamp, removeItem, syncRelationships } from '../internal';
 import type { TurnContext } from './context';
 
@@ -13,6 +13,7 @@ export function needsPhase(ctx: TurnContext): void {
   const hasOptimist = active().some((c) => c.traits.includes('optimist') && !isBroken(c));
 
   pilferPhase(ctx);
+  guardCoffee(ctx);
 
   const ration = SURVIVAL.rations[prevState.rationPolicy ?? 'measured'];
   for (const c of active()) {
@@ -143,4 +144,17 @@ function pilferPhase(ctx: TurnContext): void {
     });
     break; // bir gecede tek olay
   }
+}
+
+/** Nöbetçi gece kahveyle uyanık kalır: fark etme şansı (raid.ts) ve daha az yorgunluk; nöbetçi başı 1 kahve. */
+function guardCoffee(ctx: TurnContext): void {
+  const { inv, entries, active } = ctx;
+  const drank: string[] = [];
+  for (const c of active()) {
+    if (c.orders.night.kind !== 'guard' || isBroken(c) || count(inv, 'coffee') === 0) continue;
+    removeItem(inv, 'coffee', 1);
+    c.fatigue = clamp(c.fatigue + ITEM_ROLES.coffeeGuard.fatigue);
+    drank.push(c.name);
+  }
+  if (drank.length > 0) entries.push({ tone: 'neutral', text: `${drank.join(' ve ')} nöbette kahveyle uyanık kaldı.` });
 }

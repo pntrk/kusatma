@@ -1,4 +1,4 @@
-import { ITEMS, SCARCITY, SURVIVAL } from '../content';
+import { ITEMS, ITEM_ROLES, SCARCITY, SURVIVAL } from '../content';
 import { burnHeat, heatStock, waterTainted } from '../scarcity';
 import { count, isBroken } from '../helpers';
 import { clamp, removeItem } from '../internal';
@@ -181,7 +181,14 @@ export function carePhase(ctx: TurnContext): void {
     // Bakılmayan yara mikrop kapar: bandaj, kit ya da revirde bakım görmeyen yaralı enfeksiyona yakalanabilir.
     if (woundBefore > 0 && c.wound > 0 && !woundDressed && doctorsTreating === 0 && c.specialCondition === 'none') {
       const W = SCARCITY.woundInfection;
-      if (rng.chance(c.wound >= 2 ? W.heavy : W.light)) {
+      // Bandaj yoksa yara alkolle temizlenir: mikrop kapma olasılığı düşer.
+      let cleaned = 1;
+      if (count(inv, 'alcohol') > 0) {
+        removeItem(inv, 'alcohol', 1);
+        cleaned = ITEM_ROLES.alcoholInfectionMult;
+        entries.push({ tone: 'neutral', text: `Bandaj yoktu; ${c.name}'in yarası alkolle temizlendi.` });
+      }
+      if (rng.chance((c.wound >= 2 ? W.heavy : W.light) * cleaned)) {
         c.specialCondition = 'infection';
         entries.push({
           tone: 'bad',

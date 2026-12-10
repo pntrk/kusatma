@@ -51,6 +51,19 @@ export function scavengePhase(ctx: TurnContext): void {
   const outdoor = outdoorTemp(prevState, day);
   const snowTrail = snowTrailDelta(prevState, day);
 
+  // Yaralı olup gece dışarı çıkan ağrı kesici alır (güç hesabı bunu varsayar).
+  const numbed: string[] = [];
+  for (const c of active()) {
+    const out = c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer';
+    if (out && c.wound > 0 && !isBroken(c) && count(inv, 'painkillers') > 0) {
+      removeItem(inv, 'painkillers', 1);
+      numbed.push(c.name);
+    }
+  }
+  if (numbed.length > 0) {
+    entries.push({ tone: 'neutral', text: `${numbed.join(' ve ')} yarasıyla çıkmadan önce ağrı kesici aldı.` });
+  }
+
   for (const c of active()) {
     if (c.orders.night.kind !== 'scavenge' || isBroken(c)) continue;
     const task = c.orders.night;

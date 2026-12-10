@@ -29,7 +29,10 @@ import {
   SurvivorActorFigure,
   resolveActorGait,
   resolveActorPose,
+  type ActorPose,
 } from './LivingActors';
+import { useWalkers, type WalkTarget } from './useWalkers';
+import { routeBetween, segmentMs } from '../scene/walkers';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
 import { ART_H, ART_W, FLOORS, PROP_SLOTS, PropArt, PropCover, PropDecor, artPct, slotStyle } from './ShelterProps';
@@ -268,6 +271,32 @@ function getCharacterStation(
   return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', spot.behind);
 }
 
+/** Kısa ayak işleri: figür ara sıra kalkıp su içmeye, sobaya, kapıya ya da tezgâha gider, sonra yerine döner. */
+interface Errand {
+  x: number;
+  y: number;
+  facingLeft: boolean;
+  pose: ActorPose;
+  zone: ActorZone;
+  until: number;
+}
+
+function errandSpots(state: GameState): Omit<Errand, 'until'>[] {
+  const spots: Omit<Errand, 'until'>[] = [
+    { x: 262, y: FLOORS.left - 3, facingLeft: true, pose: 'guard', zone: 'entry' },
+    { x: 642, y: FLOORS.center - 4, facingLeft: false, pose: 'warm', zone: 'center' },
+  ];
+  if (count(state.inventory, 'cleanWater') + count(state.inventory, 'dirtyWater') > 0) {
+    spots.push({ x: 902, y: FLOORS.water - 3, facingLeft: true, pose: 'drink', zone: 'water' });
+  }
+  if ((state.structures.heater ?? 0) > 0 || (state.structures.stove ?? 0) > 0) {
+    spots.push({ x: 560, y: FLOORS.center - 4, facingLeft: false, pose: 'warm', zone: 'center' });
+  }
+  if ((state.structures.garden ?? 0) > 0) spots.push({ x: 192, y: FLOORS.surface - 2, facingLeft: false, pose: 'garden', zone: 'surface' });
+  if ((state.structures.workbench ?? 0) > 0) spots.push({ x: 1046, y: FLOORS.shop - 4, facingLeft: false, pose: 'craft', zone: 'shop' });
+  return spots;
+}
+
 export function Shelter3DScene({
   state,
   selectedCharId,
@@ -400,6 +429,58 @@ export function Shelter3DScene({
 
     return { list: raw, chatPair, soloSpeakerId };
   }, [active, lifeStep, motion, state]);
+
+  // Ayak işleri: tam harekette ara sıra bir kişi kalkıp bir yere gider ve geri döner.
+  const [errands, setErrands] = useState<Record<string, Errand>>({});
+  const placementsRef = useRef(actorPlacements.list);
+  placementsRef.current = actorPlacements.list;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const busyRef = useRef<(string | null)[]>([]);
+  busyRef.current = [selectedCharId, quickRingCharId, hoveredCharId];
+  useEffect(() => {
+    if (motion !== 'full') {
+      setErrands({});
+      return;
+    }
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setErrands((prev) => {
+        const next = Object.fromEntries(Object.entries(prev).filter(([, e]) => e.until > now));
+        if (Object.keys(next).length >= 2 || Math.random() < 0.45) return next;
+        const busy = busyRef.current;
+        const idle = placementsRef.current.filter(
+          (p) => !next[p.c.id] && !busy.includes(p.c.id) && !p.c.lastPoseAction && p.c.hunger < 50 && p.c.thirst < 50 && p.c.health >= 35,
+        );
+        if (idle.length === 0) return next;
+        const p = idle[Math.floor(Math.random() * idle.length)]!;
+        const from = { x: (p.xPct / 100) * ART_W, y: (p.yPct / 100) * ART_H };
+        const spots = errandSpots(stateRef.current).filter((s) => Math.hypot(s.x - from.x, s.y - from.y) > 60);
+        if (spots.length === 0) return next;
+        const spot = spots[Math.floor(Math.random() * spots.length)]!;
+        let walk = 0;
+        let at = from;
+        for (const q of routeBetween(from, spot)) {
+          walk += segmentMs(at, q);
+          at = q;
+        }
+        return { ...next, [p.c.id]: { ...spot, until: now + walk + 5000 + Math.random() * 4000 } };
+      });
+    }, 3500);
+    return () => window.clearInterval(id);
+  }, [motion]);
+
+  const walkTargets: WalkTarget[] = useMemo(
+    () =>
+      actorPlacements.list.map((p) => {
+        const e = errands[p.c.id];
+        return e
+          ? { id: p.c.id, x: e.x, y: e.y, facingLeft: e.facingLeft }
+          : { id: p.c.id, x: (p.xPct / 100) * ART_W, y: (p.yPct / 100) * ART_H, facingLeft: p.facingLeft };
+      }),
+    [actorPlacements.list, errands],
+  );
+  const walkers = useWalkers(walkTargets, motion !== 'off');
 
   const artRef = useRef<HTMLDivElement | null>(null);
   const sceneKey = JSON.stringify(shelterInput(state, nightPreview || powerBlackout));
@@ -609,13 +690,22 @@ export function Shelter3DScene({
           })}
 
           {/* Sabit İstasyonlarda Doğal Beden Hareketi Yapan Karakter Figürleri */}
-          {actorPlacements.list.map(({ c, xPct, yPct, facingLeft, zone, behindProp }) => {
+          {actorPlacements.list.map((placement) => {
+            const { c } = placement;
+            const walker = walkers[c.id];
+            const errand = errands[c.id];
+            const walking = !!walker?.walking;
+            const pos = walker ? artPct(walker.at.x, walker.at.y) : { xPct: placement.xPct, yPct: placement.yPct };
+            const { xPct, yPct } = pos;
+            const facingLeft = walking ? walker!.facingLeft : errand ? errand.facingLeft : placement.facingLeft;
+            const zone: ActorZone = errand && !walking ? errand.zone : placement.zone;
+            const behindProp = !walking && !errand && placement.behindProp;
             const chatPair = actorPlacements.chatPair;
-            const isChatA = chatPair?.aId === c.id;
-            const isChatB = chatPair?.bId === c.id;
+            const isChatA = chatPair?.aId === c.id && !walking && !errand;
+            const isChatB = chatPair?.bId === c.id && !walking && !errand;
             const isChatting = isChatA || isChatB;
             const gait = resolveActorGait(c);
-            const pose = resolveActorPose(c, false, isChatting, state);
+            const pose: ActorPose = walking ? 'walk' : errand ? errand.pose : resolveActorPose(c, false, isChatting, state);
             const isSel = c.id === selectedCharId && !inspectedStructure;
             const ringOpen = quickRingCharId === c.id;
             const isHovered = hoveredCharId === c.id;
@@ -683,8 +773,12 @@ export function Shelter3DScene({
             return (
               <div
                 key={c.id}
-                className={`shelter-2d-actor-wrap zone-${zone} ${litClass} ${behindProp ? 'behind-prop' : ''} ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''}`}
-                style={{ left: `${xPct}%`, top: `${yPct}%` }}
+                className={`shelter-2d-actor-wrap zone-${zone} ${litClass} ${behindProp ? 'behind-prop' : ''} ${walking ? 'walking' : ''} ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''}`}
+                style={{
+                  left: `${xPct}%`,
+                  top: `${yPct}%`,
+                  transition: walking ? `left ${walker!.ms}ms linear, top ${walker!.ms}ms linear` : 'none',
+                }}
                 onPointerEnter={() => setHoveredCharId(c.id)}
                 onPointerLeave={() => setHoveredCharId((cur) => (cur === c.id ? null : cur))}
               >

@@ -998,64 +998,62 @@ function Leg({ look, x, back, wound }: { look: FigureLook; x: number; back: bool
   const pants = back ? tone(look.pants, -0.22) : look.pants;
   const dark = tone(pants, -0.4);
   const shoeLen = b.f ? 7.2 : 8.5;
+  const KNEE = 79;
+  // Eklemli bacak: uyluk kalçadan döner (actor-leg-*), baldır ve ayak dizden (actor-shin).
   return (
     <g className={back ? 'actor-leg-back' : 'actor-leg-front'}>
-      {/* Pantolon: uyluk, diz kırışıklığı, baldır ve karakalem gölge taraması */}
+      {/* Uyluk */}
       <path
-        d={`M${x - b.leg / 2} 58 L${x + b.leg / 2} 58 L${x + b.leg / 2 - 0.3} 79 L${x + b.leg / 2 - 1.1} 98.4 L${x - b.leg / 2 + 1.3} 98.4 L${x - b.leg / 2 + 0.5} 79 Z`}
+        d={`M${x - b.leg / 2} 58 L${x + b.leg / 2} 58 L${x + b.leg / 2 - 0.3} ${KNEE + 1} L${x - b.leg / 2 + 0.5} ${KNEE + 1} Z`}
         fill={pants}
         stroke={CHARCOAL_INK}
         strokeWidth="0.9"
         strokeLinejoin="round"
       />
-      {/* Bacak arka gölgesi ve diz kıvrım çizgileri */}
-      <path
-        d={`M${x - b.leg / 2 + 0.3} 58.5 L${x - 0.4} 58.5 L${x - 0.6} 98.0 L${x - b.leg / 2 + 1.4} 98.0 Z`}
-        fill={dark}
-        opacity="0.55"
-      />
-      <path
-        d={`M${x - 1.2} 76.5 l2.2 1.4 M${x - 1.0} 78.6 l2.0 -0.8 M${x - 1.4} 94.0 l2.4 1.0`}
-        stroke={CHARCOAL_INK}
-        strokeWidth="0.5"
-        opacity="0.75"
-      />
-      {/* Bot / ayakkabı: kalın taban, bağcık sırtı ve burun tebeşir parıltısı */}
-      <path
-        d={`M${x - 2.9} 97.8 L${x + 2.1} 97.8 Q${x + shoeLen - 0.8} 98.5 ${x + shoeLen - 0.5} 101.4 L${x + shoeLen - 0.5} 103.0 L${x - 2.9} 103.0 Z`}
-        fill={look.shoes}
-        stroke={CHARCOAL_INK}
-        strokeWidth="0.75"
-      />
-      <path
-        d={`M${x - 2.8} 102.2 L${x + shoeLen - 0.5} 102.2`}
-        stroke="#4f4a44"
-        strokeWidth="0.6"
-      />
-      {!back && (
+      <path d={`M${x - b.leg / 2 + 0.3} 58.5 L${x - 0.4} 58.5 L${x - 0.5} ${KNEE} L${x - b.leg / 2 + 0.8} ${KNEE} Z`} fill={dark} opacity="0.55" />
+      <g className="actor-shin" style={{ transformOrigin: `${x}px ${KNEE}px` }}>
+        {/* Baldır: diz kapağında uylukla örtüşür, büküldüğünde arada boşluk kalmaz */}
         <path
-          d={`M${x + 1.6} 98.6 Q${x + shoeLen - 1.4} 99.2 ${x + shoeLen - 1.0} 101.0`}
-          fill="none"
-          stroke={AMBER_RIM}
-          strokeWidth="0.45"
-          opacity="0.7"
+          d={`M${x - b.leg / 2 + 0.5} ${KNEE - 1.4} L${x + b.leg / 2 - 0.3} ${KNEE - 1.4} L${x + b.leg / 2 - 1.1} 98.4 L${x - b.leg / 2 + 1.3} 98.4 Z`}
+          fill={pants}
+          stroke={CHARCOAL_INK}
+          strokeWidth="0.9"
+          strokeLinejoin="round"
         />
-      )}
-      {wound && (
-        <g>
-          <rect
-            x={x - 2.7}
-            y="79.6"
-            width="5.4"
-            height="4.6"
-            rx="0.7"
-            fill="#b8b0a4"
+        <ellipse cx={x} cy={KNEE} rx={b.leg / 2 - 0.5} ry="2" fill={pants} />
+        <path d={`M${x - b.leg / 2 + 1} ${KNEE} L${x - 0.6} ${KNEE} L${x - 0.6} 98.0 L${x - b.leg / 2 + 1.4} 98.0 Z`} fill={dark} opacity="0.55" />
+        <path
+          d={`M${x - 1.2} 76.5 l2.2 1.4 M${x - 1.0} 78.6 l2.0 -0.8 M${x - 1.4} 94.0 l2.4 1.0`}
+          stroke={CHARCOAL_INK}
+          strokeWidth="0.5"
+          opacity="0.75"
+        />
+        {/* Bot / ayakkabı: kalın taban, bağcık sırtı ve burun tebeşir parıltısı */}
+        <g className="actor-foot" style={{ transformOrigin: `${x}px 100px` }}>
+          <path
+            d={`M${x - 2.9} 97.8 L${x + 2.1} 97.8 Q${x + shoeLen - 0.8} 98.5 ${x + shoeLen - 0.5} 101.4 L${x + shoeLen - 0.5} 103.0 L${x - 2.9} 103.0 Z`}
+            fill={look.shoes}
             stroke={CHARCOAL_INK}
             strokeWidth="0.75"
           />
-          <path d={`M${x - 2.4} 81.8 h4.8`} stroke="#4a201c" strokeWidth="0.7" />
+          <path d={`M${x - 2.8} 102.2 L${x + shoeLen - 0.5} 102.2`} stroke="#4f4a44" strokeWidth="0.6" />
+          {!back && (
+            <path
+              d={`M${x + 1.6} 98.6 Q${x + shoeLen - 1.4} 99.2 ${x + shoeLen - 1.0} 101.0`}
+              fill="none"
+              stroke={AMBER_RIM}
+              strokeWidth="0.45"
+              opacity="0.7"
+            />
+          )}
         </g>
-      )}
+        {wound && (
+          <g>
+            <rect x={x - 2.7} y="79.6" width="5.4" height="4.6" rx="0.7" fill="#b8b0a4" stroke={CHARCOAL_INK} strokeWidth="0.75" />
+            <path d={`M${x - 2.4} 81.8 h4.8`} stroke="#4a201c" strokeWidth="0.7" />
+          </g>
+        )}
+      </g>
     </g>
   );
 }
@@ -1068,27 +1066,45 @@ function Arm({ look, front, hold }: { look: FigureLook; front: boolean; hold: bo
   const elbowY = hold ? 44.0 : 45.0;
   const wristX = hold ? sx + 10.0 : front ? sx + 2.4 : sx - 1.6;
   const wristY = hold ? 51.6 : 57.0;
-  const pts = `M${sx} 31.6 L${elbowX} ${elbowY} L${wristX} ${wristY}`;
+  const upper = `M${sx} 31.6 L${elbowX} ${elbowY}`;
+  const fore = `M${elbowX} ${elbowY} L${wristX} ${wristY}`;
   const hand = hold ? [sx + 11.2, 52.4] : front ? [sx + 2.6, 58.6] : [sx - 1.6, 58.6];
 
+  // Eklemli kol: üst kol omuzdan döner (actor-arm-*), ön kol dirsekten (actor-forearm).
+  // Çizim sırası: üst kol konturu, ön kol (kontur + kumaş + el), üst kol kumaşı. Böylece dirsekte dikiş görünmez.
   return (
     <>
-      <path
-        d={pts}
-        fill="none"
-        stroke={CHARCOAL_INK}
-        strokeWidth={b.limb + 1.7}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d={pts}
-        fill="none"
-        stroke={sleeve}
-        strokeWidth={b.limb}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <path d={upper} fill="none" stroke={CHARCOAL_INK} strokeWidth={b.limb + 1.7} strokeLinecap="round" />
+      <g className="actor-forearm" style={{ transformOrigin: `${elbowX}px ${elbowY}px` }}>
+        <path d={fore} fill="none" stroke={CHARCOAL_INK} strokeWidth={b.limb + 1.7} strokeLinecap="round" />
+        <path d={fore} fill="none" stroke={sleeve} strokeWidth={b.limb} strokeLinecap="round" />
+        {front && (
+          <path
+            d={`M${elbowX + 1.6} ${elbowY} L${wristX + 1.2} ${wristY}`}
+            fill="none"
+            stroke={AMBER_RIM}
+            strokeWidth="0.5"
+            strokeLinecap="round"
+            opacity="0.8"
+          />
+        )}
+        {/* Anatomik el ve parmak boğum çizgileri */}
+        <ellipse
+          cx={hand[0]}
+          cy={hand[1]}
+          rx={b.f ? 1.65 : 1.95}
+          ry={b.f ? 1.95 : 2.25}
+          fill={look.skin}
+          stroke={CHARCOAL_INK}
+          strokeWidth="0.65"
+        />
+        <path
+          d={`M${hand[0]! - 0.5} ${hand[1]! - 0.4} l1.1 0.3 M${hand[0]! - 0.5} ${hand[1]! + 0.5} l1.0 0.3`}
+          stroke={GRAPHITE_DARK}
+          strokeWidth="0.4"
+        />
+      </g>
+      <path d={upper} fill="none" stroke={sleeve} strokeWidth={b.limb} strokeLinecap="round" />
       {/* Dirsek kıvrım çizgileri ve Burak'ın spor şeritleri */}
       {front && (
         <path
@@ -1108,7 +1124,7 @@ function Arm({ look, front, hold }: { look: FigureLook; front: boolean; hold: bo
       )}
       {front && (
         <path
-          d={`M${sx + 1.6} 32.2 L${elbowX + 1.6} ${elbowY} L${wristX + 1.2} ${wristY}`}
+          d={`M${sx + 1.6} 32.2 L${elbowX + 1.6} ${elbowY}`}
           fill="none"
           stroke={AMBER_RIM}
           strokeWidth="0.5"
@@ -1116,21 +1132,6 @@ function Arm({ look, front, hold }: { look: FigureLook; front: boolean; hold: bo
           opacity="0.8"
         />
       )}
-      {/* Anatomik el ve parmak boğum çizgileri */}
-      <ellipse
-        cx={hand[0]}
-        cy={hand[1]}
-        rx={b.f ? 1.65 : 1.95}
-        ry={b.f ? 1.95 : 2.25}
-        fill={look.skin}
-        stroke={CHARCOAL_INK}
-        strokeWidth="0.65"
-      />
-      <path
-        d={`M${hand[0]! - 0.5} ${hand[1]! - 0.4} l1.1 0.3 M${hand[0]! - 0.5} ${hand[1]! + 0.5} l1.0 0.3`}
-        stroke={GRAPHITE_DARK}
-        strokeWidth="0.4"
-      />
     </>
   );
 }

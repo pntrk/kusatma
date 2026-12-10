@@ -5,7 +5,7 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -419,8 +419,11 @@ export function characterPowerBreakdown(
   const armorBonus = armor && armor !== 'none' ? (ARMORS[armor]?.power ?? 0) : 0;
 
   let penalty = 0;
-  if (c.wound === 1) penalty += 0.7;
-  if (c.wound >= 2) penalty += 1.6;
+  // Gece dışarı çıkan yaralı, depoda ağrı kesici varsa onu alır: yara cezası yarıya iner.
+  const outside = c.orders?.night.kind === 'scavenge' || c.orders?.night.kind === 'raidPlayer';
+  const numbed = c.wound > 0 && outside && (state?.inventory.painkillers ?? 0) > 0 ? ITEM_ROLES.painkillerWoundMult : 1;
+  if (c.wound === 1) penalty += 0.7 * numbed;
+  if (c.wound >= 2) penalty += 1.6 * numbed;
   if (c.fatigue >= 75) penalty += 0.7;
   if (c.hunger >= 75) penalty += 0.6;
   if (c.thirst >= 75) penalty += 0.8;

@@ -29,6 +29,7 @@ import './inventory.css';
 import './polish.css';
 import './simple.css';
 import './depth.css';
+import './figures.css';
 import './mobile.css';
 
 createRoot(document.getElementById('root')!).render(
