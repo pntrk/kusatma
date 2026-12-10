@@ -318,6 +318,10 @@ function TargetPicker({
   onOpenMap: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<{ openUp: boolean; alignLeft: boolean }>({
+    openUp: false,
+    alignLeft: false,
+  });
   const ref = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const night = c.orders.night;
@@ -325,6 +329,17 @@ function TargetPicker({
 
   useEffect(() => {
     if (!open) return;
+    const updatePlacement = () => {
+      const rect = ref.current?.getBoundingClientRect();
+      if (!rect) return;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setPlacement({
+        openUp: spaceBelow < 340 && spaceAbove > spaceBelow,
+        alignLeft: rect.right < 330 && window.innerWidth - rect.left >= 330,
+      });
+    };
+    updatePlacement();
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
       if (ref.current?.contains(t) || popRef.current?.contains(t)) return;
@@ -333,9 +348,11 @@ function TargetPicker({
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', updatePlacement);
     return () => {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', updatePlacement);
     };
   }, [open]);
 
@@ -349,7 +366,10 @@ function TargetPicker({
     if (next) dispatch({ type: 'setNightTask', charId: c.id, task: next });
   };
   const pop = (
-        <div className="tp-pop" ref={popRef}>
+        <div
+          className={`tp-pop ${placement.openUp ? 'open-up' : ''} ${placement.alignLeft ? 'align-left' : ''}`}
+          ref={popRef}
+        >
           <div className="tp-missions" role="radiogroup" aria-label="Gece görevi türü">
             {(['search', 'scout', 'support'] as const).map((m) => (
               <button
