@@ -234,6 +234,10 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           : undefined;
       if (action.task.kind === 'raidPlayer' && playerTarget) {
         const target = playerTarget;
+        if (target.pact && action.task.mode !== 'scout') {
+          const label = target.pact === 'alliance' ? 'ittifak' : target.pact === 'truce' ? 'ateşkes' : 'haraç anlaşması';
+          return { ok: false, error: `Baskın yapılamaz: ${target.name} ile aranızda ${label} var.` };
+        }
         if (target.shieldTurnsLeft > 0 && action.task.mode !== 'scout') {
           return { ok: false, error: `Baskın yapılamaz: ${target.name} koruma kalkanı altında (${target.shieldTurnsLeft} tur).` };
         }

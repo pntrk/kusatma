@@ -199,6 +199,31 @@ async function startServer() {
     }
   });
 
+  // Anlaşmalar: ittifak, ateşkes, haraç.
+  app.post('/api/city/pact/propose', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.proposePact(p, req.body ?? {}), (pact) => ({ pact, me: world.me(p) }))) broadcastCity();
+  });
+
+  app.post('/api/city/pact/respond', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.respondPact(p, req.body?.pactId, req.body?.accept === true), (pact) => ({ pact, me: world.me(p) }))) broadcastCity();
+  });
+
+  app.post('/api/city/pact/cancel', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.cancelPact(p, req.body?.pactId), (pact) => ({ pact, me: world.me(p) }))) broadcastCity();
+  });
+
+  app.post('/api/city/pact/break', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.breakPact(p, req.body?.pactId), (pact) => ({ pact, me: world.me(p) }))) broadcastCity();
+  });
+
   // WebSocket: yalnızca kimlik doğrulama ve dinleme. Şehre buradan yazılamaz.
   wss.on('connection', (ws) => {
     let playerId: string | null = null;

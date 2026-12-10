@@ -196,6 +196,23 @@ export const MARKET = {
 } as const;
 
 /**
+ * Sığınaklar arası anlaşmalar (yalnız çevrimiçi şehir).
+ * - allianceMax: bir ittifakta en çok kaç sığınak.
+ * - minTurns/maxTurns: ateşkes ve haraç süresi.
+ * - tributeMaxQty: haraçta gece başına en çok adet.
+ * - breakMoral: ateşkesi ya da ittifakı bozanın sicil kaybı (haracı bozmak da sayılır).
+ * - maxPending: bir sığınağın aynı anda bekleyen en çok önerisi.
+ */
+export const PACTS = {
+  allianceMax: 3,
+  minTurns: 2,
+  maxTurns: 10,
+  tributeMaxQty: 5,
+  breakMoral: -3,
+  maxPending: 4,
+} as const;
+
+/**
  * Oyuncular arası gece baskını (yalnız çevrimiçi şehir). Baskın gece emriyle verilir ve bütün
  * gecelerle birlikte çözülür; savunan evinde olduğu için güçlüdür.
  * - homeAdvantage: savunma gücünün katı (eşit güçte saldıranın kazanma şansı ~%35–40 olsun diye).

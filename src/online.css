@@ -57,3 +57,36 @@
   cursor: pointer;
   font-size: inherit;
 }
+
+/* Anlaşmalar */
+.pact-panel .pact-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.pact-panel .pact-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pact-panel .pact-row > .small {
+  flex: 1 1 14rem;
+}
+.pact-panel .pact-buttons {
+  display: flex;
+  gap: 0.35rem;
+}
+.pact-panel .pact-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.pact-panel .pact-form select {
+  width: auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+}

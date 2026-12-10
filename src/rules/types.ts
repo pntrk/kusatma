@@ -182,6 +182,37 @@ export interface SharedRaidTarget {
   name: string;
   /** Kalkan altındaysa kaç tur kaldığı (0 = açık). */
   shieldTurnsLeft: number;
+  /** Aranızda yürürlükte bir anlaşma varsa türü (baskın yapılamaz; gözetleme serbest). */
+  pact?: PactKind;
+}
+
+/**
+ * Sığınaklar arası anlaşma:
+ * - alliance: en çok PACTS.allianceMax sığınaklık ittifak; üyeler birbirine baskın yapmaz, aynı mekânda
+ *   karşılaşınca birbirini rakip saymaz. Süresiz; üye ayrılınca biter.
+ * - truce: iki sığınak arasında belirli tur süren ateşkes.
+ * - tribute: haraç; ödeyen her gece alana belirli malı verir, karşılığında iki taraf birbirine baskın yapmaz.
+ *   Ödenemeyen haraç anlaşmayı bitirir.
+ */
+export type PactKind = 'alliance' | 'truce' | 'tribute';
+
+export interface CityPact {
+  id: string;
+  kind: PactKind;
+  /** Taraflar (oyuncu kimlikleri). */
+  members: string[];
+  memberNames: string[];
+  status: 'proposed' | 'active';
+  proposerId: string;
+  /** Öneride kabul etmesi beklenen sığınak. */
+  inviteeId: string;
+  createdTurn: number;
+  /** Anlaşmanın kalkacağı tur (null = süresiz ittifak). Bozulan anlaşma bir tur daha korur. */
+  untilTurn: number | null;
+  /** Öneride istenen süre (tur). */
+  turns: number;
+  brokenBy?: string;
+  tribute?: { payerId: string; receiverId: string; item: ItemId; qty: number };
 }
 
 /** Baskına giden kişinin yanına aldığı tek kullanımlık malzeme. */
@@ -914,4 +945,6 @@ export interface MultiplayerCityState {
   tradeOffers: CityTradeOffer[];
   radioMessages: RadioMessage[];
   raidLogs: RaidLogEntry[];
+  /** Yürürlükteki anlaşmalar (herkes görür). */
+  pacts?: CityPact[];
 }

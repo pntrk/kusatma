@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MARKET, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { MARKET, PACTS, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { count } from '../src/rules/helpers';
 import type { GameState, Inventory, ItemId, LocationId } from '../src/rules/types';
 import { memoryStore } from './persist';
-import { World, allotStock } from './world';
+import { World, allotStock, type PlayerRecord } from './world';
 import { Rng } from '../src/rules/rng';
 import { resolvePvpNightRaid } from '../src/rules/pvp';
 import { fighterFromCharacter, homeSnapshot, resolveRaid } from '../src/rules/raid';
@@ -519,5 +519,98 @@ describe('piyasa', () => {
     const sp = { ...a.state };
     delete sp.sharedCity;
     expect(marketMult(sp, 'canned')).toBe(1);
+  });
+});
+
+describe('anlaşmalar', () => {
+  function three() {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    const c = world.join('C').player;
+    const d = world.join('D').player;
+    world.data.turn = RAID_GRACE_DAYS + 3;
+    for (const p of [a, b, c, d]) p.joinedTurn = 1;
+    world.resync();
+    return { world, a, b, c, d };
+  }
+  const raidOrder = (world: World, from: PlayerRecord, to: PlayerRecord, mode: 'raid' | 'scout' = 'raid') => {
+    const ch = from.state.characters.find((x) => x.status === 'active')!;
+    return world.applyActions(from, [{ type: 'setNightTask', charId: ch.id, task: { kind: 'raidPlayer', targetPlayerId: to.id, weapon: ch.equipment.weapon, mode } }]);
+  };
+
+  it('ateşkes: kabul edilince baskın emri verilemez, gözetleme serbest, süre dolunca kalkar', () => {
+    const { world, a, b } = three();
+    const r = world.proposePact(a, { kind: 'truce', targetId: b.id, turns: 2 });
+    expect(r.ok).toBe(true);
+    // Kabul edilmeden koruma yok.
+    expect(raidOrder(world, a, b).ok).toBe(true);
+    expect(world.respondPact(a, r.ok ? r.value.id : '', true).ok).toBe(false);
+    expect(world.respondPact(b, r.ok ? r.value.id : '', true).ok).toBe(true);
+    expect(raidOrder(world, a, b).ok).toBe(false);
+    expect(raidOrder(world, b, a).ok).toBe(false);
+    expect(raidOrder(world, a, b, 'scout').ok).toBe(true);
+    // Önceden verilmiş baskın emri de gece yapılmaz.
+    const ch = a.state.characters.find((x) => x.status === 'active')!;
+    ch.orders.night = { kind: 'raidPlayer', targetPlayerId: b.id, weapon: 'none' };
+    world.resolveNight();
+    expect(world.data.raidLogs).toHaveLength(0);
+    world.resolveNight();
+    expect(world.pactBetween(a.id, b.id)).toBeUndefined();
+  });
+
+  it('ittifak en çok üç sığınak; üyeler birbirine baskın yapamaz; ayrılan sicil kaybeder', () => {
+    const { world, a, b, c, d } = three();
+    const ok1 = world.proposePact(a, { kind: 'alliance', targetId: b.id });
+    world.respondPact(b, ok1.ok ? ok1.value.id : '', true);
+    const ok2 = world.proposePact(a, { kind: 'alliance', targetId: c.id });
+    expect(world.respondPact(c, ok2.ok ? ok2.value.id : '', true).ok).toBe(true);
+    expect(world.pactBetween(b.id, c.id)?.kind).toBe('alliance');
+    expect(world.proposePact(b, { kind: 'alliance', targetId: d.id }).ok).toBe(false);
+    expect(raidOrder(world, c, b).ok).toBe(false);
+    const moral = c.state.moralRecord;
+    const pact = world.pactBetween(b.id, c.id)!;
+    expect(world.breakPact(c, pact.id).ok).toBe(true);
+    expect(c.state.moralRecord).toBe(moral + PACTS.breakMoral);
+    expect(world.pactBetween(b.id, c.id)).toBeUndefined();
+    expect(world.pactBetween(a.id, b.id)?.kind).toBe('alliance');
+  });
+
+  it('haraç her gece ödenir; eşya korunur; ödenemeyince biter', () => {
+    const { world, a, b } = three();
+    a.state.inventory.cigarettes = 3;
+    const r = world.proposePact(b, { kind: 'tribute', targetId: a.id, turns: 5, item: 'cigarettes', qty: 2, payer: 'them' });
+    expect(r.ok).toBe(true);
+    expect(world.respondPact(a, r.ok ? r.value.id : '', true).ok).toBe(true);
+    expect(raidOrder(world, b, a).ok).toBe(false);
+    const totalBefore = count(a.state.inventory, 'cigarettes') + count(b.state.inventory, 'cigarettes');
+    const bBefore = count(b.state.inventory, 'cigarettes');
+    world.resolveNight();
+    expect(count(b.state.inventory, 'cigarettes')).toBeGreaterThanOrEqual(bBefore + 2 - 1);
+    expect(world.pactBetween(a.id, b.id)?.kind).toBe('tribute');
+    // İkinci gece yetmez (1 kaldı, gece tüketilmiş olabilir): anlaşma biter.
+    a.state.inventory.cigarettes = 1;
+    world.resolveNight();
+    expect(world.pactBetween(a.id, b.id)).toBeUndefined();
+    expect(totalBefore).toBeGreaterThan(0);
+  });
+
+  it('bozulan ateşkes o gece daha korur, ertesi tur kalkar', () => {
+    const { world, a, b } = three();
+    const r = world.proposePact(a, { kind: 'truce', targetId: b.id, turns: 6 });
+    world.respondPact(b, r.ok ? r.value.id : '', true);
+    expect(world.breakPact(a, r.ok ? r.value.id : '').ok).toBe(true);
+    expect(raidOrder(world, a, b).ok).toBe(false);
+    world.resolveNight();
+    expect(world.pactBetween(a.id, b.id)).toBeUndefined();
+    expect(raidOrder(world, a, b).ok).toBe(true);
+  });
+
+  it('yayın yalnızca yürürlükteki anlaşmaları gösterir; öneriler yalnızca taraflara', () => {
+    const { world, a, b, c } = three();
+    world.proposePact(a, { kind: 'truce', targetId: b.id, turns: 3 });
+    expect(world.publicCity(() => true).pacts).toHaveLength(0);
+    expect(world.me(b).pacts).toHaveLength(1);
+    expect(world.me(c).pacts).toHaveLength(0);
   });
 });

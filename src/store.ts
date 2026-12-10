@@ -5,7 +5,9 @@ import {
   newGame,
   normalizeGameState,
   resolveTurn,
+  type CityPact,
   type CityTradeOffer,
+  type PactKind,
   type GameAction,
   type GameState,
   type ItemId,
@@ -38,11 +40,16 @@ function writeToken(token: string | null) {
   }
 }
 
+/** Varsayılan çağrı adı her sığınakta farklı olsun (anlaşma ve baskın listelerinde karışmasın). */
 function getOrInitPlayerName(): string {
+  const fresh = `Sığınak_${10 + Math.floor(Math.random() * 90)}`;
   try {
-    return localStorage.getItem(PLAYER_NAME_KEY) || 'Sığınak_74';
+    const saved = localStorage.getItem(PLAYER_NAME_KEY);
+    if (saved) return saved;
+    localStorage.setItem(PLAYER_NAME_KEY, fresh);
+    return fresh;
   } catch {
-    return 'Sığınak_74';
+    return fresh;
   }
 }
 
@@ -79,6 +86,18 @@ export interface MeInfo {
   canUndo: boolean;
   shieldTurnsLeft: number;
   raidedThisTurn: boolean;
+  /** Bu sığınağın taraf olduğu anlaşmalar ve öneriler. */
+  pacts?: CityPact[];
+}
+
+export interface PactProposal {
+  kind: PactKind;
+  targetId: string;
+  turns?: number;
+  item?: ItemId;
+  qty?: number;
+  /** Haraçta kim öder: ben ya da karşı taraf. */
+  payer?: 'me' | 'them';
 }
 
 export interface NightRun {
@@ -405,6 +424,19 @@ export function useGame() {
     } else setError(res.error);
   };
 
+  const pactCall = async (path: string, body: unknown, done: string) => {
+    const res = await api<{ me: MeInfo }>(path, tokenRef.current, body);
+    if (res.ok) {
+      adopt(res.data.me, true);
+      setNotice(done);
+    } else setError(res.error);
+  };
+  const proposePact = (p: PactProposal) => pactCall('/api/city/pact/propose', p, 'Öneri telsizle gönderildi; karşı tarafın yanıtı bekleniyor.');
+  const respondPact = (pactId: string, accept: boolean) =>
+    pactCall('/api/city/pact/respond', { pactId, accept }, accept ? 'Anlaşma kabul edildi.' : 'Öneri reddedildi.');
+  const cancelPact = (pactId: string) => pactCall('/api/city/pact/cancel', { pactId }, 'Öneri geri çekildi.');
+  const breakPact = (pactId: string) => pactCall('/api/city/pact/break', { pactId }, 'Anlaşma bozuldu; şehir telsizden duydu.');
+
   const acceptCityTradeOffer = async (offer: CityTradeOffer) => {
     if (count(state.inventory, offer.requestItem) < offer.requestQty) {
       setError(`Bu teklifi kabul etmek için ${offer.requestQty} ${ITEMS[offer.requestItem].name} gerekli.`);
@@ -488,6 +520,10 @@ export function useGame() {
     sendRadioMessage,
     createCityTradeOffer,
     cancelCityTradeOffer,
+    proposePact,
+    respondPact,
+    cancelPact,
+    breakPact,
     acceptCityTradeOffer,
     endTurn,
     cancelReady,

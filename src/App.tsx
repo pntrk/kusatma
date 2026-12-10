@@ -98,6 +98,10 @@ export function App() {
     createCityTradeOffer,
     acceptCityTradeOffer,
     cancelCityTradeOffer,
+    proposePact,
+    respondPact,
+    cancelPact,
+    breakPact,
     online,
     turnInfo,
     nightResult,
@@ -426,6 +430,8 @@ export function App() {
                 acceptCityTradeOffer={acceptCityTradeOffer}
                 cancelCityTradeOffer={cancelCityTradeOffer}
                 online={online}
+                pacts={turnInfo?.pacts ?? []}
+                pactActions={{ proposePact, respondPact, cancelPact, breakPact }}
               />
             )}
           </>

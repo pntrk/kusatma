@@ -8,6 +8,7 @@ import {
   combatPower,
   count,
   isBroken,
+  type CityPact,
   type CityTradeOffer,
   type FactionId,
   type GameState,
@@ -18,6 +19,7 @@ import { useState } from 'react';
 import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section } from './ui';
+import { PactPanel, type PactActions } from './PactPanel';
 import { ChurchShelter, FactionActions, TraderStall } from './HubPanels';
 import { FactionRequestList } from './FactionRequests';
 
@@ -37,6 +39,8 @@ export function TradeTab({
   acceptCityTradeOffer,
   cancelCityTradeOffer,
   online,
+  pacts,
+  pactActions,
   view,
 }: {
   view: MarketView;
@@ -53,6 +57,8 @@ export function TradeTab({
   cancelCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
   /** Sunucuya bağlı çevrimiçi oyun mu (değilse telsiz bölümü yalnızca bilgi verir). */
   online: boolean;
+  pacts: CityPact[];
+  pactActions: PactActions;
 }) {
   const ownItems = ITEM_IDS.filter((id) => count(state.inventory, id) > 0);
 
@@ -282,6 +288,7 @@ export function TradeTab({
           <div className="grid tight">
             {otherShelters.map((sh) => {
               const isProtected = sh.shielded;
+              const pact = state.sharedCity?.targets?.find((t) => t.id === sh.playerId)?.pact;
               const goers = active.filter(
                 (c) => c.orders.night.kind === 'raidPlayer' && c.orders.night.targetPlayerId === sh.playerId,
               );
@@ -308,6 +315,9 @@ export function TradeTab({
                   <div className="chips">
                     <Chip tone="neutral">Savunma izlenimi: {sh.defenseEstimate}</Chip>
                     {sh.hasTrapAlarm && <Chip tone="bad">Tuzak ve alarm var</Chip>}
+                    {pact && (
+                      <Chip tone="good">{pact === 'alliance' ? 'Müttefik' : pact === 'truce' ? 'Ateşkes' : 'Haraç anlaşması'}</Chip>
+                    )}
                     <Chip tone={sh.moralTier === 'İnsancıl' ? 'good' : sh.moralTier === 'Acımasız' ? 'bad' : 'neutral'}>
                       Sicil: {sh.moralTier}
                     </Chip>
@@ -333,11 +343,11 @@ export function TradeTab({
                     <div className="raid-actions">
                       <button
                         type="button"
-                        className={isProtected || !effectiveRaiderId ? 'small' : 'small primary'}
-                        disabled={isProtected || !effectiveRaiderId}
+                        className={isProtected || pact || !effectiveRaiderId ? 'small' : 'small primary'}
+                        disabled={isProtected || !!pact || !effectiveRaiderId}
                         onClick={() => order('raid')}
                       >
-                        {isProtected ? 'Kalkan var' : 'Bu gece baskına gönder'}
+                        {pact ? 'Anlaşma var' : isProtected ? 'Kalkan var' : 'Bu gece baskına gönder'}
                       </button>
                       <button type="button" className="small" disabled={!effectiveRaiderId} onClick={() => order('scout')}>
                         Gözetlemeye gönder
@@ -348,6 +358,8 @@ export function TradeTab({
               );
             })}
           </div>
+
+          <PactPanel state={state} playerId={playerId} shelters={otherShelters} pacts={pacts} actions={pactActions} />
 
           {(cityState?.raidLogs ?? []).length > 0 && (
             <div className="raid-logs-box">

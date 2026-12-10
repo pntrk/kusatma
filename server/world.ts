@@ -12,7 +12,7 @@
  * Bu sınıf ağdan habersizdir (HTTP/WebSocket server.ts'te); bu yüzden testlerle doğrudan sınanır.
  */
 import { createHash, randomBytes } from 'crypto';
-import { ITEMS, LOCATIONS, LOCATION_IDS, MARKET, PVP_RAID, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { ITEMS, ITEM_IDS, LOCATIONS, LOCATION_IDS, MARKET, PACTS, PVP_RAID, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
 import { sanitizeAction } from '../src/rules/actionGuard';
 import { activeCharacters, allocateWeapons, count, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
@@ -24,7 +24,9 @@ import { defenseTier, homeSnapshot } from '../src/rules/raid';
 import { Rng } from '../src/rules/rng';
 import { resolveTurn } from '../src/rules/engine';
 import type {
+  CityPact,
   CityTradeOffer,
+  PactKind,
   GameState,
   Inventory,
   ItemId,
@@ -94,6 +96,8 @@ export interface WorldData {
   raidLogs: RaidLogEntry[];
   /** Eski kayıtlarda yoktur; açılışta kurulur. */
   city?: SharedCity;
+  /** Sığınaklar arası anlaşmalar (öneriler dahil). */
+  pacts?: CityPact[];
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };
@@ -251,7 +255,10 @@ export class World {
   private raidTargets(p: PlayerRecord): SharedRaidTarget[] {
     return Object.values(this.data.players)
       .filter((o) => o.id !== p.id && !o.state.gameOver)
-      .map((o) => ({ id: o.id, name: o.name, shieldTurnsLeft: this.shieldTurnsLeft(o) }));
+      .map((o) => {
+        const pact = this.pactBetween(p.id, o.id);
+        return { id: o.id, name: o.name, shieldTurnsLeft: this.shieldTurnsLeft(o), ...(pact ? { pact: pact.kind } : {}) };
+      });
   }
 
   /** Bütün oyuncuları ortak şehirle yeniden eşitler (yönetim/test). */
@@ -353,6 +360,11 @@ export class World {
 
   rename(p: PlayerRecord, rawName: unknown): void {
     p.name = cleanName(rawName);
+    for (const x of this.data.pacts ?? []) {
+      const i = x.members.indexOf(p.id);
+      if (i >= 0) x.memberNames[i] = p.name;
+    }
+    this.syncAll(p.id);
     this.changed();
   }
 
@@ -501,12 +513,17 @@ export class World {
     // Oyuncular arası gece baskınları: aramadan önce, herkesin gece başındaki evine karşı çözülür.
     const original = new Map(live.map((p) => [p.id, p.state]));
     const pvp = this.resolvePvpRaids(live, rng);
+    this.payTributes(pvp);
 
     for (const p of live) {
       const mine = allotted.get(p.id) ?? {};
       const rivalsAt: Partial<Record<LocationId, number>> = {};
       for (const loc of LOCATION_IDS) {
-        const others = live.reduce((n, o) => (o.id === p.id ? n : n + (plans.get(o.id)!.present[loc] ?? 0)), 0);
+        // Müttefikler aynı mekânda birbirini rakip saymaz.
+        const others = live.reduce(
+          (n, o) => (o.id === p.id || this.pactBetween(p.id, o.id)?.kind === 'alliance' ? n : n + (plans.get(o.id)!.present[loc] ?? 0)),
+          0,
+        );
         if (others > 0 && (plans.get(p.id)!.present[loc] ?? 0) > 0) rivalsAt[loc] = others;
       }
       const before = original.get(p.id)!;
@@ -548,6 +565,7 @@ export class World {
     }
 
     this.data.turn += 1;
+    this.expirePacts();
     // Ortak yenilenme (kuşatmanın ilerleyişi şehir turuyla ölçülür).
     const scale = this.regenScale();
     for (const loc of LOCATION_IDS) {
@@ -757,6 +775,11 @@ export class World {
       const scoutOnly = attacker.state.characters.every(
         (c) => c.status !== 'active' || c.orders.night.kind !== 'raidPlayer' || c.orders.night.targetPlayerId !== targetId || c.orders.night.mode === 'scout',
       );
+      const pact = this.pactBetween(attacker.id, target.id);
+      if (pact && !scoutOnly) {
+        aSlot.entries.push({ tone: 'neutral', tag: 'raid', text: `${target.name} ile aranızda anlaşma var; ekip kapıya varmadan geri döndü.` });
+        continue;
+      }
       const left = this.shieldTurnsLeft(target);
       if (left > 0 && !scoutOnly) {
         aSlot.entries.push({ tone: 'neutral', tag: 'raid', text: `${target.name} koruma kalkanı altında (${left} tur); ekip kapıya varmadan geri döndü.` });
@@ -797,6 +820,216 @@ export class World {
       this.systemRadio('GECE BASKIN RAPORU', log.summary);
     }
     return out;
+  }
+
+  // -------------------------------------------------------------------------
+  // Anlaşmalar: ittifak, ateşkes, haraç
+  // -------------------------------------------------------------------------
+
+  private get pacts(): CityPact[] {
+    this.data.pacts ??= [];
+    return this.data.pacts;
+  }
+
+  /** İki sığınak arasında yürürlükteki anlaşma (ittifak önce). */
+  pactBetween(a: string, b: string): CityPact | undefined {
+    const both = this.pacts.filter((x) => x.status === 'active' && x.members.includes(a) && x.members.includes(b));
+    return both.find((x) => x.kind === 'alliance') ?? both[0];
+  }
+
+  private allianceOf(id: string): CityPact | undefined {
+    return this.pacts.find((x) => x.kind === 'alliance' && x.status === 'active' && x.members.includes(id));
+  }
+
+  private pactLabel(kind: PactKind): string {
+    return kind === 'alliance' ? 'ittifak' : kind === 'truce' ? 'ateşkes' : 'haraç anlaşması';
+  }
+
+  /** Bir sığınağın başka birine anlaşma önermesi. */
+  proposePact(
+    p: PlayerRecord,
+    body: { kind?: unknown; targetId?: unknown; turns?: unknown; item?: unknown; qty?: unknown; payer?: unknown },
+  ): Result<CityPact> {
+    if (p.state.gameOver) return fail('Sezonun bitti.');
+    const kind = body.kind;
+    if (kind !== 'alliance' && kind !== 'truce' && kind !== 'tribute') return fail('Geçersiz anlaşma türü.');
+    const target = typeof body.targetId === 'string' ? this.data.players[body.targetId] : undefined;
+    if (!target || target.id === p.id || target.state.gameOver) return fail('Hedef sığınak bulunamadı.', 404);
+    const pending = this.pacts.filter((x) => x.status === 'proposed' && x.proposerId === p.id);
+    if (pending.length >= PACTS.maxPending) return fail(`En çok ${PACTS.maxPending} öneri bekletilebilir.`);
+    if (pending.some((x) => x.inviteeId === target.id && x.kind === kind)) return fail('Bu öneri zaten bekliyor.');
+    if (this.pacts.some((x) => x.status === 'active' && x.kind === kind && x.members.includes(p.id) && x.members.includes(target.id))) {
+      return fail(`${target.name} ile zaten ${this.pactLabel(kind)} var.`);
+    }
+    let turns = 0;
+    let tribute: CityPact['tribute'];
+    if (kind === 'alliance') {
+      if (this.allianceOf(target.id)) return fail(`${target.name} başka bir ittifakta.`);
+      const mine = this.allianceOf(p.id);
+      if (mine && mine.members.length >= PACTS.allianceMax) return fail(`İttifak en çok ${PACTS.allianceMax} sığınak olabilir.`);
+    } else {
+      turns = Number(body.turns);
+      if (!Number.isInteger(turns) || turns < PACTS.minTurns || turns > PACTS.maxTurns) {
+        return fail(`Süre ${PACTS.minTurns}–${PACTS.maxTurns} tur olmalı.`);
+      }
+      if (kind === 'tribute') {
+        const item = body.item as ItemId;
+        const qty = Number(body.qty);
+        if (typeof item !== 'string' || !ITEM_IDS.includes(item)) return fail('Geçersiz haraç malı.');
+        if (!Number.isInteger(qty) || qty < 1 || qty > PACTS.tributeMaxQty) return fail(`Haraç gece başına 1–${PACTS.tributeMaxQty} adet olmalı.`);
+        const payer = body.payer === 'them' ? target : p;
+        const receiver = payer === p ? target : p;
+        tribute = { payerId: payer.id, receiverId: receiver.id, item, qty };
+      }
+    }
+    const pact: CityPact = {
+      id: this.nextId('pact'),
+      kind,
+      members: [p.id, target.id],
+      memberNames: [p.name, target.name],
+      status: 'proposed',
+      proposerId: p.id,
+      inviteeId: target.id,
+      createdTurn: this.data.turn,
+      untilTurn: null,
+      turns,
+      ...(tribute ? { tribute } : {}),
+    };
+    this.pacts.push(pact);
+    this.dirty.add(target.id);
+    this.changed();
+    return ok(pact);
+  }
+
+  /** Önerilen sığınağın yanıtı. */
+  respondPact(p: PlayerRecord, pactId: unknown, accept: boolean): Result<CityPact> {
+    const pact = this.pacts.find((x) => x.id === pactId && x.status === 'proposed');
+    if (!pact) return fail('Öneri bulunamadı.', 404);
+    if (pact.inviteeId !== p.id) return fail('Bu öneri sana yapılmadı.', 403);
+    const proposer = this.data.players[pact.proposerId];
+    this.data.pacts = this.pacts.filter((x) => x !== pact);
+    if (!accept || !proposer || proposer.state.gameOver) {
+      if (proposer) this.dirty.add(proposer.id);
+      this.changed();
+      return ok(pact);
+    }
+    if (pact.kind === 'alliance') {
+      if (this.allianceOf(p.id)) return fail('Zaten bir ittifaktasın; önce ayrıl.');
+      const existing = this.allianceOf(proposer.id);
+      if (existing) {
+        if (existing.members.length >= PACTS.allianceMax) return fail(`İttifak dolu (${PACTS.allianceMax} sığınak).`);
+        existing.members.push(p.id);
+        existing.memberNames.push(p.name);
+        this.systemRadio('İTTİFAK', `${p.name}, ${existing.memberNames.slice(0, -1).join(', ')} ittifakına katıldı.`);
+        this.syncAll();
+        this.changed();
+        return ok(existing);
+      }
+    }
+    pact.status = 'active';
+    pact.untilTurn = pact.kind === 'alliance' ? null : this.data.turn + pact.turns;
+    if (pact.kind === 'alliance') this.systemRadio('İTTİFAK', `${proposer.name} ve ${p.name} ittifak kurdu.`);
+    else if (pact.kind === 'truce') this.systemRadio('ATEŞKES', `${proposer.name} ile ${p.name} ${pact.turns} turluk ateşkes yaptı.`);
+    else {
+      const t = pact.tribute!;
+      const payer = this.data.players[t.payerId]!;
+      const receiver = this.data.players[t.receiverId]!;
+      this.systemRadio('HARAÇ', `${payer.name}, ${pact.turns} tur boyunca her gece ${receiver.name} sığınağına ${t.qty} ${ITEMS[t.item].name} verecek.`);
+    }
+    this.pacts.push(pact);
+    this.syncAll();
+    this.changed();
+    return ok(pact);
+  }
+
+  /** Öneriyi geri çekme. */
+  cancelPact(p: PlayerRecord, pactId: unknown): Result<CityPact> {
+    const pact = this.pacts.find((x) => x.id === pactId && x.status === 'proposed');
+    if (!pact) return fail('Öneri bulunamadı.', 404);
+    if (pact.proposerId !== p.id) return fail('Bu öneriyi sen yapmadın.', 403);
+    this.data.pacts = this.pacts.filter((x) => x !== pact);
+    this.dirty.add(pact.inviteeId);
+    this.changed();
+    return ok(pact);
+  }
+
+  /**
+   * Anlaşmayı bozma. İttifaktan ayrılan çıkar; ateşkes ve haraç bu gece de korur, ertesi tur kalkar.
+   * Bozan sicil kaybeder ve şehir telsizden duyar.
+   */
+  breakPact(p: PlayerRecord, pactId: unknown): Result<CityPact> {
+    const pact = this.pacts.find((x) => x.id === pactId && x.status === 'active');
+    if (!pact || !pact.members.includes(p.id)) return fail('Anlaşma bulunamadı.', 404);
+    if (pact.brokenBy) return fail('Bu anlaşma zaten bozuldu.');
+    const freed = pact.kind === 'tribute' && pact.tribute?.receiverId === p.id;
+    if (!freed) p.state = { ...p.state, moralRecord: p.state.moralRecord + PACTS.breakMoral };
+    if (pact.kind === 'alliance') {
+      const i = pact.members.indexOf(p.id);
+      pact.members.splice(i, 1);
+      pact.memberNames.splice(i, 1);
+      if (pact.members.length < 2) this.data.pacts = this.pacts.filter((x) => x !== pact);
+      this.systemRadio('İTTİFAK', `${p.name} ittifaktan ayrıldı.`);
+    } else {
+      pact.brokenBy = p.name;
+      pact.untilTurn = this.data.turn + 1;
+      this.systemRadio(
+        pact.kind === 'truce' ? 'ATEŞKES' : 'HARAÇ',
+        freed ? `${p.name}, ${pact.memberNames.find((n) => n !== p.name)} sığınağını haraçtan azat etti.` : `${p.name} ${this.pactLabel(pact.kind)} bozdu. Yarından itibaren geçersiz.`,
+      );
+    }
+    this.syncAll();
+    this.changed();
+    return ok(pact);
+  }
+
+  /** Gece başında haraçlar ödenir; ödenemeyen haraç anlaşması biter. */
+  private payTributes(out: Map<string, { handled: string[]; entries: ReportEntry[] }>): void {
+    const slot = (id: string) => {
+      let v = out.get(id);
+      if (!v) out.set(id, (v = { handled: [], entries: [] }));
+      return v;
+    };
+    for (const pact of [...this.pacts]) {
+      if (pact.kind !== 'tribute' || pact.status !== 'active' || pact.brokenBy || !pact.tribute) continue;
+      const t = pact.tribute;
+      const payer = this.data.players[t.payerId];
+      const receiver = this.data.players[t.receiverId];
+      if (!payer || !receiver || payer.state.gameOver || receiver.state.gameOver) {
+        this.data.pacts = this.pacts.filter((x) => x !== pact);
+        continue;
+      }
+      const name = ITEMS[t.item].name;
+      if (this.freeCount(payer.state, t.item) < t.qty) {
+        this.data.pacts = this.pacts.filter((x) => x !== pact);
+        slot(payer.id).entries.push({ tone: 'bad', tag: 'raid', text: `${receiver.name} sığınağına haraç (${t.qty} ${name}) ödenemedi; anlaşma bitti.` });
+        slot(receiver.id).entries.push({ tone: 'bad', tag: 'raid', text: `${payer.name} haracı (${t.qty} ${name}) ödeyemedi; anlaşma bitti.` });
+        this.systemRadio('HARAÇ', `${payer.name}, ${receiver.name} sığınağına haracını ödeyemedi. Anlaşma bitti.`);
+        continue;
+      }
+      const pInv = { ...payer.state.inventory };
+      pInv[t.item] = (pInv[t.item] ?? 0) - t.qty;
+      if ((pInv[t.item] ?? 0) <= 0) delete pInv[t.item];
+      payer.state = { ...payer.state, inventory: pInv };
+      const rInv = { ...receiver.state.inventory };
+      rInv[t.item] = (rInv[t.item] ?? 0) + t.qty;
+      receiver.state = { ...receiver.state, inventory: rInv };
+      slot(payer.id).entries.push({ tone: 'neutral', tag: 'raid', text: `${receiver.name} sığınağına haraç verildi: ${t.qty} ${name}.`, items: { [t.item]: t.qty }, itemKind: 'stolen' });
+      slot(receiver.id).entries.push({ tone: 'good', tag: 'raid', text: `${payer.name} haracını getirdi: ${t.qty} ${name}.`, items: { [t.item]: t.qty }, itemKind: 'loot' });
+    }
+  }
+
+  /** Süresi dolan ve sezonu biten tarafların anlaşmaları kalkar. */
+  private expirePacts(): void {
+    this.data.pacts = this.pacts.filter((x) => {
+      if (x.members.some((id) => !this.data.players[id] || this.data.players[id]!.state.gameOver)) {
+        if (x.kind !== 'alliance') return false;
+        x.members = x.members.filter((id) => this.data.players[id] && !this.data.players[id]!.state.gameOver);
+        x.memberNames = x.members.map((id) => this.data.players[id]!.name);
+        return x.members.length >= 2;
+      }
+      if (x.status === 'proposed') return this.data.turn - x.createdTurn < 3;
+      return x.untilTurn === null || this.data.turn < x.untilTurn;
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -877,6 +1110,7 @@ export class World {
       tradeOffers: this.data.offers,
       radioMessages: this.data.radio,
       raidLogs: this.data.raidLogs,
+      pacts: this.pacts.filter((x) => x.status === 'active'),
     };
   }
 
@@ -890,6 +1124,7 @@ export class World {
       canUndo: p.undo.length > 0,
       shieldTurnsLeft: this.shieldTurnsLeft(p),
       raidedThisTurn: p.lastRaidTurn === this.data.turn,
+      pacts: this.pacts.filter((x) => x.members.includes(p.id)),
     };
   }
 }
