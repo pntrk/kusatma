@@ -3,6 +3,7 @@ import {
   CATEGORY_NAMES,
   DISTRICTS,
   HOME_DISTRICT,
+  FACTION_ACTIONS,
   INITIAL_FACTIONS,
   ITEMS,
   ITEM_IDS,
@@ -55,58 +56,53 @@ function repLabel(rep: number): { text: string; tone: 'good' | 'neutral' | 'bad'
 export function FactionActions({ state, dispatch, factionId }: { state: GameState; dispatch: Dispatch; factionId: FactionId }) {
   const standing = state.factions[factionId] ?? INITIAL_FACTIONS[factionId];
   const inv = state.inventory;
+  const A = FACTION_ACTIONS;
+  const contacted = (state.factionContactToday ?? []).includes(factionId);
+  const noGift = count(inv, 'cigarettes') < A.bribe.cost && count(inv, 'coffee') < A.bribe.cost;
+  const radioOnline = (state.structures.radio ?? 0) > 0 && (state.powerSwitches?.radio ?? true) && state.powerStorage >= A.intel.power;
   return (
     <div className="faction-actions" data-guide="faction-actions">
-      {factionId === 'trader' && (
+      {(factionId === 'trader' || factionId === 'gang') && (
         <button
           type="button"
           className="small"
-          disabled={count(inv, 'cigarettes') < 2 && count(inv, 'coffee') < 2}
-          onClick={() => dispatch({ type: 'factionAction', factionId: 'trader', actionKind: 'bribe' })}
+          disabled={contacted || noGift}
+          onClick={() => dispatch({ type: 'factionAction', factionId, actionKind: 'bribe' })}
         >
-          İkram Gönder (2 Sigara/Kahve · +10 İtibar)
+          {factionId === 'trader' ? 'İkram Gönder' : 'Haraç Ver'} ({A.bribe.cost} Sigara/Kahve · +{A.bribe.rep} İtibar)
         </button>
       )}
       {factionId === 'church' && (
         <button
           type="button"
           className="small"
-          disabled={count(inv, 'canned') < 1 && count(inv, 'bandage') < 1}
+          disabled={contacted || (count(inv, 'canned') < 1 && count(inv, 'bandage') < 1)}
           onClick={() => dispatch({ type: 'factionAction', factionId: 'church', actionKind: 'aid' })}
         >
-          Yardım Kolisi Gönder (+12 İtibar · +Moral)
+          Yardım Kolisi Gönder (1 Bandaj/Konserve · +{A.aid.rep} İtibar · +{A.aid.seeds} Tohum)
         </button>
       )}
       {factionId === 'gang' && (
-        <>
-          <button
-            type="button"
-            className="small"
-            disabled={count(inv, 'cigarettes') < 2 && count(inv, 'coffee') < 2}
-            onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'bribe' })}
-          >
-            Haraç / Sigara Ver (+10 İtibar)
-          </button>
-          <button
-            type="button"
-            className="small primary"
-            disabled={Boolean(standing.bridgePassGranted) || state.tradeCredit < 12}
-            onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'pass' })}
-          >
-            {standing.bridgePassGranted ? 'Köprü Geçiş İzni Alındı' : 'Köprü Geçiş İzni Al (-12 kr)'}
-          </button>
-        </>
+        <button
+          type="button"
+          className="small primary"
+          disabled={Boolean(standing.bridgePassGranted) || state.bridgeRepaired || state.tradeCredit < A.pass.credit}
+          onClick={() => dispatch({ type: 'factionAction', factionId: 'gang', actionKind: 'pass' })}
+        >
+          {standing.bridgePassGranted || state.bridgeRepaired ? 'Köprüden Geçilebiliyor' : `Köprü Geçiş İzni Al (-${A.pass.credit} kr)`}
+        </button>
       )}
       {factionId === 'military' && (
         <button
           type="button"
           className="small"
-          disabled={(state.structures.radio ?? 0) === 0 || state.powerStorage < 8}
+          disabled={contacted || !radioOnline}
           onClick={() => dispatch({ type: 'factionAction', factionId: 'military', actionKind: 'intel' })}
         >
-          Telsiz İstihbaratı Paylaş (-8 Ah · +14 İtibar · +6 kr)
+          Telsiz İstihbaratı Paylaş (-{A.intel.power} Ah · +{A.intel.rep} İtibar · +{A.intel.ammo} Mermi)
         </button>
       )}
+      {contacted && <p className="muted small">Bugün {standing.name} ile görüşüldü; yarın yeniden hamle yapılabilir.</p>}
     </div>
   );
 }
@@ -250,8 +246,8 @@ export function ChurchShelter({ state, dispatch, compact = false }: { state: Gam
         <h3>Aziz Nikola Kilisesi Mahzeni</h3>
         <p className="muted">
           Yıkık kilisenin taş mahzeninde çocuklu aileler ve yaşlılar barınıyor. Yiyecek ya da ilaç paylaşmak hem sezon
-          sonundaki insani sicilini yükseltir hem de sığınaktakilerin moralini ayakta tutar (moral artışı günde bir kez
-          uygulanır).
+          sonundaki insani sicilini yükseltir hem de sığınaktakilerin moralini ayakta tutar (sicil, yardım ve moral artışı
+          günde bir kez işler; sonraki bağışlar yalnızca cemaat itibarını artırır).
         </p>
         <div className="chips">
           {compact && <Chip tone="good">Yardım edilen: {state.helped}</Chip>}
@@ -270,7 +266,9 @@ export function ChurchShelter({ state, dispatch, compact = false }: { state: Gam
                 <ItemThumb item={id} size={44} qty={count(state.inventory, id)} />
                 <div className="donate-parcel-info">
                   <strong>1 {ITEMS[id].name} bağışla</strong>
-                  <span className="muted small mono">+1 Yardım · +1 Sicil · +4 XP</span>
+                  <span className="muted small mono">
+                    {state.donatedToday ? '+4 Cemaat itibarı · +1 XP' : '+1 Yardım · +1 Sicil · +4 XP'}
+                  </span>
                 </div>
               </button>
             ))}

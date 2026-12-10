@@ -164,12 +164,16 @@ function startCityEvent(ctx: TurnContext, e: CityEvent, wasHeard: boolean): void
     entries.push({ tone: 'event', text: `${prefix}${LOCATIONS[e.targetLocation].name} bölgesine yardım sandıkları düştü! Tüm sığınaklar oraya yöneliyor.` });
   } else if (e.kind === 'gridSpark') {
     const cap = powerCapacity({ structures: ctx.structures });
+    const before = ctx.powerStorage;
     ctx.powerStorage = clamp(ctx.powerStorage + 35, 0, cap);
+    const gained = Math.max(0, Math.round(ctx.powerStorage - before));
     entries.push({
       tone: 'good',
-      text: cap > 0
-        ? 'Şehir şebekesine kısa süreliğine elektrik geldi! Aküler şebekeden şarj oldu (+35 Ah).'
-        : 'Şehir şebekesine kısa süreliğine elektrik geldi ama şarj edecek akü yoktu.',
+      text: cap <= 0
+        ? `${prefix}Şehir şebekesine kısa süreliğine elektrik geldi ama şarj edecek akü yoktu.`
+        : gained > 0
+          ? `${prefix}Şehir şebekesine kısa süreliğine elektrik geldi! Aküler şebekeden şarj oldu (+${gained} Ah).`
+          : `${prefix}Şehir şebekesine kısa süreliğine elektrik geldi; aküler zaten doluydu.`,
     });
   } else if (e.kind === 'epidemic') {
     entries.push({ tone: 'bad', text: `${prefix}Mahallelerde ateşli salgın hastalık başladı. Önümüzdeki 2 gün enfeksiyon riski yüksek.` });

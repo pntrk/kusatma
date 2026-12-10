@@ -1,4 +1,4 @@
-import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
+import { ARCHETYPES, CLIMATE, FACTION_ACTIONS, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships, reconcileEquipment } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
@@ -68,6 +68,7 @@ export function newGame(seed: number): GameState {
     helped: 0,
     tradeCredit: 10,
     donatedToday: false,
+    factionContactToday: [],
     powerStorage: 32,
     maxPowerStorage: 2 * POWER.batteryCapacity,
     bridgeRepaired: false,
@@ -457,6 +458,11 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
     case 'factionAction': {
       const faction = state.factions[action.factionId];
       if (!faction) return { ok: false, error: 'Fraksiyon bulunamadı.' };
+      const contacted = state.factionContactToday ?? [];
+      if (action.actionKind !== 'pass' && contacted.includes(action.factionId)) {
+        return { ok: false, error: `${faction.name} ile bugün zaten görüştün. Yarın yeniden dene.` };
+      }
+      const A = FACTION_ACTIONS;
       const inv: Inventory = { ...state.inventory };
       const factions = { ...state.factions };
       let powerStorage = state.powerStorage;
@@ -464,14 +470,14 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       let helped = state.helped;
 
       if (action.actionKind === 'bribe') {
-        if (count(inv, 'cigarettes') < 2 && count(inv, 'coffee') < 2) {
-          return { ok: false, error: 'Haraç/hediye için en az 2 Sigara veya 2 Kahve gerekli.' };
+        if (count(inv, 'cigarettes') < A.bribe.cost && count(inv, 'coffee') < A.bribe.cost) {
+          return { ok: false, error: `Haraç/hediye için en az ${A.bribe.cost} Sigara veya ${A.bribe.cost} Kahve gerekli.` };
         }
-        if (count(inv, 'cigarettes') >= 2) removeItem(inv, 'cigarettes', 2);
-        else removeItem(inv, 'coffee', 2);
+        if (count(inv, 'cigarettes') >= A.bribe.cost) removeItem(inv, 'cigarettes', A.bribe.cost);
+        else removeItem(inv, 'coffee', A.bribe.cost);
         factions[action.factionId] = {
           ...faction,
-          reputation: clamp(faction.reputation + 15, -100, 100),
+          reputation: clamp(faction.reputation + A.bribe.rep, -100, 100),
         };
       } else if (action.actionKind === 'aid') {
         if (count(inv, 'bandage') < 1 && count(inv, 'canned') < 1) {
@@ -479,10 +485,10 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
         }
         if (count(inv, 'bandage') >= 1) removeItem(inv, 'bandage', 1);
         else removeItem(inv, 'canned', 1);
-        addItem(inv, 'seeds', 2);
+        addItem(inv, 'seeds', A.aid.seeds);
         factions[action.factionId] = {
           ...faction,
-          reputation: clamp(faction.reputation + 15, -100, 100),
+          reputation: clamp(faction.reputation + A.aid.rep, -100, 100),
         };
         moralRecord += 1;
         helped += 1;
@@ -490,26 +496,26 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
         const radioOnline =
           (state.structures.radio ?? 0) > 0 &&
           (state.powerSwitches?.radio ?? true) &&
-          powerStorage >= 10;
+          powerStorage >= A.intel.power;
         if (!radioOnline) {
-          return { ok: false, error: 'İstihbarat yayını için Telsiz İstasyonu (şalteri açık) ve en az 10 Ah şarj gerekli.' };
+          return { ok: false, error: `İstihbarat yayını için Telsiz İstasyonu (şalteri açık) ve en az ${A.intel.power} Ah şarj gerekli.` };
         }
-        powerStorage -= 10;
-        addItem(inv, 'ammo', 3);
+        powerStorage -= A.intel.power;
+        addItem(inv, 'ammo', A.intel.ammo);
         factions[action.factionId] = {
           ...faction,
-          reputation: clamp(faction.reputation + 14, -100, 100),
+          reputation: clamp(faction.reputation + A.intel.rep, -100, 100),
         };
       } else if (action.actionKind === 'pass') {
         if (state.bridgeRepaired) {
           return { ok: false, error: 'Köprüden zaten geçilebiliyor; belgeye gerek yok.' };
         }
-        if (state.tradeCredit < 18) {
-          return { ok: false, error: 'Köprü geçiş belgesi için 18 kr takas bakiyesi gerekli.' };
+        if (state.tradeCredit < A.pass.credit) {
+          return { ok: false, error: `Köprü geçiş belgesi için ${A.pass.credit} kr takas bakiyesi gerekli.` };
         }
         factions[action.factionId] = {
           ...faction,
-          reputation: clamp(Math.max(25, faction.reputation + 10), -100, 100),
+          reputation: clamp(Math.max(A.pass.repFloor, faction.reputation + A.pass.rep), -100, 100),
           bridgePassGranted: true,
         };
         applyRivalPenalties(factions, action.factionId, 0.5);
@@ -517,7 +523,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           ok: true,
           state: {
             ...state,
-            tradeCredit: state.tradeCredit - 18,
+            tradeCredit: state.tradeCredit - A.pass.credit,
             bridgeRepaired: true,
             factions,
           },
@@ -548,6 +554,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           powerStorage,
           moralRecord,
           helped,
+          factionContactToday: [...contacted, action.factionId],
           xp: state.xp + 5,
         },
       };
@@ -972,9 +979,11 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           ...state,
           inventory: inv,
           factions,
-          helped: state.helped + 1,
-          moralRecord: state.moralRecord + 1,
-          xp: state.xp + 4,
+          // Vicdan kaydı ve yardım sayısı günde bir kez işler; aynı gün yapılan ek bağışlar
+          // yalnızca cemaat itibarını artırır (tek tek eşya bağışlayarak sicil şişirilemez).
+          helped: state.donatedToday ? state.helped : state.helped + 1,
+          moralRecord: state.donatedToday ? state.moralRecord : state.moralRecord + 1,
+          xp: state.xp + (state.donatedToday ? 1 : 4),
           donatedToday: true,
           characters,
         },
@@ -1046,6 +1055,8 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           pendingNewcomer: null,
           nextCharSeq: state.nextCharSeq + 1,
           moralRecord: state.moralRecord + 1,
+          // Kapıdaki birini içeri almak da yardım edilen bir insandır.
+          helped: state.helped + 1,
           xp: state.xp + 6,
           reports: updatedReports,
         },

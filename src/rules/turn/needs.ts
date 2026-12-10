@@ -76,6 +76,7 @@ export function needsPhase(ctx: TurnContext): void {
       for (const other of active()) {
         other.morale = clamp(other.morale - 16);
       }
+      grieve(ctx, c, 'dead');
       continue;
     }
 
@@ -85,6 +86,7 @@ export function needsPhase(ctx: TurnContext): void {
         c.status = 'left';
         c.endedDay = day;
         entries.push({ tone: 'bad', text: `${c.name} umudunu tamamen yitirip gece karanlığında sığınağı terk etti.` });
+        grieve(ctx, c, 'left');
       }
     } else {
       c.brokenDays = 0;
@@ -94,4 +96,22 @@ export function needsPhase(ctx: TurnContext): void {
   const relationships = syncRelationships(rng, characters, prevState.relationships ?? [], moralDeltaToday);
 
   ctx.relationships = relationships;
+}
+
+/** Bağ kurduğu biri ölen ya da giden karakter yası ayrıca taşır; rapora kısa bir sahne düşer. */
+function grieve(ctx: TurnContext, gone: { id: string; name: string }, how: 'dead' | 'left'): void {
+  for (const r of ctx.prevState.relationships ?? []) {
+    if (r.status !== 'bonded' || (r.charA !== gone.id && r.charB !== gone.id)) continue;
+    const otherId = r.charA === gone.id ? r.charB : r.charA;
+    const friend = ctx.active().find((x) => x.id === otherId);
+    if (!friend) continue;
+    friend.morale = clamp(friend.morale - (how === 'dead' ? 10 : 6));
+    ctx.entries.push({
+      tone: 'bad',
+      text:
+        how === 'dead'
+          ? `${friend.name} bütün gece ${gone.name} için başında bekledi; sabah kimseyle konuşmadı.`
+          : `${friend.name}, ${gone.name} ile paylaştığı köşeye bakıp duruyor; giderken onu uyandırmamıştı.`,
+    });
+  }
 }

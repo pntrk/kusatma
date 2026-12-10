@@ -678,6 +678,8 @@ export interface GameState {
   helped: number;
   tradeCredit: number;
   donatedToday: boolean;
+  /** Bugün doğrudan hamle yapılmış fraksiyonlar (gün sonunda sıfırlanır). */
+  factionContactToday?: FactionId[];
   powerStorage: number; // 0..100 Ah/charge
   maxPowerStorage: number;
   bridgeRepaired: boolean;

@@ -77,6 +77,7 @@ export function finishPhase(ctx: TurnContext): GameState {
     moralRecord,
     helped,
     donatedToday: false,
+    factionContactToday: [],
     snowMeltedToday: 0,
     powerStorage,
     maxPowerStorage: powerCapacity({ structures: ctx.structures }),

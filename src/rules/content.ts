@@ -1462,6 +1462,17 @@ export const SPECIAL_CONDITION_LABELS: Record<SpecialCondition, string> = {
   trauma: 'Psikolojik Travma (Ağrı Kesici & Dinlenme)',
 };
 
+/**
+ * Fraksiyonlarla doğrudan ilişki hamleleri. Motor ve arayüz aynı sayıları buradan okur.
+ * Her fraksiyonla günde en fazla bir hamle yapılabilir (köprü belgesi hariç, o zaten tek seferlik).
+ */
+export const FACTION_ACTIONS = {
+  bribe: { rep: 15, cost: 2 },
+  aid: { rep: 15, seeds: 2 },
+  intel: { rep: 14, power: 10, ammo: 3 },
+  pass: { credit: 18, rep: 10, repFloor: 25 },
+} as const;
+
 export const INITIAL_FACTIONS: Record<FactionId, FactionStanding> = {
   trader: {
     id: 'trader',

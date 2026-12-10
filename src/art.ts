@@ -1,4 +1,4 @@
-import type { ArchetypeId, ItemId, LocationId, StructureId } from '@kusatma/rules';
+import type { ArchetypeId, ChapterId, ItemId, LocationId, StructureId } from '@kusatma/rules';
 import chapterFirstRaidImg from './assets/images/chapter-first-raid.jpg';
 import chapterWinterImg from './assets/images/chapter-winter-arrives.jpg';
 import chapterFrontlineImg from './assets/images/chapter-frontline-close.jpg';
@@ -14,7 +14,10 @@ export const CHAPTER_IMAGES = {
   winterArrives: chapterWinterImg,
   frontlineClose: chapterFrontlineImg,
   bridgeRestored: chapterFrontlineImg,
-} as const;
+  firstLoss: endingSilenceImg,
+  thaw: chapterWinterImg,
+  lastDays: endingHopeImg,
+} as const satisfies Record<ChapterId, string>;
 
 export const ENDING_IMAGES = {
   hope: endingHopeImg,
