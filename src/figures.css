@@ -15,10 +15,16 @@
 
 /* Rahat duruş: ağırlık ön bacakta, arka diz hafif kırık (dimdik manken duruşu yerine). */
 .actor-svg:not(.pose-walk) .actor-leg-back .actor-shin {
-  transform: rotate(5deg);
+  transform: rotate(7deg);
 }
 .actor-svg:not(.pose-walk) .actor-leg-back {
-  transform: rotate(-2deg);
+  transform: rotate(5deg);
+}
+.actor-svg:not(.pose-walk) .actor-leg-front {
+  transform: rotate(-4deg);
+}
+.actor-svg:not(.pose-walk) .actor-leg-front .actor-foot {
+  transform: rotate(-3deg);
 }
 
 /* ---- Yürüyüş ---- */
@@ -161,4 +167,39 @@
   .actor-svg.pose-walk * {
     animation-duration: calc(var(--gait) * 2) !important;
   }
+}
+
+/* Gerçekçi görünüm: ince kontur (kalın mürekkep çizgisi figürü çizgi film gibi gösteriyordu). */
+.actor-svg [stroke='#110f0d']:not(.limb-ink) {
+  stroke-width: 0.5px;
+}
+.actor-svg [stroke='#110f0d'] {
+  stroke: #1a1714;
+}
+
+/* Doğal bekleyiş: kollar dirsekten hafif kırık, ağırlık yavaşça bir bacaktan ötekine, baş ara sıra çevrilir. */
+.actor-svg.pose-rest .actor-forearm,
+.actor-svg.pose-scavenge .actor-forearm,
+.actor-svg.pose-guard .actor-arm-back .actor-forearm,
+.actor-svg.pose-warm .actor-arm-back .actor-forearm {
+  transform: rotate(-12deg);
+}
+.actor-svg:not(.pose-walk) .actor-body-root {
+  animation: fig-idle 7s ease-in-out infinite;
+}
+@keyframes fig-idle {
+  0%, 100% { transform: translate(0, 0) rotate(0.6deg) scaleY(1); }
+  25% { transform: translate(0.25px, -0.9px) rotate(0.2deg) scaleY(1.006); }
+  50% { transform: translate(0.5px, 0) rotate(-0.4deg) scaleY(1); }
+  75% { transform: translate(0.25px, -0.9px) rotate(0.1deg) scaleY(1.006); }
+}
+.actor-svg.pose-warm .actor-head,
+.actor-svg.pose-rest .actor-head,
+.actor-svg.pose-scavenge .actor-head {
+  animation: fig-glance 11s ease-in-out infinite;
+}
+@keyframes fig-glance {
+  0%, 55%, 100% { transform: rotate(0deg); }
+  62%, 70% { transform: rotate(-5deg) translateY(0.4px); }
+  78%, 86% { transform: rotate(3deg); }
 }

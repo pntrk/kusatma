@@ -253,7 +253,7 @@ export const FIGURE_LOOKS: Record<ArchetypeId, FigureLook> = {
 
 const CHARCOAL_INK = '#110f0d';
 /** Gövdenin yatay genişletme çarpanı (baş hariç). */
-const BODY_WIDEN = 1.3;
+const BODY_WIDEN = 1.16;
 
 const GRAPHITE_DARK = '#211e1b';
 const CHALK_HIGHLIGHT = '#ded7cc';
@@ -1004,7 +1004,7 @@ function Leg({ look, x, back, wound }: { look: FigureLook; x: number; back: bool
     <g className={back ? 'actor-leg-back' : 'actor-leg-front'}>
       {/* Uyluk */}
       <path
-        d={`M${x - b.leg / 2} 58 L${x + b.leg / 2} 58 L${x + b.leg / 2 - 0.3} ${KNEE + 1} L${x - b.leg / 2 + 0.5} ${KNEE + 1} Z`}
+        d={`M${x - b.leg / 2 - 0.2} 58 L${x + b.leg / 2 + 0.2} 58 Q${x + b.leg / 2 + 0.7} 67 ${x + b.leg / 2 - 0.6} ${KNEE + 1} L${x - b.leg / 2 + 1.0} ${KNEE + 1} Q${x - b.leg / 2 - 0.5} 68 ${x - b.leg / 2 - 0.2} 58 Z`}
         fill={pants}
         stroke={CHARCOAL_INK}
         strokeWidth="0.9"
@@ -1014,7 +1014,7 @@ function Leg({ look, x, back, wound }: { look: FigureLook; x: number; back: bool
       <g className="actor-shin" style={{ transformOrigin: `${x}px ${KNEE}px` }}>
         {/* Baldır: diz kapağında uylukla örtüşür, büküldüğünde arada boşluk kalmaz */}
         <path
-          d={`M${x - b.leg / 2 + 0.5} ${KNEE - 1.4} L${x + b.leg / 2 - 0.3} ${KNEE - 1.4} L${x + b.leg / 2 - 1.1} 98.4 L${x - b.leg / 2 + 1.3} 98.4 Z`}
+          d={`M${x - b.leg / 2 + 1.0} ${KNEE - 1.4} L${x + b.leg / 2 - 0.6} ${KNEE - 1.4} Q${x + b.leg / 2 - 0.4} 88 ${x + b.leg / 2 - 1.0} 97.2 L${x + b.leg / 2 - 0.6} 98.6 L${x - b.leg / 2 + 0.8} 98.6 L${x - b.leg / 2 + 1.3} 96.6 Q${x - b.leg / 2 - 0.5} 86 ${x - b.leg / 2 + 1.0} ${KNEE - 1.4} Z`}
           fill={pants}
           stroke={CHARCOAL_INK}
           strokeWidth="0.9"
@@ -1074,9 +1074,9 @@ function Arm({ look, front, hold }: { look: FigureLook; front: boolean; hold: bo
   // Çizim sırası: üst kol konturu, ön kol (kontur + kumaş + el), üst kol kumaşı. Böylece dirsekte dikiş görünmez.
   return (
     <>
-      <path d={upper} fill="none" stroke={CHARCOAL_INK} strokeWidth={b.limb + 1.7} strokeLinecap="round" />
+      <path className="limb-ink" d={upper} fill="none" stroke={CHARCOAL_INK} strokeWidth={b.limb + 1.1} strokeLinecap="round" />
       <g className="actor-forearm" style={{ transformOrigin: `${elbowX}px ${elbowY}px` }}>
-        <path d={fore} fill="none" stroke={CHARCOAL_INK} strokeWidth={b.limb + 1.7} strokeLinecap="round" />
+        <path className="limb-ink" d={fore} fill="none" stroke={CHARCOAL_INK} strokeWidth={b.limb + 1.1} strokeLinecap="round" />
         <path d={fore} fill="none" stroke={sleeve} strokeWidth={b.limb} strokeLinecap="round" />
         {front && (
           <path
@@ -1193,10 +1193,20 @@ export function SurvivorActorFigure({
           <stop offset="62%" stopColor="#090807" stopOpacity="0.12" />
           <stop offset="100%" stopColor="#050403" stopOpacity="0.48" />
         </linearGradient>
+        {/* Hacim ışığı: siluetin bulanık alfa kanalından kabartma çıkarılır, yukarı-soldan gelen lamba ışığıyla
+            gölgelenir ve figürün renkleriyle çarpılır. Düz kesik kâğıt yerine yuvarlak, ışık alan bir beden. */}
+        <filter id={`vol-${character.id}`} x="-15%" y="-8%" width="130%" height="116%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="1.7" result="bump" />
+          <feDiffuseLighting in="bump" surfaceScale="2.6" diffuseConstant="1.15" lightingColor="#fff4e6" result="light">
+            <feDistantLight azimuth="230" elevation="42" />
+          </feDiffuseLighting>
+          <feComposite in="SourceGraphic" in2="light" operator="arithmetic" k1="1.3" k2="0" k3="0" k4="0" result="lit" />
+          <feComposite in="lit" in2="SourceAlpha" operator="in" />
+        </filter>
       </defs>
       <ellipse className="actor-floor-shadow-outer" cx="35" cy="103.8" rx="18" ry="4.6" fill="rgba(6, 5, 4, 0.42)" />
       <ellipse className="actor-floor-shadow" cx="35" cy="103.2" rx="12.5" ry="2.8" fill="rgba(4, 3, 2, 0.78)" />
-      <g className="actor-body-root">
+      <g className="actor-body-root" filter={`url(#vol-${character.id})`}>
         {pack && (
           <g className="actor-backpack" transform={`translate(${b.cx} 0) scale(${BODY_WIDEN} 1) translate(${-b.cx} 0)`}>
             <path
@@ -1227,7 +1237,10 @@ export function SurvivorActorFigure({
           <Leg look={look} x={b.cx + 3} back={false} wound={character.wound > 0} />
           <Torso look={look} armor={armor} warm={warm} />
         </g>
-        <Head look={look} pose={pose} />
+        {/* Baş gerçek orana küçültülür (boy ≈ 7,5 baş): boyun dibinden ölçeklenir. */}
+        <g transform="translate(35.4 28.6) scale(0.86) translate(-35.4 -28.6)">
+          <Head look={look} pose={pose} />
+        </g>
         <g transform={`translate(${b.cx} 0) scale(${BODY_WIDEN} 1) translate(${-b.cx} 0)`}>
         <g className="actor-arm-front">
           <Arm look={look} front hold={hold} />
