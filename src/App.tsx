@@ -356,14 +356,15 @@ export function App() {
         onOpenHelp={() => setHelpOpen(true)}
         showGuideButton={guide.hidden && !!guide.progress.current}
         onShowGuide={guide.show}
-        endTurnLabel={online ? (turnInfo?.ready ? 'Gece bekleniyor' : 'Hazırım') : undefined}
-        endTurnDisabled={online && !!turnInfo?.ready}
+        endTurnLabel={online ? (turnInfo?.waiting ? 'Sezonu bekliyorsun' : turnInfo?.ready ? 'Gece bekleniyor' : 'Hazırım') : undefined}
+        endTurnDisabled={online && (!!turnInfo?.ready || !!turnInfo?.waiting)}
       />
       {online && (
         <TurnClock
           city={cityState}
           ready={!!turnInfo?.ready}
           shieldTurnsLeft={turnInfo?.shieldTurnsLeft ?? 0}
+          waiting={!!turnInfo?.waiting}
           onCancelReady={cancelReady}
         />
       )}

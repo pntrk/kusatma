@@ -79,6 +79,7 @@ Açlık, susuzluk ve bölge yenilenmesi gibi denge sayıları `content.ts` için
 - **Takas emanetli.** İlan açılınca verilen eşya satıcının deposundan düşer; kabulde iki depo birlikte değişir, iptalde eşya geri döner. Kuşanılmış eşya ilana konamaz.
 - **Piyasa.** Ortak tüccarın fiyatları arz ve talebe göre oynar (`MARKET`, `marketMult`): tüccardan alınan her birim o malın fiyatını herkes için %6 artırır, satılan her birim %5 düşürür, baskı her gece %30 söner. Şehrin mekânlarındaki yiyecek ve ilaç başlangıca göre azaldıkça bunlar pahalanır (stok sıfırda ×1,8). Satılan mal ortak tezgâha geçer ve başkası alabilir; tüccar yenilenince oyuncuların satıp alınmamış malı kaybolmaz. Tüccar sattığının en çok %70'ini öder, al-sat döngüsüyle kredi üretilemez. Tek oyunculu fiyatlar değişmez.
 - **Anlaşmalar.** Telsiz sekmesinden başka bir sığınağa ittifak, ateşkes ya da haraç önerilir; karşı taraf kabul edince yürürlüğe girer ve şehir telsizden duyar (`PACTS`, `World.proposePact/respondPact/cancelPact/breakPact`). İttifak en çok 3 sığınaklık ve süresizdir; müttefikler aynı mekânda birbirini rakip saymaz. Ateşkes ve haraç 2–10 tur sürer. Anlaşmalı sığınaklar birbirine baskın yapamaz (gözetleme serbest; emir verildikten sonra yapılan anlaşma da o geceki baskını durdurur). Haraç her gece kendiliğinden ödenir, ödenemezse anlaşma biter. Bozan sicil kaybeder (−3) ve anlaşma o gece daha korur. Bekleyen öneriler 3 turda düşer.
+- **Sezon.** Şehir sezon sezon ilerler. Sezon `SEASON_TURNS`. turun gecesinde ya da oynayan herkesin oyunu bitince kapanır: sıralama (`SEASON_SCORE`: yaşayan kişi, ateşkes, gün, sicil) arşivlenir, telsiz birinciyi duyurur, şehir sıfırlanır ve herkes yeni oyuna başlar (anahtarlar korunur). `JOIN_UNTIL_TURN`. turdan sonra katılan ya da oyunu bitip yeniden başlayan bir sonraki sezonu bekler: oynamaz, hedef olmaz, saati bekletmez. Telsiz sekmesinde anlık sıralama ve son sezonun sonucu görünür.
 - **Baskın (gece emri).** Baskın gündüz anında olmaz: oyuncu bir ya da birkaç kişisine "bu gece şu sığınağa baskın / gözetleme" emri verir (`setNightTask` `raidPlayer`), gece bütün gecelerle birlikte sunucuda çözülür ve iki taraf sonucu sabah raporunda görür. Ekip saldıranın gerçek karakterlerinden, silahlarından ve yanına aldığı molotof/patlayıcıdan kurulur; savunma savunanın o gecenin başındaki evinden (dışarıda arayanlar evde sayılmaz). Çalınan her eşya savunanın deposundan düşer (`src/rules/pvp.ts`). Kurallar `PVP_RAID`: savunanın ev avantajı (×1,3; eşit güçte saldıran ~%35–40 kazanır), bir gecede tek hedef, aynı eve `repeatWindow` tur içinde yeniden girilirse ganimet yarıya iner, kendinden iki kat küçük sığınağa saldırmak ek moral ve sicil kaybı. Emir tek gecelik: dönenler ertesi gece uyur. Gözetleme ganimetsizdir, kalkana takılmaz, kalkanı bozmaz. Yeni oyuncu kalkanı `RAID_GRACE_DAYS` tur, soyulan eve `RAID.shieldDays` tur kalkan; baskın yapan yeni oyuncu kendi kalkanını kaybeder.
 - **Ortak şehir.** Mekân stokları ve kara borsa tüccarı bütün sığınaklar için tektir (`server/world.ts` `SharedCity`). Aynı gece aynı mekânı arayan sığınaklar raftaki malı arayan kişi sayısına göre paylaşır (`allotStock`) ve birbirini duyar; karşılaşma riski artar (`SHARED_CITY.rivalRisk`). Mekânlar her gece herkes için bir kez yenilenir, hız sığınak sayısıyla ölçeklenir (`SHARED_CITY.regenPerPlayer`). Tüccardan alınan mal herkesin tezgâhından düşer ve geri alınamaz. Tüccar yiyecek ve ilacı kuşatma uzadıkça daha az getirir.
 - **Görünürlük.** Başka oyuncuların deposu ve kesin savunma puanı yayınlanmaz; yalnızca kaba savunma izlenimi, kalabalık, alarm kutusu ve sicil görünür.
@@ -92,9 +93,25 @@ Ayarlar (ortam değişkeni):
 | `EARLY_WHEN_READY` | `true` | Herkes hazırsa gece süreyi beklemeden çöker |
 | `DATA_FILE` | `./data/world.json` | Kalıcı kayıt dosyası |
 | `PORT` | 3000 | Sunucu portu |
+| `SEASON_TURNS` | 55 | Sezonun son turu; bu tur çözülünce (ya da herkesin oyunu bitince) sezon kapanır |
+| `JOIN_UNTIL_TURN` | 10 | Bu turdan sonra katılan bir sonraki sezonu bekler |
+| `JOIN_CODE` | boş | Kapalı deneme davet kodu; boşsa herkes katılır. Davet bağlantısı: `https://adres/?davet=KOD` |
+| `MAX_PLAYERS` | 10 | Şehirdeki en çok sığınak |
+| `JOINS_PER_HOUR` | 5 | Bir adresten saatte en çok yeni sığınak |
+| `ADMIN_TOKEN` | boş | Yönetim uçlarını açar (`Authorization: Bearer …`) |
+| `TRUST_PROXY` | boş | Barındırma bir vekil arkasındaysa `1` (katılım sınırı gerçek adresi görsün) |
 
 Ortak şehrin dengesini ölçmek için `npx tsx scripts/sim-city.ts [şehir sayısı] [sığınak sayıları]` (ör. `80 1,3,6,10`): botlar aynı şehirde oynar, ateşkes oranı ve açlık sığınak sayısına göre yazılır. Botlar baskın ve takas yapmaz. Baskın dengesi için `npx tsx scripts/sim-pvp.ts [çift] [günler]`: bot sığınaklar belirli bir güne kadar oynar, sonra biri diğerine en güçlü kişilerini gönderir; ev avantajlı ve avantajsız kazanma oranı yazılır (`MULTS=1,1.3,1.6` ile katlar denenir).
 
 Yerelde iki tarayıcıyla denemek için: `TURN_SECONDS=120 npm run dev`, sonra oyunu iki ayrı tarayıcı profilinde aç.
 
-Vercel yalnızca statik sayfa yayınlar; çok oyunculu sunucu WebSocket destekleyen ayrı bir barındırmada (ör. Render, Railway, Fly.io ya da bir VPS) `npm run build && npm start` ile çalıştırılmalı. Sonraki aşama (sezon düzeni ve kapalı deneme) [çevrimiçi rekabet incelemesinde](https://claude.ai/artifact/6cLJUNF9NAZMNCdLaFcb2C) sıralandı.
+### Kapalı deneme
+
+Vercel yalnızca statik sayfa yayınlar; çok oyunculu sunucu WebSocket destekleyen ve kalıcı diski olan ayrı bir barındırmada (ör. Railway, Fly.io, Render ya da bir VPS) çalıştırılmalı:
+
+1. `npm ci && npm run build`, başlatma komutu `npm start`.
+2. `DATA_FILE`'ı kalıcı diske yönlendir (ör. `/data/world.json`); disk yoksa her yeniden başlatmada şehir sıfırlanır.
+3. `JOIN_CODE`, `ADMIN_TOKEN` ve gerekiyorsa `TRUST_PROXY=1` tanımla. Deneme için kısa tur iyi olur (ör. `TURN_SECONDS=1800`, `SEASON_TURNS=30`, `JOIN_UNTIL_TURN=5`).
+4. Oyunculara `https://adres/?davet=KOD` bağlantısını gönder. Kod bir kez okunur ve tarayıcıda saklanır.
+
+Yönetim (`ADMIN_TOKEN` ile): `GET /api/admin/players` (oyuncular, gün, hazır, çevrimiçi), `POST /api/admin/night` (geceyi hemen çöz), `POST /api/admin/end-season` (sezonu kapat), `POST /api/admin/kick {playerId}` (oyuncuyu çıkar). Örnek: `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://adres/api/admin/night`.

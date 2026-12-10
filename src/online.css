@@ -90,3 +90,33 @@
   flex: 0 1 auto;
   max-width: 100%;
 }
+
+/* Sezon sıralaması */
+.season-board .season-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.season-board .season-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.4rem;
+  border-radius: 6px;
+}
+.season-board .season-row.is-me {
+  background: rgba(217, 164, 65, 0.12);
+}
+.season-board .season-rank {
+  width: 1.8rem;
+}
+.season-board .season-score {
+  margin-left: auto;
+  font-weight: 600;
+}
+.season-board .season-last {
+  margin-top: 0.6rem;
+}

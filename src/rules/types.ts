@@ -893,6 +893,8 @@ export interface OnlinePlayerShelter {
   readyForNextTurn: boolean;
   /** Sezonu bitti (ekip öldü ya da ateşkes). */
   finished: boolean;
+  /** Sezona geç katıldı; bir sonraki sezonu bekliyor (oynamıyor, hedef olamaz). */
+  waiting?: boolean;
 }
 
 export interface CityTradeOffer {
@@ -947,4 +949,35 @@ export interface MultiplayerCityState {
   raidLogs: RaidLogEntry[];
   /** Yürürlükteki anlaşmalar (herkes görür). */
   pacts?: CityPact[];
+  /** Sezon bilgisi: kaçıncı sezon, kaç tur sürer, katılımın son turu. */
+  season?: SeasonInfo;
+  /** Bu sezonun anlık sıralaması. */
+  scoreboard?: SeasonScore[];
+  /** Biten sezonların sonuçları (en yenisi başta). */
+  history?: SeasonResult[];
+}
+
+export interface SeasonInfo {
+  number: number;
+  /** Sezonun son turu; bu tur çözülünce sezon biter. */
+  lastTurn: number;
+  /** Bu turdan sonra katılanlar bir sonraki sezonu bekler. */
+  joinUntilTurn: number;
+}
+
+export interface SeasonScore {
+  playerId: string;
+  name: string;
+  score: number;
+  survivors: number;
+  day: number;
+  moralRecord: number;
+  /** ceasefire: ateşkese ulaştı; dead: herkes öldü; null: sürüyor. */
+  outcome: 'ceasefire' | 'dead' | null;
+}
+
+export interface SeasonResult {
+  number: number;
+  endedAtTurn: number;
+  ranking: SeasonScore[];
 }

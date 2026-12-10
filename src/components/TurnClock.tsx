@@ -25,11 +25,13 @@ export function TurnClock({
   city,
   ready,
   shieldTurnsLeft,
+  waiting = false,
   onCancelReady,
 }: {
   city: MultiplayerCityState | null;
   ready: boolean;
   shieldTurnsLeft: number;
+  waiting?: boolean;
   onCancelReady: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -38,12 +40,15 @@ export function TurnClock({
     return () => window.clearInterval(t);
   }, []);
   if (!city) return null;
-  const live = city.shelters.filter((s) => !s.finished);
+  const live = city.shelters.filter((s) => !s.finished && !s.waiting);
+  const season = city.season;
   const readyCount = live.filter((s) => s.readyForNextTurn).length;
   const remaining = city.nextNightAt - now;
   return (
     <div className={`turn-clock ${ready ? 'is-ready' : ''}`} role="status">
-      <span className="mono">Şehir turu {city.turn}</span>
+      <span className="mono">
+        {season ? `${season.number}. sezon · tur ${city.turn}/${season.lastTurn}` : `Şehir turu ${city.turn}`}
+      </span>
       <span>
         Gece {clock(city.nextNightAt)}'de çöker ({left(remaining)})
         {city.earlyWhenAllReady ? ' · herkes hazırsa daha erken' : ''}
@@ -51,7 +56,13 @@ export function TurnClock({
       <span className="mono">
         Hazır: {readyCount}/{live.length}
       </span>
-      {shieldTurnsLeft > 0 && <span className="turn-clock-shield">Kalkan: {shieldTurnsLeft} tur</span>}
+      {shieldTurnsLeft > 0 && !waiting && <span className="turn-clock-shield">Kalkan: {shieldTurnsLeft} tur</span>}
+      {waiting && season && (
+        <strong>
+          Bu sezonun katılımı {season.joinUntilTurn}. turda kapandı. Yeni sezon en geç {Math.max(0, season.lastTurn - city.turn + 1)} tur
+          sonra başlar; o zamana kadar şehri izleyebilirsin.
+        </strong>
+      )}
       {ready && (
         <>
           <strong>Gece emirlerin verildi; diğer sığınaklar bekleniyor.</strong>

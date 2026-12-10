@@ -20,6 +20,7 @@ import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
 import { Chip, Section } from './ui';
 import { PactPanel, type PactActions } from './PactPanel';
+import { SeasonBoard } from './SeasonBoard';
 import { ChurchShelter, FactionActions, TraderStall } from './HubPanels';
 import { FactionRequestList } from './FactionRequests';
 
@@ -261,6 +262,8 @@ export function TradeTab({
           </div>
         </div>
 
+        <SeasonBoard city={cityState} playerId={playerId} />
+
         {/* Online Player Shelters & Night Raids */}
         <div className="card" style={{ marginTop: '1rem' }}>
           <div className="section-head">
@@ -305,8 +308,8 @@ export function TradeTab({
                 <div key={sh.playerId} className="card shelter-node-card">
                   <div className="facility-head">
                     <strong>{sh.playerName}</strong>
-                    <Chip tone={isProtected ? 'cold' : 'warn'}>
-                      {sh.finished ? 'Sezonu bitti' : isProtected ? `Kalkan (${sh.shieldTurnsLeft} tur)` : 'Baskına açık'}
+                    <Chip tone={isProtected || sh.waiting ? 'cold' : 'warn'}>
+                      {sh.waiting ? 'Yeni sezonu bekliyor' : sh.finished ? 'Sezonu bitti' : isProtected ? `Kalkan (${sh.shieldTurnsLeft} tur)` : 'Baskına açık'}
                     </Chip>
                   </div>
                   <div className="small muted mono">
@@ -339,7 +342,7 @@ export function TradeTab({
                       ))}
                     </div>
                   )}
-                  {!sh.finished && (
+                  {!sh.finished && !sh.waiting && (
                     <div className="raid-actions">
                       <button
                         type="button"
@@ -359,7 +362,13 @@ export function TradeTab({
             })}
           </div>
 
-          <PactPanel state={state} playerId={playerId} shelters={otherShelters} pacts={pacts} actions={pactActions} />
+          <PactPanel
+            state={state}
+            playerId={playerId}
+            shelters={otherShelters.filter((s) => !s.waiting)}
+            pacts={pacts}
+            actions={pactActions}
+          />
 
           {(cityState?.raidLogs ?? []).length > 0 && (
             <div className="raid-logs-box">

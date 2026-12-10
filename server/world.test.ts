@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MARKET, PACTS, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { MARKET, PACTS, RAID_GRACE_DAYS, SEASON_SCORE, SHARED_CITY } from '../src/rules/content';
 import { count } from '../src/rules/helpers';
 import type { GameState, Inventory, ItemId, LocationId } from '../src/rules/types';
 import { memoryStore } from './persist';
@@ -612,5 +612,111 @@ describe('anlaşmalar', () => {
     expect(world.publicCity(() => true).pacts).toHaveLength(0);
     expect(world.me(b).pacts).toHaveLength(1);
     expect(world.me(c).pacts).toHaveLength(0);
+  });
+});
+
+describe('sezon ve kapalı deneme', () => {
+  function seasonWorld(extra: Partial<ConstructorParameters<typeof World>[0]> = {}) {
+    let seed = 11;
+    let now = 1_000_000;
+    const world = new World({ turnSeconds: 600, earlyWhenAllReady: true, now: () => now, seed: () => seed++, seasonTurns: 6, joinUntilTurn: 2, ...extra });
+    return { world, advance: (ms: number) => (now += ms) };
+  }
+
+  it('katılım süresi geçince gelen sığınak sonraki sezonu bekler; hedef olmaz, saati beklemez', () => {
+    const { world } = seasonWorld();
+    const a = world.join('A').player;
+    world.resolveNight();
+    world.resolveNight();
+    expect(world.data.turn).toBe(3);
+    const late = world.join('Geç').player;
+    expect(late.waiting).toBe(true);
+    expect(world.me(late).waiting).toBe(true);
+    expect(world.applyActions(late, [{ type: 'setRationPolicy', policy: 'strict' }]).ok).toBe(false);
+    expect(world.setReady(late, true).ok).toBe(false);
+    expect(a.state.sharedCity!.targets!.some((t) => t.id === late.id)).toBe(false);
+    // Yalnız oynayan hazır olunca gece çöker.
+    expect(world.setReady(a, true).ok && world.data.turn).toBe(4);
+    expect(world.publicCity(() => true).shelters.find((s) => s.playerId === late.id)?.waiting).toBe(true);
+  });
+
+  it('son tur çözülünce sezon biter: sıralama arşivlenir, şehir ve herkes baştan başlar', () => {
+    const { world } = seasonWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    b.state.inventory.coffee = 2;
+    world.createOffer(b, { offerItem: 'coffee', offerQty: 1, requestItem: 'wood', requestQty: 1 });
+    const r = world.proposePact(a, { kind: 'alliance', targetId: b.id });
+    world.respondPact(b, r.ok ? r.value.id : '', true);
+    for (let i = 0; i < 2; i++) world.resolveNight();
+    const late = world.join('Geç').player;
+    expect(late.waiting).toBe(true);
+    for (let i = 0; i < 4; i++) world.resolveNight();
+    expect(world.data.season).toBe(2);
+    expect(world.data.turn).toBe(1);
+    expect(world.data.history![0]!.number).toBe(1);
+    expect(world.data.history![0]!.ranking.map((x) => x.name).sort()).toEqual(['A', 'B']);
+    expect(world.data.offers).toHaveLength(0);
+    expect(world.data.pacts).toHaveLength(0);
+    expect(late.waiting).toBe(false);
+    for (const p of [a, b, late]) {
+      expect(p.state.day).toBe(1);
+      expect(p.joinedTurn).toBe(1);
+    }
+    expect(world.data.radio[0]!.text).toMatch(/1\. sezon bitti/);
+    const city = world.publicCity(() => true);
+    expect(city.season!.number).toBe(2);
+    expect(city.history![0]!.number).toBe(1);
+  });
+
+  it('oynayan herkesin oyunu bitince sezon erken kapanır', () => {
+    const { world } = seasonWorld({ seasonTurns: 50 });
+    const a = world.join('A').player;
+    a.state = { ...a.state, gameOver: { reason: 'ceasefire', score: 1 } };
+    world.resolveNight();
+    expect(world.data.season).toBe(2);
+    expect(world.data.history![0]!.ranking[0]!.outcome).toBe('ceasefire');
+  });
+
+  it('puan: yaşayan, ateşkes, gün ve sicil', () => {
+    const { world } = seasonWorld();
+    const a = world.join('A').player;
+    const s0 = world.scoreOf(a).score;
+    a.state = { ...a.state, moralRecord: a.state.moralRecord + 2 };
+    expect(world.scoreOf(a).score).toBe(s0 + 2 * SEASON_SCORE.moral);
+  });
+
+  it('biten oyuncu katılım süresinden sonra yeniden başlarsa yeni sezonu bekler', () => {
+    const { world } = seasonWorld({ seasonTurns: 50 });
+    const a = world.join('A').player;
+    world.join('B');
+    for (let i = 0; i < 3; i++) world.resolveNight();
+    a.state = { ...a.state, gameOver: { reason: 'allDead', score: 0 } };
+    expect(world.restart(a).ok).toBe(true);
+    expect(a.waiting).toBe(true);
+  });
+
+  it('davet kodu ve sığınak sınırı', () => {
+    const { world } = seasonWorld({ joinCode: 'gizli', maxPlayers: 2 });
+    expect(world.joinBlocker(undefined)?.status).toBe(403);
+    expect(world.joinBlocker('yanlış')?.status).toBe(403);
+    expect(world.joinBlocker('gizli')).toBeNull();
+    world.join('A');
+    world.join('B');
+    expect(world.joinBlocker('gizli')?.error).toMatch(/dolu/);
+  });
+
+  it('yönetim: oyuncu çıkarılınca ilanı ve anlaşmaları düşer', () => {
+    const { world } = seasonWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    a.state.inventory.coffee = 1;
+    world.createOffer(a, { offerItem: 'coffee', offerQty: 1, requestItem: 'wood', requestQty: 1 });
+    const r = world.proposePact(a, { kind: 'truce', targetId: b.id, turns: 3 });
+    world.respondPact(b, r.ok ? r.value.id : '', true);
+    expect(world.kick(a.id).ok).toBe(true);
+    expect(world.data.players[a.id]).toBeUndefined();
+    expect(world.data.offers).toHaveLength(0);
+    expect(world.data.pacts).toHaveLength(0);
   });
 });

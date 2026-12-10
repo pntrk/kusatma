@@ -12,7 +12,7 @@
  * Bu sınıf ağdan habersizdir (HTTP/WebSocket server.ts'te); bu yüzden testlerle doğrudan sınanır.
  */
 import { createHash, randomBytes } from 'crypto';
-import { ITEMS, ITEM_IDS, LOCATIONS, LOCATION_IDS, MARKET, PACTS, PVP_RAID, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { ITEMS, ITEM_IDS, LOCATIONS, LOCATION_IDS, MARKET, PACTS, PVP_RAID, SEASON_SCORE, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
 import { sanitizeAction } from '../src/rules/actionGuard';
 import { activeCharacters, allocateWeapons, count, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
@@ -36,6 +36,8 @@ import type {
   RadioMessage,
   RaidLogEntry,
   ReportEntry,
+  SeasonResult,
+  SeasonScore,
   SharedRaidTarget,
 } from '../src/rules/types';
 
@@ -47,6 +49,14 @@ export interface WorldConfig {
   now?: () => number;
   /** Yeni oyunların ve sunucu zarlarının tohumu (testlerde sabitlenir). */
   seed?: () => number;
+  /** Sezonun son turu (bu tur çözülünce sezon biter). */
+  seasonTurns?: number;
+  /** Bu turdan sonra katılan bir sonraki sezonu bekler. */
+  joinUntilTurn?: number;
+  /** Kapalı deneme: katılmak için gereken davet kodu (boş = herkes katılır). */
+  joinCode?: string;
+  /** Şehirdeki en çok sığınak. */
+  maxPlayers?: number;
 }
 
 export interface PlayerRecord {
@@ -70,6 +80,8 @@ export interface PlayerRecord {
   nightTactic: NightTacticEvent | null;
   /** Gün içi geri alma yığını (gece temizlenir). */
   undo: GameState[];
+  /** Sezona geç katıldı ya da sezonu bitip yeniden başladı: bir sonraki sezonu bekliyor. */
+  waiting?: boolean;
 }
 
 /** Bütün sığınakların paylaştığı şehir: mekân stokları ve tek tüccar. */
@@ -98,6 +110,10 @@ export interface WorldData {
   city?: SharedCity;
   /** Sığınaklar arası anlaşmalar (öneriler dahil). */
   pacts?: CityPact[];
+  /** Kaçıncı sezon. */
+  season?: number;
+  /** Biten sezonlar (en yenisi başta, en çok 10). */
+  history?: SeasonResult[];
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };
@@ -176,6 +192,10 @@ export class World {
     this.cfg = {
       now: () => Date.now(),
       seed: () => Math.floor(Math.random() * 2 ** 31),
+      seasonTurns: 55,
+      joinUntilTurn: 10,
+      joinCode: '',
+      maxPlayers: 10,
       ...cfg,
     };
     this.data = data ?? emptyWorld(this.cfg.now(), cfg.turnSeconds);
@@ -217,7 +237,7 @@ export class World {
   }
 
   traderScale(): number {
-    return Math.max(1, Object.values(this.data.players).filter((p) => !p.state.gameOver).length * SHARED_CITY.traderPerPlayer);
+    return Math.max(1, this.livePlayers().length * SHARED_CITY.traderPerPlayer);
   }
 
   /** Oyuncunun gördüğü mekân stokları ve tüccar, ortak şehirle eşitlenir. */
@@ -254,7 +274,7 @@ export class World {
   /** Bu oyuncunun gece baskın emri verebileceği sığınaklar. */
   private raidTargets(p: PlayerRecord): SharedRaidTarget[] {
     return Object.values(this.data.players)
-      .filter((o) => o.id !== p.id && !o.state.gameOver)
+      .filter((o) => o.id !== p.id && this.isLive(o))
       .map((o) => {
         const pact = this.pactBetween(p.id, o.id);
         return { id: o.id, name: o.name, shieldTurnsLeft: this.shieldTurnsLeft(o), ...(pact ? { pact: pact.kind } : {}) };
@@ -323,6 +343,13 @@ export class World {
   // -------------------------------------------------------------------------
 
   /** Yeni oyuncu: sunucuda yeni bir oyun açılır, gizli anahtar yalnızca bir kez döner. */
+  /** Katılım engeli: davet kodu yanlış ya da şehir dolu. Engel yoksa null. */
+  joinBlocker(code: unknown): { error: string; status: number } | null {
+    if (this.cfg.joinCode && code !== this.cfg.joinCode) return { error: 'Bu şehir kapalı deneme: geçerli bir davet kodu gerekli.', status: 403 };
+    if (Object.keys(this.data.players).length >= this.cfg.maxPlayers) return { error: 'Şehir dolu; yeni sığınak alınmıyor.', status: 403 };
+    return null;
+  }
+
   join(rawName: unknown): { player: PlayerRecord; token: string } {
     const name = cleanName(rawName);
     const token = randomBytes(24).toString('base64url');
@@ -344,6 +371,8 @@ export class World {
       lastRadioAt: 0,
       nightTactic: null,
       undo: [],
+      // Katılım süresi geçtiyse bir sonraki sezonu bekler.
+      ...(this.data.turn > this.cfg.joinUntilTurn ? { waiting: true } : {}),
     };
     this.data.players[id] = player;
     this.syncAll(id);
@@ -373,6 +402,7 @@ export class World {
   // -------------------------------------------------------------------------
 
   private lockedError(p: PlayerRecord): string | null {
+    if (p.waiting) return `Bu sezon katılım kapandı; ${this.data.season ?? 1}. sezonun bitmesini bekliyorsun.`;
     if (p.ready) return 'Gece emirlerin kilitli. Değiştirmek için "Emirleri değiştir"e bas.';
     return null;
   }
@@ -424,6 +454,8 @@ export class World {
     if (!p.state.gameOver) return fail('Sezon sürüyor; yalnızca biten sezon yeniden başlatılabilir.');
     p.state = newGame(this.cfg.seed());
     p.joinedTurn = this.data.turn;
+    // Katılım süresi geçtiyse yeni sığınak bir sonraki sezonu bekler.
+    p.waiting = this.data.turn > this.cfg.joinUntilTurn;
     p.newbieShieldBroken = false;
     p.lastRaidedTurn = null;
     p.ready = false;
@@ -439,6 +471,7 @@ export class World {
   // -------------------------------------------------------------------------
 
   setReady(p: PlayerRecord, ready: boolean): Result<{ resolved: Map<string, NightResult> | null }> {
+    if (p.waiting) return fail('Bir sonraki sezonu bekliyorsun.');
     if (p.state.gameOver) return fail('Sezonun bitti; yeni sezon başlatabilirsin.');
     if (ready && p.state.pendingDilemma) return fail('Önce bekleyen kararı ver.');
     p.ready = ready;
@@ -448,7 +481,12 @@ export class World {
 
   /** Sezonu süren oyuncular. */
   private livePlayers(): PlayerRecord[] {
-    return Object.values(this.data.players).filter((p) => !p.state.gameOver);
+    return Object.values(this.data.players).filter((p) => this.isLive(p));
+  }
+
+  /** Sezonu süren (beklemede olmayan, oyunu bitmemiş) oyuncu. */
+  isLive(p: PlayerRecord): boolean {
+    return !p.waiting && !p.state.gameOver;
   }
 
   /** Vakti geldiyse (ya da herkes hazırsa) geceyi çözer; çözüldüyse sonuçları döner. */
@@ -484,7 +522,7 @@ export class World {
     const results = new Map<string, NightResult>();
     const city = this.ensureCity();
     const rng = new Rng(this.cfg.seed());
-    const live = Object.values(this.data.players).filter((p) => !p.state.gameOver);
+    const live = this.livePlayers();
     const plans = new Map(live.map((p) => [p.id, this.nightPlan(p)]));
 
     // Paylaştırma: mekân başına, arayan sığınaklara düşen birimler.
@@ -606,6 +644,7 @@ export class World {
     });
     this.syncAll();
     for (const [id, r] of results) r.after = this.data.players[id]!.state;
+    if (this.seasonOver()) this.endSeason();
     this.changed();
     return results;
   }
@@ -850,11 +889,11 @@ export class World {
     p: PlayerRecord,
     body: { kind?: unknown; targetId?: unknown; turns?: unknown; item?: unknown; qty?: unknown; payer?: unknown },
   ): Result<CityPact> {
-    if (p.state.gameOver) return fail('Sezonun bitti.');
+    if (!this.isLive(p)) return fail('Sezonun bitti.');
     const kind = body.kind;
     if (kind !== 'alliance' && kind !== 'truce' && kind !== 'tribute') return fail('Geçersiz anlaşma türü.');
     const target = typeof body.targetId === 'string' ? this.data.players[body.targetId] : undefined;
-    if (!target || target.id === p.id || target.state.gameOver) return fail('Hedef sığınak bulunamadı.', 404);
+    if (!target || target.id === p.id || !this.isLive(target)) return fail('Hedef sığınak bulunamadı.', 404);
     const pending = this.pacts.filter((x) => x.status === 'proposed' && x.proposerId === p.id);
     if (pending.length >= PACTS.maxPending) return fail(`En çok ${PACTS.maxPending} öneri bekletilebilir.`);
     if (pending.some((x) => x.inviteeId === target.id && x.kind === kind)) return fail('Bu öneri zaten bekliyor.');
@@ -1033,6 +1072,90 @@ export class World {
   }
 
   // -------------------------------------------------------------------------
+  // Sezon
+  // -------------------------------------------------------------------------
+
+  /** Sezon puanı: yaşayanlar, ateşkes, dayanılan günler ve sicil. */
+  scoreOf(p: PlayerRecord): SeasonScore {
+    const s = p.state;
+    const survivors = activeCharacters(s).length;
+    const outcome = s.gameOver ? (s.gameOver.reason === 'ceasefire' ? 'ceasefire' : 'dead') : null;
+    const score =
+      survivors * SEASON_SCORE.survivor +
+      (outcome === 'ceasefire' ? SEASON_SCORE.ceasefire : 0) +
+      s.day * SEASON_SCORE.day +
+      s.moralRecord * SEASON_SCORE.moral;
+    return { playerId: p.id, name: p.name, score: Math.max(0, score), survivors, day: s.day, moralRecord: s.moralRecord, outcome };
+  }
+
+  scoreboard(): SeasonScore[] {
+    return Object.values(this.data.players)
+      .filter((p) => !p.waiting)
+      .map((p) => this.scoreOf(p))
+      .sort((a, b) => b.score - a.score);
+  }
+
+  /** Sezon son turu geçtiyse ya da oynayan herkesin oyunu bittiyse sezon biter. */
+  private seasonOver(): boolean {
+    const playing = Object.values(this.data.players).filter((p) => !p.waiting);
+    if (playing.length === 0) return false;
+    return this.data.turn > this.cfg.seasonTurns || playing.every((p) => p.state.gameOver);
+  }
+
+  /** Sezonu kapatır: sıralama arşivlenir, şehir sıfırlanır, herkes (bekleyenler dahil) yeni sezona başlar. */
+  endSeason(): SeasonResult {
+    const number = this.data.season ?? 1;
+    const result: SeasonResult = { number, endedAtTurn: this.data.turn, ranking: this.scoreboard() };
+    this.data.history = [result, ...(this.data.history ?? [])].slice(0, 10);
+    const top = result.ranking[0];
+    this.data.season = number + 1;
+    this.data.turn = 1;
+    this.data.offers = [];
+    this.data.pacts = [];
+    this.data.raidLogs = [];
+    this.data.city = undefined;
+    this.ensureCity();
+    this.data.nextNightAt = this.cfg.now() + this.cfg.turnSeconds * 1000;
+    for (const p of Object.values(this.data.players)) {
+      p.state = newGame(this.cfg.seed());
+      p.joinedTurn = 1;
+      p.newbieShieldBroken = false;
+      p.lastRaidedTurn = null;
+      p.lastRaidTurn = null;
+      p.ready = false;
+      p.undo = [];
+      p.nightTactic = null;
+      p.waiting = false;
+    }
+    this.systemRadio(
+      'SEZON SONU',
+      `${number}. sezon bitti.${top ? ` Birinci: ${top.name} (${top.score} puan, ${top.survivors} kişi hayatta).` : ''} ${number + 1}. sezon başladı; şehir yeniden kuşatma altında.`,
+    );
+    this.syncAll();
+    this.changed();
+    return result;
+  }
+
+  /** Yönetim: oyuncuyu şehirden çıkarır (ilanları geri döner, anlaşmaları düşer). */
+  kick(playerId: unknown): Result<string> {
+    const p = typeof playerId === 'string' ? this.data.players[playerId] : undefined;
+    if (!p) return fail('Oyuncu bulunamadı.', 404);
+    this.data.offers = this.data.offers.filter((o) => o.sellerId !== p.id);
+    this.data.pacts = this.pacts.filter((x) => !x.members.includes(p.id) || (x.kind === 'alliance' && x.members.length > 2));
+    for (const x of this.pacts) {
+      const i = x.members.indexOf(p.id);
+      if (i >= 0) {
+        x.members.splice(i, 1);
+        x.memberNames.splice(i, 1);
+      }
+    }
+    delete this.data.players[p.id];
+    this.syncAll();
+    this.changed();
+    return ok(p.name);
+  }
+
+  // -------------------------------------------------------------------------
   // Telsiz
   // -------------------------------------------------------------------------
 
@@ -1096,6 +1219,7 @@ export class World {
       online,
       readyForNextTurn: p.ready,
       finished: Boolean(s.gameOver),
+      ...(p.waiting ? { waiting: true } : {}),
     };
   }
 
@@ -1111,6 +1235,9 @@ export class World {
       radioMessages: this.data.radio,
       raidLogs: this.data.raidLogs,
       pacts: this.pacts.filter((x) => x.status === 'active'),
+      season: { number: this.data.season ?? 1, lastTurn: this.cfg.seasonTurns, joinUntilTurn: this.cfg.joinUntilTurn },
+      scoreboard: this.scoreboard(),
+      history: (this.data.history ?? []).slice(0, 3),
     };
   }
 
@@ -1125,6 +1252,7 @@ export class World {
       shieldTurnsLeft: this.shieldTurnsLeft(p),
       raidedThisTurn: p.lastRaidTurn === this.data.turn,
       pacts: this.pacts.filter((x) => x.members.includes(p.id)),
+      waiting: Boolean(p.waiting),
     };
   }
 }

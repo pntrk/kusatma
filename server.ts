@@ -26,9 +26,27 @@ const PORT = Number(process.env.PORT ?? 3000);
 const TURN_SECONDS = Math.max(30, Number(process.env.TURN_SECONDS ?? 43200));
 const EARLY_WHEN_READY = process.env.EARLY_WHEN_READY !== 'false';
 const DATA_FILE = process.env.DATA_FILE ?? path.join(__dirname, 'data', 'world.json');
+const SEASON_TURNS = Math.max(5, Number(process.env.SEASON_TURNS ?? 55));
+const JOIN_UNTIL_TURN = Math.max(1, Number(process.env.JOIN_UNTIL_TURN ?? 10));
+const JOIN_CODE = process.env.JOIN_CODE ?? '';
+const MAX_PLAYERS = Math.max(2, Number(process.env.MAX_PLAYERS ?? 10));
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? '';
+/** Bir adresten saatte en çok kaç yeni sığınak açılabilir. */
+const JOINS_PER_HOUR = Math.max(1, Number(process.env.JOINS_PER_HOUR ?? 5));
 
 const store = fileStore(DATA_FILE);
-const world = new World({ turnSeconds: TURN_SECONDS, earlyWhenAllReady: EARLY_WHEN_READY }, store.load() ?? undefined);
+const world = new World(
+  {
+    turnSeconds: TURN_SECONDS,
+    earlyWhenAllReady: EARLY_WHEN_READY,
+    seasonTurns: SEASON_TURNS,
+    joinUntilTurn: JOIN_UNTIL_TURN,
+    joinCode: JOIN_CODE,
+    maxPlayers: MAX_PLAYERS,
+  },
+  store.load() ?? undefined,
+);
+const joinLog = new Map<string, number[]>();
 const saver = debouncedSaver(store, () => world.data);
 world.onChange = () => saver.schedule();
 
@@ -96,6 +114,8 @@ function reply<T>(res: Response, r: { ok: true; value: T } | { ok: false; error:
 
 async function startServer() {
   const app = express();
+  // Barındırma bir vekil arkasındaysa gerçek istemci adresi (katılım sınırı için).
+  if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
   // Her istekten sonra, isteği gönderen dışında durumu değişen oyunculara güncel durum gider.
   // (Baskınlar artık gece emri: gece çözümüyle birlikte gelir.)
@@ -116,6 +136,19 @@ async function startServer() {
 
   // Oturum: yeni oyuncu sunucuda yeni bir oyun açar. Anahtar yalnızca burada bir kez döner.
   app.post('/api/session/join', (req, res) => {
+    const blocked = world.joinBlocker(req.body?.code);
+    if (blocked) {
+      res.status(blocked.status).json({ error: blocked.error });
+      return;
+    }
+    const ip = req.ip ?? 'unknown';
+    const hourAgo = Date.now() - 3_600_000;
+    const recent = (joinLog.get(ip) ?? []).filter((t) => t > hourAgo);
+    if (recent.length >= JOINS_PER_HOUR) {
+      res.status(429).json({ error: 'Bu adresten çok fazla yeni sığınak açıldı; biraz sonra dene.' });
+      return;
+    }
+    joinLog.set(ip, [...recent, Date.now()]);
     const { player, token } = world.join(req.body?.name);
     res.json({ token, me: world.me(player), city: world.publicCity(isOnline) });
     broadcastCity();
@@ -224,6 +257,53 @@ async function startServer() {
     if (reply(res, world.breakPact(p, req.body?.pactId), (pact) => ({ pact, me: world.me(p) }))) broadcastCity();
   });
 
+  // Yönetim (kapalı deneme): ADMIN_TOKEN tanımlıysa açılır.
+  const admin = (req: Request, res: Response): boolean => {
+    const header = req.headers.authorization ?? '';
+    if (!ADMIN_TOKEN || header !== `Bearer ${ADMIN_TOKEN}`) {
+      res.status(404).json({ error: 'Bulunamadı.' });
+      return false;
+    }
+    return true;
+  };
+
+  app.get('/api/admin/players', (req, res) => {
+    if (!admin(req, res)) return;
+    res.json({
+      turn: world.data.turn,
+      season: world.data.season ?? 1,
+      players: Object.values(world.data.players).map((p) => ({
+        id: p.id,
+        name: p.name,
+        day: p.state.day,
+        ready: p.ready,
+        waiting: Boolean(p.waiting),
+        finished: Boolean(p.state.gameOver),
+        online: isOnline(p.id),
+      })),
+    });
+  });
+
+  app.post('/api/admin/night', (req, res) => {
+    if (!admin(req, res)) return;
+    deliverNight(world.resolveNight());
+    res.json({ turn: world.data.turn });
+  });
+
+  app.post('/api/admin/end-season', (req, res) => {
+    if (!admin(req, res)) return;
+    const result = world.endSeason();
+    for (const p of Object.values(world.data.players)) pushMe(p);
+    broadcastCity();
+    res.json({ result });
+  });
+
+  app.post('/api/admin/kick', (req, res) => {
+    if (!admin(req, res)) return;
+    const r = world.kick(req.body?.playerId);
+    if (reply(res, r, (name) => ({ kicked: name }))) broadcastCity();
+  });
+
   // WebSocket: yalnızca kimlik doğrulama ve dinleme. Şehre buradan yazılamaz.
   wss.on('connection', (ws) => {
     let playerId: string | null = null;
@@ -276,7 +356,10 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`KUŞATMA sunucusu http://0.0.0.0:${PORT} · tur ${TURN_SECONDS} sn · kayıt ${DATA_FILE}`);
+    console.log(
+      `KUŞATMA sunucusu http://0.0.0.0:${PORT} · tur ${TURN_SECONDS} sn · sezon ${SEASON_TURNS} tur (katılım ${JOIN_UNTIL_TURN}. tura kadar) · ` +
+        `${JOIN_CODE ? 'davet kodlu' : 'açık katılım'} · en çok ${MAX_PLAYERS} sığınak · yönetim ${ADMIN_TOKEN ? 'açık' : 'kapalı'} · kayıt ${DATA_FILE}`,
+    );
   });
 }
 

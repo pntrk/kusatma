@@ -213,6 +213,18 @@ export const PACTS = {
 } as const;
 
 /**
+ * Çevrimiçi sezon puanı (sıralama): yaşayan kişi başına survivor, ateşkese ulaşana ceasefire,
+ * dayanılan her gün day, ahlak sicilinin her puanı moral. Barışçıl ama zayıf kalan da, acımasız ama
+ * kalabalık kalan da öne geçebilsin diye birden çok ölçü karışır.
+ */
+export const SEASON_SCORE = {
+  survivor: 100,
+  ceasefire: 150,
+  day: 2,
+  moral: 5,
+} as const;
+
+/**
  * Oyuncular arası gece baskını (yalnız çevrimiçi şehir). Baskın gece emriyle verilir ve bütün
  * gecelerle birlikte çözülür; savunan evinde olduğu için güçlüdür.
  * - homeAdvantage: savunma gücünün katı (eşit güçte saldıranın kazanma şansı ~%35–40 olsun diye).

@@ -88,6 +88,8 @@ export interface MeInfo {
   raidedThisTurn: boolean;
   /** Bu sığınağın taraf olduğu anlaşmalar ve öneriler. */
   pacts?: CityPact[];
+  /** Sezona geç katıldı; bir sonraki sezonu bekliyor. */
+  waiting?: boolean;
 }
 
 export interface PactProposal {
@@ -126,6 +128,43 @@ async function api<T>(path: string, token: string | null, body?: unknown): Promi
 }
 
 /** Sunucu var mı (statik yayında yoktur; o zaman oyun tek oyunculu açılır). */
+type SessionResult = ApiResult<{ me: MeInfo; city: MultiplayerCityState; token?: string }>;
+let sessionOpening: Promise<SessionResult> | null = null;
+
+/**
+ * Oturumu açar ya da sürdürür. Aynı sayfada tek bir istek uçar: React'in geliştirmede efektleri iki kez
+ * çalıştırması (StrictMode) ya da hızlı yeniden bağlanma sunucuda fazladan boş oyuncu açmasın.
+ */
+function openSession(tokenRef: { current: string | null }): Promise<SessionResult> {
+  sessionOpening ??= (async () => {
+    let res: SessionResult = { ok: false, status: 401, error: '' };
+    if (tokenRef.current) res = await api('/api/game/me', tokenRef.current);
+    if (!res.ok && res.status === 401) {
+      res = await api('/api/session/join', null, { name: getOrInitPlayerName(), code: readJoinCode() });
+      if (res.ok && res.data.token) {
+        tokenRef.current = res.data.token;
+        writeToken(res.data.token);
+      }
+    }
+    return res;
+  })().then((res) => {
+    if (!res.ok) sessionOpening = null;
+    return res;
+  });
+  return sessionOpening;
+}
+
+/** Kapalı denemede davet kodu: adresteki ?davet=KOD bir kez okunur ve saklanır. */
+function readJoinCode(): string | undefined {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('davet');
+    if (fromUrl) localStorage.setItem('kusatma/join-code', fromUrl);
+    return fromUrl ?? localStorage.getItem('kusatma/join-code') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function serverAvailable(): Promise<boolean> {
   if (OFFLINE) return false;
   try {
@@ -206,23 +245,15 @@ export function useGame() {
         if (!cancelled) setMode('offline');
         return;
       }
-      let res: ApiResult<{ me: MeInfo; city: MultiplayerCityState; token?: string }> = {
-        ok: false,
-        status: 401,
-        error: '',
-      };
-      if (tokenRef.current) res = await api('/api/game/me', tokenRef.current);
-      if (!res.ok && res.status === 401) {
-        res = await api('/api/session/join', null, { name: getOrInitPlayerName() });
-        if (res.ok && res.data.token) {
-          tokenRef.current = res.data.token;
-          writeToken(res.data.token);
-        }
-      }
+      const res = await openSession(tokenRef);
       if (cancelled) return;
       if (!res.ok) {
         setMode('offline');
-        setError('Çevrimiçi şehre bağlanılamadı; tek oyunculu devam ediliyor.');
+        setError(
+          res.status === 403 || res.status === 429
+            ? `${res.error} Tek oyunculu devam ediliyor.`
+            : 'Çevrimiçi şehre bağlanılamadı; tek oyunculu devam ediliyor.',
+        );
         return;
       }
       adopt(res.data.me, true);
