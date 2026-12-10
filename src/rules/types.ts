@@ -52,7 +52,8 @@ export type ItemId =
   | 'gunpowder'
   | 'alcohol'
   | 'warmCoat'
-  | 'motoJacket';
+  | 'motoJacket'
+  | 'plasticTank';
 
 export type StructureId =
   | 'workbench'
@@ -77,7 +78,8 @@ export type StructureId =
   | 'floodlight'
   | 'steelDoor'
   | 'hiddenStash'
-  | 'insulation';
+  | 'insulation'
+  | 'waterTank';
 
 export type ArchetypeId =
   | 'doctor'

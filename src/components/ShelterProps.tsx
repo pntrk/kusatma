@@ -64,6 +64,8 @@ export const PROP_SLOTS: PropSlot[] = [
   // Sağ üst küçük oda: su (yağmur toplayıcının borusu buraya iner)
   { id: 'waterFilter', unit: 0, x: 884, y: FLOORS.water, w: 38, h: 64 },
   { id: 'distiller', unit: 0, x: 940, y: FLOORS.water, w: 46, h: 58 },
+  { id: 'waterTank', unit: 0, x: 848, y: FLOORS.water, w: 34, h: 50 },
+  { id: 'waterTank', unit: 1, x: 984, y: FLOORS.water, w: 34, h: 50 },
   // En sağ oda: atölye, dinamo ve telsiz (anteni yüzeyde)
   { id: 'workbench', unit: 0, x: 1042, y: FLOORS.shop, w: 94, h: 72 },
   { id: 'dynamo', unit: 0, x: 1108, y: FLOORS.shop, w: 34, h: 44 },
@@ -483,6 +485,28 @@ function WaterFilter({ w, h, level = 1 }: { w: number; h: number; level?: number
   );
 }
 
+/** 1 tonluk beyaz plastik su deposu, musluğunun altında kova. */
+function WaterTank({ w, h }: { w: number; h: number }) {
+  const top = 6;
+  const bottom = h - 6;
+  return (
+    <>
+      <path
+        d={`M3 ${top + 6} Q3 ${top} ${w / 2} ${top} Q${w - 3} ${top} ${w - 3} ${top + 6} V${bottom - 4} Q${w - 3} ${bottom} ${w / 2} ${bottom} Q3 ${bottom} 3 ${bottom - 4} Z`}
+        fill="#d9d3c2"
+        stroke={INK}
+        strokeWidth="1.2"
+      />
+      {[0.3, 0.5, 0.7].map((f) => (
+        <path key={f} d={`M4 ${top + (bottom - top) * f} Q${w / 2} ${top + (bottom - top) * f + 3} ${w - 4} ${top + (bottom - top) * f}`} stroke="#6f6a5c" strokeWidth="1" fill="none" />
+      ))}
+      <ellipse cx={w / 2} cy={top + 1} rx={w * 0.22} ry="2.6" fill="#9a9483" stroke={INK} strokeWidth="0.8" />
+      <rect x={w - 6} y={bottom - 12} width="6" height="3" fill="#b08d4a" stroke={INK} strokeWidth="0.6" />
+      <rect x={1} y={bottom - 1} width={w - 2} height="6" fill="#7d5c3e" stroke={INK} strokeWidth="0.8" />
+    </>
+  );
+}
+
 function Distiller({ w, h }: { w: number; h: number }) {
   return (
     <>
@@ -547,6 +571,8 @@ export function PropArt({ slot, count, level = 1 }: { slot: PropSlot; count: num
       return <WaterFilter w={w} h={h} level={level} />;
     case 'distiller':
       return <Distiller w={w} h={h} />;
+    case 'waterTank':
+      return <WaterTank w={w} h={h} />;
     default:
       return box(w, h, 0, 0, '#555');
   }

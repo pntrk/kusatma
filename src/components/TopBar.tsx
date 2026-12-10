@@ -20,6 +20,7 @@ import {
   weatherOn,
   type GameState,
   type Inventory,
+  waterCapacity,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Alert, Screen } from '../alerts';
@@ -81,7 +82,7 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       value: water,
       prev: pInv ? count(pInv, 'cleanWater') + count(pInv, 'dirtyWater') : null,
       tone: water === 0 ? 'bad' : water < crew ? 'warn' : undefined,
-      title: `Su ${water}: ${count(inv, 'cleanWater')} içme suyu, ${count(inv, 'dirtyWater')} kaynatılacak (ocakta günde bir tencere, 1 odun).${
+      title: `Su ${water}/${waterCapacity(state.structures)}: ${count(inv, 'cleanWater')} içme suyu, ${count(inv, 'dirtyWater')} ham su (ocakta günde bir tencere, 1 odun). Fazlası dökülür; su deposu kapasiteyi artırır.${
         (state.structures.rainCollector ?? 0) > 0 ? ` Toplayıcı bu gece ${rainMin === rainMax ? rainMin : `${rainMin}–${rainMax}`} su getirir.` : ''
       }${waterTainted(state) ? ' Su kaynakları kül ve yakıtla kirli: kaynatmak da tam temizlemez.' : ''}`,
     },

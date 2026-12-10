@@ -104,7 +104,7 @@ export function SlotPanel({
 
       {(id === 'heater' || id === 'insulation') && <ClimatePanel state={state} dispatch={dispatch} />}
 
-      {(id === 'stove' || id === 'waterFilter' || id === 'rainCollector' || id === 'cooler' || id === 'distiller') && (
+      {(id === 'stove' || id === 'waterFilter' || id === 'rainCollector' || id === 'cooler' || id === 'distiller' || id === 'waterTank') && (
         <KitchenWaterPanel state={state} dispatch={dispatch} compact />
       )}
 

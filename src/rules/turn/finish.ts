@@ -1,6 +1,7 @@
 import { powerCapacity } from '../helpers';
 import { maxCharacters } from '../helpers';
-import { createNewcomer, computeSeasonScore, reconcileEquipment } from '../internal';
+import { createNewcomer, computeSeasonScore, reconcileEquipment, removeItem } from '../internal';
+import { count, waterCapacity } from '../helpers';
 import { DILEMMA_TEMPLATES, ECHO_SCENES, fillChar } from '../dilemmas';
 import type { GameState, PendingDilemma } from '../types';
 import type { TurnContext } from './context';
@@ -67,6 +68,19 @@ export function finishPhase(ctx: TurnContext): GameState {
         text: `Sabah karanlığında sığınak kapısı çalındı: ${pendingNewcomer.name} içeri girmek istiyor.`,
       });
     }
+  }
+
+  // Su saklama: bidon ve depolara sığmayan su dökülür (önce ham su).
+  const waterCap = waterCapacity(structures);
+  const overflow = count(inv, 'cleanWater') + count(inv, 'dirtyWater') - waterCap;
+  if (overflow > 0) {
+    const dirtyLoss = Math.min(overflow, count(inv, 'dirtyWater'));
+    if (dirtyLoss > 0) removeItem(inv, 'dirtyWater', dirtyLoss);
+    if (overflow - dirtyLoss > 0) removeItem(inv, 'cleanWater', overflow - dirtyLoss);
+    entries.push({
+      tone: 'bad',
+      text: `Bidonlar doldu: ${overflow} birim su koyacak kap olmadığı için döküldü (${waterCap} birim saklanabiliyor). Su deposu kurmak gerek.`,
+    });
   }
 
   const nextState: GameState = {

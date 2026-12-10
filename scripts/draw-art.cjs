@@ -122,6 +122,16 @@ function structFrame(body) {
 const shade = (d, op = 0.5) => `<path d="${d}" fill="url(#hatch)" opacity="${op}"/>`;
 
 const ITEMS = {
+  plasticTank: () => `
+    <defs><linearGradient id="tankWhite" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f8a7e"/><stop offset="0.35" stop-color="#e3ddcd"/><stop offset="0.7" stop-color="#cfc8b6"/><stop offset="1" stop-color="#6f6a5f"/></linearGradient></defs>
+    <path d="M96 92 Q96 70 160 70 Q224 70 224 92 L224 226 Q224 244 160 244 Q96 244 96 226 Z" fill="url(#tankWhite)" ${S}/>
+    ${[110, 142, 174, 206].map((y) => `<path d="M97 ${y} Q160 ${y + 12} 223 ${y}" fill="none" stroke="${INK}" stroke-width="2.4" opacity="0.7"/>`).join('')}
+    <ellipse cx="160" cy="76" rx="40" ry="10" fill="#bdb6a6" ${S}/>
+    <ellipse cx="160" cy="72" rx="30" ry="8" fill="url(#metal)" ${s2}/>
+    <rect x="218" y="214" width="26" height="10" rx="3" fill="url(#brass)" ${s2}/>
+    <rect x="238" y="210" width="8" height="20" rx="2" fill="url(#brass)" ${s2}/>
+    <path d="M190 96 Q204 150 196 226" fill="none" stroke="#fff" stroke-width="5" opacity="0.25"/>
+    ${shade('M170 72 Q224 72 224 92 L224 226 Q224 244 170 244 Z', 0.3)}`,
   bolts: () => {
     const bolt = (y, rot) => `<g transform="translate(160 ${y}) rotate(${rot})">
       <rect x="-95" y="-4" width="170" height="8" rx="3" fill="url(#wood)" ${s2}/>
@@ -432,6 +442,25 @@ const ITEMS = {
 };
 
 const STRUCTS = {
+  waterTank: () => `
+    <defs><linearGradient id="tankWhite" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f8a7e"/><stop offset="0.35" stop-color="#e3ddcd"/><stop offset="0.7" stop-color="#cfc8b6"/><stop offset="1" stop-color="#6f6a5f"/></linearGradient></defs>
+    <rect x="0" y="0" width="400" height="206" fill="#3a3229"/>
+    ${Array.from({ length: 6 }, (_, r) => Array.from({ length: 9 }, (_, c) => `<rect x="${c * 48 - (r % 2) * 24}" y="${r * 34}" width="46" height="32" fill="#54483c" stroke="#1c1712" stroke-width="2"/>`).join('')).join('')}
+    <rect x="96" y="186" width="190" height="16" fill="url(#wood)" ${S}/>
+    ${[104, 150, 196, 242].map((x) => `<rect x="${x}" y="200" width="36" height="12" fill="url(#wood)" ${s2}/>`).join('')}
+    <path d="M118 62 Q118 44 190 44 Q262 44 262 62 L262 176 Q262 190 190 190 Q118 190 118 176 Z" fill="url(#tankWhite)" ${S}/>
+    ${[78, 108, 138, 166].map((y) => `<path d="M119 ${y} Q190 ${y + 12} 261 ${y}" fill="none" stroke="${INK}" stroke-width="2.2" opacity="0.65"/>`).join('')}
+    <ellipse cx="190" cy="48" rx="34" ry="8" fill="url(#metal)" ${s2}/>
+    <path d="M206 46 Q220 10 300 12 L400 12" fill="none" stroke="${INK}" stroke-width="10"/>
+    <path d="M206 46 Q220 10 300 12 L400 12" fill="none" stroke="#2f3a2a" stroke-width="6"/>
+    <rect x="256" y="160" width="26" height="9" rx="3" fill="url(#brass)" ${s2}/>
+    <rect x="276" y="156" width="7" height="18" rx="2" fill="url(#brass)" ${s2}/>
+    <path d="M284 176 L284 190" stroke="#8fa3b5" stroke-width="3" stroke-dasharray="3 4"/>
+    <path d="M268 196 L300 196 L296 228 L272 228 Z" fill="url(#darkmetal)" ${S}/>
+    <ellipse cx="284" cy="196" rx="16" ry="4" fill="#8fa3b5" opacity="0.8"/>
+    <rect x="44" y="150" width="40" height="56" rx="6" fill="url(#blue)" ${S}/>
+    <rect x="56" y="142" width="16" height="10" rx="2" fill="url(#darkmetal)" ${s2}/>
+    ${shade('M200 44 Q262 44 262 62 L262 176 Q262 190 200 190 Z', 0.3)}`,
   steelDoor: () => `
     <rect x="0" y="0" width="400" height="200" fill="#3a3229"/>
     ${Array.from({ length: 6 }, (_, r) => Array.from({ length: 9 }, (_, c) => `<rect x="${c * 48 - (r % 2) * 24}" y="${r * 34}" width="46" height="32" fill="#4b4036" stroke="#1c1712" stroke-width="2"/>`).join('')).join('')}

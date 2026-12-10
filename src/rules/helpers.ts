@@ -962,6 +962,12 @@ export function sellPrice(state: GameState, item: ItemId): number {
 }
 
 /** Kuşatma uzadıkça kara borsa fiyatlarının çarpanı (1 = savaş başı). */
+/** Saklanabilen en çok su (içme + ham): bidon/tencereler + su depoları. */
+export function waterCapacity(structures: Partial<Record<StructureId, number>>): number {
+  const W = SURVIVAL.waterStorage;
+  return W.base + (structures.waterTank ?? 0) * W.perTank;
+}
+
 export function warInflation(day: number): number {
   const I = SCARCITY.inflation;
   return Math.min(I.maxMult, 1 + Math.max(0, day - I.fromDay) * I.perDay);

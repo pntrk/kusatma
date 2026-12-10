@@ -35,6 +35,11 @@ export const RAID_GRACE_DAYS = 5;
 
 /** Hayatta kalma ihtiyaçlarının denge sayıları. Değiştirince `npm run sim` ile etkisine bak. */
 export const SURVIVAL = {
+  /**
+   * Su saklama: bidonlar, tencereler ve şişeler `base` birim tutar; her su deposu `perTank` ekler.
+   * Sığmayan su (yağmur, kar, çeşme, ganimet) gün sonunda dökülür; önce ham su gider.
+   */
+  waterStorage: { base: 14, perTank: 25 },
   hunger: {
     dailyGain: 21,
     athleteGain: 24,
@@ -284,6 +289,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   breachCharge: { id: 'breachCharge', name: 'Kapı Patlayıcısı', category: 'tool', baseValue: 16 },
   bearTrap: { id: 'bearTrap', name: 'Ayı Kapanı', category: 'tool', baseValue: 12 },
   barbedWire: { id: 'barbedWire', name: 'Dikenli Tel', category: 'tool', baseValue: 9 },
+  plasticTank: { id: 'plasticTank', name: 'Plastik Su Deposu', category: 'raw', baseValue: 12 },
 
   knife: { id: 'knife', name: 'Bıçak', category: 'weapon', baseValue: 10, equippable: 'weapon' },
   pistol: { id: 'pistol', name: 'Tabanca', category: 'weapon', baseValue: 24, equippable: 'weapon' },
@@ -444,6 +450,7 @@ export const ITEM_RARITY: Record<ItemId, Rarity> = {
   breachCharge: 'rare',
   bearTrap: 'uncommon',
   barbedWire: 'uncommon',
+  plasticTank: 'uncommon',
 
   knife: 'uncommon',
   pistol: 'rare',
@@ -645,6 +652,13 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
     description: 'Bodrum girişine kaynaklı çelik kapı. Baskıncıların kırması gereken giriş dayanıklılığını yükseltir; yükseltildikçe sağlamlaşır.',
     max: 1,
     room: 'entry',
+  },
+  waterTank: {
+    id: 'waterTank',
+    name: 'Su Deposu',
+    description: 'Apartman çatısından ya da hırdavattan getirilmiş 1 tonluk plastik depo; musluğu ve kapağı var. Bidon ve tencerelerin yetmediği suyu saklar: her depo 25 birim daha su tutar.',
+    max: 2,
+    room: 'utility',
   },
   insulation: {
     id: 'insulation',
@@ -855,6 +869,13 @@ export const RECIPES: Recipe[] = [
     work: 4,
     inputs: { scrap: 5, parts: 2 },
     output: { kind: 'structure', structure: 'heater' },
+  },
+  {
+    id: 'build_waterTank',
+    name: 'Su Deposunu Yerleştir',
+    work: 2,
+    inputs: { plasticTank: 1, parts: 1 },
+    output: { kind: 'structure', structure: 'waterTank' },
   },
   {
     id: 'build_insulation',
@@ -1530,7 +1551,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     hostility: 'safe',
     district: 'oldQuarter',
     recommendedTool: 'shovel',
-    stock: { wood: 14, cloth: 10, scrap: 8, canned: 5, dirtyWater: 6, seeds: 2, knife: 2, warmCoat: 1, motoJacket: 1, bandage: 2, painkillers: 1, battery: 2, coffee: 2 },
+    stock: { wood: 14, cloth: 10, scrap: 8, canned: 5, dirtyWater: 6, plasticTank: 1, seeds: 2, knife: 2, warmCoat: 1, motoJacket: 1, bandage: 2, painkillers: 1, battery: 2, coffee: 2 },
   },
   school: {
     id: 'school',
@@ -1540,7 +1561,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     hostility: 'safe',
     district: 'oldQuarter',
     recommendedTool: 'lockpick',
-    stock: { wood: 8, cloth: 6, chemicals: 6, bandage: 4, coffee: 3, battery: 4, seeds: 5, painkillers: 2, dirtyWater: 4, shovel: 1, canned: 3 },
+    stock: { wood: 8, cloth: 6, chemicals: 6, bandage: 4, coffee: 3, battery: 4, seeds: 5, painkillers: 2, dirtyWater: 4, plasticTank: 1, shovel: 1, canned: 3 },
   },
   elderly: {
     id: 'elderly',
@@ -1585,7 +1606,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     acrossBridge: true,
     recommendedTool: 'crowbar',
     controllingFaction: 'gang',
-    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, motoJacket: 2, charcoal: 4, wood: 4, dirtyWater: 4, chemicals: 3 },
+    stock: { scrap: 16, parts: 12, fuel: 6, weaponParts: 4, electronics: 5, crowbar: 2, shovel: 2, barbedWire: 3, motoJacket: 2, charcoal: 4, wood: 4, dirtyWater: 4, chemicals: 3, plasticTank: 1 },
   },
   mall: {
     id: 'mall',

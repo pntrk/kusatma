@@ -8,6 +8,7 @@ import {
   WEATHER_LABELS,
   activeCharacters,
   count,
+  waterCapacity,
   craftBlocker,
   dailyFoodUse,
   filterPassive,
@@ -176,7 +177,9 @@ export function KitchenWaterPanel({
             >
               <ItemThumb item="cleanWater" size={22} />
               <span>Su</span>
-              <strong className="mono">{totalWater(state)}</strong>
+              <strong className="mono">
+                {totalWater(state)}/{waterCapacity(state.structures)}
+              </strong>
             </span>
           </div>
         </div>

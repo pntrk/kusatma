@@ -45,6 +45,7 @@ import {
 /** Botun her gün kuyruğa eklemeyi denediği tarifler, öncelik sırasıyla. */
 const CRAFT_PRIORITY = [
   'build_rainCollector',
+  'build_waterTank',
   'build_waterFilter',
   'filter_water',
   'filter_water_charcoal',
