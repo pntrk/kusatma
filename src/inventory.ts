@@ -70,7 +70,7 @@ export function itemUses(item: ItemId): string[] {
   const out: string[] = [];
   if (def.nutrition) out.push(`Yenir: açlığı ${def.nutrition} puan giderir. Aşağıdan bir kişiye tıklayarak anında yedirebilirsin.`);
   if (item === 'cleanWater') out.push('Susuzluğu 50 puan giderir; aşağıdan bir kişiye anında içirebilir ya da yemek/ilaç yapımında kullanabilirsin.');
-  if (item === 'dirtyWater') out.push('Su filtresinde anında temiz suya çevrilir; doğrudan içilirse susuzluğu 30 puan azaltır.');
+  if (item === 'dirtyWater') out.push('Kaynatılınca içme suyu kadar iyidir (susuzluk −50): ocak ya da sobada 1, açık ateşte 2 odun değeri yakıt. Yakıt yoksa çiğ içilir ve hastalık yapabilir. Filtreden geçince yakıtsız içilir.');
   if (MEDICAL_NEED[item]) out.push('Tedavi listesindeki kişilere gece kendiliğinden uygulanır.');
   if (def.equippable === 'weapon') {
     const w = WEAPONS[item as keyof typeof WEAPONS];
@@ -162,7 +162,7 @@ export function itemActions(state: GameState, item: ItemId): ItemActions {
   }
 
   if (DRINK_ITEMS.includes(item)) {
-    const relief = item === 'cleanWater' ? SURVIVAL.thirst.cleanWaterRelief : SURVIVAL.thirst.dirtyWaterRelief;
+    const relief = SURVIVAL.thirst.cleanWaterRelief;
     return {
       kind: 'eat',
       title: `Kime su içirilsin? (Susuzluk −${relief})`,

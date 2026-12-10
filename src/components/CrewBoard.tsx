@@ -45,6 +45,7 @@ const DAY_TASKS: { value: DayKind; label: string; needs?: 'garden' | 'radio' }[]
   { value: 'treat', label: 'Revir' },
   { value: 'garden', label: 'Bahçe', needs: 'garden' },
   { value: 'radio', label: 'Telsiz', needs: 'radio' },
+  { value: 'water', label: 'Su' },
 ];
 
 const NIGHT_TASKS: { value: NightKind; label: string }[] = [
@@ -215,11 +216,15 @@ function CrewRow({
             onClick={() => bestWater && dispatch({ type: 'useItem', item: bestWater, charId: c.id })}
             title={
               bestWater
-                ? `${ITEMS[bestWater].name} hemen içir (${count(state.inventory, bestWater)} adet stokta)`
-                : 'Depoda su yok'
+                ? bestWater === 'dirtyWater'
+                  ? 'Su kaynatılıp hemen içirilir (yakıt harcar)'
+                  : `İçme suyu hemen içir (${count(state.inventory, bestWater)} adet)`
+                : count(state.inventory, 'dirtyWater') > 0
+                  ? 'Suyu kaynatacak yakıt yok'
+                  : 'Depoda su yok: gündüz birini çeşmeye gönder'
             }
           >
-            💧 {bestWater === 'cleanWater' ? `Su İçir (${count(state.inventory, 'cleanWater')})` : bestWater === 'dirtyWater' ? `Kirli Su (${count(state.inventory, 'dirtyWater')})` : 'Su Yok'}
+            💧 {bestWater ? `Su İçir (${count(state.inventory, 'cleanWater') + count(state.inventory, 'dirtyWater')})` : 'Su Yok'}
           </button>
           {(c.illness > 0 || c.specialCondition === 'infection' || c.isolated) && (
             <button
@@ -252,7 +257,7 @@ function CrewRow({
                 type="button"
                 className={c.orders.day.kind === t.value ? 'on' : ''}
                 disabled={!!t.needs && (state.structures[t.needs] ?? 0) === 0}
-                title={hint?.title}
+                title={hint?.title ?? (t.value === 'water' ? 'Gündüz mahalle çeşmesinden 2–4 bidon su taşır (yorgunluk +12; keskin nişancı ya da bombardıman günü tehlikeli)' : undefined)}
                 onClick={() => dispatch({ type: 'setDayTask', charId: c.id, task: { kind: t.value } })}
               >
                 {t.label}

@@ -62,31 +62,30 @@ export function carePhase(ctx: TurnContext): void {
         c.thirst = clamp(c.thirst - SURVIVAL.thirst.cleanWaterRelief);
       } else if (count(inv, 'dirtyWater') > 0) {
         removeItem(inv, 'dirtyWater', 1);
-        c.thirst = clamp(c.thirst - SURVIVAL.thirst.dirtyWaterRelief);
         if (!boiledToday && heatStock(inv) >= boilFuel) {
           burnHeat(inv, boilFuel);
           boiledToday = true;
           entries.push({
             tone: 'neutral',
             text: hasCooker
-              ? 'Temiz su bitti; kirli su ocakta kaynatılıp içildi (1 odun).'
-              : `Temiz su bitti; kirli su tuğlaların arasında yakılan ateşte kaynatıldı (${boilFuel} odun). Ocak olsa daha az yakardı.`,
+              ? 'Su ocakta kaynatılıp içildi (1 odun).'
+              : `Su tuğlaların arasında yakılan ateşte kaynatıldı (${boilFuel} odun). Ocak olsa daha az yakardı.`,
           });
         }
-        const boilMult = boiledToday ? SURVIVAL.thirst.boiledIllnessMult : 1;
-        const illness = Math.min(
-          0.9,
-          SURVIVAL.thirst.dirtyWaterIllnessChance * boilMult * (tainted ? SCARCITY.taint.illnessMult : 1),
-        );
+        // Kaynamış su temiz su sayılır; kirlenme olayında kül ve yakıt kaynatmakla gitmez.
+        c.thirst = clamp(c.thirst - (boiledToday ? SURVIVAL.thirst.cleanWaterRelief : SURVIVAL.thirst.dirtyWaterRelief));
+        const illness = boiledToday
+          ? tainted
+            ? SURVIVAL.thirst.dirtyWaterIllnessChance * SURVIVAL.thirst.boiledIllnessMult * SCARCITY.taint.illnessMult
+            : 0
+          : Math.min(0.9, SURVIVAL.thirst.dirtyWaterIllnessChance * (tainted ? SCARCITY.taint.illnessMult : 1));
         if (rng.chance(illness)) {
           c.illness = Math.max(c.illness, 1) as 0 | 1 | 2;
           entries.push({
             tone: 'bad',
             text: tainted
               ? `${c.name} küllü, kirlenmiş sudan içmek zorunda kaldı ve hastalandı.`
-              : boiledToday
-                ? `${c.name} kaynatılmış suya rağmen hastalandı; kirli su içti.`
-                : `${c.name} temiz su kalmadığı için kirli su içti ve hastalandı.`,
+              : `${c.name} suyu kaynatacak yakıt kalmadığı için çiğ su içti ve hastalandı.`,
           });
         }
       }

@@ -65,12 +65,21 @@ export const SURVIVAL = {
     drinkThreshold: 25,
     cleanWaterRelief: 50,
     dirtyWaterRelief: 40,
-    /** Temiz su yokken kirli su içenin hastalanma olasılığı. */
+    /** Temiz su yokken ham su içenin hastalanma olasılığı. */
     dirtyWaterIllnessChance: 0.3,
-    /** Kirli su günde bir kez kaynatılır (ocak/sobada boilFuel, açık ateşte boilFuelOpenFire yakıt); hastalık çarpanı. */
+    /**
+     * Kirli su günde bir kez, bütün grup için bir tencerede kaynatılır (ocak/sobada boilFuel, açık ateşte
+     * boilFuelOpenFire yakıt). Kaynamış su temiz su sayılır; yalnızca kül/yakıt kirlenmesinde
+     * (waterTaint) kimyasal kalır ve boiledIllnessMult kadar risk sürer.
+     */
     boilFuel: 1,
     boilFuelOpenFire: 2,
     boiledIllnessMult: 0.5,
+    /**
+     * Gündüz mahalle çeşmesinden/cami şadırvanından su taşıma: getirilen su kaynatılarak içilir.
+     * Kuyrukta ve yolda küçük bir yaralanma riski; keskin nişancı ya da bombardıman günü çok daha büyük.
+     */
+    waterRun: { min: 2, max: 4, fatigue: 12, woundChance: 0.04, dangerWoundChance: 0.3 },
     severe: 90,
     severeHealthLoss: 18,
     severeMoraleLoss: 8,
@@ -228,14 +237,14 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   electronics: { id: 'electronics', name: 'Elektronik Parça', category: 'raw', baseValue: 10 },
   cloth: { id: 'cloth', name: 'Kumaş', category: 'raw', baseValue: 3 },
   chemicals: { id: 'chemicals', name: 'Kimyasal', category: 'raw', baseValue: 7 },
-  dirtyWater: { id: 'dirtyWater', name: 'Kirli Su', category: 'raw', baseValue: 1 },
+  dirtyWater: { id: 'dirtyWater', name: 'Ham Su', category: 'raw', baseValue: 1 },
   seeds: { id: 'seeds', name: 'Sebze Tohumu', category: 'raw', baseValue: 5 },
   fuel: { id: 'fuel', name: 'Yakıt Bidonu', category: 'raw', baseValue: 9, powerCharge: 35 },
   weaponParts: { id: 'weaponParts', name: 'Silah Parçası', category: 'raw', baseValue: 12 },
   charcoal: { id: 'charcoal', name: 'Odun Kömürü', category: 'raw', baseValue: 5 },
   gunpowder: { id: 'gunpowder', name: 'Kara Barut', category: 'raw', baseValue: 8 },
 
-  cleanWater: { id: 'cleanWater', name: 'Temiz Su', category: 'food', baseValue: 4 },
+  cleanWater: { id: 'cleanWater', name: 'İçme Suyu', category: 'food', baseValue: 4 },
   canned: { id: 'canned', name: 'Konserve', category: 'food', baseValue: 9, nutrition: 35 },
   rawFood: { id: 'rawFood', name: 'Çiğ Yiyecek', category: 'food', baseValue: 5, nutrition: 20 },
   vegetables: { id: 'vegetables', name: 'Taze Sebze', category: 'food', baseValue: 7, nutrition: 30 },
@@ -531,14 +540,14 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   waterFilter: {
     id: 'waterFilter',
     name: 'Su Filtresi',
-    description: 'Yağmur ve birikintilerden gelen kirli suyu içilebilir temiz suya arıtır.',
+    description: 'Yağmur ve birikintilerden gelen ham suyu içilebilir içme suyuna arıtır.',
     max: 1,
     room: 'utility',
   },
   rainCollector: {
     id: 'rainCollector',
     name: 'Yağmur Toplayıcı',
-    description: 'Her gece sığınak için pasif olarak kirli su biriktirir.',
+    description: 'Her gece sığınak için pasif olarak ham su biriktirir.',
     max: 2,
     room: 'utility',
   },
@@ -598,7 +607,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   distiller: {
     id: 'distiller',
     name: 'Buharlı Damıtma Kazanı',
-    description: 'Tasarım Ev Aleti: Kirli suyu kaynatarak her gece otomatik +2 Temiz Su arıtır; çiğ yiyecekten steril kit ve molotofa giren alkol damıtır.',
+    description: 'Tasarım Ev Aleti: Kirli suyu kaynatarak her gece otomatik +2 İçme Suyu arıtır; çiğ yiyecekten steril kit ve molotofa giren alkol damıtır.',
     max: 1,
     room: 'utility',
     isAppliance: true,
@@ -1005,7 +1014,7 @@ export const RECIPES: Recipe[] = [
   },
   {
     id: 'filter_water',
-    name: 'Temiz Su Arıt',
+    name: 'İçme Suyu Arıt',
     work: 1,
     requires: 'waterFilter',
     inputs: { dirtyWater: 2 },
@@ -1158,8 +1167,8 @@ export const ENGINEERING_BLUEPRINTS: EngineeringBlueprint[] = [
     id: 'bp_distiller',
     name: 'Buharlı Damıtma Kazanı (Ev Aleti)',
     category: 'appliance',
-    summary: 'Hurda varil, bakır boru ve kimyasal filtreyle her gece kirli suyu kaynatıp otomatik +2 Temiz Su üretir.',
-    strategicRole: 'Pasif +2 Temiz Su/gece & İlaç Sentez Desteği',
+    summary: 'Hurda varil, bakır boru ve kimyasal filtreyle her gece ham suyu kaynatıp otomatik +2 İçme Suyu üretir.',
+    strategicRole: 'Pasif +2 İçme Suyu/gece & İlaç Sentez Desteği',
     components: ['scrap', 'parts', 'chemicals'],
     inputs: { scrap: 4, parts: 2, chemicals: 2 },
     recipeId: 'build_distiller',
@@ -1783,11 +1792,11 @@ export const STRUCTURE_UPGRADES: Partial<Record<StructureId, StructureUpgradeLev
     },
   ],
   waterFilter: [
-    { level: 2, name: 'Kum ve kömür katmanı', effect: 'Filtre her gece 1 kirli suyu kendiliğinden arıtır.', cost: { cloth: 3, chemicals: 1 } },
+    { level: 2, name: 'Kum ve kömür katmanı', effect: 'Filtre her gece 1 ham suyu kendiliğinden arıtır.', cost: { cloth: 3, chemicals: 1 } },
     {
       level: 3,
       name: 'Basınçlı arıtma',
-      effect: 'Filtre her gece 2 kirli suyu kendiliğinden arıtır.',
+      effect: 'Filtre her gece 2 ham suyu kendiliğinden arıtır.',
       cost: { chemicals: 2, parts: 2 },
       blueprint: 'bp_waterWorks',
     },

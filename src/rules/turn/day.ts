@@ -18,10 +18,12 @@ export function dayTasksPhase(ctx: TurnContext): void {
   let gardenersWorking = 0;
   let radioOperators = 0;
   let gardenMastery = 0;
+  let waterCarried = 0;
+  const waterCarriers: string[] = [];
 
   // Gündüz dinlenenler boş yatak ve çekyatlara uzanır.
   const restSpots = assignSpots(
-    active().filter((c) => !isBroken(c) && !['craft', 'treat', 'garden', 'radio'].includes(c.orders.day.kind)),
+    active().filter((c) => !isBroken(c) && !['craft', 'treat', 'garden', 'radio', 'water'].includes(c.orders.day.kind)),
     ctx.structures,
   );
   for (const c of active()) {
@@ -42,6 +44,24 @@ export function dayTasksPhase(ctx: TurnContext): void {
       gardenersWorking += c.archetype === 'retiree' || c.archetype === 'cook' ? 2 : 1;
       gardenMastery = Math.max(gardenMastery, MASTERY.gardenYield[skillRank(c, 'garden')]);
       c.fatigue = clamp(c.fatigue + 8);
+    } else if (c.orders.day.kind === 'water') {
+      // Mahalle çeşmesinden ya da cami şadırvanından bidonlarla su taşır (kaynatılarak içilir).
+      const W = SURVIVAL.thirst.waterRun;
+      const danger = (ctx.prevState.cityEvents ?? []).some((e) => e.kind === 'sniperCurfew' || e.kind === 'shelling');
+      const qty = rng.int(W.min, W.max);
+      addItem(inv, 'dirtyWater', qty);
+      c.fatigue = clamp(c.fatigue + W.fatigue);
+      waterCarried += qty;
+      waterCarriers.push(c.name);
+      if (rng.chance(danger ? W.dangerWoundChance : W.woundChance)) {
+        c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
+        entries.push({
+          tone: 'bad',
+          text: danger
+            ? `${c.name} çeşme kuyruğunda ateş altında kaldı ve yaralandı.`
+            : `${c.name} su bidonlarını taşırken enkazda düşüp yaralandı.`,
+        });
+      }
     } else if (c.orders.day.kind === 'radio') {
       radioOperators += c.archetype === 'journalist' || c.archetype === 'engineer' ? 2 : 1;
       c.fatigue = clamp(c.fatigue + 5);
@@ -50,6 +70,13 @@ export function dayTasksPhase(ctx: TurnContext): void {
       c.fatigue = clamp(c.fatigue - r.fatigue);
       c.health = clamp(c.health + r.health);
     }
+  }
+
+  if (waterCarried > 0) {
+    entries.push({
+      tone: 'good',
+      text: `${waterCarriers.join(' ve ')} mahalle çeşmesinden ${waterCarried} bidon su taşıdı; kaynatılınca içilebilir.`,
+    });
   }
 
   if (gardenersWorking > 0 && (structures.garden ?? 0) > 0) {

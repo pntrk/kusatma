@@ -304,7 +304,9 @@ export function planDay(input: GameState): GameState {
 
     const tired = c.fatigue >= 60 || c.health < 50;
     const hasGarden = (state.structures.garden ?? 0) > 0;
-    const dayKind = tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
+    // Su azsa dinç biri gündüz çeşmeden su taşır.
+    const fetchWater = !tired && waterUnits(state) < crew.length * 3 && i === (crew.length > 1 ? 1 : 0);
+    const dayKind = fetchWater ? 'water' : tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
     state = act(state, { type: 'setDayTask', charId: c.id, task: { kind: dayKind } });
 
     const canScavenge = !tired && !isBroken(c) && (target !== null || scout !== null);
@@ -387,7 +389,7 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
   const factions = ['trader', 'church', 'gang', 'military'] as const;
   const kinds = ['bribe', 'aid', 'intel', 'pass'] as const;
   const weapons = ['none', ...WEAPON_IDS] as const;
-  const dayKinds = ['rest', 'craft', 'treat', 'garden', 'radio'] as const;
+  const dayKinds = ['rest', 'craft', 'treat', 'garden', 'radio', 'water'] as const;
 
   for (let i = 0; i < RANDOM_ACTIONS_PER_DAY; i++) {
     const c = rng.pick(crew);

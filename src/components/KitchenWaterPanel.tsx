@@ -24,6 +24,7 @@ import { ARCHETYPE_PORTRAITS, STRUCTURE_IMAGES } from '../art';
 import type { Dispatch } from '../store';
 import { ItemThumb } from './ItemMedia';
 import { LevelBadge, UpgradeBlock } from './Upgrades';
+import { boilFuelFor, pickBestWaterInStock, totalWater } from './LivingActors';
 
 const FOOD_ORDER: ItemId[] = ['meal', 'canned', 'vegetables', 'rawFood'];
 
@@ -62,14 +63,14 @@ const WATER_RECIPES: {
   {
     id: 'filter_water',
     icon: '💧',
-    label: 'Kirli Suyu Filtrele',
-    desc: 'Su filtresinden geçirerek 2 kirli suyu anında 2 temiz içme suyuna arıtır.',
+    label: 'Ham Suyu Filtrele',
+    desc: 'Su filtresinden geçirerek 2 ham suyu anında 2 temiz içme suyuna arıtır.',
   },
   {
     id: 'filter_water_charcoal',
     icon: '🔥',
     label: 'Kömürle Su Süz',
-    desc: 'Odun kömürü kullanarak 2 kirli suyu hızla 2 temiz suya dönüştürür.',
+    desc: 'Odun kömürü kullanarak 2 ham suyu hızla 2 içme suyuna dönüştürür.',
   },
 ];
 
@@ -169,15 +170,13 @@ export function KitchenWaterPanel({
                 <strong className="mono">{count(state.inventory, id)}</strong>
               </span>
             ))}
-            <span className={`kw-stock-pill water ${count(state.inventory, 'cleanWater') > 0 ? 'has-stock' : 'empty'}`}>
+            <span
+              className={`kw-stock-pill water ${totalWater(state) > 0 ? 'has-stock' : 'empty'}`}
+              title={`${count(state.inventory, 'cleanWater')} içme suyu, ${count(state.inventory, 'dirtyWater')} ham su`}
+            >
               <ItemThumb item="cleanWater" size={22} />
-              <span>Temiz Su</span>
-              <strong className="mono">{count(state.inventory, 'cleanWater')}</strong>
-            </span>
-            <span className={`kw-stock-pill dirty ${count(state.inventory, 'dirtyWater') > 0 ? 'has-stock' : 'empty'}`}>
-              <ItemThumb item="dirtyWater" size={22} />
-              <span>Kirli Su</span>
-              <strong className="mono">{count(state.inventory, 'dirtyWater')}</strong>
+              <span>Su</span>
+              <strong className="mono">{totalWater(state)}</strong>
             </span>
           </div>
         </div>
@@ -190,6 +189,7 @@ export function KitchenWaterPanel({
             const thirsty = c.thirst >= 50;
             const cleanQty = count(state.inventory, 'cleanWater');
             const dirtyQty = count(state.inventory, 'dirtyWater');
+            const waterPick = pickBestWaterInStock(state);
             return (
               <div
                 key={c.id}
@@ -246,24 +246,21 @@ export function KitchenWaterPanel({
 
                   <button
                     type="button"
-                    className={`small kw-water-btn ${cleanQty > 0 && thirsty ? 'primary' : ''}`}
-                    disabled={cleanQty <= 0}
-                    onClick={() => dispatch({ type: 'useItem', item: 'cleanWater', charId: c.id })}
-                    title={`Temiz Su içir (Susuzluk −${SURVIVAL.thirst.cleanWaterRelief})`}
+                    className={`small kw-water-btn ${waterPick && thirsty ? 'primary' : ''}`}
+                    disabled={!waterPick}
+                    onClick={() => waterPick && dispatch({ type: 'useItem', item: waterPick, charId: c.id })}
+                    title={
+                      waterPick === 'dirtyWater'
+                        ? `Su kaynatılıp içirilir (${boilFuelFor(state)} odun değeri yakıt, susuzluk −${SURVIVAL.thirst.cleanWaterRelief})`
+                        : waterPick
+                          ? `İçme suyu içir (susuzluk −${SURVIVAL.thirst.cleanWaterRelief})`
+                          : dirtyQty > 0
+                            ? 'Suyu kaynatacak yakıt yok'
+                            : 'Su yok'
+                    }
                   >
-                    💧 Su İçir ({cleanQty})
+                    💧 Su İçir ({cleanQty + dirtyQty})
                   </button>
-
-                  {cleanQty === 0 && dirtyQty > 0 && (
-                    <button
-                      type="button"
-                      className="small kw-water-btn warn"
-                      onClick={() => dispatch({ type: 'useItem', item: 'dirtyWater', charId: c.id })}
-                      title={`Kirli Su içir (Susuzluk −${SURVIVAL.thirst.dirtyWaterRelief})`}
-                    >
-                      🚰 Kirli Su ({dirtyQty})
-                    </button>
-                  )}
                 </div>
               </div>
             );
@@ -398,11 +395,11 @@ export function KitchenWaterPanel({
                 <h3>🌧 Yağmur Suyu &amp; Arıtma İstasyonu</h3>
                 <span className="chip neutral">Hava: {WEATHER_LABELS[weather]}</span>
                 {expectedRainTonight > 0 && (
-                  <span className="chip good">Bu gece {expectedRainText} Kirli Su</span>
+                  <span className="chip good">Bu gece {expectedRainText} Ham Su</span>
                 )}
               </div>
               <p className="muted small no-margin">
-                Avludaki yağmur toplayıcılar yağışlı gecelerde kirli su biriktirir; su filtresi ise kirli suyu hem gece otomatik hem de tek tıkla anında temiz içme suyuna arıtır.
+                Avludaki yağmur toplayıcılar yağışlı gecelerde ham su biriktirir; su filtresi ise ham suyu hem gece otomatik hem de tek tıkla anında temiz içme suyuna arıtır.
               </p>
             </div>
           </header>
@@ -414,7 +411,7 @@ export function KitchenWaterPanel({
                 <strong>🌧 {STRUCTURES.rainCollector.name}</strong>
                 <span className="mono small muted">
                   {' '}
-                  · Kurulu: {rainCount}/{STRUCTURES.rainCollector.max} · Bu gece verim: {expectedRainText} kirli su
+                  · Kurulu: {rainCount}/{STRUCTURES.rainCollector.max} · Bu gece verim: {expectedRainText} ham su
                 </span>
               </div>
               <div className="kw-substation-badges">
@@ -535,7 +532,7 @@ export function KitchenWaterPanel({
                     className={blocker ? 'small' : 'small primary'}
                     disabled={!!blocker}
                     onClick={() => dispatch({ type: 'instantKitchenAction', recipeId: wr.id })}
-                    title={blocker ?? 'Kirli suyu hemen temiz suya arıt'}
+                    title={blocker ?? 'Kirli suyu hemen içme suyuna arıt'}
                   >
                     {blocker ? 'Eksik' : '💧 Hemen Arıt'}
                   </button>

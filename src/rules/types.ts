@@ -137,7 +137,7 @@ export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
 export type MedicineChoice = 'auto' | 'none';
 
-export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' };
+export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' | 'water' };
 
 /**
  * Gece görevinin türü:

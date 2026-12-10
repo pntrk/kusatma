@@ -9,6 +9,7 @@ import {
   SURVIVAL,
   activeCharacters,
   count,
+  heatStock,
   coolerRunning,
   expectedSpoilage,
   TEMP_BAND_LABELS,
@@ -76,24 +77,21 @@ export function computeAlerts(state: GameState): Alert[] {
   const dirty = count(state.inventory, 'dirtyWater');
   const thirsty = crew.filter((c) => c.thirst >= SURVIVAL.thirst.moderate).length;
   const tainted = waterTainted(state);
-  if (water === 0 && dirty === 0) {
-    alerts.push({ id: 'water', tone: 'bad', text: 'Hiç su kalmadı.', screen: 'city' });
+  const total = water + dirty;
+  const fuel = heatStock(state.inventory);
+  if (total === 0) {
+    alerts.push({ id: 'water', tone: 'bad', text: 'Hiç su kalmadı: birini gündüz çeşmeye su taşımaya gönder.', screen: 'city' });
   } else if (water === 0 && tainted) {
     alerts.push({
       id: 'water',
       tone: 'bad',
-      text: 'Su kaynakları kirlendi ve temiz su yok; kirli su iki kat hastalık yapar.',
+      text: 'Su kaynakları kül ve yakıtla kirlendi; kaynatmak da tam temizlemez. Filtre ya da şişe su gerek.',
       screen: 'workshop',
     });
-  } else if (water === 0) {
-    alerts.push({
-      id: 'water',
-      tone: 'warn',
-      text: 'Temiz su bitti; kirli su hastalık yapar.',
-      screen: 'workshop',
-    });
-  } else if (thirsty > 0 && water < crew.length) {
-    alerts.push({ id: 'water', tone: 'warn', text: 'Temiz su azalıyor.', screen: 'workshop' });
+  } else if (water === 0 && fuel < 1) {
+    alerts.push({ id: 'water', tone: 'warn', text: 'Suyu kaynatacak yakıt yok; çiğ su hastalık yapar.', screen: 'city' });
+  } else if (thirsty > 0 && total < crew.length) {
+    alerts.push({ id: 'water', tone: 'warn', text: 'Su azalıyor.', screen: 'city' });
   }
 
   // Yarın kuru ya da ayazsa ve su azsa önceden haber ver

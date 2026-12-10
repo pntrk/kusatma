@@ -55,7 +55,8 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
   const pInv = previous?.inventory;
   const crew = state.characters.filter((c) => c.status === 'active').length;
   const food = sum(inv, FOOD);
-  const water = count(inv, 'cleanWater');
+  // Su tek göstergede: içme suyu + ham su (yakıt varsa kaynatılıp içilir).
+  const water = count(inv, 'cleanWater') + count(inv, 'dirtyWater');
   const wood = count(inv, 'wood');
   const room = roomClimate(state);
   const heaterLit = room.burn > 0;
@@ -78,11 +79,11 @@ function resources(state: GameState, previous: GameState | null): Resource[] {
       label: 'Su',
       icon: <StatIcon kind="thirst" size={15} />,
       value: water,
-      prev: pInv ? count(pInv, 'cleanWater') : null,
+      prev: pInv ? count(pInv, 'cleanWater') + count(pInv, 'dirtyWater') : null,
       tone: water === 0 ? 'bad' : water < crew ? 'warn' : undefined,
-      title: `Temiz su ${water}, kirli su ${count(inv, 'dirtyWater')}.${
-        (state.structures.rainCollector ?? 0) > 0 ? ` Toplayıcı bu gece ${rainMin === rainMax ? rainMin : `${rainMin}–${rainMax}`} kirli su getirir.` : ''
-      }${waterTainted(state) ? ' Su kaynakları kirli: kirli su iki kat hastalık yapar.' : ''}`,
+      title: `Su ${water}: ${count(inv, 'cleanWater')} içme suyu, ${count(inv, 'dirtyWater')} kaynatılacak (ocakta günde bir tencere, 1 odun).${
+        (state.structures.rainCollector ?? 0) > 0 ? ` Toplayıcı bu gece ${rainMin === rainMax ? rainMin : `${rainMin}–${rainMax}`} su getirir.` : ''
+      }${waterTainted(state) ? ' Su kaynakları kül ve yakıtla kirli: kaynatmak da tam temizlemez.' : ''}`,
     },
     {
       id: 'meds',

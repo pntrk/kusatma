@@ -64,6 +64,7 @@ const DAY_BADGE: Record<DayKind, string> = {
   treat: 'Gündüz: Revirde',
   garden: 'Gündüz: Bahçede',
   radio: 'Gündüz: Telsizde',
+  water: 'Gündüz: Su taşıyor',
 };
 
 const NIGHT_BADGE: Record<NightKind, string> = {
@@ -400,6 +401,7 @@ export function CharacterCard({
               { value: 'treat', label: 'Revir' },
               { value: 'garden', label: 'Bahçe', disabled: (state.structures.garden ?? 0) === 0 },
               { value: 'radio', label: 'Telsiz', disabled: (state.structures.radio ?? 0) === 0 },
+              { value: 'water', label: 'Su taşı' },
             ]}
             onChange={(kind) => dispatch({ type: 'setDayTask', charId: c.id, task: { kind } })}
           />
@@ -578,8 +580,8 @@ export function CharacterCard({
                 { item: 'canned' as const, label: 'Konserve', relief: '−35 açlık' },
                 { item: 'vegetables' as const, label: 'Taze Sebze', relief: '−30 açlık, +3 sağlık' },
                 { item: 'rawFood' as const, label: 'Çiğ Gıda', relief: '−20 açlık' },
-                { item: 'cleanWater' as const, label: 'Temiz Su', relief: '−50 susuzluk' },
-                { item: 'dirtyWater' as const, label: 'Kirli Su', relief: '−30 susuzluk' },
+                { item: 'cleanWater' as const, label: 'İçme Suyu', relief: '−50 susuzluk' },
+                { item: 'dirtyWater' as const, label: 'Ham Su', relief: '−50 susuzluk, kaynatmak yakıt harcar' },
               ] as const
             ).map((opt) => {
               const qty = count(inv, opt.item);

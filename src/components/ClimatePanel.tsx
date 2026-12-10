@@ -109,7 +109,7 @@ export function ClimatePanel({ state, dispatch }: { state: GameState; dispatch: 
                 >
                   {boil
                     ? `Erit ve kaynat · ${meltSnowCost(true)} yakıt → ${CLIMATE.melt.water} temiz su`
-                    : `Kar erit · ${meltSnowCost(false)} yakıt → ${CLIMATE.melt.water} kirli su`}
+                    : `Kar erit · ${meltSnowCost(false)} yakıt → ${CLIMATE.melt.water} ham su`}
                 </button>
               );
             })}

@@ -5,6 +5,7 @@ import {
   ITEMS,
   SURVIVAL,
    count,
+  heatStock,
   craftBlocker,
   type Character,
   type DayTask,
@@ -77,8 +78,19 @@ export function pickBestFoodInStock(state: GameState): ItemId | null {
 /** Depoda bulunan en iyi içme suyunu döndürür. */
 export function pickBestWaterInStock(state: GameState): 'cleanWater' | 'dirtyWater' | null {
   if (count(state.inventory, 'cleanWater') > 0) return 'cleanWater';
-  if (count(state.inventory, 'dirtyWater') > 0) return 'dirtyWater';
+  if (count(state.inventory, 'dirtyWater') > 0 && heatStock(state.inventory) >= boilFuelFor(state)) return 'dirtyWater';
   return null;
+}
+
+/** Bir tencere suyu kaynatmanın yakıt bedeli (ocak/soba varsa 1, açık ateşte 2). */
+export function boilFuelFor(state: GameState): number {
+  const cooker = (state.structures.stove ?? 0) > 0 || (state.structures.heater ?? 0) > 0;
+  return cooker ? SURVIVAL.thirst.boilFuel : SURVIVAL.thirst.boilFuelOpenFire;
+}
+
+/** Toplam su (içme suyu + ham su). */
+export function totalWater(state: GameState): number {
+  return count(state.inventory, 'cleanWater') + count(state.inventory, 'dirtyWater');
 }
 
 export { SurvivorActorFigure } from './SurvivorFigure';
@@ -168,16 +180,14 @@ export function QuickActionRing({
             title={
               bestWater
                 ? `${ITEMS[bestWater].name} içir`
-                : 'Depoda su yok — yağmur toplayıcı kurun veya kirli suyu filtreleyin'
+                : 'İçilecek su yok ya da kaynatacak yakıt yok: gündüz birini çeşmeye su taşımaya gönder'
             }
           >
             <span>💧</span>
             <em>
-              {bestWater === 'cleanWater'
-                ? `Temiz Su İçir (${count(state.inventory, 'cleanWater')}) −${SURVIVAL.thirst.cleanWaterRelief}`
-                : bestWater === 'dirtyWater'
-                  ? `Kirli Su İçir (${count(state.inventory, 'dirtyWater')}) −${SURVIVAL.thirst.dirtyWaterRelief}`
-                  : 'Su Yok (0)'}
+              {bestWater
+                ? `Su İçir (${totalWater(state)}) −${SURVIVAL.thirst.cleanWaterRelief}`
+                : `Su Yok (${totalWater(state)})`}
             </em>
           </button>
           {canCookMeal && (
@@ -200,7 +210,7 @@ export function QuickActionRing({
               onClick={() =>
                 dispatch({ type: 'instantKitchenAction', recipeId: 'filter_water', charId: character.id })
               }
-              title="Su filtresinde kirli suyu hemen temiz suya arıt"
+              title="Su filtresinde ham suyu hemen içme suyuna arıt"
             >
               <span>🚰</span>
               <em>Suyu Filtrele</em>

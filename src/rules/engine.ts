@@ -5,7 +5,7 @@ import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, 
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
 import { meltSnowBlocker, meltSnowCost, routeOpenTo } from './climate';
-import { burnHeat } from './scarcity';
+import { burnHeat, heatStock } from './scarcity';
 import { initialRivals } from './rivals';
 import { rivalRaidBlocker } from './raid';
 import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFaction } from './territory';
@@ -796,13 +796,21 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           [...crew].sort((a, b) => b.thirst - a.thirst)[0];
         if (!target) return { ok: false, error: `${def.name} kime verilecek?` };
         const inv: Inventory = { ...state.inventory };
+        // Kirli su hemen içilecekse önce kaynatılır: ocak/sobada 1, açık ateşte 2 odun değeri yakıt.
+        if (action.item === 'dirtyWater') {
+          const hasCooker = (state.structures.stove ?? 0) > 0 || (state.structures.heater ?? 0) > 0;
+          const fuel = hasCooker ? SURVIVAL.thirst.boilFuel : SURVIVAL.thirst.boilFuelOpenFire;
+          if (heatStock(inv) < fuel) {
+            return { ok: false, error: `Suyu kaynatmak için ${fuel} odun değeri yakıt gerekli.` };
+          }
+          burnHeat(inv, fuel);
+        }
         removeItem(inv, action.item, 1);
-        const relief =
-          action.item === 'cleanWater' ? SURVIVAL.thirst.cleanWaterRelief : SURVIVAL.thirst.dirtyWaterRelief;
+        const relief = SURVIVAL.thirst.cleanWaterRelief;
         const drinkLine =
           action.item === 'cleanWater'
             ? 'Temiz su gibisi yok, boğazımın kuruluğu geçti.'
-            : 'Suyun tadı biraz bulanık ama susuzluğumu bastırdı.';
+            : 'Kaynayan suyu biraz soğutup içtim; boğazımın kuruluğu geçti.';
         return {
           ok: true,
           state: {

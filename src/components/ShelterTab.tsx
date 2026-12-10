@@ -78,7 +78,7 @@ export function ShelterTab({
     count(state.inventory, 'canned') +
     count(state.inventory, 'vegetables') +
     count(state.inventory, 'rawFood');
-  const totalCleanWater = count(state.inventory, 'cleanWater');
+  const totalCleanWater = count(state.inventory, 'cleanWater') + count(state.inventory, 'dirtyWater');
 
   const heardUpcoming = (state.upcomingEvents ?? []).filter((u) => u.heard && u.startDay > state.day);
 

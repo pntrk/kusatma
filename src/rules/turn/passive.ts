@@ -36,10 +36,10 @@ export function passiveProductionPhase(ctx: TurnContext): void {
         tone: 'neutral',
         text:
           weather === 'snow'
-            ? `Sobanın yanında eritilen kar ${collected} birim kirli su verdi.`
+            ? `Sobanın yanında eritilen kar ${collected} birim ham su verdi.`
             : weather === 'dry'
               ? `Çiy tuzağı kuru gecede ${collected} birim su yoğuşturdu.`
-              : `Yağmur toplayıcı gece boyunca ${collected} birim kirli su biriktirdi.`,
+              : `Yağmur toplayıcı gece boyunca ${collected} birim ham su biriktirdi.`,
       });
     } else {
       entries.push({
@@ -58,7 +58,7 @@ export function passiveProductionPhase(ctx: TurnContext): void {
   if (filtered > 0) {
     removeItem(inv, 'dirtyWater', filtered);
     addItem(inv, 'cleanWater', filtered);
-    entries.push({ tone: 'good', text: `Su filtresi gece boyunca ${filtered} birim kirli suyu arıttı.` });
+    entries.push({ tone: 'good', text: `Su filtresi gece boyunca ${filtered} birim ham suyu arıttı.` });
   }
   if ((structures.distiller ?? 0) > 0) {
     const dirtyHave = count(inv, 'dirtyWater');
@@ -68,13 +68,13 @@ export function passiveProductionPhase(ctx: TurnContext): void {
       addItem(inv, 'cleanWater', converted);
       entries.push({
         tone: 'good',
-        text: `Buharlı Damıtma Kazanı gece boyunca ${converted} birim kirli suyu kaynatarak steril Temiz Suya dönüştürdü.`,
+        text: `Buharlı Damıtma Kazanı gece boyunca ${converted} birim ham suyu kaynatarak steril İçme Suyuna dönüştürdü.`,
       });
     } else {
       addItem(inv, 'cleanWater', 1);
       entries.push({
         tone: 'good',
-        text: 'Buharlı Damıtma Kazanı yoğuşma haznesinden 1 birim Temiz Su üretti.',
+        text: 'Buharlı Damıtma Kazanı yoğuşma haznesinden 1 birim İçme Suyu üretti.',
       });
     }
   }

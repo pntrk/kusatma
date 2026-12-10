@@ -82,7 +82,7 @@ export function worldPhase(ctx: TurnContext): void {
 /** Yeni olay kaç gün sonra başlar (telsizle bu kadar önceden duyulur). */
 export const CITY_EVENT_LEAD = 2;
 
-const TAINT_TEXT = `Kuyular ve yağmur suyu kül ve yakıtla kirlendi. ${SCARCITY.taint.days} gün boyunca kirli su iki kat hastalık yapar.`;
+const TAINT_TEXT = `Kuyular ve yağmur suyu kül ve yakıtla kirlendi. ${SCARCITY.taint.days} gün boyunca kaynatmak suyu tam temizlemez; filtre ya da şişe su gerek.`;
 
 /** Bir şehir olayı üretir (henüz etkisi yok; startCityEvent başlatır). */
 export function rollCityEvent(rng: Rng, startDay: number): CityEvent {
@@ -122,7 +122,7 @@ export function rollCityEvent(rng: Rng, startDay: number): CityEvent {
       kind: 'waterTaint',
       title: 'Kirlenen Su Kaynakları',
       description:
-        'Bombardımanın külü ve sızan yakıt yağmur sularına ve kuyulara karıştı. Kirli su içmek iki kat tehlikeli; filtre ya da kazan şart.',
+        'Bombardımanın külü ve sızan yakıt yağmur sularına ve kuyulara karıştı. Kaynatmak külü ve yakıtı gidermez; filtre ya da damıtma kazanı şart.',
       daysRemaining: SCARCITY.taint.days,
     };
   }

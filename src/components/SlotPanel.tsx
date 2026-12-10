@@ -33,6 +33,7 @@ const TASK_VERB: Record<DayTask['kind'], string> = {
   radio: 'Telsizi dinleyenler',
   rest: 'Dinlenenler',
   treat: 'Revirdekiler',
+  water: 'Su taşıyanlar',
 };
 
 const TASK_HINT: Record<DayTask['kind'], string> = {
@@ -41,6 +42,7 @@ const TASK_HINT: Record<DayTask['kind'], string> = {
   radio: 'Telsizci sisli bölgeleri ve haberleri yakalar.',
   rest: 'Dinlenen yorgunluk atar; yatakta ve çekyatta uzanan daha çok toparlanır.',
   treat: 'Revirdekiler yaralıları tedavi eder.',
+  water: 'Mahalle çeşmesinden bidonla su taşır; su kaynatılarak içilir.',
 };
 
 function daysText(d: number | null): string {

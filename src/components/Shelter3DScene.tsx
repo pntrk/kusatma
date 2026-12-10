@@ -93,6 +93,7 @@ const DAY_TASK_LABELS: Record<Character['orders']['day']['kind'], string> = {
   treat: 'Revirde',
   garden: 'Bahçede',
   radio: 'Telsizde',
+  water: 'Su taşıyor',
 };
 
 const NIGHT_TASK_LABELS: Record<Character['orders']['night']['kind'], string> = {
