@@ -609,7 +609,11 @@ export function CharacterCard({
           <div className="ration-picker">
             {(
               [
-                { value: 'auto', label: 'Oto', title: 'Acıkınca en iyi yemekten yer' },
+                {
+                  value: 'auto',
+                  label: 'Oto',
+                  title: `Mutfaktaki tayın düzenine göre (${{ generous: 'doyurucu', measured: 'ölçülü', strict: 'kısıntı' }[state.rationPolicy ?? 'measured']}) en iyi yemekten yer`,
+                },
                 { value: 'none', label: 'Yok', title: 'Bugün yemek verilmesin' },
                 { value: 'meal', item: 'meal' as const, title: `Pişmiş yemek (+45 tok, stok: ${count(inv, 'meal')})` },
                 { value: 'canned', item: 'canned' as const, title: `Konserve (+35 tok, stok: ${count(inv, 'canned')})` },

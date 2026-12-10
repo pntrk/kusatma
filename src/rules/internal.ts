@@ -219,3 +219,49 @@ export function computeSeasonScore(state: GameState): number {
   const factionBonus = Object.values(state.factions ?? {}).reduce((s, f) => s + Math.max(0, f.reputation), 0);
   return active.length * 100 + state.moralRecord * 15 + state.helped * 20 + lvl * 10 + factionBonus;
 }
+
+const EQUIP_SLOTS = ['weapon', 'armor', 'tool', 'pack'] as const;
+
+/** Kuşanma önceliği: dışarı çıkan > nöbetçi > evde kalan. */
+function equipPriority(c: Character): number {
+  const k = c.orders.night.kind;
+  return k === 'scavenge' || k === 'raidPlayer' ? 0 : k === 'guard' ? 1 : 2;
+}
+
+/**
+ * Kuşanılan eşyaları depoyla eşitler: bir eşyayı depodaki adedinden fazla kişi kuşanamaz,
+ * depoda kalmayan (çalınan, satılan, sökülen, kırılan) eşya üstten çıkarılır.
+ * Fazlalıkta önce dışarı çıkanlar, sonra nöbetçiler eşyayı tutar. Karakter listesini yerinde değiştirmez.
+ */
+export function reconcileEquipment(characters: Character[], inventory: Inventory, keepFirst?: string): Character[] {
+  const left: Partial<Record<ItemId, number>> = {};
+  const order = characters
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.status === 'active')
+    .sort((a, b) => {
+      if (keepFirst) {
+        if (a.c.id === keepFirst) return -1;
+        if (b.c.id === keepFirst) return 1;
+      }
+      return equipPriority(a.c) - equipPriority(b.c) || a.i - b.i;
+    });
+  const changed = new Map<number, Character>();
+  for (const { c, i } of order) {
+    let equipment = c.equipment;
+    for (const slot of EQUIP_SLOTS) {
+      const v = equipment[slot];
+      if (!v || v === 'none') continue;
+      const id = v as ItemId;
+      if (left[id] === undefined) left[id] = inventory[id] ?? 0;
+      if ((left[id] ?? 0) > 0) {
+        left[id] = (left[id] ?? 0) - 1;
+      } else {
+        if (equipment === c.equipment) equipment = { ...c.equipment };
+        (equipment as unknown as Record<string, string>)[slot] = 'none';
+      }
+    }
+    if (equipment !== c.equipment) changed.set(i, { ...c, equipment });
+  }
+  if (changed.size === 0) return characters;
+  return characters.map((c, i) => changed.get(i) ?? c);
+}

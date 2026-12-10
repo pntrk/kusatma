@@ -11,6 +11,7 @@ import {
   maxCharacters,
   roomClimate,
   simulateNightDefense,
+  type CityEvent,
   type GameState,
 } from '@kusatma/rules';
 import { ClimatePanel } from './ClimatePanel';
@@ -25,7 +26,16 @@ import { ReportView } from './ReportList';
 import { Shelter3DScene } from './Shelter3DScene';
 import { Chip } from './ui';
 
-type ShelterDeckTab = 'crew' | 'kitchen' | 'defense' | 'power' | 'climate' | 'intel';
+type ShelterDeckTab = 'crew' | 'kitchen' | 'defense' | 'power' | 'intel';
+
+/** Telsizde önceden duyulan olay için ne yapılabileceği (kısa). */
+const UPCOMING_HINTS: Record<CityEvent['kind'], string> = {
+  convoy: 'Yardım sandıkları atılacak: o gece oraya keşifçi gönder.',
+  gridSpark: 'Şebeke birkaç saat gelecek: aküler dolar, elektriği şimdiden idare etmen gerekmez.',
+  epidemic: 'Salgın bekleniyor: antibiyotik ve temiz su ayır, keşfi azalt.',
+  waterTaint: 'Kuyular kirlenecek: şimdiden temiz su biriktir, filtreyi çalıştır.',
+  sniperCurfew: 'Bulvarlarda keskin nişancı: o gecelerde keşfi azalt ya da temkinli git.',
+};
 
 export function ShelterTab({
   state,
@@ -69,13 +79,27 @@ export function ShelterTab({
     count(state.inventory, 'rawFood');
   const totalCleanWater = count(state.inventory, 'cleanWater');
 
+  const heardUpcoming = (state.upcomingEvents ?? []).filter((u) => u.heard && u.startDay > state.day);
+
   return (
     <div className="strategy-hud-screen">
       {story.node}
 
       {/* Kompakt Şehir Olayları Şeridi */}
-      {state.cityEvents && state.cityEvents.length > 0 && (
+      {(state.cityEvents.length > 0 || heardUpcoming.length > 0) && (
         <div className="city-events-strip compact">
+          {heardUpcoming.map((u) => (
+            <div key={u.event.id} className={`city-event-pill upcoming kind-${u.event.kind}`}>
+              <span className="event-tag">Telsiz · {u.startDay - state.day <= 1 ? 'yarın' : `${u.startDay - state.day} gün sonra`}</span>
+              <strong>{u.event.title}</strong>
+              <span className="muted small event-desc">{UPCOMING_HINTS[u.event.kind]}</span>
+              {u.event.targetLocation && (
+                <button type="button" className="small primary" onClick={onOpenMap}>
+                  {LOCATIONS[u.event.targetLocation].name} →
+                </button>
+              )}
+            </div>
+          ))}
           {state.cityEvents.map((ev) => (
             <div key={ev.id} className={`city-event-pill kind-${ev.kind}`}>
               <span className="event-tag">Şehir Olayı · {ev.daysRemaining}g</span>
@@ -158,22 +182,17 @@ export function ShelterTab({
             className={`deck-tab ${deckTab === 'power' ? 'on' : ''}`}
             onClick={() => setDeckTab('power')}
           >
-            <span>Elektrik &amp; Şebeke</span>
-            <em className={`deck-badge ${state.powerStorage <= 0 ? 'alert' : power.net < 0 ? 'warn' : ''}`}>
-              ⚡ {state.powerStorage} Ah ({power.net >= 0 ? `+${power.net}` : power.net}/g)
-            </em>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={deckTab === 'climate'}
-            className={`deck-tab ${deckTab === 'climate' ? 'on' : ''}`}
-            onClick={() => setDeckTab('climate')}
-          >
-            <span>İklim &amp; Isınma</span>
-            <em className={`deck-badge ${room.band === 'freezing' || room.band === 'veryCold' ? 'alert' : room.band === 'cold' ? 'warn' : ''}`}>
-              {formatTemp(room.temp)}
+            <span>Isı &amp; Elektrik</span>
+            <em
+              className={`deck-badge ${
+                state.powerStorage <= 0 || room.band === 'freezing' || room.band === 'veryCold'
+                  ? 'alert'
+                  : power.net < 0 || room.band === 'cold'
+                    ? 'warn'
+                    : ''
+              }`}
+            >
+              {formatTemp(room.temp)} · ⚡ {state.powerStorage} Ah
             </em>
           </button>
 
@@ -258,9 +277,12 @@ export function ShelterTab({
 
           {deckTab === 'defense' && <DefensePanel state={state} dispatch={dispatch} />}
 
-          {deckTab === 'power' && <PowerPanel state={state} dispatch={dispatch} />}
-
-          {deckTab === 'climate' && <ClimatePanel state={state} dispatch={dispatch} />}
+          {deckTab === 'power' && (
+            <div className="deck-stack">
+              <ClimatePanel state={state} dispatch={dispatch} />
+              <PowerPanel state={state} dispatch={dispatch} />
+            </div>
+          )}
 
           {deckTab === 'intel' && (
             <div className="deck-intel-grid">

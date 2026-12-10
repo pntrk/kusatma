@@ -17,10 +17,11 @@ export function carePhase(ctx: TurnContext): void {
   const hasCooker = (structures.stove ?? 0) > 0 || (structures.heater ?? 0) > 0;
   const boilFuel = hasCooker ? SURVIVAL.thirst.boilFuel : SURVIVAL.thirst.boilFuelOpenFire;
   let boiledToday = false;
+  const ration = SURVIVAL.rations[ctx.prevState.rationPolicy ?? 'measured'];
   for (const c of active()) {
     let ateItem: 'meal' | 'canned' | 'vegetables' | 'rawFood' | null = null;
     if (c.orders.eat === 'auto') {
-      if (c.hunger >= SURVIVAL.hunger.eatThreshold) {
+      if (c.hunger >= ration.eatAt) {
         // Önce bozulacak olanlar; konserve yedek olarak saklanır, çiğ yiyecek en son.
         if (count(inv, 'meal') > 0) ateItem = 'meal';
         else if (count(inv, 'vegetables') > 0) ateItem = 'vegetables';
@@ -43,6 +44,7 @@ export function carePhase(ctx: TurnContext): void {
       const coolerBonus = coolerActive ? Math.round(baseNutrition * 0.25) : 0;
       const cookBonus = c.archetype === 'cook' ? 8 : 0;
       c.hunger = clamp(c.hunger - (baseNutrition + coolerBonus + cookBonus));
+      if (c.orders.eat === 'auto' && ration.moraleIfAte) c.morale = clamp(c.morale + ration.moraleIfAte);
       if (ateItem === 'meal') {
         c.morale = clamp(c.morale + (c.archetype === 'cook' ? 5 : 3));
       } else if (ateItem === 'vegetables') {

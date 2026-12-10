@@ -1,6 +1,6 @@
 import { powerCapacity } from '../helpers';
 import { maxCharacters } from '../helpers';
-import { createNewcomer, computeSeasonScore } from '../internal';
+import { createNewcomer, computeSeasonScore, reconcileEquipment } from '../internal';
 import { DILEMMA_TEMPLATES, ECHO_SCENES, fillChar } from '../dilemmas';
 import type { GameState, PendingDilemma } from '../types';
 import type { TurnContext } from './context';
@@ -84,12 +84,13 @@ export function finishPhase(ctx: TurnContext): GameState {
     durability,
     structures,
     craftQueue,
-    characters,
+    characters: reconcileEquipment(characters, inv),
     relationships,
     pendingNewcomer,
     pendingDilemma: triggeredDilemma,
     memories,
     cityEvents: nextEvents,
+    upcomingEvents: ctx.upcomingEvents,
     locations,
     districts,
     factions,

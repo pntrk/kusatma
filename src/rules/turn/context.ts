@@ -8,6 +8,7 @@ import type {
   Character,
   CharacterRelationship,
   CityEvent,
+  UpcomingEvent,
   CraftJob,
   DistrictId,
   DistrictState,
@@ -62,6 +63,9 @@ export interface TurnContext {
   doctorsTreating: number;
   gardenersWorking: number;
   radioOperators: number;
+  /** Bugün telsiz başında biri vardı ve telsiz çalıştı (yaklaşan olaylar duyulur). */
+  radioListened: boolean;
+  upcomingEvents: UpcomingEvent[];
 
   // Gece aşaması
   alloc: WeaponAllocation;
@@ -138,6 +142,8 @@ export function createTurnContext(prevState: GameState): TurnContext {
     doctorsTreating: 0,
     gardenersWorking: 0,
     radioOperators: 0,
+    radioListened: false,
+    upcomingEvents: prevState.upcomingEvents ?? [],
 
     alloc: allocateWeapons(prevState),
     triggeredDilemma: prevState.pendingDilemma,

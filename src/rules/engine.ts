@@ -1,6 +1,6 @@
 import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
-import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships } from './internal';
+import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships, reconcileEquipment } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
@@ -166,6 +166,16 @@ export function newGame(seed: number): GameState {
 }
 
 export function applyAction(state: GameState, action: GameAction): ActionResult {
+  const res = applyActionInner(state, action);
+  if (!res.ok) return res;
+  // Eşya depodan çıktıysa (satış, bağış, söküm, kullanım) ya da biri başkasının eşyasını kuşandıysa
+  // kuşanılanlar depoyla eşitlenir: aynı palto iki kişiyi ısıtmaz, satılan levye keşfe gitmez.
+  const keepFirst = action.type === 'setEquipment' ? action.charId : undefined;
+  const characters = reconcileEquipment(res.state.characters, res.state.inventory, keepFirst);
+  return characters === res.state.characters ? res : { ...res, state: { ...res.state, characters } };
+}
+
+function applyActionInner(state: GameState, action: GameAction): ActionResult {
   if (state.gameOver) {
     return { ok: false, error: 'Sezon sona erdi. Yeni sezon başlatabilirsin.' };
   }
@@ -491,12 +501,15 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           reputation: clamp(faction.reputation + 14, -100, 100),
         };
       } else if (action.actionKind === 'pass') {
+        if (state.bridgeRepaired) {
+          return { ok: false, error: 'Köprüden zaten geçilebiliyor; belgeye gerek yok.' };
+        }
         if (state.tradeCredit < 18) {
           return { ok: false, error: 'Köprü geçiş belgesi için 18 kr takas bakiyesi gerekli.' };
         }
         factions[action.factionId] = {
           ...faction,
-          reputation: Math.max(25, faction.reputation + 10),
+          reputation: clamp(Math.max(25, faction.reputation + 10), -100, 100),
           bridgePassGranted: true,
         };
         applyRivalPenalties(factions, action.factionId, 0.5);
@@ -666,6 +679,11 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
           xp: state.xp + 1,
         },
       };
+    }
+
+    case 'setRationPolicy': {
+      if (!['generous', 'measured', 'strict'].includes(action.policy)) return { ok: false, error: 'Geçersiz tayın düzeni.' };
+      return { ok: true, state: { ...state, rationPolicy: action.policy } };
     }
 
     case 'setHeaterMode': {

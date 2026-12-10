@@ -1,0 +1,73 @@
+/* Stratejik derinlik turu (10 Ara 2026): tayın düzeni, telsiz haberleri, sade ekip listesi. */
+
+.kw-ration {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+}
+.kw-ration-label {
+  font-weight: 600;
+  color: var(--text-bright);
+  font-size: 0.86rem;
+}
+.kw-ration .seg button { min-width: 78px; }
+.kw-ration-note {
+  flex: 1 1 260px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.kw-ration-note strong { color: var(--text-bright); font-weight: 600; white-space: nowrap; }
+
+/* Telsizden önceden duyulan olay: henüz başlamadı, kesik çizgiyle ayrılır. */
+.city-event-pill.upcoming {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.city-event-pill.upcoming .event-tag {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+/* Ekip listesi tek yerde: seçili kişi satırında belirginleşir (portre şeridi kaldırıldı). */
+.crew-row.selected {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.deck-stack > .climate + .power-panel,
+.deck-stack > * + * { margin-top: 10px; }
+
+@media (max-width: 640px) {
+  .kw-ration { margin: 8px 0 10px; }
+  .kw-ration .seg { width: 100%; }
+  .kw-ration .seg button { flex: 1 1 0; min-width: 0; min-height: 40px; }
+}
+
+/* Telefonda komuta sekmeleri alt alta beş satır yerine iki sütunlu kısa bir ızgara. */
+@media (max-width: 640px) {
+  .strategy-command-deck .deck-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    padding: 6px;
+  }
+  .strategy-command-deck .deck-tab {
+    width: auto;
+    min-height: 44px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    padding: 5px 9px;
+    font-size: 0.8rem;
+    border-color: rgba(255, 255, 255, 0.06);
+  }
+  .strategy-command-deck .deck-tab .deck-badge { font-size: 0.64rem; }
+  .strategy-command-deck .deck-tab:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+}

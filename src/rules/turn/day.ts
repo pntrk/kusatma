@@ -1,4 +1,4 @@
-import { DISTRICTS, DISTRICT_IDS, GARDEN, ITEMS, RECIPES_BY_ID, SLEEP, STRUCTURES } from '../content';
+import { DISTRICTS, DISTRICT_IDS, GARDEN, ITEMS, RECIPES_BY_ID, SLEEP, STRUCTURES, SURVIVAL } from '../content';
 import { weatherOn } from '../scarcity';
 import { computeAbundance, isBroken } from '../helpers';
 import { clamp, addItem } from '../internal';
@@ -71,6 +71,7 @@ export function dayTasksPhase(ctx: TurnContext): void {
     (structures.radio ?? 0) > 0 &&
     (ctx.prevState.powerSwitches?.radio ?? true) &&
     powerStorage >= 4;
+  ctx.radioListened = radioOperators > 0 && radioOnline;
   if (radioOperators > 0 && radioOnline) {
     for (const loc of locations) {
       loc.lastSeenAbundance = computeAbundance(loc.id, loc.stock);
@@ -92,7 +93,9 @@ export function dayTasksPhase(ctx: TurnContext): void {
   }
 
   // Yükseltilmiş tezgâh işi hızlandırır
-  ctx.workPoints = Math.round(workPoints * workbenchMultiplier({ structures, structureLevels: ctx.prevState.structureLevels }));
+  // Kısıntıda aç karnına atölyede iş yavaşlar.
+  const rationWork = SURVIVAL.rations[ctx.prevState.rationPolicy ?? 'measured'].workMult;
+  ctx.workPoints = Math.round(workPoints * rationWork * workbenchMultiplier({ structures, structureLevels: ctx.prevState.structureLevels }));
   ctx.doctorsTreating = doctorsTreating;
   ctx.gardenersWorking = gardenersWorking;
   ctx.radioOperators = radioOperators;

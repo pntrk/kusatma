@@ -194,6 +194,12 @@ export type SpecialCondition = 'none' | 'infection' | 'diabeticCrisis' | 'hypoth
 /** Soba ayarı: kapalı, idareli (serin tutar) ya da sıcak (konfor, daha çok yakıt). */
 export type HeaterMode = 'off' | 'save' | 'warm';
 
+/**
+ * Tayın düzeni (otomatik yiyenler için): doyurucu (her gün yer, moral), ölçülü (porsiyon boşa gitmez),
+ * kısıntı (küçük porsiyon: az yiyecek, ama iş verimi ve moral düşer).
+ */
+export type RationPolicy = 'generous' | 'measured' | 'strict';
+
 /** Elektrik şebekesinden güç çeken ve şalterle açılıp kapatılabilen hatlar. */
 export type PowerSwitchId =
   | 'nightLights'
@@ -437,6 +443,14 @@ export interface CityEvent {
   description: string;
   targetLocation?: LocationId;
   daysRemaining: number;
+}
+
+/** Henüz başlamamış şehir olayı. Telsiz başındaki biri duyarsa günler önce haber alınır. */
+export interface UpcomingEvent {
+  event: CityEvent;
+  startDay: number;
+  /** Telsizden duyuldu mu (duyulmadıysa oyuncu görmez). */
+  heard: boolean;
 }
 
 export interface DilemmaChoice {
@@ -710,6 +724,10 @@ export interface GameState {
   powerSwitches?: PowerSwitches;
   /** Bugün kaç kez kar eritildi. */
   snowMeltedToday?: number;
+  /** Tayın düzeni (yoksa ölçülü). */
+  rationPolicy?: RationPolicy;
+  /** Yaklaşan şehir olayları (eski kayıtlarda yok). */
+  upcomingEvents?: UpcomingEvent[];
 }
 
 export type GameAction =
@@ -739,6 +757,8 @@ export type GameAction =
   | { type: 'salvageItem'; item: ItemId }
   /** Soba ayarı: yakıt ile sıcaklık arasındaki denge. */
   | { type: 'setHeaterMode'; mode: HeaterMode }
+  /** Otomatik yiyenlerin tayın düzeni. */
+  | { type: 'setRationPolicy'; policy: RationPolicy }
   /** Elektrik şebekesindeki cihazın şalterini açar veya kapatır. */
   | { type: 'setPowerSwitch'; device: PowerSwitchId; enabled: boolean }
   /** Kapı önündeki karı sobada eritir; boil ise kaynatıp temiz su yapar. */

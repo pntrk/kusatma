@@ -780,6 +780,26 @@ export interface StrategicResourceRates {
   daysUntilWinter: number;
 }
 
+/**
+ * Grubun günlük ortalama yiyecek tüketimi (porsiyon): doyurucu tayında her gün birer porsiyon,
+ * ölçülü ve kısıntıda açlık artışının ortalama porsiyona (konserve) oranı kadar.
+ */
+export function dailyFoodUse(state: GameState): number {
+  const policy = state.rationPolicy ?? 'measured';
+  const R = SURVIVAL.rations[policy];
+  const H = SURVIVAL.hunger;
+  const portion = ITEMS.canned.nutrition ?? 35;
+  let use = 0;
+  for (const c of activeCharacters(state)) {
+    if (c.orders.eat === 'none') continue;
+    const gain = c.archetype === 'athlete' ? H.athleteGain : c.archetype === 'retiree' ? H.retireeGain : H.dailyGain;
+    if (c.orders.eat !== 'auto') use += 1;
+    else if (policy === 'generous') use += 1;
+    else use += Math.min(1, (gain * R.hungerGainMult) / portion);
+  }
+  return Math.round(use * 10) / 10;
+}
+
 export function strategicResourceRates(state: GameState): StrategicResourceRates {
   const active = activeCharacters(state);
   const totalFood =
@@ -787,7 +807,7 @@ export function strategicResourceRates(state: GameState): StrategicResourceRates
     count(state.inventory, 'canned') +
     count(state.inventory, 'vegetables') +
     count(state.inventory, 'rawFood');
-  const foodDailyUse = active.filter((c) => c.orders.eat !== 'none').length;
+  const foodDailyUse = dailyFoodUse(state);
   const foodDaysRemaining = foodDailyUse > 0 ? Math.floor(totalFood / foodDailyUse) : 99;
 
   const cleanWater = count(state.inventory, 'cleanWater');
@@ -910,7 +930,8 @@ export function sellPrice(state: GameState, item: ItemId): number {
   if (traderRep >= 25) {
     price = Math.ceil(price * 1.15);
   }
-  return price;
+  // Tüccar hiçbir eşyayı sattığından pahalıya almaz (al-sat döngüsüyle sonsuz kredi olmasın).
+  return Math.max(1, Math.min(price, buyPrice(state, item) - 1));
 }
 
 export function buyPrice(state: GameState, item: ItemId): number {

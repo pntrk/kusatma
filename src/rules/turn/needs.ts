@@ -12,10 +12,16 @@ export function needsPhase(ctx: TurnContext): void {
   const hasRetiree = active().some((c) => c.archetype === 'retiree' && !isBroken(c));
   const hasOptimist = active().some((c) => c.traits.includes('optimist') && !isBroken(c));
 
+  const ration = SURVIVAL.rations[prevState.rationPolicy ?? 'measured'];
   for (const c of active()) {
     const H = SURVIVAL.hunger;
-    const hungerGain = c.archetype === 'athlete' ? H.athleteGain : c.archetype === 'retiree' ? H.retireeGain : H.dailyGain;
+    const baseGain = c.archetype === 'athlete' ? H.athleteGain : c.archetype === 'retiree' ? H.retireeGain : H.dailyGain;
+    // Tayın düzeni otomatik yiyenlere uygulanır; kendi tayınını seçen kişi düzenin dışındadır.
+    const onPolicy = c.orders.eat === 'auto';
+    const hungerGain = onPolicy ? Math.round(baseGain * ration.hungerGainMult) : baseGain;
     c.hunger = clamp(c.hunger + hungerGain);
+    if (onPolicy && ration.dailyMorale) c.morale = clamp(c.morale + ration.dailyMorale);
+    if (onPolicy && ration.dailyFatigue) c.fatigue = clamp(c.fatigue + ration.dailyFatigue);
 
     if (c.hunger >= H.severe) {
       c.health = clamp(c.health - H.severeHealthLoss);

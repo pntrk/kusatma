@@ -115,10 +115,12 @@ function CrewRow({
   onOpen,
   onPickTarget,
   onOpenRaids,
+  selected,
 }: {
   state: GameState;
   c: Character;
   dispatch: Dispatch;
+  selected?: boolean;
   onOpen: () => void;
   onPickTarget: () => void;
   onOpenRaids?: () => void;
@@ -164,7 +166,7 @@ function CrewRow({
   const bestWater = pickBestWaterInStock(state);
 
   return (
-    <li className="crew-row">
+    <li className={`crew-row ${selected ? 'selected' : ''}`}>
       <button type="button" className={`crew-id ${mood}`} onClick={onOpen} title="Ayrıntılar, ekipman ve tayın">
         <span className="crew-portrait">
           <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
@@ -453,7 +455,7 @@ export function CrewBoard({
   const drawer = usePresence(!!found, 240);
   const open = useLatest(found);
   const defense = simulateNightDefense(state);
-  const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge');
+  const scouts = crew.filter((c) => c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer');
 
   useEffect(() => {
     if (openRequest) setOpenId(openRequest.id);
@@ -466,66 +468,10 @@ export function CrewBoard({
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const DAY_SHORT: Record<DayKind, string> = {
-    rest: 'Dinlen',
-    craft: 'Atölye',
-    treat: 'Revir',
-    garden: 'Bahçe',
-    radio: 'Telsiz',
-  };
 
   return (
     <section className="crew">
       <div className="crew-head">
-        <div className="tactical-portrait-strip" role="list" aria-label="Taktik ekip portre şeridi">
-          {crew.map((c) => {
-            const isSel = selectedCharId === c.id;
-            const nightLabel =
-              c.orders.night.kind === 'scavenge'
-                ? `Keşif: ${LOCATIONS[c.orders.night.locationId].name}`
-                : c.orders.night.kind === 'guard'
-                  ? 'Nöbet'
-                  : c.orders.night.kind === 'raidPlayer'
-                    ? 'Baskın'
-                    : 'Uyku';
-            const hpPct = Math.max(8, c.health);
-            const moralePct = Math.max(8, c.morale);
-            const urgent = c.wound > 0 || c.illness > 0 || c.hunger >= 75 || c.thirst >= 75 || isBroken(c);
-            return (
-              <div
-                key={c.id}
-                role="listitem"
-                className={`tps-card ${isSel ? 'selected' : ''} ${urgent ? 'urgent' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="tps-main"
-                  onClick={() => {
-                    onSelectChar?.(c.id);
-                    setOpenId(c.id);
-                  }}
-                  title={`${c.name} — Ayrıntılar, ekipman ve tayın kartını aç`}
-                >
-                  <span className="tps-avatar">
-                    <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                    {urgent && <i className="tps-alert-dot" aria-hidden="true" />}
-                  </span>
-                  <span className="tps-meta">
-                    <strong>{c.name.split(' ')[0]}</strong>
-                    <small>
-                      ☀ {DAY_SHORT[c.orders.day.kind]} · ☾ {nightLabel}
-                    </small>
-                    <span className="tps-bars" aria-hidden="true">
-                      <i className="hp" style={{ width: `${hpPct}%` }} title={`Sağlık ${c.health}`} />
-                      <i className="morale" style={{ width: `${moralePct}%` }} title={`Moral ${c.morale}`} />
-                    </span>
-                  </span>
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
         <div className="crew-summary-bar">
           {onAutoPlan && (
             <button type="button" className="small crew-autoplan" onClick={onAutoPlan} title="Kısayol: P">
@@ -536,15 +482,21 @@ export function CrewBoard({
             <StatIcon kind="night" size={14} />
             {scouts.length > 0
               ? scouts
-                  .map((c) =>
-                    c.orders.night.kind === 'scavenge'
-                      ? `${c.name.split(' ')[0]} → ${LOCATIONS[c.orders.night.locationId].name}${
-                          missionOf(c.orders.night) !== 'search' ? ` (${MISSION_LABELS[missionOf(c.orders.night)]})` : ''
-                        }`
-                      : '',
-                  )
+                  .map((c) => {
+                    const n = c.orders.night;
+                    if (n.kind === 'scavenge') {
+                      return `${c.name.split(' ')[0]} → ${LOCATIONS[n.locationId].name}${
+                        missionOf(n) !== 'search' ? ` (${MISSION_LABELS[missionOf(n)]})` : ''
+                      }`;
+                    }
+                    if (n.kind === 'raidPlayer') {
+                      const target = (state.rivals ?? []).find((r) => r.id === n.targetPlayerId)?.name ?? 'bir sığınak';
+                      return `${c.name.split(' ')[0]} → ${target} (${n.mode === 'scout' ? 'gözetleme' : 'baskın'})`;
+                    }
+                    return '';
+                  })
                   .join(' · ')
-              : 'Bu gece keşfe çıkan yok'}
+              : 'Bu gece dışarı çıkan yok'}
             <span className="sep">·</span>
             {defense.guardCount} nöbetçi
             <span className="sep">·</span>
@@ -566,7 +518,11 @@ export function CrewBoard({
             state={state}
             c={c}
             dispatch={dispatch}
-            onOpen={() => setOpenId(c.id)}
+            selected={selectedCharId === c.id}
+            onOpen={() => {
+              onSelectChar?.(c.id);
+              setOpenId(c.id);
+            }}
             onPickTarget={onPickTarget}
             onOpenRaids={onOpenRaids}
           />

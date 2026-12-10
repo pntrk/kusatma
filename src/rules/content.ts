@@ -47,6 +47,17 @@ export const SURVIVAL = {
     moderate: 65,
     moderateHealthLoss: 4,
   },
+  /**
+   * Tayın düzeni. eatAt: otomatik yiyen bu açlıkta yer. Ölçülüde porsiyon boşa gitmez
+   * (açlık 0'ın altına inmez) ve ertesi gün "orta açlık" eşiğine varılmaz.
+   * Kısıntıda porsiyon küçülür: açlık daha yavaş giderilir ama vücut idare eder (hungerGainMult),
+   * karşılığında iş gücü (workMult) ve moral düşer, yorgunluk birikir.
+   */
+  rations: {
+    generous: { eatAt: 20, moraleIfAte: 2, hungerGainMult: 1, workMult: 1, dailyMorale: 0, dailyFatigue: 0 },
+    measured: { eatAt: 40, moraleIfAte: 0, hungerGainMult: 1, workMult: 1, dailyMorale: 0, dailyFatigue: 0 },
+    strict: { eatAt: 45, moraleIfAte: 0, hungerGainMult: 0.75, workMult: 0.8, dailyMorale: -3, dailyFatigue: 4 },
+  },
   thirst: {
     dailyGain: 23,
     athleteGain: 26,

@@ -9,6 +9,7 @@ import {
   activeCharacters,
   count,
   craftBlocker,
+  dailyFoodUse,
   filterPassive,
   rainYieldRange,
   recipeBonus,
@@ -17,6 +18,7 @@ import {
   weatherOn,
   type GameState,
   type ItemId,
+  type RationPolicy,
 } from '@kusatma/rules';
 import { ARCHETYPE_PORTRAITS, STRUCTURE_IMAGES } from '../art';
 import type { Dispatch } from '../store';
@@ -70,6 +72,47 @@ const WATER_RECIPES: {
     desc: 'Odun kömürü kullanarak 2 kirli suyu hızla 2 temiz suya dönüştürür.',
   },
 ];
+
+const RATION_LABELS: Record<RationPolicy, string> = { generous: 'Doyurucu', measured: 'Ölçülü', strict: 'Kısıntı' };
+const RATION_HINTS: Record<RationPolicy, string> = {
+  generous: 'Herkes her gün yer. Moral +2, ama porsiyonun bir kısmı boşa gider: yiyecek çabuk biter.',
+  measured: 'Açlık 40\'a gelince yenir; porsiyon boşa gitmez, kimse orta açlığa düşmez. Yiyecek bitince tampon az.',
+  strict: 'Küçük porsiyon: yiyecek %25 daha uzun gider. Bedeli her gün moral −3, yorgunluk +4 ve atölyede %20 yavaş iş.',
+};
+
+/** Tayın düzeni: yiyecek ile moral/iş gücü arasındaki denge. Kendi tayınını seçen kişi düzenin dışındadır. */
+function RationPicker({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+  const policy: RationPolicy = state.rationPolicy ?? 'measured';
+  const totalFood = FOOD_ORDER.reduce((sum, id) => sum + count(state.inventory, id), 0);
+  const use = dailyFoodUse(state);
+  const days = use > 0 ? Math.floor(totalFood / use) : null;
+  return (
+    <div className="kw-ration" role="group" aria-label="Tayın düzeni">
+      <span className="kw-ration-label">Tayın düzeni</span>
+      <div className="seg" role="radiogroup" aria-label="Tayın düzeni">
+        {(['generous', 'measured', 'strict'] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="radio"
+            aria-checked={policy === p}
+            className={`seg-btn ${policy === p ? 'on' : ''}`}
+            title={RATION_HINTS[p]}
+            onClick={() => dispatch({ type: 'setRationPolicy', policy: p })}
+          >
+            {RATION_LABELS[p]}
+          </button>
+        ))}
+      </div>
+      <span className="kw-ration-note small">
+        {RATION_HINTS[policy]}{' '}
+        <strong className="mono">
+          ~{use.toLocaleString('tr-TR')} porsiyon/gün{days !== null ? ` · ${days} gün yeter` : ''}
+        </strong>
+      </span>
+    </div>
+  );
+}
 
 export function KitchenWaterPanel({
   state,
@@ -138,6 +181,8 @@ export function KitchenWaterPanel({
             </span>
           </div>
         </div>
+
+        <RationPicker state={state} dispatch={dispatch} />
 
         <div className="kw-crew-grid">
           {crew.map((c) => {

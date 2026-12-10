@@ -449,7 +449,9 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
         };
         break;
       case 10:
-        action = { type: 'setEat', charId: c.id, eat: rng.pick(['auto', 'none', 'meal', 'canned', 'rawFood', 'vegetables'] as const) };
+        action = rng.chance(0.2)
+          ? { type: 'setRationPolicy', policy: rng.pick(['generous', 'measured', 'strict'] as const) }
+          : { type: 'setEat', charId: c.id, eat: rng.pick(['auto', 'none', 'meal', 'canned', 'rawFood', 'vegetables'] as const) };
         break;
       default:
         action = { type: 'setNightTask', charId: c.id, task: { kind: rng.chance(0.5) ? 'guard' : 'sleep' } };
