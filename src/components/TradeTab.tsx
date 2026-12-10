@@ -393,6 +393,11 @@ export function TradeTab({
       {(view === 'market') && (
       <Section
         title="Kara borsa"
+        subtitle={
+          state.sharedCity
+            ? 'Bu tüccar şehirdeki bütün sığınaklarla ortak: aldığın mal başkasına kalmaz, başkasının aldığı sana. Alışveriş geri alınamaz.'
+            : undefined
+        }
         aside={
           <div className="chips">
             <Chip tone="warn">Takas Bakiyesi: {state.tradeCredit}</Chip>

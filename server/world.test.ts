@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { RAID_GRACE_DAYS } from '../src/rules/content';
+import { RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { count } from '../src/rules/helpers';
 import type { GameState, Inventory, ItemId } from '../src/rules/types';
 import { memoryStore } from './persist';
-import { World } from './world';
+import { World, allotStock } from './world';
+import { Rng } from '../src/rules/rng';
 
 function makeWorld(turnSeconds = 600, seedStart = 7) {
   let now = 1_000_000;
@@ -275,5 +276,108 @@ describe('kalıcı kayıt', () => {
     expect(p?.id).toBe(player.id);
     expect(reopened.data.turn).toBe(world.data.turn);
     expect(p?.state.day).toBe(player.state.day);
+  });
+});
+
+describe('ortak şehir', () => {
+  function searchAt(p: { state: GameState }, loc: 'supermarket' | 'pharmacy') {
+    p.state = {
+      ...p.state,
+      characters: p.state.characters.map((c) =>
+        c.status === 'active' ? { ...c, health: 100, orders: { ...c.orders, night: { kind: 'scavenge', locationId: loc, stance: 'cautious', weapon: 'none' } } } : c,
+      ),
+      locations: p.state.locations.map((l) => (l.id === loc ? { ...l, intelUntil: undefined } : l)),
+    } as GameState;
+  }
+
+  it('paylaştırmada her birim tek bir sığınağa düşer; toplam korunur', () => {
+    const stock: Inventory = { canned: 9, bandage: 4, wood: 7 };
+    for (let seed = 1; seed < 30; seed++) {
+      const shares = allotStock(stock, ['a', 'a', 'b'], new Rng(seed));
+      for (const item of Object.keys(stock) as ItemId[]) {
+        const sum = [...shares.values()].reduce((n, inv) => n + (inv[item] ?? 0), 0);
+        expect(sum).toBe(stock[item]);
+      }
+    }
+    const solo = allotStock(stock, ['a'], new Rng(1));
+    expect(solo.get('a')).toEqual(stock);
+  });
+
+  it('herkes aynı mekân stoğunu ve aynı tüccarı görür', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    world.setReady(a, true);
+    world.setReady(b, true);
+    for (const id of ['supermarket', 'hospital', 'factory'] as const) {
+      const sa = a.state.locations.find((l) => l.id === id)!.stock;
+      const sb = b.state.locations.find((l) => l.id === id)!.stock;
+      expect(sa).toEqual(sb);
+      expect(sa).toEqual(world.data.city!.stock[id]);
+    }
+    expect(a.state.trader.stock).toEqual(b.state.trader.stock);
+    expect(a.state.sharedCity).toBeTruthy();
+  });
+
+  it('bir sığınağın boşalttığı raf, öteki için de boştur', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    world.data.city!.stock.pharmacy = { bandage: 2 };
+    searchAt(a, 'pharmacy');
+    world.setReady(a, true);
+    world.setReady(b, true);
+    // Yenilenme olabilir ama 2 bandaj alındıysa rafta en çok yenilenen kadar kalır.
+    const left = world.data.city!.stock.pharmacy.bandage ?? 0;
+    const max = (b.state.locations.find((l) => l.id === 'pharmacy')!.stock.bandage ?? 0);
+    expect(max).toBe(left);
+    expect(left).toBeLessThanOrEqual(2);
+  });
+
+  it('aynı gece aynı mekânı arayanlar birbirini duyar ve rafı paylaşır', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    world.data.city!.stock.supermarket = { canned: 6 };
+    searchAt(a, 'supermarket');
+    searchAt(b, 'supermarket');
+    const cannedBefore = count(a.state.inventory, 'canned') + count(b.state.inventory, 'canned');
+    const r = world.setReady(a, true) && world.setReady(b, true);
+    expect(r.ok).toBe(true);
+    const text = (p: { state: GameState }) => p.state.reports[0]!.entries.map((e) => e.text).join(' ');
+    expect(text(a)).toContain('başka bir sığınaktan');
+    expect(text(b)).toContain('başka bir sığınaktan');
+    // İki sığınağın eline geçen konserve raftakinden fazla olamaz (yenen konserve de bundan düşer).
+    const cannedAfter = count(a.state.inventory, 'canned') + count(b.state.inventory, 'canned');
+    expect(cannedAfter - cannedBefore).toBeLessThanOrEqual(6);
+  });
+
+  it('tüccar ortaktır: biri son malı alınca öteki alamaz; alışveriş geri alınamaz', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    world.data.city!.trader = { canned: 1 };
+    for (const p of [a, b]) {
+      p.state = { ...p.state, tradeCredit: 500, trader: { ...p.state.trader, stock: { canned: 1 } } };
+    }
+    world.dirty.clear();
+    expect(world.applyActions(a, [{ type: 'buy', item: 'canned' }]).ok).toBe(true);
+    expect(world.data.city!.trader.canned ?? 0).toBe(0);
+    expect(b.state.trader.stock.canned ?? 0).toBe(0);
+    expect(world.dirty.has(b.id)).toBe(true);
+    expect(world.undo(a).ok).toBe(false);
+    // B'nin eski görüntüsüyle alım denemesi de reddedilir.
+    b.state = { ...b.state, trader: { ...b.state.trader, stock: { canned: 1 } } };
+    const r = world.applyActions(b, [{ type: 'buy', item: 'canned' }]);
+    expect(r.ok).toBe(false);
+  });
+
+  it('mekânlar oyuncu başına değil şehir için bir kez yenilenir; ölçek oyuncu sayısıyla artar', () => {
+    const one = makeWorld().world;
+    one.join('A');
+    const four = makeWorld().world;
+    for (const n of ['A', 'B', 'C', 'D']) four.join(n);
+    expect(one.regenScale()).toBe(1);
+    expect(four.regenScale()).toBeCloseTo(4 * SHARED_CITY.regenPerPlayer);
   });
 });

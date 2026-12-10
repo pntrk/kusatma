@@ -1,5 +1,5 @@
 // Kurallar motorunun iç yardımcıları. Dışa açık API değildir (index.ts bunları dışa aktarmaz).
-import { ARCHETYPES } from './content';
+import { ARCHETYPES, ITEMS, SCARCITY } from './content';
 import { activeCharacters, levelForXp } from './helpers';
 import type { ArchetypeId, Character, CharacterRelationship, GameState, Inventory, ItemId, Newcomer, TraitId } from './types';
 import { Rng } from './rng';
@@ -24,7 +24,12 @@ export function removeItem(inv: Inventory, item: ItemId, qty = 1): boolean {
   return true;
 }
 
-export function generateTraderStock(rng: Rng, day: number): Inventory {
+/**
+ * Kara borsa tüccarının getirdiği mallar: Türkiye'de kuşatmada karaborsaya gerçekten düşecek şeyler.
+ * Yiyecek ve ilaç kuşatma uzadıkça azalır (kaçakçılık da zorlaşır, en az %25'i gelir).
+ * scale: ortak şehirde sığınak sayısıyla ölçek (1 = tek oyunculu).
+ */
+export function generateTraderStock(rng: Rng, day: number, scale = 1): Inventory {
   const stock: Inventory = {
     canned: rng.int(2, 4),
     rawFood: rng.int(2, 5),
@@ -57,13 +62,20 @@ export function generateTraderStock(rng: Rng, day: number): Inventory {
   }
   if (rng.chance(0.35)) {
     stock.shells = rng.int(2, 4);
-    stock.bolts = rng.int(3, 6);
   }
-  if (day >= 4 && rng.chance(0.25)) {
-    stock.machete = 1;
+  if (rng.chance(0.3)) {
+    stock.charcoal = rng.int(2, 4);
   }
-  if (day >= 8 && rng.chance(0.2)) {
-    stock.crossbow = 1;
+  const siege = Math.max(0.25, Math.max(SCARCITY.siege.minFoodRegenMult, 1 - SCARCITY.siege.foodRegenDecayPerDay * day));
+  for (const [id, q] of Object.entries(stock) as [ItemId, number][]) {
+    const cat = ITEMS[id].category;
+    const mult = (cat === 'food' || cat === 'medical' ? siege : 1) * scale;
+    if (mult === 1) continue;
+    const exact = q * mult;
+    let n = Math.floor(exact);
+    if (rng.chance(exact - n)) n++;
+    if (n > 0) stock[id] = n;
+    else delete stock[id];
   }
   return stock;
 }

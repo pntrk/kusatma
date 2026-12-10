@@ -12,10 +12,12 @@
  * Bu sınıf ağdan habersizdir (HTTP/WebSocket server.ts'te); bu yüzden testlerle doğrudan sınanır.
  */
 import { createHash, randomBytes } from 'crypto';
-import { ITEMS, RAID, RAID_GRACE_DAYS } from '../src/rules/content';
+import { ITEMS, LOCATIONS, LOCATION_IDS, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
 import { sanitizeAction } from '../src/rules/actionGuard';
-import { activeCharacters, allocateWeapons, count, equippedCount, normalizeGameState } from '../src/rules/helpers';
+import { activeCharacters, allocateWeapons, count, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
+import { generateTraderStock } from '../src/rules/internal';
+import { regenLocationStock } from '../src/rules/turn/world';
 import { buildNightTactic, type NightTacticEvent } from '../src/rules/nightTactics';
 import { pvpRaiderBlocker, resolvePvpRaid } from '../src/rules/pvp';
 import { defenseTier, homeSnapshot } from '../src/rules/raid';
@@ -24,7 +26,9 @@ import { resolveTurn } from '../src/rules/engine';
 import type {
   CityTradeOffer,
   GameState,
+  Inventory,
   ItemId,
+  LocationId,
   MultiplayerCityState,
   OnlinePlayerShelter,
   RadioMessage,
@@ -64,6 +68,14 @@ export interface PlayerRecord {
   undo: GameState[];
 }
 
+/** Bütün sığınakların paylaştığı şehir: mekân stokları ve tek tüccar. */
+export interface SharedCity {
+  stock: Record<LocationId, Inventory>;
+  trader: Inventory;
+  /** Tüccarın yenileneceği şehir turu. */
+  traderRestockTurn: number;
+}
+
 export interface WorldData {
   version: 1;
   cityName: string;
@@ -74,6 +86,8 @@ export interface WorldData {
   offers: CityTradeOffer[];
   radio: RadioMessage[];
   raidLogs: RaidLogEntry[];
+  /** Eski kayıtlarda yoktur; açılışta kurulur. */
+  city?: SharedCity;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };
@@ -159,6 +173,81 @@ export class World {
       p.state = normalizeGameState(p.state);
       p.undo = [];
     }
+    this.ensureCity();
+    this.syncAll();
+  }
+
+  /** Kendi durumu sunucuda değişen (ama isteği kendisi göndermemiş) oyuncular: ağ katmanı onlara durum yollar. */
+  readonly dirty = new Set<string>();
+
+  // -------------------------------------------------------------------------
+  // Ortak şehir
+  // -------------------------------------------------------------------------
+
+  private ensureCity(): SharedCity {
+    if (!this.data.city) {
+      const stock = {} as Record<LocationId, Inventory>;
+      for (const id of LOCATION_IDS) stock[id] = { ...LOCATIONS[id].stock };
+      const rng = new Rng(this.cfg.seed());
+      this.data.city = {
+        stock,
+        trader: generateTraderStock(rng, this.data.turn, this.traderScale()),
+        traderRestockTurn: this.data.turn + SHARED_CITY.traderRestockTurns,
+      };
+    }
+    for (const id of LOCATION_IDS) this.data.city.stock[id] ??= { ...LOCATIONS[id].stock };
+    return this.data.city;
+  }
+
+  /** Mekân yenilenmesinin katı: sezonu süren sığınak başına tek oyunculu hızın regenPerPlayer katı. */
+  regenScale(): number {
+    return Math.max(1, this.livePlayers().length * SHARED_CITY.regenPerPlayer);
+  }
+
+  traderScale(): number {
+    return Math.max(1, Object.values(this.data.players).filter((p) => !p.state.gameOver).length * SHARED_CITY.traderPerPlayer);
+  }
+
+  /** Oyuncunun gördüğü mekân stokları ve tüccar, ortak şehirle eşitlenir. */
+  private syncPlayer(p: PlayerRecord): void {
+    const city = this.ensureCity();
+    const s = p.state;
+    p.state = {
+      ...s,
+      sharedCity: { rivalsAt: {} },
+      locations: s.locations.map((l) => ({ ...l, stock: { ...city.stock[l.id] } })),
+      trader: {
+        stock: { ...city.trader },
+        restockDay: s.day + Math.max(1, city.traderRestockTurn - this.data.turn),
+      },
+    };
+  }
+
+  private syncAll(except?: string): void {
+    for (const p of Object.values(this.data.players)) {
+      this.syncPlayer(p);
+      if (p.id !== except) this.dirty.add(p.id);
+    }
+  }
+
+  /** Oyuncunun tüccardan aldıkları ortak tüccardan düşer. Ortakta yoksa (başkası almışsa) reddedilir. */
+  private settleTrader(before: GameState, after: GameState): string | null {
+    const city = this.ensureCity();
+    const taken: Inventory = {};
+    const ids = new Set([...Object.keys(before.trader.stock), ...Object.keys(after.trader.stock)]) as Set<ItemId>;
+    for (const id of ids) {
+      const d = (before.trader.stock[id] ?? 0) - (after.trader.stock[id] ?? 0);
+      if (d > 0) taken[id] = d;
+    }
+    if (Object.keys(taken).length === 0) return null;
+    for (const [id, q] of Object.entries(taken) as [ItemId, number][]) {
+      if ((city.trader[id] ?? 0) < q) return `Tüccarda ${ITEMS[id].name} kalmadı; başka bir sığınak senden önce aldı.`;
+    }
+    for (const [id, q] of Object.entries(taken) as [ItemId, number][]) {
+      city.trader[id] = (city.trader[id] ?? 0) - q;
+      if ((city.trader[id] ?? 0) <= 0) delete city.trader[id];
+    }
+    return '';
   }
 
   private nextId(prefix: string): string {
@@ -198,6 +287,7 @@ export class World {
       undo: [],
     };
     this.data.players[id] = player;
+    this.syncPlayer(player);
     this.changed();
     return { player, token };
   }
@@ -245,10 +335,14 @@ export class World {
       if (!res.ok) return fail(res.error);
       next = res.state;
     }
-    p.undo = [...p.undo.slice(-29), p.state];
+    const traded = this.settleTrader(p.state, next);
+    if (traded) return fail(traded, 409);
+    // Tüccarla yapılan alışveriş geri alınamaz (mal başkasına satılmış olabilir).
+    p.undo = traded === '' ? [] : [...p.undo.slice(-29), p.state];
     p.state = next;
+    if (traded === '') this.syncAll(p.id);
     this.changed();
-    return ok(next);
+    return ok(p.state);
   }
 
   undo(p: PlayerRecord): Result<GameState> {
@@ -271,6 +365,7 @@ export class World {
     p.ready = false;
     p.undo = [];
     p.nightTactic = null;
+    this.syncPlayer(p);
     this.changed();
     return ok(p.state);
   }
@@ -301,27 +396,115 @@ export class World {
     return this.resolveNight();
   }
 
-  /** Bütün oyuncuların gecesi birlikte çözülür ve şehir bir tur ilerler. */
+  /** Oyuncunun bu gece hangi mekânda kaç kişiyle aradığı (ve gözetlediği). */
+  private nightPlan(p: PlayerRecord): { search: Partial<Record<LocationId, number>>; present: Partial<Record<LocationId, number>> } {
+    const search: Partial<Record<LocationId, number>> = {};
+    const present: Partial<Record<LocationId, number>> = {};
+    for (const c of activeCharacters(p.state)) {
+      const t = c.orders.night;
+      if (t.kind !== 'scavenge' || isBroken(c)) continue;
+      const mission = t.mission ?? 'search';
+      if (mission === 'support') continue;
+      present[t.locationId] = (present[t.locationId] ?? 0) + 1;
+      if (mission === 'search') search[t.locationId] = (search[t.locationId] ?? 0) + 1;
+    }
+    return { search, present };
+  }
+
+  /**
+   * Bütün oyuncuların gecesi birlikte çözülür ve şehir bir tur ilerler.
+   * Aynı gece aynı mekânı arayan sığınaklar raftaki malı paylaşır: her birim, arayan kişi sayısına göre
+   * rastgele bir sığınağa düşer. Mekânlar ve tüccar herkes için bir kez yenilenir.
+   */
   resolveNight(): Map<string, NightResult> {
     const results = new Map<string, NightResult>();
-    for (const p of Object.values(this.data.players)) {
-      if (p.state.gameOver) continue;
+    const city = this.ensureCity();
+    const rng = new Rng(this.cfg.seed());
+    const live = Object.values(this.data.players).filter((p) => !p.state.gameOver);
+    const plans = new Map(live.map((p) => [p.id, this.nightPlan(p)]));
+
+    // Paylaştırma: mekân başına, arayan sığınaklara düşen birimler.
+    const allotted = new Map<string, Partial<Record<LocationId, Inventory>>>();
+    for (const loc of LOCATION_IDS) {
+      const tickets: string[] = [];
+      for (const p of live) for (let i = 0; i < (plans.get(p.id)!.search[loc] ?? 0); i++) tickets.push(p.id);
+      if (tickets.length === 0) continue;
+      const shares = allotStock(city.stock[loc], tickets, rng);
+      for (const [id, inv] of shares) {
+        const m = allotted.get(id) ?? {};
+        m[loc] = inv;
+        allotted.set(id, m);
+      }
+    }
+
+    const next = {} as Record<LocationId, Inventory>;
+    const searched = new Set<LocationId>();
+    for (const loc of LOCATION_IDS) {
+      if (live.some((p) => (plans.get(p.id)!.search[loc] ?? 0) > 0)) {
+        searched.add(loc);
+        next[loc] = {};
+      } else next[loc] = { ...city.stock[loc] };
+    }
+
+    for (const p of live) {
+      const mine = allotted.get(p.id) ?? {};
+      const rivalsAt: Partial<Record<LocationId, number>> = {};
+      for (const loc of LOCATION_IDS) {
+        const others = live.reduce((n, o) => (o.id === p.id ? n : n + (plans.get(o.id)!.present[loc] ?? 0)), 0);
+        if (others > 0 && (plans.get(p.id)!.present[loc] ?? 0) > 0) rivalsAt[loc] = others;
+      }
       const before = p.state;
-      // Karar bekleyen oyuncu emir vermediyse karar sabaha kalır (gece yine çöker).
-      const after = resolveTurn(before);
+      const injected: GameState = {
+        ...before,
+        sharedCity: { rivalsAt },
+        locations: before.locations.map((l) => ({ ...l, stock: { ...(mine[l.id] ?? (searched.has(l.id) ? {} : city.stock[l.id])) } })),
+      };
+      const after = resolveTurn(injected);
+      // Kalanlar ortak rafa döner; aranmayan mekânda yalnızca artış (konvoy gibi olaylar) eklenir.
+      for (const l of after.locations) {
+        const inj = injected.locations.find((x) => x.id === l.id)!.stock;
+        if (searched.has(l.id)) {
+          if (!mine[l.id]) continue;
+          for (const [item, q] of Object.entries(l.stock) as [ItemId, number][]) next[l.id][item] = (next[l.id][item] ?? 0) + q;
+        } else {
+          for (const [item, q] of Object.entries(l.stock) as [ItemId, number][]) {
+            const gain = q - (inj[item] ?? 0);
+            if (gain > 0) next[l.id][item] = (next[l.id][item] ?? 0) + gain;
+          }
+        }
+      }
       p.state = after;
       p.nightTactic = buildNightTactic(before, after);
       p.ready = false;
       p.undo = [];
       results.set(p.id, { before, after });
     }
+
     this.data.turn += 1;
+    // Ortak yenilenme (kuşatmanın ilerleyişi şehir turuyla ölçülür).
+    const scale = this.regenScale();
+    for (const loc of LOCATION_IDS) {
+      for (const k of Object.keys(next[loc]) as ItemId[]) {
+        // Olaylarla (konvoy) gelen fazlalık da rafın taşıyabileceğinden çok olamaz.
+        const cap = Math.ceil((LOCATIONS[loc].stock[k] ?? 0) * 1.5) + 4;
+        next[loc][k] = Math.min(cap, next[loc][k] ?? 0);
+        if ((next[loc][k] ?? 0) <= 0) delete next[loc][k];
+      }
+      regenLocationStock(loc, next[loc], this.data.turn, rng, scale);
+    }
+    city.stock = next;
+    if (this.data.turn >= city.traderRestockTurn) {
+      city.trader = generateTraderStock(rng, this.data.turn, this.traderScale());
+      city.traderRestockTurn = this.data.turn + SHARED_CITY.traderRestockTurns;
+    }
     this.data.nextNightAt = this.cfg.now() + this.cfg.turnSeconds * 1000;
     // Sahibi sezonu bitirmiş ilanlar geri verilemez; ilan kalkar.
     this.data.offers = this.data.offers.filter((o) => {
       const seller = this.data.players[o.sellerId];
       return seller && !seller.state.gameOver;
     });
+    this.syncAll();
+    for (const [id, r] of results) r.after = this.data.players[id]!.state;
     this.changed();
     return results;
   }
@@ -583,6 +766,26 @@ export class World {
       raidedThisTurn: p.lastRaidTurn === this.data.turn,
     };
   }
+}
+
+/**
+ * Raftaki malın, aynı gece aynı mekânı arayanlar arasında paylaştırılması. tickets: her arayan kişi için
+ * sığınağın kimliği (iki kişiyle gelen iki bilet alır). Her birim bir bilete düşer; toplam korunur.
+ */
+export function allotStock(stock: Inventory, tickets: string[], rng: Rng): Map<string, Inventory> {
+  const owners = new Set(tickets);
+  const shares = new Map<string, Inventory>([...owners].map((id) => [id, {} as Inventory]));
+  if (owners.size === 1) {
+    shares.set(tickets[0]!, { ...stock });
+    return shares;
+  }
+  for (const [item, q] of Object.entries(stock) as [ItemId, number][]) {
+    for (let u = 0; u < q; u++) {
+      const share = shares.get(rng.pick(tickets))!;
+      share[item] = (share[item] ?? 0) + 1;
+    }
+  }
+  return shares;
 }
 
 function cleanName(raw: unknown): string {

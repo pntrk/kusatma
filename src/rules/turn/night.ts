@@ -11,6 +11,7 @@ import {
   CLIMATE,
   NIGHT_SCOPE_RISK,
   SCARCITY,
+  SHARED_CITY,
 } from '../content';
 import { MASTERY, skillRank } from '../mastery';
 import { threatModifiers } from '../nightThreat';
@@ -179,6 +180,9 @@ export function scavengePhase(ctx: TurnContext): void {
     if (mission === 'scout') encounterRisk *= NIGHT_MISSIONS.scout.riskMult;
     if (intel) encounterRisk *= NIGHT_MISSIONS.intel.riskMult;
     if (partners.length > 0) encounterRisk *= NIGHT_MISSIONS.pair.riskMult;
+    // Ortak şehir: aynı gece aynı mekânda başka sığınaklardan insanlar da var.
+    const rivalsHere = Math.min(SHARED_CITY.rivalMax, prevState.sharedCity?.rivalsAt[task.locationId] ?? 0);
+    if (mission !== 'support' && rivalsHere > 0) encounterRisk *= 1 + SHARED_CITY.rivalRisk * rivalsHere;
 
     // Bölgeyi tutan fraksiyon, çekişme ve sis riski değiştirir
     encounterRisk *= territoryRiskFactor(prevState, task.locationId);
@@ -213,10 +217,26 @@ export function scavengePhase(ctx: TurnContext): void {
 
       if (c.traits.includes('resourceful') && carried > 0 && rng.chance(0.45)) {
         // Becerikli olan, mekânın kendine has eşyalarından gözden kaçanı bulur.
-        const bonusItem = rng.pick(Object.keys(locDef.stock) as ItemId[]);
-        addItem(inv, bonusItem, 1);
-        found[bonusItem] = (found[bonusItem] ?? 0) + 1;
-        carried++;
+        // Ortak şehirde gözden kaçan da raftaki stoktan gelir (eşya yoktan var olmaz).
+        const pool = prevState.sharedCity
+          ? (Object.keys(locDef.stock) as ItemId[]).filter((k) => (locState.stock[k] ?? 0) > 0)
+          : (Object.keys(locDef.stock) as ItemId[]);
+        if (pool.length > 0) {
+          const bonusItem = rng.pick(pool);
+          if (prevState.sharedCity) locState.stock[bonusItem] = (locState.stock[bonusItem] ?? 1) - 1;
+          addItem(inv, bonusItem, 1);
+          found[bonusItem] = (found[bonusItem] ?? 0) + 1;
+          carried++;
+        }
+      }
+
+      if (rivalsHere > 0 && !pairsAnnounced.has(`rivals_${task.locationId}`)) {
+        pairsAnnounced.add(`rivals_${task.locationId}`);
+        entries.push({
+          tone: 'event',
+          text: `${locDef.name}'de bu gece başka bir sığınaktan da insanlar vardı. Raflar paylaşıldı, karanlıkta birbirinizi kolladınız.`,
+          tag: 'road',
+        });
       }
     }
 

@@ -157,6 +157,26 @@ export const SCARCITY = {
 } as const;
 
 /**
+ * Ortak şehir (çevrimiçi): bütün sığınaklar aynı mekânları arar, aynı tüccardan alır.
+ * - regenPerPlayer: mekânların yenilenme hızı, sezonu süren sığınak başına tek oyunculu hızın bu katı.
+ *   Mekânların en çok stoku değişmez: kalabalık şehirde raflar daha sık boşalır.
+ *   Ölçüm (scripts/sim-city.ts, baskın ve takas yapmayan botlar): tek oyunculuda ateşkes ~%50 iken
+ *   3–10 sığınaklı şehirde ~%25–30. 0,8 ile 1,0 arası fark gürültü içinde kalıyor; asıl sertlik paylaşılan
+ *   başlangıç stoğundan ve aynı mekândaki rakiplerden geliyor.
+ * - rivalRisk: aynı gece aynı mekânı arayan başka sığınaktan her kişi için karşılaşma riski çarpanı
+ *   (en çok rivalMax kişi sayılır).
+ * - traderPerPlayer: tüccarın getirdiği malın oyuncu sayısıyla ölçeklenmesi (az gelir, çabuk tükenir).
+ * - traderRestockTurns: tüccar kaç turda bir yenilenir.
+ */
+export const SHARED_CITY = {
+  regenPerPlayer: 0.8,
+  rivalRisk: 0.1,
+  rivalMax: 3,
+  traderPerPlayer: 0.5,
+  traderRestockTurns: 4,
+} as const;
+
+/**
  * Sıcaklık ve kar: dış hava, bodrumun ısısı, sobanın ayarı, sıcaklığın sağlığa etkisi,
  * kar birikmesi, karla kapanan yollar ve kar eritme. Değiştirince `npm run sim` ile bak.
  */

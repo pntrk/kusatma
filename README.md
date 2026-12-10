@@ -78,6 +78,7 @@ Açlık, susuzluk ve bölge yenilenmesi gibi denge sayıları `content.ts` için
 - **Ortak saat.** Şehir tur tur ilerler. "Hazırım" diyen oyuncunun emirleri kilitlenir. Tur süresi dolunca ya da sezonu süren herkes hazırsa bütün oyuncuların gecesi aynı anda `resolveTurn` ile çözülür ve sonuç her oyuncuya ayrı gönderilir.
 - **Takas emanetli.** İlan açılınca verilen eşya satıcının deposundan düşer; kabulde iki depo birlikte değişir, iptalde eşya geri döner. Kuşanılmış eşya ilana konamaz.
 - **Baskın.** Ekip saldıranın sunucudaki gerçek karakterinden, silahından ve mermisinden kurulur; savunma savunanın gerçek durumundan. Çalınan her eşya savunanın deposundan düşer (`src/rules/pvp.ts`). Turda bir baskın. Yeni oyuncu kalkanı `RAID_GRACE_DAYS` tur, soyulan eve `RAID.shieldDays` tur kalkan; başkasına baskın yapan yeni oyuncu kendi kalkanını kaybeder.
+- **Ortak şehir.** Mekân stokları ve kara borsa tüccarı bütün sığınaklar için tektir (`server/world.ts` `SharedCity`). Aynı gece aynı mekânı arayan sığınaklar raftaki malı arayan kişi sayısına göre paylaşır (`allotStock`) ve birbirini duyar; karşılaşma riski artar (`SHARED_CITY.rivalRisk`). Mekânlar her gece herkes için bir kez yenilenir, hız sığınak sayısıyla ölçeklenir (`SHARED_CITY.regenPerPlayer`). Tüccardan alınan mal herkesin tezgâhından düşer ve geri alınamaz. Tüccar yiyecek ve ilacı kuşatma uzadıkça daha az getirir.
 - **Görünürlük.** Başka oyuncuların deposu ve kesin savunma puanı yayınlanmaz; yalnızca kaba savunma izlenimi, kalabalık, alarm kutusu ve sicil görünür.
 - **Kayıt.** Şehir her değişiklikten kısa süre sonra `DATA_FILE`'a yazılır; sunucu yeniden başlayınca oyuncular ve anahtarları korunur.
 
@@ -89,6 +90,8 @@ Ayarlar (ortam değişkeni):
 | `EARLY_WHEN_READY` | `true` | Herkes hazırsa gece süreyi beklemeden çöker |
 | `DATA_FILE` | `./data/world.json` | Kalıcı kayıt dosyası |
 | `PORT` | 3000 | Sunucu portu |
+
+Ortak şehrin dengesini ölçmek için `npx tsx scripts/sim-city.ts [şehir sayısı] [sığınak sayıları]` (ör. `80 1,3,6,10`): botlar aynı şehirde oynar, ateşkes oranı ve açlık sığınak sayısına göre yazılır. Botlar baskın ve takas yapmaz.
 
 Yerelde iki tarayıcıyla denemek için: `TURN_SECONDS=120 npm run dev`, sonra oyunu iki ayrı tarayıcı profilinde aç.
 

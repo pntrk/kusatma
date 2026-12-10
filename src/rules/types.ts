@@ -743,6 +743,12 @@ export interface GameState {
   rationPolicy?: RationPolicy;
   /** Yaklaşan şehir olayları (eski kayıtlarda yok). */
   upcomingEvents?: UpcomingEvent[];
+  /**
+   * Çevrimiçi ortak şehir. Varsa mekân stokları ve tüccar sunucuda ortaktır: gece çözümü mekânları
+   * ve tüccarı kendisi yenilemez (sunucu bir kez yeniler). rivalsAt: bu gece aynı mekânı arayan
+   * başka sığınaklardan kişi sayısı.
+   */
+  sharedCity?: { rivalsAt: Partial<Record<LocationId, number>> };
 }
 
 export type GameAction =
