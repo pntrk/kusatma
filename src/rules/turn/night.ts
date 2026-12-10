@@ -142,35 +142,6 @@ export function scavengePhase(ctx: TurnContext): void {
     const found: Partial<Record<ItemId, number>> = {};
     let carried = 0;
 
-    if (mission === 'search') {
-      const toolMatchBonus = locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool ? 2 : 0;
-      const cap = carryCapacity(c, prevState) + toolMatchBonus + (intel ? NIGHT_MISSIONS.intel.capBonus : 0);
-      const targetLootCount =
-        stance === 'aggressive' ? Math.min(cap, rng.int(4, cap)) : Math.min(cap, rng.int(2, Math.max(2, cap - 2)));
-
-      const focus = task.focus ?? 'any';
-      while (carried < targetLootCount) {
-        const item = pickLoot(rng, locState.stock, focus, intel);
-        if (!item) break;
-        locState.stock[item] = (locState.stock[item] ?? 1) - 1;
-        addItem(inv, item, 1);
-        found[item] = (found[item] ?? 0) + 1;
-        carried++;
-      }
-
-      if (c.traits.includes('resourceful') && carried > 0 && rng.chance(0.45)) {
-        const bonusItem = rng.pick(['wood', 'scrap', 'cloth', 'parts', 'seeds'] as ItemId[]);
-        addItem(inv, bonusItem, 1);
-        found[bonusItem] = (found[bonusItem] ?? 0) + 1;
-        carried++;
-      }
-    }
-
-    if (mission !== 'support') {
-      locState.lastSeenAbundance = computeAbundance(locState.id, locState.stock);
-      locState.lastVisitDay = day;
-    }
-
     // Etkileşimli ikilem tetikleme (cephede ikilem yok)
     const dilemmaChance = mission === 'search' ? 0.42 : mission === 'scout' ? NIGHT_MISSIONS.scout.dilemmaChance : 0;
     if (!triggeredDilemma && dilemmaChance > 0 && rng.chance(dilemmaChance)) {
@@ -220,6 +191,40 @@ export function scavengePhase(ctx: TurnContext): void {
       return Math.max(min, Math.round(rng.int(lo, hi) * mitigation * tm.damage));
     };
 
+    const encountered = rng.chance(encounterRisk);
+
+    if (mission === 'search') {
+      const toolMatchBonus = locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool ? 2 : 0;
+      const cap = carryCapacity(c, prevState) + toolMatchBonus + (intel ? NIGHT_MISSIONS.intel.capBonus : 0);
+      // Tehlikeyle karşılaşmayan çantasını doldurup döner; karşılaşan aceleyle eline geçeni alır.
+      const hurried =
+        stance === 'aggressive' ? Math.min(cap, rng.int(4, cap)) : Math.min(cap, rng.int(2, Math.max(2, cap - 2)));
+      const targetLootCount = encountered ? hurried : cap;
+
+      const focus = task.focus ?? 'any';
+      while (carried < targetLootCount) {
+        const item = pickLoot(rng, locState.stock, focus, intel);
+        if (!item) break;
+        locState.stock[item] = (locState.stock[item] ?? 1) - 1;
+        addItem(inv, item, 1);
+        found[item] = (found[item] ?? 0) + 1;
+        carried++;
+      }
+
+      if (c.traits.includes('resourceful') && carried > 0 && rng.chance(0.45)) {
+        // Becerikli olan, mekânın kendine has eşyalarından gözden kaçanı bulur.
+        const bonusItem = rng.pick(Object.keys(locDef.stock) as ItemId[]);
+        addItem(inv, bonusItem, 1);
+        found[bonusItem] = (found[bonusItem] ?? 0) + 1;
+        carried++;
+      }
+    }
+
+    if (mission !== 'support') {
+      locState.lastSeenAbundance = computeAbundance(locState.id, locState.stock);
+      locState.lastVisitDay = day;
+    }
+
     if (mission === 'search' && locDef.hostility === 'vulnerable' && carried > 0 && stance === 'aggressive') {
       moralRecord -= 2;
       moralDeltaToday -= 2;
@@ -240,7 +245,7 @@ export function scavengePhase(ctx: TurnContext): void {
     const escapeBonus = partners.length > 0 ? NIGHT_MISSIONS.pair.escapeBonus : 0;
     let frontLost = false;
 
-    if (rng.chance(encounterRisk)) {
+    if (encountered) {
       const armorMitigation = armorMitigationOf(c);
       if (mission === 'support') {
         const myPower = combatPower(c, weaponInfo.weapon, weaponInfo.hasAmmo, prevState) + partnerPower;
@@ -357,7 +362,10 @@ export function scavengePhase(ctx: TurnContext): void {
     }
 
     // Dönüş yolu: mesafe ve rota riski
-    const returnDanger = route.danger * (mission === 'scout' ? NIGHT_MISSIONS.scout.routeDangerMult : 1);
+    const unarmed = weaponInfo.weapon === 'none';
+    const U = NIGHT_MISSIONS.unarmed;
+    const returnDanger =
+      route.danger * (mission === 'scout' ? NIGHT_MISSIONS.scout.routeDangerMult : 1) * (unarmed ? U.roadMult : 1);
     if (route.hops > 0 && !road?.safeReturn && rng.chance(returnDanger)) {
       const edge = rng.pick(route.edges);
       const foundIds = (Object.keys(found) as ItemId[]).filter((id) => (found[id] ?? 0) > 0);
@@ -383,14 +391,18 @@ export function scavengePhase(ctx: TurnContext): void {
         if (rng.chance(NIGHT_MISSIONS.trail.followed)) ctx.trail += 1;
       } else {
         const armorMitigation = armorMitigationOf(c);
-        const dmg = hit(4, 10, 2, armorMitigation);
+        const dmg = Math.round(hit(4, 10, 2, armorMitigation) * (unarmed ? U.dmgMult : 1));
         log('shot');
         c.health = clamp(c.health - dmg);
+        const hurt = unarmed && !edge.boulevard && rng.chance(U.woundChance);
+        if (hurt) c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
         entries.push({
           tone: 'bad',
           text: edge.boulevard
             ? `${c.name}, ${edge.name} üzerinde keskin nişancı ateşine yakalandı ve sıyrık aldı.`
-            : `${c.name}, ${edge.name} üzerinde devriyeye yakalandı; hafif yaralı kurtuldu.`,
+            : hurt
+              ? `${c.name}, ${edge.name} üzerinde devriyeye yakalandı; silahsız olduğu için karşılık veremedi, dövülüp yaralandı.`
+              : `${c.name}, ${edge.name} üzerinde devriyeye yakalandı; hafif yaralı kurtuldu.`,
         });
       }
     }

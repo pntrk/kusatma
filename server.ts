@@ -49,6 +49,12 @@ const cityState: MultiplayerCityState = {
     factory: 'rich',
     mall: 'medium',
     checkpoint: 'rich',
+    hardware: 'rich',
+    bakery: 'rich',
+    pharmacy: 'medium',
+    gasStation: 'medium',
+    railyard: 'rich',
+    policeStation: 'rich',
   },
   shelters: [
     {

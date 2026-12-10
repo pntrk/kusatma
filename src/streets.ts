@@ -46,6 +46,12 @@ export const STREETS: StreetDef[] = [
   { id: 'hospital', name: 'Hastane önü', pts: [[615, 180], [590, 160], [560, 152]] },
   { id: 'mall', name: 'AVM girişi', pts: [[770, 302], [775, 280]] },
   { id: 'checkpoint', name: 'Kontrol noktası', pts: [[870, 158], [872, 136]] },
+  { id: 'hardware', name: 'Nalbur önü', pts: [[200, 320], [194, 310], [188, 300]] },
+  { id: 'bakery', name: 'Fırın kapısı', pts: [[345, 428], [340, 440], [335, 452]] },
+  { id: 'pharmacy', name: 'Eczane köşesi', pts: [[400, 280], [405, 290], [410, 300]] },
+  { id: 'gasStation', name: 'Benzinlik girişi', pts: [[530, 450], [518, 455], [505, 460]] },
+  { id: 'railyard', name: 'Gar deposu yolu', pts: [[300, 186], [295, 150], [290, 118]] },
+  { id: 'policeStation', name: 'Karakol önü', pts: [[900, 318], [908, 304], [915, 290]] },
 ];
 
 /** Mekânların sokaktaki kapı noktası (keşifçi burada arar). */
@@ -58,6 +64,12 @@ export const LOCATION_DOORS: Record<LocationId, Pt> = {
   mall: [775, 280],
   factory: [845, 420],
   checkpoint: [872, 136],
+  hardware: [188, 300],
+  bakery: [335, 452],
+  pharmacy: [410, 300],
+  gasStation: [505, 460],
+  railyard: [290, 118],
+  policeStation: [915, 290],
 };
 
 export const HOME_DOOR: Pt = [308, 318];

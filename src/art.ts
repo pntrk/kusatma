@@ -45,6 +45,12 @@ export const LOCATION_IMAGES: Record<LocationId, string> = {
   factory: `${ART}locations/factory.jpg`,
   elderly: `${ART}locations/elderly.jpg`,
   checkpoint: `${ART}locations/checkpoint.jpg`,
+  hardware: `${ART}locations/hardware.jpg`,
+  bakery: `${ART}locations/bakery.jpg`,
+  pharmacy: `${ART}locations/pharmacy.jpg`,
+  gasStation: `${ART}locations/gasStation.jpg`,
+  railyard: `${ART}locations/railyard.jpg`,
+  policeStation: `${ART}locations/policeStation.jpg`,
 };
 
 export const ITEM_IMAGES: Record<ItemId, string> = {
@@ -172,4 +178,10 @@ export const LOCATION_MAP_META: Record<LocationId, MapNodeMeta> = {
   factory: { x: 755, y: 365, worldX: 11.2, worldZ: 6.2, district: 'Sanayi Bölgesi' },
   mall: { x: 695, y: 275, worldX: 8.5, worldZ: 0.8, district: 'Ticaret Meydanı' },
   checkpoint: { x: 875, y: 155, worldX: 15.5, worldZ: -6.5, district: 'Kuzey Cephe Hattı' },
+  hardware: { x: 178, y: 288, worldX: -13.2, worldZ: 1.7, district: 'Eski Mahalle' },
+  bakery: { x: 328, y: 462, worldX: -7.1, worldZ: 13.1, district: 'Eski Mahalle' },
+  pharmacy: { x: 420, y: 316, worldX: -3.3, worldZ: 3.5, district: 'Merkez Bulvar' },
+  gasStation: { x: 492, y: 452, worldX: -0.3, worldZ: 12.5, district: 'Merkez Bulvar' },
+  railyard: { x: 300, y: 104, worldX: -8.2, worldZ: -10.5, district: 'Eski Mahalle' },
+  policeStation: { x: 928, y: 272, worldX: 17.5, worldZ: 0.6, district: 'Ticaret Meydanı' },
 };

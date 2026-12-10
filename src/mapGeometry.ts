@@ -18,6 +18,12 @@ export const LOCATION_2D_COORDS: Record<LocationId, MapPoint> = {
   mall: { xPct: 78, yPct: 48 },
   factory: { xPct: 84, yPct: 77 },
   checkpoint: { xPct: 87, yPct: 21 },
+  hardware: { xPct: 17.8, yPct: 51.4 },
+  bakery: { xPct: 32.8, yPct: 82.5 },
+  pharmacy: { xPct: 42, yPct: 53.4 },
+  gasStation: { xPct: 49.2, yPct: 80.7 },
+  railyard: { xPct: 30, yPct: 18.6 },
+  policeStation: { xPct: 92.8, yPct: 48.6 },
 };
 
 export const SHELTER_2D_COORD: MapPoint = { xPct: 31, yPct: 53 };

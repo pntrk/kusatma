@@ -5,7 +5,7 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -349,7 +349,7 @@ export function isWeak(c: Pick<Character, 'weakDays'>): boolean {
 
 export function backpackSlotBreakdown(c: Character, state?: GameState): BackpackSlotBreakdown {
   const arch = ARCHETYPES[c.archetype];
-  const baseSlots = arch.baseBackpackSlots;
+  const baseSlots = arch.baseBackpackSlots - SURVIVAL.carryTrim;
   const traitBonus = c.traits.includes('strongBack') ? 2 : 0;
   const hasPack =
     c.equipment?.pack === 'tacticalPack' && (!state || count(state.inventory, 'tacticalPack') > 0);
@@ -665,7 +665,8 @@ export function simulateScavenge(
 
   const looting = mission === 'search';
   const expectedLootMin = !looting ? 0 : stance === 'aggressive' ? Math.min(effectiveSlots, 5) : Math.min(effectiveSlots, 3);
-  const expectedLootMax = !looting ? 0 : stance === 'aggressive' ? effectiveSlots : Math.max(4, effectiveSlots - 1);
+  // Tehlikeyle karşılaşmazsa çanta dolu döner.
+  const expectedLootMax = !looting ? 0 : effectiveSlots;
 
   const pwr = characterPowerBreakdown(c, weapon, hasAmmo, state);
   const frontRisk = Math.max(locDef.risk, NIGHT_MISSIONS.support.minRisk);
@@ -710,7 +711,9 @@ export function simulateScavenge(
           ? 1 - escapeChance
           : 1 - (combatWinPct / 100) * 0.75;
   const injuryRiskPct = Math.round(Math.max(4, Math.min(88, encounterRisk * injuryGivenEncounter * 100)));
-  const routeRiskPct = Math.round(route.danger * (mission === 'scout' ? NIGHT_MISSIONS.scout.routeDangerMult : 1) * 100);
+  const routeRiskPct = Math.round(
+    route.danger * (mission === 'scout' ? NIGHT_MISSIONS.scout.routeDangerMult : 1) * (weapon === 'none' ? NIGHT_MISSIONS.unarmed.roadMult : 1) * 100,
+  );
   const overallSuccessPct = Math.round(Math.max(15, Math.min(98, 100 - injuryRiskPct * 0.85 - routeRiskPct * 0.5)));
 
   return {
@@ -935,9 +938,25 @@ export function normalizeGameState(state: GameState): GameState {
   // Akü grubundan önceki kayıtlar: eski 100'lük depo iki akü grubuna denk gelir.
   if (structures.batteryBank === undefined) structures = { ...structures, batteryBank: 2 };
   const maxPowerStorage = powerCapacity({ structures });
+  // Yeni mekânlar eski kayıtlara dolu stokla eklenir.
+  const missing = LOCATION_IDS.filter((id) => !state.locations.some((l) => l.id === id));
+  const locations =
+    missing.length === 0
+      ? state.locations
+      : [
+          ...state.locations,
+          ...missing.map((id) => ({
+            id,
+            stock: { ...LOCATIONS[id].stock },
+            lastSeenAbundance: null,
+            lastVisitDay: null,
+            bridgeCleared: !LOCATIONS[id].acrossBridge,
+          })),
+        ];
 
   return {
     ...state,
+    locations,
     characters,
     pendingNewcomer,
     structures,

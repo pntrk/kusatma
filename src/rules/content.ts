@@ -45,6 +45,8 @@ export const SURVIVAL = {
    * Bitkin: çanta −slots, savaş gücü −power, atölyede −work puan. Açlık recoverBelow altında kaldıkça
    * sayaç her gün 1 azalır; yani bir kez düşen birkaç gün iyi beslenmeden toparlanmaz.
    */
+  /** Çanta artık tehlikesiz gecede tam dolu döndüğü için taban çanta yuvası bu kadar azaltılır (sırt çantası ~8–10 kg). */
+  carryTrim: 2,
   weakness: { days: 3, recoverBelow: 40, max: 6, slots: 2, power: 1.2, work: 1 },
   /**
    * Gece kilerden gizlice yemek: morali çökmek üzere (< moraleBelow) ya da bencil ve aç biri, uyanık
@@ -1657,6 +1659,70 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     controllingFaction: 'military',
     stock: { ammo: 16, pistol: 3, rifle: 2, armorVest: 2, weaponParts: 5, canned: 8, antibiotics: 3, fuel: 4, shells: 6, shotgun: 1, riotGear: 1, nightScope: 1, breachCharge: 1, bandage: 3 },
   },
+  hardware: {
+    id: 'hardware',
+    name: 'Hırdavatçı Dükkânı',
+    description: 'Kepengi yarı inik mahalle nalburu. Raflarda vida, menteşe, el feneri, pil, dikenli tel rulosu ve plastik su bidonları; kepengi maymuncukla açmak gürültüsüzdür.',
+    risk: 0.18,
+    hostility: 'safe',
+    district: 'oldQuarter',
+    recommendedTool: 'lockpick',
+    stock: { parts: 10, scrap: 6, chemicals: 4, crowbar: 2, shovel: 2, flashlight: 2, battery: 5, barbedWire: 4, plasticTank: 3, cloth: 3, electronics: 3 },
+  },
+  bakery: {
+    id: 'bakery',
+    name: 'Mahalle Fırını',
+    description: 'Fırın Sokak’taki taş fırın. Depoda un çuvalları ve fırın odunu, ocağın yanında torba torba kömür. Çöken tavanın altı kürekle açılır.',
+    risk: 0.14,
+    hostility: 'safe',
+    district: 'oldQuarter',
+    recommendedTool: 'shovel',
+    stock: { rawFood: 10, wood: 10, charcoal: 5, canned: 2, dirtyWater: 3, cloth: 2, seeds: 1, coffee: 1 },
+  },
+  pharmacy: {
+    id: 'pharmacy',
+    name: 'Köşe Eczanesi',
+    description: 'Bulvarın köşesindeki eczane. Vitrin yağmalanmış ama arkadaki kilitli dolaplarda sargı bezi, ağrı kesici, insülin, bitki çayları ve kolonya kalmış olabilir. Kaçakçılar kapısını gözlüyor.',
+    risk: 0.26,
+    hostility: 'cautious',
+    district: 'centralBlvd',
+    recommendedTool: 'lockpick',
+    controllingFaction: 'trader',
+    stock: { bandage: 8, painkillers: 6, meds: 6, insulin: 4, alcohol: 4, antibiotics: 2, sterileKit: 1, cleanWater: 2 },
+  },
+  gasStation: {
+    id: 'gasStation',
+    name: 'Akaryakıt İstasyonu',
+    description: 'Rıhtım yolundaki benzinlik. Tanklarda biraz yakıt, market reyonunda sigara, konserve ve pil, yağ deposunda antifriz. Karanlık market için el feneri gerekir.',
+    risk: 0.3,
+    hostility: 'cautious',
+    district: 'centralBlvd',
+    recommendedTool: 'flashlight',
+    controllingFaction: 'trader',
+    stock: { fuel: 8, cigarettes: 8, canned: 4, coffee: 4, battery: 4, chemicals: 3, cleanWater: 4, scrap: 4, powerbank: 1 },
+  },
+  railyard: {
+    id: 'railyard',
+    name: 'Tren Garı Deposu',
+    description: 'İstasyonun yük deposu ve devrilmiş vagonlar. Kömür vagonu, travers odunu, konserve yüklü kasalar. Silahlı kaçaklar vagonlarda yaşıyor, tehlikeli.',
+    risk: 0.46,
+    hostility: 'hostile',
+    district: 'oldQuarter',
+    recommendedTool: 'crowbar',
+    stock: { charcoal: 8, wood: 12, scrap: 12, parts: 6, canned: 6, fuel: 3, cloth: 4, weaponParts: 2, dirtyWater: 4 },
+  },
+  policeStation: {
+    id: 'policeStation',
+    name: 'Terk Edilmiş Karakol',
+    description: 'Çetenin ele geçirdiği eski karakol. Cephanelikte mermi, tabanca, pompalı tüfek, çelik yelek ve çevik kuvvet teçhizatı kalmış; nöbetçiler var, çok tehlikeli.',
+    risk: 0.55,
+    hostility: 'hostile',
+    district: 'marketSq',
+    acrossBridge: true,
+    recommendedTool: 'crowbar',
+    controllingFaction: 'gang',
+    stock: { ammo: 10, pistol: 2, shotgun: 1, shells: 4, armorVest: 3, riotGear: 2, bandage: 3, flashlight: 2, canned: 3, cigarettes: 3 },
+  },
 };
 
 export const LOCATION_IDS = Object.keys(LOCATIONS) as LocationId[];
@@ -1763,6 +1829,8 @@ export const TERRITORY = {
 
 /** Gece görev türleri, ikili çıkış, iz ve yol olayları ayarları. */
 export const NIGHT_MISSIONS = {
+  /** Yolda silahsız giden: dönüş yolunda daha sık yakalanır, yakalanınca daha ağır yaralanır. */
+  unarmed: { roadMult: 1.6, dmgMult: 1.4, woundChance: 0.4 },
   scout: {
     /** Karşılaşma riski çarpanı (sessiz gözetleme). */
     riskMult: 0.45,

@@ -117,7 +117,13 @@ export type LocationId =
   | 'mall'
   | 'factory'
   | 'elderly'
-  | 'checkpoint';
+  | 'checkpoint'
+  | 'hardware'
+  | 'bakery'
+  | 'pharmacy'
+  | 'gasStation'
+  | 'railyard'
+  | 'policeStation';
 
 export type DistrictId = 'oldQuarter' | 'deadEnd' | 'centralBlvd' | 'riverbank' | 'industrial' | 'marketSq' | 'northFront';
 
