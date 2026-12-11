@@ -1,7 +1,7 @@
 // Sığınak kesitinin canlı katmanı: oyun durumundan sahne tarifine.
 // Konumlar public/art/scenes/shelterCutaway.jpg (1280x714) üzerindeki piksellerdir.
 import { HOME_DISTRICT, activeCharacters, generatorRuns, roomClimate, isWinter, neighbors, weatherOn, type GameState, type Weather } from '@kusatma/rules';
-import type { BeamSpec, DripSpec, EmberSpec, LightSpec, RadioWaveSpec, Rect, SceneSpec, SmokeSpec } from './engine';
+import type { BeamSpec, DripSpec, EmberSpec, LightShaftSpec, LightSpec, RadioWaveSpec, Rect, SceneSpec, SmokeSpec } from './engine';
 
 export const SHELTER_ART = { width: 1280, height: 714 } as const;
 
@@ -254,6 +254,38 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
         ? ({ kind: 'snow', intensity: 0.85 } as const)
         : ({ kind: 'none', intensity: 0 } as const);
 
+  const shaftColor = input.night || input.winter ? ([162, 198, 238] as const) : ([246, 224, 184] as const);
+  const shafts: LightShaftSpec[] = [
+    {
+      x: 786,
+      y: 238,
+      widthTop: 42,
+      widthBottom: 118,
+      length: 210,
+      angle: Math.PI * 0.56,
+      color: shaftColor,
+      alpha: input.night ? 0.14 : input.weather === 'rain' ? 0.08 : 0.17,
+    },
+    {
+      x: 214,
+      y: 120,
+      widthTop: 74,
+      widthBottom: 168,
+      length: 145,
+      angle: Math.PI * 0.44,
+      color: shaftColor,
+      alpha: input.night ? 0.1 : 0.12,
+    },
+  ];
+
+  const mist: Rect[] =
+    input.winter && !input.heaterLit
+      ? [
+          { x0: 185, y0: 545, x1: 730, y1: 608 },
+          { x0: 800, y0: 535, x1: 1160, y1: 602 },
+        ]
+      : [];
+
   return {
     baseWidth: SHELTER_ART.width,
     aspect: SHELTER_ART.width / SHELTER_ART.height,
@@ -265,6 +297,8 @@ export function shelterSceneSpec(input: ShelterSceneInput): SceneSpec {
     drips,
     radioWaves,
     beams,
+    shafts,
+    mist,
     dust: [
       { rect: { x0: 205, y0: 385, x1: 300, y1: 540 }, count: 9 },
       { rect: { x0: 420, y0: 385, x1: 530, y1: 540 }, count: 10 },

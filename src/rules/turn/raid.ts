@@ -1,4 +1,4 @@
-import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS, SLEEP } from '../content';
+import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS, SHARED_CITY, SLEEP } from '../content';
 import { nightThreat } from '../nightThreat';
 import { allocateWeapons, count, homeDefense, isBroken, raidChance } from '../helpers';
 import { addItem, clamp, removeItem } from '../internal';
@@ -114,6 +114,21 @@ export function raidOutPhase(ctx: TurnContext): void {
       continue;
     }
 
+    const sabotageOnly = members.every((m) => m.orders.night.kind === 'raidPlayer' && m.orders.night.mode === 'sabotage');
+    if (sabotageOnly) {
+      for (const m of members) m.fatigue = clamp(m.fatigue + RAID.scoutFatigue + 3);
+      rival.defense.bearTrap = Math.max(0, rival.defense.bearTrap - 1);
+      rival.defense.barricade = Math.max(0, rival.defense.barricade - 1);
+      rival.intelUntil = day + RAID.intelDays;
+      entries.push({
+        tone: 'good',
+        text: `${who}, ${rival.name} sığınağının dış tuzak ve barikatlarını sabote etti.`,
+        tag: 'raid',
+      });
+      xpGain(7);
+      continue;
+    }
+
     // Yanlarına aldıkları tek kullanımlıklar depodan düşer; kullanılmayan geri gelir.
     let wantMolotov = 0;
     let wantCharge = 0;
@@ -209,7 +224,8 @@ export function homeRaidPhase(ctx: TurnContext): void {
   const snapState = { ...prevState, characters, structures, powerStorage, inventory: inv };
   const defense = homeDefense(snapState, alloc);
   const nobodyHome = defense.guards.length + defense.sleepers.length === 0;
-  const baseChance = raidChance(prevState, nobodyHome);
+  // Ortak şehirde gece baskınlarının bir kısmını artık öbür sığınaklar yapıyor: sokak yağmacıları seyrekleşir.
+  const baseChance = raidChance(prevState, nobodyHome) * (prevState.sharedCity ? SHARED_CITY.npcRaidMult : 1);
   // İz bırakan dönüşler bu gecenin baskın olasılığını artırır (koruma varsa etkisiz).
   const trailBonus = baseChance > 0 ? ctx.trail * NIGHT_MISSIONS.trail.raidPerTrail : 0;
   let rChance = trailBonus > 0 ? Math.min(NIGHT_MISSIONS.trail.maxRaid, baseChance + trailBonus) : baseChance;

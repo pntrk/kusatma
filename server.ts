@@ -257,6 +257,22 @@ async function startServer() {
     if (reply(res, world.breakPact(p, req.body?.pactId), (pact) => ({ pact, me: world.me(p) }))) broadcastCity();
   });
 
+  app.post('/api/city/pact/share', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.shareAllianceResource(p, req.body ?? {}), (info) => ({ ...info, me: world.me(p) }))) {
+      broadcastCity();
+    }
+  });
+
+  app.post('/api/city/config', (req, res) => {
+    const p = auth(req, res);
+    if (!p) return;
+    if (reply(res, world.configureLobby(req.body ?? {}), () => ({ city: world.publicCity(isOnline), me: world.me(p) }))) {
+      broadcastCity();
+    }
+  });
+
   // Yönetim (kapalı deneme): ADMIN_TOKEN tanımlıysa açılır.
   const admin = (req: Request, res: Response): boolean => {
     const header = req.headers.authorization ?? '';

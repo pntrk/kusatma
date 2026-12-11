@@ -49,7 +49,7 @@ const prefersReducedMotion = () =>
   getMotion() === 'off' ||
   (typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-const MISSION_STROKE = { search: '#ff8a47', scout: '#9cc7e8', support: '#e5533d' } as const;
+const MISSION_STROKE = { search: '#ff8a47', scout: '#9cc7e8', support: '#e5533d', patrol: '#6bd389' } as const;
 
 /** Gece haritası: ekip, gerçek yollarından tam boy keşifçi figürüyle hedefe yürür; devriye askerleri sokakları tarar. */
 function NightMap({

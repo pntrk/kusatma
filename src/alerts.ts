@@ -30,7 +30,7 @@ import {
   assignSleepSpots,
 } from '@kusatma/rules';
 
-export type Screen = 'shelter' | 'city' | 'workshop';
+export type Screen = 'command' | 'shelter' | 'city' | 'workshop';
 
 export interface Alert {
   id: string;

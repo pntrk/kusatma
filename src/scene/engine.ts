@@ -98,6 +98,17 @@ export interface RadioWaveSpec extends Anchor {
   color: Rgb;
 }
 
+/** Kırık tavan veya pencereden süzülen hacimsel ışık huzmesi (god-ray). */
+export interface LightShaftSpec extends Anchor {
+  widthTop: number;
+  widthBottom: number;
+  length: number;
+  /** Eğim açısı (radyan, π/2 = tam aşağı). */
+  angle: number;
+  color: Rgb;
+  alpha: number;
+}
+
 export type Precipitation = 'rain' | 'snow' | 'none';
 
 export interface WeatherSpec {
@@ -148,6 +159,8 @@ export interface SceneSpec {
   battles?: BattleSpec[];
   drips?: DripSpec[];
   radioWaves?: RadioWaveSpec[];
+  shafts?: LightShaftSpec[];
+  mist?: Rect[];
 }
 
 export type SceneLevel = 'full' | 'reduced';
@@ -325,6 +338,7 @@ export function resolveSpec(spec: SceneSpec, width?: number, height?: number): S
     battles: spec.battles?.map(r),
     drips: spec.drips?.map(r),
     radioWaves: spec.radioWaves?.map(r),
+    shafts: spec.shafts?.map(r),
   };
 }
 
@@ -1003,15 +1017,15 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: SceneSim): void {
   }
   ctx.globalAlpha = 1;
 
-  // Yağış (yalnızca açık alanlarda)
+  // Yağış (yalnızca açık alanlarda: çok katmanlı derinlik, yağmur sıçraması ve rüzgârlı kar)
   if ((sim.drops.length || sim.flakes.length) && w.regions.length) {
     ctx.save();
     clipTo(ctx, w.regions);
     if (sim.drops.length) {
       const slant = w.wind * 0.28;
       for (const far of [true, false]) {
-        ctx.strokeStyle = far ? 'rgba(200, 212, 232, 0.3)' : 'rgba(222, 230, 244, 0.55)';
-        ctx.lineWidth = far ? 0.8 : 1.2;
+        ctx.strokeStyle = far ? 'rgba(196, 210, 232, 0.28)' : 'rgba(226, 235, 248, 0.58)';
+        ctx.lineWidth = far ? 0.8 : 1.25;
         ctx.beginPath();
         for (const d of sim.drops) {
           if (d.far !== far) continue;
@@ -1020,17 +1034,63 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: SceneSim): void {
         }
         ctx.stroke();
       }
+      // Zemine yakın ön plan damlalarında ince su sıçrama halkaları
+      ctx.strokeStyle = 'rgba(220, 234, 250, 0.36)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      for (const d of sim.drops) {
+        if (d.far) continue;
+        const r = w.regions[d.region];
+        if (!r) continue;
+        const dist = r.y1 - d.y;
+        if (dist >= 0 && dist < 13) {
+          const rx = 1.6 + (1 - dist / 13) * 2.8;
+          ctx.moveTo(d.x + rx, r.y1 - 1.5);
+          ctx.ellipse(d.x, r.y1 - 1.5, rx, rx * 0.34, 0, 0, Math.PI * 2);
+        }
+      }
+      ctx.stroke();
     }
     if (sim.flakes.length) {
-      ctx.fillStyle = 'rgba(236, 241, 248, 0.82)';
+      // Uzak puslu kar taneleri
+      ctx.fillStyle = 'rgba(218, 228, 242, 0.45)';
       ctx.beginPath();
       for (const f of sim.flakes) {
+        if (f.r >= 1.45) continue;
         ctx.moveTo(f.x + f.r, f.y);
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       }
       ctx.fill();
+      // Yakın parlak kar taneleri ve yumuşak bokeh halesi
+      ctx.fillStyle = 'rgba(244, 248, 255, 0.88)';
+      ctx.beginPath();
+      for (const f of sim.flakes) {
+        if (f.r < 1.45) continue;
+        ctx.moveTo(f.x + f.r, f.y);
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      for (const f of sim.flakes) {
+        if (f.r < 2.0) continue;
+        ctx.globalAlpha = 0.24;
+        ctx.drawImage(glowSprite(230, 240, 255, true), f.x - f.r * 2.4, f.y - f.r * 2.4, f.r * 4.8, f.r * 4.8);
+      }
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
+  }
+
+  // Zemin pus/soğuk bodrum buğusu
+  if (spec.mist?.length) {
+    for (let mi = 0; mi < spec.mist.length; mi++) {
+      const mr = spec.mist[mi]!;
+      const mw = mr.x1 - mr.x0;
+      const mh = mr.y1 - mr.y0;
+      const drift = Math.sin(t * 0.32 + mi * 1.9) * 26;
+      ctx.globalAlpha = 0.16 + 0.04 * Math.sin(t * 0.55 + mi);
+      ctx.drawImage(glowSprite(186, 204, 224, true), mr.x0 - 20 + drift, mr.y0, mw + 40, mh);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Kargalar
@@ -1063,8 +1123,27 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: SceneSim): void {
     ctx.fill();
   }
 
-  // Işıklar, korlar ve toz zerreleri (eklemeli)
+  // Işıklar, hacimsel huzmeler, korlar ve toz zerreleri (eklemeli)
   ctx.globalCompositeOperation = 'lighter';
+  for (const sh of spec.shafts ?? []) {
+    const pulse = 0.88 + 0.12 * Math.sin(t * 0.7 + sh.x * 0.01);
+    const dx = Math.cos(sh.angle) * sh.length;
+    const dy = Math.sin(sh.angle) * sh.length;
+    const nx = -Math.sin(sh.angle);
+    const ny = Math.cos(sh.angle);
+    const grad = ctx.createLinearGradient(sh.x, sh.y, sh.x + dx, sh.y + dy);
+    grad.addColorStop(0, `rgba(${sh.color[0]}, ${sh.color[1]}, ${sh.color[2]}, ${(sh.alpha * pulse).toFixed(3)})`);
+    grad.addColorStop(0.55, `rgba(${sh.color[0]}, ${sh.color[1]}, ${sh.color[2]}, ${(sh.alpha * 0.42 * pulse).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${sh.color[0]}, ${sh.color[1]}, ${sh.color[2]}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(sh.x - nx * (sh.widthTop / 2), sh.y - ny * (sh.widthTop / 2));
+    ctx.lineTo(sh.x + nx * (sh.widthTop / 2), sh.y + ny * (sh.widthTop / 2));
+    ctx.lineTo(sh.x + dx + nx * (sh.widthBottom / 2), sh.y + dy + ny * (sh.widthBottom / 2));
+    ctx.lineTo(sh.x + dx - nx * (sh.widthBottom / 2), sh.y + dy - ny * (sh.widthBottom / 2));
+    ctx.closePath();
+    ctx.fill();
+  }
   for (const b of spec.beams ?? []) {
     const ang = b.angle + Math.sin(t * b.speed) * b.sweep;
     const half = b.spread / 2;

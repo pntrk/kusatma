@@ -29,7 +29,24 @@ import type {
   StructureUpgradeLevel,
   TraitDef,
   TraitId,
+  ShelterDoctrineId,
 } from './types';
+
+/** Bir sığınakta en çok kaç kişi kalabilir (yatak, yiyecek ve gece planı buna göre ölçülü). */
+export const CREW_MAX = 3;
+
+/** Mutfak iş bölümü (src/rules/kitchen.ts). */
+export const KITCHEN = {
+  /** Aşçı başına günlük tarif sayısı (aşçı mesleği +1). */
+  runs: 2,
+  /** Kişi başına hedeflenen içme suyu stoğu. */
+  waterPerPerson: 2,
+  /** Kişi başına en çok hazır sıcak yemek (fazlası bozulmasın diye pişirilmez). */
+  mealsPerPerson: 3,
+  /** Aşçı mesleğinden gelen ek porsiyon (pişirme başına). */
+  cookBonus: 1,
+  fatigue: 6,
+} as const;
 
 export const RAID_GRACE_DAYS = 5;
 
@@ -169,11 +186,18 @@ export const SCARCITY = {
  * - traderRestockTurns: tüccar kaç turda bir yenilenir.
  */
 export const SHARED_CITY = {
-  regenPerPlayer: 0.8,
+  regenPerPlayer: 1,
   rivalRisk: 0.1,
   rivalMax: 3,
   traderPerPlayer: 0.5,
   traderRestockTurns: 4,
+  /**
+   * Mekân raflarının alabileceği en çok mal, sezonu süren sığınak başına bu kat büyür (en az 1).
+   * Kalabalık şehirde depo ve marketlerin arka odaları, evlerin kilerleri de aranır.
+   */
+  shelfPerPlayer: 0.5,
+  /** Ortak şehirde sokak yağmacılarının (bot olmayan) eve baskın olasılığı katı. */
+  npcRaidMult: 0.5,
 } as const;
 
 /**
@@ -222,7 +246,133 @@ export const SEASON_SCORE = {
   ceasefire: 150,
   day: 2,
   moral: 5,
+  district: 25,
 } as const;
+
+/**
+ * Sığınak Stratejik Doktrinleri (Uzmanlık Ağacı).
+ * İlk seçim ücretsizdir; daha sonra doktrin değiştirmek switchCost XP, mevcut doktrini
+ * Seviye 2 ve 3'e yükseltmek upgradeCosts XP harcar.
+ */
+export interface DoctrineDef {
+  id: ShelterDoctrineId;
+  name: string;
+  short: string;
+  icon: string;
+  tagline: string;
+  tiers: {
+    1: { title: string; summary: string };
+    2: { title: string; summary: string };
+    3: { title: string; summary: string };
+  };
+  combatMult: [number, number, number];
+  defenseMult: [number, number, number];
+  carryBonus: [number, number, number];
+  tradeDiscount: [number, number, number];
+  craftMult: [number, number, number];
+  powerMult: [number, number, number];
+  stealthBonus: [number, number, number];
+}
+
+export const DOCTRINE_COSTS = {
+  switchCost: 15,
+  upgrade: { 2: 20, 3: 45 } as const,
+} as const;
+
+export const DOCTRINES: Record<ShelterDoctrineId, DoctrineDef> = {
+  military: {
+    id: 'military',
+    name: 'Askeri Vurucu Güç',
+    short: 'Askeri',
+    icon: '⚔',
+    tagline: 'Baskın, ortak harekât ve sıcak çatışma üstünlüğü.',
+    tiers: {
+      1: { title: 'Saha Disiplini', summary: 'Saldırı ve nöbet gücü +%15.' },
+      2: { title: 'Hücum Timleri', summary: 'Saldırı gücü +%25, baskın/yağma taşıma kapasitesi +1 slot.' },
+      3: { title: 'Kuşatma Komutanlığı', summary: 'Saldırı gücü +%35, taşıma +2 slot, kapı kırma gücü +1.0.' },
+    },
+    combatMult: [1.15, 1.25, 1.35],
+    defenseMult: [1.05, 1.1, 1.15],
+    carryBonus: [0, 1, 2],
+    tradeDiscount: [0, 0, 0],
+    craftMult: [1, 1, 1],
+    powerMult: [1, 1, 1],
+    stealthBonus: [0, 0, 0],
+  },
+  trade: {
+    id: 'trade',
+    name: 'Ticaret ve Lojistik',
+    short: 'Lojistik',
+    icon: '⚖',
+    tagline: 'Borsa hakimiyeti, geniş ikmal çantaları ve mahalle temettüsü.',
+    tiers: {
+      1: { title: 'Karaborsa Ağı', summary: 'Tüccar alım/satım avantajı %15, çanta kapasitesi +1 slot.' },
+      2: { title: 'İkmal Konvoyları', summary: 'Tüccar avantajı %25, çanta kapasitesi +2 slot, bölge temettüsü +1 malzeme.' },
+      3: { title: 'Şehir Sendikası', summary: 'Tüccar avantajı %35, çanta kapasitesi +3 slot, bölge temettüsü iki kat.' },
+    },
+    combatMult: [1, 1, 1.05],
+    defenseMult: [1, 1, 1.05],
+    carryBonus: [1, 2, 3],
+    tradeDiscount: [0.15, 0.25, 0.35],
+    craftMult: [1, 1.1, 1.15],
+    powerMult: [1, 1, 1],
+    stealthBonus: [0, 0.04, 0.08],
+  },
+  engineering: {
+    id: 'engineering',
+    name: 'Mühendislik ve Tahkimat',
+    short: 'Tahkimat',
+    icon: '⚙',
+    tagline: 'Aşılmaz sığınak savunması, yüksek akü üretimi ve hızlı atölye.',
+    tiers: {
+      1: { title: 'Takviyeli İstihkâm', summary: 'Yapı ve tuzak savunması +%15, elektrik üretimi +%15, atölye hızı +%15.' },
+      2: { title: 'Şebeke Otomasyonu', summary: 'Savunma +%25, elektrik üretimi +%25, atölye hızı +%25.' },
+      3: { title: 'Yeraltı Kalesi', summary: 'Savunma +%35, elektrik üretimi +%40, atölye hızı +%35.' },
+    },
+    combatMult: [1, 1.05, 1.1],
+    defenseMult: [1.15, 1.25, 1.35],
+    carryBonus: [0, 0, 1],
+    tradeDiscount: [0, 0, 0],
+    craftMult: [1.15, 1.25, 1.35],
+    powerMult: [1.15, 1.25, 1.4],
+    stealthBonus: [0, 0, 0],
+  },
+  shadow: {
+    id: 'shadow',
+    name: 'Gölge ve İstihbarat',
+    short: 'Gölge',
+    icon: '👁',
+    tagline: 'Derin casusluk, şebeke/tuzak sabotajı ve düşük fark edilme.',
+    tiers: {
+      1: { title: 'Sessiz Sızma', summary: 'Casusluk ve sabotaj gizliliği +%15, gece karşılaşma riski −%15.' },
+      2: { title: 'Sabotaj Hücresi', summary: 'Sabotaj ve casusluk +%25, karşı-istihbarat: rakip casus yakalama +%25.' },
+      3: { title: 'Hayalet Şebeke', summary: 'Sabotaj hasarı iki kat, gizlilik +%35, gece karşılaşma riski −%30.' },
+    },
+    combatMult: [1.05, 1.1, 1.15],
+    defenseMult: [1.05, 1.1, 1.15],
+    carryBonus: [0, 1, 1],
+    tradeDiscount: [0, 0.05, 0.1],
+    craftMult: [1, 1, 1],
+    powerMult: [1, 1, 1],
+    stealthBonus: [0.15, 0.25, 0.35],
+  },
+};
+
+export const DOCTRINE_IDS: ShelterDoctrineId[] = ['military', 'trade', 'engineering', 'shadow'];
+
+/**
+ * Çok oyunculu şehirde mahalle hakimiyetinin (District Control) her gece başında
+ * hakim sığınağa sağladığı stratejik kaynak temettüsü.
+ */
+export const DISTRICT_DIVIDENDS: Record<DistrictId, Partial<Record<ItemId, number>>> = {
+  oldQuarter: { canned: 1, cleanWater: 1 },
+  deadEnd: { wood: 2, scrap: 1 },
+  centralBlvd: { bandage: 1, meds: 1 },
+  riverbank: { cleanWater: 2, vegetables: 1 },
+  marketSq: { canned: 1, coffee: 1 },
+  industrial: { scrap: 2, parts: 1 },
+  northFront: { ammo: 2, fuel: 1 },
+};
 
 /**
  * Oyuncular arası gece baskını (yalnız çevrimiçi şehir). Baskın gece emriyle verilir ve bütün
@@ -242,6 +392,14 @@ export const PVP_RAID = {
   bullyMoral: -3,
   bullyMorale: 6,
   maxTargetsPerNight: 1,
+  sabotage: {
+    baseChance: 0.68,
+    powerDrain: 14,
+    trapsDisarmed: 2,
+    barricadeDamage: 1,
+    fatigue: 20,
+    xp: 8,
+  },
 } as const;
 
 /**
@@ -1943,6 +2101,15 @@ export const NIGHT_MISSIONS = {
     attackerRep: 8,
     rewardChance: 0.55,
     xp: 10,
+  },
+  patrol: {
+    /** Bölge hakimiyet devriyesi: mahallede sığınak nüfuzunu artırır, sokak güvenliğini sağlar. */
+    riskMult: 0.85,
+    fatigue: 18,
+    influenceGain: 3,
+    holdGain: 4,
+    lootShare: 0.55,
+    xp: 8,
   },
   /** Aynı mekâna birlikte giden ekip. */
   pair: { riskMult: 0.8, escapeBonus: 0.1, powerPerPartner: 0.6, maxPowerBonus: 1.2 },

@@ -29,20 +29,24 @@ const POWER_STRUCTURE_IDS = new Set<StructureId>([
 
 const TASK_VERB: Record<DayTask['kind'], string> = {
   craft: 'Atölyede çalışanlar',
+  cook: 'Mutfaktakiler',
   garden: 'Bahçede çalışanlar',
   radio: 'Telsizi dinleyenler',
   rest: 'Dinlenenler',
   treat: 'Revirdekiler',
   water: 'Su taşıyanlar',
+  clearPanels: 'Panel temizleyenler',
 };
 
 const TASK_HINT: Record<DayTask['kind'], string> = {
   craft: 'Atölyedekiler kuyruktaki işleri ilerletir.',
+  cook: 'Aşçı gün boyu yemek pişirir ve suyu arıtır.',
   garden: 'Bahçıvan her gün sebze toplar.',
   radio: 'Telsizci sisli bölgeleri ve haberleri yakalar.',
   rest: 'Dinlenen yorgunluk atar; yatakta ve çekyatta uzanan daha çok toparlanır.',
   treat: 'Revirdekiler yaralıları tedavi eder.',
   water: 'Mahalle çeşmesinden bidonla su taşır; su kaynatılarak içilir.',
+  clearPanels: 'Çatıdaki güneş panellerinden karı temizleyerek verimi %50’ye çıkarır.',
 };
 
 function daysText(d: number | null): string {

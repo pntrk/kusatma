@@ -1,5 +1,5 @@
 const KEYS: [string, string][] = [
-  ['1 · 2 · 3', 'Sığınak · Şehir · Atölye'],
+  ['1 · 2 · 3 · 4', 'Komuta · Sığınak · Şehir · Atölye'],
   ['P', 'Önerilen planı uygula'],
   ['N', 'Geceyi başlat'],
   ['U  ya da  Ctrl+Z', 'Son işlemi geri al'],

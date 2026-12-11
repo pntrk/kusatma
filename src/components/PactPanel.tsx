@@ -8,13 +8,14 @@ export interface PactActions {
   respondPact: (pactId: string, accept: boolean) => Promise<void>;
   cancelPact: (pactId: string) => Promise<void>;
   breakPact: (pactId: string) => Promise<void>;
+  shareAllianceResource?: (targetId: string, kind: 'fuel' | 'energy') => Promise<void>;
 }
 
 const KIND_LABEL: Record<PactKind, string> = { alliance: 'İttifak', truce: 'Ateşkes', tribute: 'Haraç' };
 
 function describe(p: CityPact, me: string): string {
   const others = p.memberNames.filter((_, i) => p.members[i] !== me).join(', ');
-  if (p.kind === 'alliance') return `İttifak: ${others}. Birbirinize baskın yapılmaz, aynı mekânda rakip sayılmazsınız.`;
+  if (p.kind === 'alliance') return `İttifak: ${others}. Birbirinize baskın yapılmaz, kışta yakıt ve enerji paylaşabilirsiniz.`;
   const time = p.status === 'proposed' ? `${p.turns} tur` : p.brokenBy ? `${p.brokenBy} bozdu, yarın kalkıyor` : `${p.untilTurn}. tura kadar`;
   if (p.kind === 'truce') return `Ateşkes: ${others} · ${time}.`;
   const t = p.tribute!;
@@ -22,7 +23,7 @@ function describe(p: CityPact, me: string): string {
   return `Haraç: ${dir} her gece ${t.qty} ${ITEMS[t.item].name} · ${time}.`;
 }
 
-/** Telsiz sekmesinde sığınaklar arası anlaşmalar: öneri, yanıt, bozma. */
+/** Telsiz sekmesinde sığınaklar arası anlaşmalar: öneri, yanıt, bozma ve ittifak yakıt/enerji paylaşımı. */
 export function PactPanel({
   state,
   playerId,
@@ -49,15 +50,23 @@ export function PactPanel({
   const outgoing = pacts.filter((p) => p.status === 'proposed' && p.proposerId === playerId);
   const active = pacts.filter((p) => p.status === 'active');
 
+  const hasFuelToShare =
+    count(state.inventory, 'wood') >= 2 ||
+    count(state.inventory, 'charcoal') >= 1 ||
+    count(state.inventory, 'fuel') >= 1;
+  const hasEnergyToShare =
+    count(state.inventory, 'battery') >= 1 ||
+    count(state.inventory, 'powerbank') >= 1 ||
+    state.powerStorage >= 12;
+
   return (
     <div className="card pact-panel" style={{ marginTop: '1rem' }}>
       <div className="section-head">
         <div>
-          <h4>Anlaşmalar</h4>
+          <h4>Anlaşmalar ve İttifak Kış Paylaşımı</h4>
           <p className="muted small">
-            İttifak en çok {PACTS.allianceMax} sığınaklık olur ve süresizdir. Ateşkes ve haraç {PACTS.minTurns}–{PACTS.maxTurns} tur
-            sürer. Anlaşmalı sığınaklar birbirine baskın yapamaz, gözetleme serbesttir. Haraç her gece kendiliğinden
-            ödenir; ödenemezse anlaşma biter. Bozan taraf sicil kaybeder ve anlaşma bir gece daha korur.
+            İttifak en çok {PACTS.allianceMax} sığınaklık olur ve süresizdir. Müttefikler birbirine baskın yapamaz, aynı
+            mekânda çatışmaz ve kış soğuğunda birbirine yakıt (odun/kömür) ya da enerji (pil/+10 Ah) aktarabilir.
           </p>
         </div>
       </div>
@@ -93,12 +102,49 @@ export function PactPanel({
           ))}
           {active.map((p) => {
             const freeing = p.kind === 'tribute' && p.tribute?.receiverId === playerId;
+            const allyPairs =
+              p.kind === 'alliance'
+                ? p.members
+                    .map((id, idx) => ({ id, name: p.memberNames[idx] ?? 'Müttefik' }))
+                    .filter((m) => m.id !== playerId)
+                : [];
             return (
               <li key={p.id} className="pact-row">
                 <Chip tone={p.brokenBy ? 'bad' : 'good'}>{KIND_LABEL[p.kind]}</Chip>
                 <span className="small">{describe(p, playerId)}</span>
                 {!p.brokenBy && (
                   <span className="pact-buttons">
+                    {actions.shareAllianceResource &&
+                      allyPairs.map((ally) => (
+                        <span key={ally.id} className="pact-share-group">
+                          <button
+                            type="button"
+                            className="small primary"
+                            disabled={!hasFuelToShare}
+                            title={
+                              hasFuelToShare
+                                ? `${ally.name} sığınağına 2 odun veya 1 kömür/yakıt gönder (+1 ahlak sicili)`
+                                : 'Gönderilecek yeterli yakıt yok (2 odun, 1 kömür veya 1 yakıt bidonu gerekir)'
+                            }
+                            onClick={() => void actions.shareAllianceResource!(ally.id, 'fuel')}
+                          >
+                            🔥 Yakıt ({ally.name})
+                          </button>
+                          <button
+                            type="button"
+                            className="small"
+                            disabled={!hasEnergyToShare}
+                            title={
+                              hasEnergyToShare
+                                ? `${ally.name} sığınağına 1 pil/powerbank veya +10 Ah akü şarjı aktar (+1 ahlak sicili)`
+                                : 'Gönderilecek yeterli enerji yok (1 pil, 1 powerbank veya 12+ Ah akü gerekir)'
+                            }
+                            onClick={() => void actions.shareAllianceResource!(ally.id, 'energy')}
+                          >
+                            ⚡ Enerji
+                          </button>
+                        </span>
+                      ))}
                     <button type="button" className="small" onClick={() => void actions.breakPact(p.id)}>
                       {p.kind === 'alliance' ? 'Ayrıl' : freeing ? 'Haracı bırak' : 'Boz'}
                     </button>

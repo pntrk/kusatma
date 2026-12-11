@@ -16,7 +16,7 @@
 import { MASTERY, skillRank } from './mastery';
 import { raiderExtra } from './nightThreat';
 import { ARMORS, ITEMS, ITEM_IDS, ITEM_ROLES, RAID, RAID_GRACE_DAYS, RAID_UNSTEALABLE, WEAPONS } from './content';
-import { carryCapacity, combatPower, isBroken } from './helpers';
+import { carryCapacity, combatPower, doctrineBonus, isBroken } from './helpers';
 import type { Rng } from './rng';
 import type { Character, GameState, Inventory, ItemId, RivalShelter, WeaponAllocation, WeaponChoice } from './types';
 
@@ -449,10 +449,11 @@ function mitigationOf(c: Pick<Character, 'equipment'>): number {
 export function fighterFromCharacter(c: Character, weapon: WeaponChoice, hasAmmo: boolean, state: CombatState): RaidFighter {
   const tool = c.equipment.tool;
   const armor = c.equipment.armor;
-  let stealth = 0;
+  const doc = doctrineBonus(state);
+  let stealth = doc.stealthBonus;
   if (tool === 'nightScope') stealth += RAID.detect.scope;
   if (c.traits.includes('silentStep') || c.archetype === 'student') stealth += RAID.detect.silentStep;
-  let breach = RAID.breach.base;
+  let breach = RAID.breach.base + doc.breachBonus;
   if (tool === 'crowbar') breach += RAID.breach.crowbar;
   else if (tool === 'shovel') breach += RAID.breach.shovel;
   else if (tool === 'lockpick') breach += RAID.breach.lockpick;
@@ -479,16 +480,19 @@ export function defenderFromCharacter(
 ): ShelterDefender {
   const mult = weapon === 'none' ? 1 : WEAPONS[weapon].homeMult;
   const guardRank = awake ? skillRank(c, 'guard') : 0;
+  const doc = doctrineBonus(state);
   // Nöbetçi kahveyle uyanık kalır (depoda kahve varsa).
   const coffee = awake && ((state as GameState).inventory?.coffee ?? 0) > 0 ? ITEM_ROLES.coffeeGuard.detect : 0;
-  const vigilance = (guardRank > 0 ? MASTERY.guardDetect[guardRank] : 0) + coffee;
+  const counterIntel = awake && state.doctrine === 'shadow' && (state.doctrineLevel ?? 1) >= 2 ? 0.12 : 0;
+  const vigilance = (guardRank > 0 ? MASTERY.guardDetect[guardRank] : 0) + coffee + counterIntel;
   return {
     id: c.id,
     name: c.name,
     power:
       combatPower(c, weapon, hasAmmo, state as GameState) *
       (weapon === 'none' ? 1 : hasAmmo || !WEAPONS[weapon].ammo ? mult : 1) *
-      (1 + MASTERY.guardPower[guardRank]),
+      (1 + MASTERY.guardPower[guardRank]) *
+      doc.defenseMult,
     awake,
     ...(vigilance > 0 ? { vigilance } : {}),
     mitigation: mitigationOf(c),
@@ -497,13 +501,21 @@ export function defenderFromCharacter(
 }
 
 /** Oyuncunun kendi sığınağının bu geceki anlık görüntüsü. */
-export function homeSnapshot(state: GameState, alloc: WeaponAllocation, name = 'Sığınağın'): ShelterSnapshot {
+export function homeSnapshot(
+  state: GameState,
+  alloc: WeaponAllocation,
+  name = 'Sığınağın',
+  allyDefenders: ShelterDefender[] = [],
+): ShelterSnapshot {
   const active = state.characters.filter((c) => c.status === 'active');
   const home = active.filter((c) => !(c.id in alloc.scavengers) && !isBroken(c));
-  const defenders = home.map((c) => {
-    const w = alloc.defenders[c.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
-    return defenderFromCharacter(c, w.weapon, w.hasAmmo, c.orders.night.kind === 'guard', state);
-  });
+  const defenders = [
+    ...home.map((c) => {
+      const w = alloc.defenders[c.id] ?? { weapon: 'none' as WeaponChoice, hasAmmo: false };
+      return defenderFromCharacter(c, w.weapon, w.hasAmmo, c.orders.night.kind === 'guard', state);
+    }),
+    ...allyDefenders,
+  ];
   const reserved: Inventory = {};
   for (const c of home) {
     const w = alloc.defenders[c.id]?.weapon;

@@ -11,21 +11,40 @@
  *
  * Bu sınıf ağdan habersizdir (HTTP/WebSocket server.ts'te); bu yüzden testlerle doğrudan sınanır.
  */
-import { createHash, randomBytes } from 'crypto';
-import { ITEMS, ITEM_IDS, LOCATIONS, LOCATION_IDS, MARKET, PACTS, PVP_RAID, SEASON_SCORE, RAID, RAID_GRACE_DAYS, SHARED_CITY } from '../src/rules/content';
+import { randomHex, randomToken, sha256Hex } from './sha256';
+import {
+  DISTRICT_DIVIDENDS,
+  DISTRICT_IDS,
+  DISTRICTS,
+  ITEMS,
+  ITEM_IDS,
+  LOCATIONS,
+  LOCATION_IDS,
+  MARKET,
+  NIGHT_MISSIONS,
+  PACTS,
+  PVP_RAID,
+  SEASON_SCORE,
+  RAID,
+  RAID_GRACE_DAYS,
+  SHARED_CITY,
+} from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
 import { sanitizeAction } from '../src/rules/actionGuard';
-import { activeCharacters, allocateWeapons, count, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
+import { activeCharacters, allocateWeapons, count, doctrineBonus, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
 import { generateTraderStock } from '../src/rules/internal';
 import { regenLocationStock } from '../src/rules/turn/world';
 import { buildNightTactic, type NightTacticEvent } from '../src/rules/nightTactics';
-import { resolvePvpNightRaid } from '../src/rules/pvp';
-import { defenseTier, homeSnapshot } from '../src/rules/raid';
+import { collectAllySupport, resolvePvpNightRaid } from '../src/rules/pvp';
+import { defenseTier, homeSnapshot, type ShelterDefender } from '../src/rules/raid';
+import { defenseScore } from '../src/rules/score';
 import { Rng } from '../src/rules/rng';
 import { resolveTurn } from '../src/rules/engine';
 import type {
   CityPact,
   CityTradeOffer,
+  DistrictControlInfo,
+  DistrictId,
   PactKind,
   GameState,
   Inventory,
@@ -36,6 +55,7 @@ import type {
   RadioMessage,
   RaidLogEntry,
   ReportEntry,
+  RivalIntelReport,
   SeasonResult,
   SeasonScore,
   SharedRaidTarget,
@@ -82,9 +102,13 @@ export interface PlayerRecord {
   undo: GameState[];
   /** Sezona geç katıldı ya da sezonu bitip yeniden başladı: bir sonraki sezonu bekliyor. */
   waiting?: boolean;
+  /** Bilgisayarın yönettiği sığınak (yerel botlu şehir). Aynı kurallarla oynar; emirlerini setBotOrders verir. */
+  bot?: boolean;
+  /** Bu sığınağın casusluk/sabotaj ile topladığı rakip istihbarat dosyaları. */
+  intelReports?: Record<string, RivalIntelReport>;
 }
 
-/** Bütün sığınakların paylaştığı şehir: mekân stokları ve tek tüccar. */
+/** Bütün sığınakların paylaştığı şehir: mekân stokları, bölge hakimiyeti ve tek tüccar. */
 export interface SharedCity {
   stock: Record<LocationId, Inventory>;
   trader: Inventory;
@@ -94,6 +118,8 @@ export interface SharedCity {
   pressure?: Partial<Record<ItemId, number>>;
   /** Oyuncuların tüccara sattığı ve tezgâhta duran mal: yenilenmede kaybolmaz. */
   consigned?: Inventory;
+  /** 7 mahallenin sığınaklar arası hakimiyet ve nüfuz durumu. */
+  districtControl?: Record<DistrictId, DistrictControlInfo>;
 }
 
 export interface WorldData {
@@ -142,7 +168,7 @@ const MAX_OFFERS_PER_PLAYER = 6;
 const MAX_OFFER_QTY = 20;
 
 export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+  return sha256Hex(token);
 }
 
 function fail<T>(error: string, status = 400): Result<T> {
@@ -228,7 +254,38 @@ export class World {
     for (const id of LOCATION_IDS) this.data.city.stock[id] ??= { ...LOCATIONS[id].stock };
     this.data.city.pressure ??= {};
     this.data.city.consigned ??= {};
+    if (!this.data.city.districtControl) {
+      const dc = {} as Record<DistrictId, DistrictControlInfo>;
+      for (const d of DISTRICT_IDS) {
+        dc[d] = {
+          districtId: d,
+          ownerId: null,
+          ownerName: null,
+          influence: {},
+          leadPoints: 0,
+          dividend: { ...DISTRICT_DIVIDENDS[d] },
+        };
+      }
+      this.data.city.districtControl = dc;
+    } else {
+      for (const d of DISTRICT_IDS) {
+        this.data.city.districtControl[d] ??= {
+          districtId: d,
+          ownerId: null,
+          ownerName: null,
+          influence: {},
+          leadPoints: 0,
+          dividend: { ...DISTRICT_DIVIDENDS[d] },
+        };
+      }
+    }
     return this.data.city;
+  }
+
+  /** Bir sığınağın elinde tuttuğu mahalle sayısı. */
+  controlledDistrictCount(playerId: string): number {
+    const dc = this.ensureCity().districtControl ?? ({} as Record<DistrictId, DistrictControlInfo>);
+    return DISTRICT_IDS.filter((d) => dc[d]?.ownerId === playerId).length;
   }
 
   /** Mekân yenilenmesinin katı: sezonu süren sığınak başına tek oyunculu hızın regenPerPlayer katı. */
@@ -236,17 +293,29 @@ export class World {
     return Math.max(1, this.livePlayers().length * SHARED_CITY.regenPerPlayer);
   }
 
+  /** Rafların taşıyabileceği en çok malın katı (kalabalık şehirde daha çok yer aranır). */
+  shelfScale(): number {
+    return Math.max(1, this.livePlayers().length * SHARED_CITY.shelfPerPlayer);
+  }
+
   traderScale(): number {
     return Math.max(1, this.livePlayers().length * SHARED_CITY.traderPerPlayer);
   }
 
-  /** Oyuncunun gördüğü mekân stokları ve tüccar, ortak şehirle eşitlenir. */
+  /** Oyuncunun gördüğü mekân stokları, bölge hakimiyeti, istihbarat dosyaları ve tüccar ortak şehirle eşitlenir. */
   private syncPlayer(p: PlayerRecord): void {
     const city = this.ensureCity();
     const s = p.state;
     p.state = {
       ...s,
-      sharedCity: { rivalsAt: {}, targets: this.raidTargets(p), pressure: { ...city.pressure }, supply: this.citySupply() },
+      sharedCity: {
+        rivalsAt: {},
+        targets: this.raidTargets(p),
+        pressure: { ...city.pressure },
+        supply: this.citySupply(),
+        districtControl: structuredClone(city.districtControl),
+        intelReports: p.intelReports ? structuredClone(p.intelReports) : {},
+      },
       locations: s.locations.map((l) => ({ ...l, stock: { ...city.stock[l.id] } })),
       trader: {
         stock: { ...city.trader },
@@ -271,13 +340,25 @@ export class World {
     return { food: ratio('food'), medical: ratio('medical') };
   }
 
-  /** Bu oyuncunun gece baskın emri verebileceği sığınaklar. */
+  /** Bu oyuncunun gece baskın/casusluk/sabotaj/destek emri verebileceği sığınaklar. */
   private raidTargets(p: PlayerRecord): SharedRaidTarget[] {
     return Object.values(this.data.players)
       .filter((o) => o.id !== p.id && this.isLive(o))
       .map((o) => {
         const pact = this.pactBetween(p.id, o.id);
-        return { id: o.id, name: o.name, shieldTurnsLeft: this.shieldTurnsLeft(o), ...(pact ? { pact: pact.kind } : {}) };
+        const intel = p.intelReports?.[o.id];
+        return {
+          id: o.id,
+          name: o.name,
+          shieldTurnsLeft: this.shieldTurnsLeft(o),
+          // Savunma puanı herkese açık ama yuvarlak: kimin evde, kimin nöbette olduğu ayrıntısı sızmasın.
+          defenseScore: Math.round(defenseScore(o.state)),
+          controlledDistricts: this.controlledDistrictCount(o.id),
+          ...(o.state.doctrine ? { doctrine: o.state.doctrine, doctrineLevel: o.state.doctrineLevel ?? 1 } : {}),
+          ...(intel ? { intel } : {}),
+          ...(o.bot ? { bot: true } : {}),
+          ...(pact ? { pact: pact.kind } : {}),
+        };
       });
   }
 
@@ -331,7 +412,7 @@ export class World {
 
   private nextId(prefix: string): string {
     this.data.seq += 1;
-    return `${prefix}_${this.data.seq}_${randomBytes(3).toString('hex')}`;
+    return `${prefix}_${this.data.seq}_${randomHex(3)}`;
   }
 
   private changed(): void {
@@ -352,7 +433,7 @@ export class World {
 
   join(rawName: unknown): { player: PlayerRecord; token: string } {
     const name = cleanName(rawName);
-    const token = randomBytes(24).toString('base64url');
+    const token = randomToken(24);
     const id = this.nextId('p');
     const used = new Set(Object.values(this.data.players).map((p) => p.slot));
     let slot = 0;
@@ -378,6 +459,29 @@ export class World {
     this.syncAll(id);
     this.changed();
     return { player, token };
+  }
+
+  /** Bilgisayarın yöneteceği bir sığınak ekler (yerel botlu şehir). Anahtarı yoktur; kimse adına giriş yapamaz. */
+  addBot(name: string): PlayerRecord {
+    const { player } = this.join(name);
+    player.bot = true;
+    player.tokenHash = '';
+    return player;
+  }
+
+  /**
+   * Botun bu turki emirleri: bot, kendi durumunu kurallarla (applyAction) değiştirmiş olarak verir.
+   * Tüccarla yaptığı alışveriş ortak tezgâha işlenir; uymayan plan reddedilir ve eski durum kalır.
+   */
+  setBotOrders(p: PlayerRecord, next: GameState): boolean {
+    if (!p.bot || !this.isLive(p)) return false;
+    const traded = this.settleTrader(p.state, next);
+    if (traded) return false;
+    p.state = next;
+    p.ready = true;
+    if (traded === '') this.syncAll(p.id);
+    this.changed();
+    return true;
   }
 
   /** Anahtardan oyuncu (anahtar sunucuda yalnızca özetiyle tutulur). */
@@ -479,6 +583,23 @@ export class World {
     return ok({ resolved: this.tick() });
   }
 
+  /** Tur süresini değiştirir (yerel şehirde hız ayarı). Kalan süre yeni süreden uzunsa kısalır. */
+  setTurnSeconds(sec: number): void {
+    const left = Math.max(0, this.data.nextNightAt - this.cfg.now());
+    this.cfg.turnSeconds = sec;
+    this.data.nextNightAt = this.cfg.now() + Math.min(left, sec * 1000);
+    this.changed();
+  }
+
+  get turnSeconds(): number {
+    return this.cfg.turnSeconds;
+  }
+
+  /** Saati öteler: yerel şehirde sayfa kapalıyken ya da arka plandayken zaman durur. */
+  shiftClock(ms: number): void {
+    this.data.nextNightAt += ms;
+  }
+
   /** Sezonu süren oyuncular. */
   private livePlayers(): PlayerRecord[] {
     return Object.values(this.data.players).filter((p) => this.isLive(p));
@@ -498,19 +619,125 @@ export class World {
     return this.resolveNight();
   }
 
-  /** Oyuncunun bu gece hangi mekânda kaç kişiyle aradığı (ve gözetlediği). */
-  private nightPlan(p: PlayerRecord): { search: Partial<Record<LocationId, number>>; present: Partial<Record<LocationId, number>> } {
+  /** Oyuncunun bu gece hangi mekânda kaç kişiyle aradığı, devriye gezdiği ve bölge nüfuz katkısı. */
+  private nightPlan(p: PlayerRecord): {
+    search: Partial<Record<LocationId, number>>;
+    present: Partial<Record<LocationId, number>>;
+    districtPts: Partial<Record<DistrictId, number>>;
+  } {
     const search: Partial<Record<LocationId, number>> = {};
     const present: Partial<Record<LocationId, number>> = {};
+    const districtPts: Partial<Record<DistrictId, number>> = {};
+    const searchedDists = new Set<DistrictId>();
     for (const c of activeCharacters(p.state)) {
       const t = c.orders.night;
       if (t.kind !== 'scavenge' || isBroken(c)) continue;
       const mission = t.mission ?? 'search';
       if (mission === 'support') continue;
       present[t.locationId] = (present[t.locationId] ?? 0) + 1;
-      if (mission === 'search') search[t.locationId] = (search[t.locationId] ?? 0) + 1;
+      if (mission === 'search' || mission === 'patrol') {
+        search[t.locationId] = (search[t.locationId] ?? 0) + 1;
+      }
+      const dist = LOCATIONS[t.locationId].district;
+      if (mission === 'patrol') {
+        districtPts[dist] = (districtPts[dist] ?? 0) + NIGHT_MISSIONS.patrol.influenceGain;
+      } else if (mission === 'search' && !searchedDists.has(dist)) {
+        searchedDists.add(dist);
+        districtPts[dist] = (districtPts[dist] ?? 0) + 1;
+      }
     }
-    return { search, present };
+    return { search, present, districtPts };
+  }
+
+  /**
+   * Bölge hakimiyetini günceller ve mahalleleri elinde tutan sığınaklara gecelik kaynak ikmalini öder.
+   */
+  private resolveDistrictControl(
+    live: PlayerRecord[],
+    plans: Map<string, ReturnType<World['nightPlan']>>,
+    pvp: Map<string, { handled: string[]; entries: ReportEntry[] }>,
+  ): void {
+    const city = this.ensureCity();
+    const dc = city.districtControl!;
+    const slot = (id: string) => {
+      let v = pvp.get(id);
+      if (!v) pvp.set(id, (v = { handled: [], entries: [] }));
+      return v;
+    };
+
+    for (const d of DISTRICT_IDS) {
+      const info = dc[d]!;
+      const nextInf: Record<string, number> = {};
+      for (const p of live) {
+        const add = plans.get(p.id)?.districtPts[d] ?? 0;
+        const prev = add > 0 ? (info.influence[p.id] ?? 0) : Math.max(0, (info.influence[p.id] ?? 0) - 1);
+        const total = Math.min(18, prev + add);
+        if (total > 0) nextInf[p.id] = total;
+      }
+      const ranked = Object.entries(nextInf).sort((a, b) => b[1] - a[1]);
+      const top = ranked[0];
+      const second = ranked[1];
+      let ownerId: string | null = null;
+      let ownerName: string | null = null;
+      let leadPoints = 0;
+      if (top && top[1] >= 3 && (!second || top[1] > second[1])) {
+        const owner = this.data.players[top[0]];
+        if (owner && this.isLive(owner)) {
+          ownerId = owner.id;
+          ownerName = owner.name;
+          leadPoints = top[1];
+        }
+      }
+      const prevOwnerId = info.ownerId;
+      dc[d] = {
+        districtId: d,
+        ownerId,
+        ownerName,
+        influence: nextInf,
+        leadPoints,
+        dividend: { ...DISTRICT_DIVIDENDS[d] },
+      };
+
+      if (ownerId && ownerId !== prevOwnerId) {
+        const divText = (Object.entries(DISTRICT_DIVIDENDS[d]) as [ItemId, number][])
+          .map(([id, q]) => `${q} ${ITEMS[id].name}`)
+          .join(', ');
+        this.systemRadio(
+          'BÖLGE HAKİMİYETİ',
+          `${ownerName} sığınağı ${DISTRICTS[d].name} bölgesinde stratejik kontrolü ele geçirdi (${divText}).`,
+        );
+      }
+
+      if (ownerId) {
+        const owner = this.data.players[ownerId]!;
+        const inv = { ...owner.state.inventory };
+        const itemsGiven: Inventory = {};
+        const docBonus = doctrineBonus(owner.state);
+        const mult = docBonus.dividendBonus >= 2 ? 2 : 1;
+        for (const [item, qty] of Object.entries(DISTRICT_DIVIDENDS[d]) as [ItemId, number][]) {
+          const amount = (qty ?? 0) * mult;
+          if (amount <= 0) continue;
+          inv[item] = (inv[item] ?? 0) + amount;
+          itemsGiven[item] = amount;
+        }
+        const creditBonus = docBonus.dividendBonus > 0 ? 3 * docBonus.dividendBonus : 0;
+        owner.state = {
+          ...owner.state,
+          inventory: inv,
+          tradeCredit: owner.state.tradeCredit + creditBonus,
+        };
+        const itemText = (Object.entries(itemsGiven) as [ItemId, number][])
+          .map(([id, q]) => `${q} ${ITEMS[id].name}`)
+          .join(', ');
+        slot(owner.id).entries.push({
+          tone: 'good',
+          tag: 'city',
+          text: `[Bölge Hakimiyeti: ${DISTRICTS[d].name}] Kontrol ikmali depoya ulaştı: ${itemText}${creditBonus > 0 ? ` (+${creditBonus} kr Ticaret Ağı payı)` : ''}.`,
+          items: itemsGiven,
+          itemKind: 'loot',
+        });
+      }
+    }
   }
 
   /**
@@ -548,9 +775,10 @@ export class World {
       } else next[loc] = { ...city.stock[loc] };
     }
 
-    // Oyuncular arası gece baskınları: aramadan önce, herkesin gece başındaki evine karşı çözülür.
+    // Oyuncular arası gece operasyonları ve bölge hakimiyeti: aramadan önce çözülür.
     const original = new Map(live.map((p) => [p.id, p.state]));
     const pvp = this.resolvePvpRaids(live, rng);
+    this.resolveDistrictControl(live, plans, pvp);
     this.payTributes(pvp);
 
     for (const p of live) {
@@ -606,14 +834,15 @@ export class World {
     this.expirePacts();
     // Ortak yenilenme (kuşatmanın ilerleyişi şehir turuyla ölçülür).
     const scale = this.regenScale();
+    const shelf = this.shelfScale();
     for (const loc of LOCATION_IDS) {
       for (const k of Object.keys(next[loc]) as ItemId[]) {
         // Olaylarla (konvoy) gelen fazlalık da rafın taşıyabileceğinden çok olamaz.
-        const cap = Math.ceil((LOCATIONS[loc].stock[k] ?? 0) * 1.5) + 4;
+        const cap = Math.ceil((LOCATIONS[loc].stock[k] ?? 0) * 1.5 * shelf) + 4;
         next[loc][k] = Math.min(cap, next[loc][k] ?? 0);
         if ((next[loc][k] ?? 0) <= 0) delete next[loc][k];
       }
-      regenLocationStock(loc, next[loc], this.data.turn, rng, scale);
+      regenLocationStock(loc, next[loc], this.data.turn, rng, scale, shelf);
     }
     city.stock = next;
     // Piyasa baskısı her gece söner.
@@ -773,9 +1002,11 @@ export class World {
   }
 
   /**
-   * Gece baskın emirleri: her sığınak en çok bir sığınağa gider; baskınlar rastgele sırayla çözülür ve
-   * savunanın o gecenin başındaki evine (dışarıdakiler evde değil) karşı yapılır. İki tarafın durumu
-   * birlikte değişir; raporları sabah raporuna düşsün diye satırlar döner.
+   * Gece PvP operasyonları:
+   * 1) Müttefik Savunma Desteği (`support`) hedef sığınaklara muhafız olarak yerleşir.
+   * 2) Sabotaj (`sabotage`) operasyonları baskınlardan ÖNCE çözülür (akü/tuzak/barikat zayıflatır).
+   * 3) Casusluk (`scout`) operasyonları çözülür ve istihbarat dosyası (`intelReports`) kaydedilir.
+   * 4) Baskın (`raid`) operasyonları çözülür (müttefik ortak baskını varsa koordinasyon bonusu alır).
    */
   private resolvePvpRaids(live: PlayerRecord[], rng: Rng): Map<string, { handled: string[]; entries: ReportEntry[] }> {
     const out = new Map<string, { handled: string[]; entries: ReportEntry[] }>();
@@ -784,36 +1015,90 @@ export class World {
       if (!v) out.set(id, (v = { handled: [], entries: [] }));
       return v;
     };
-    const raids: { attacker: PlayerRecord; targetId: string }[] = [];
+
+    // 1. Müttefik Savunma Desteği (`mode === 'support'`)
+    const allyDefendersMap = new Map<string, ShelterDefender[]>();
+    for (const p of live) {
+      const supportTargets = new Set<string>();
+      for (const c of p.state.characters) {
+        if (c.status !== 'active' || c.orders.night.kind !== 'raidPlayer') continue;
+        if (c.orders.night.mode !== 'support') continue;
+        const tid = c.orders.night.targetPlayerId;
+        if (this.data.players[tid]) supportTargets.add(tid);
+      }
+      for (const tid of supportTargets) {
+        const target = this.data.players[tid]!;
+        if (this.pactBetween(p.id, target.id)?.kind !== 'alliance') {
+          slot(p.id).entries.push({
+            tone: 'neutral',
+            tag: 'defense',
+            text: `${target.name} ile aktif ittifak kalmadığı için savunma desteği birliği geri döndü.`,
+          });
+          continue;
+        }
+        const sup = collectAllySupport(p.state, p.name, target.id, target.name);
+        if (sup.memberIds.length > 0) {
+          p.state = sup.nextState;
+          slot(p.id).handled.push(...sup.memberIds);
+          if (sup.supporterEntry) slot(p.id).entries.push(sup.supporterEntry);
+          if (sup.receiverEntry) slot(target.id).entries.push(sup.receiverEntry);
+          const list = allyDefendersMap.get(target.id) ?? [];
+          list.push(...sup.defenders);
+          allyDefendersMap.set(target.id, list);
+        }
+      }
+    }
+
+    const raids: { attacker: PlayerRecord; targetId: string; mode: 'raid' | 'scout' | 'sabotage' }[] = [];
     for (const p of live) {
       const targets: string[] = [];
       for (const c of p.state.characters) {
         if (c.status !== 'active' || c.orders.night.kind !== 'raidPlayer') continue;
+        if (c.orders.night.mode === 'support') continue;
         const t = c.orders.night.targetPlayerId;
         if (!this.data.players[t]) continue;
         slot(p.id).handled.push(c.id);
         if (!targets.includes(t)) targets.push(t);
       }
       targets.forEach((t, i) => {
-        if (i < PVP_RAID.maxTargetsPerNight) raids.push({ attacker: p, targetId: t });
-        else slot(p.id).entries.push({ tone: 'neutral', tag: 'raid', text: `Bir gecede yalnızca bir sığınağa gidilebilir; ${this.data.players[t]!.name} baskını yapılmadı.` });
+        if (i < PVP_RAID.maxTargetsPerNight) {
+          const members = p.state.characters.filter(
+            (c) =>
+              c.status === 'active' &&
+              c.orders.night.kind === 'raidPlayer' &&
+              c.orders.night.targetPlayerId === t &&
+              c.orders.night.mode !== 'support',
+          );
+          const allScout = members.every((c) => c.orders.night.kind === 'raidPlayer' && c.orders.night.mode === 'scout');
+          const allSabotage = members.every((c) => c.orders.night.kind === 'raidPlayer' && c.orders.night.mode === 'sabotage');
+          const mode = allScout ? 'scout' : allSabotage ? 'sabotage' : 'raid';
+          raids.push({ attacker: p, targetId: t, mode });
+        } else {
+          slot(p.id).entries.push({
+            tone: 'neutral',
+            tag: 'raid',
+            text: `Bir gecede yalnızca bir sığınağa gidilebilir; ${this.data.players[t]!.name} operasyonu yapılmadı.`,
+          });
+        }
       });
     }
+
+    // Sabotajlar önce, casusluklar ikinci, baskınlar üçüncü sırada çözülür (her grup kendi içinde rastgele).
     for (let i = raids.length - 1; i > 0; i--) {
       const j = rng.int(0, i);
       [raids[i], raids[j]] = [raids[j]!, raids[i]!];
     }
+    const orderWeight = { sabotage: 0, scout: 1, raid: 2 };
+    raids.sort((a, b) => orderWeight[a.mode] - orderWeight[b.mode]);
 
-    for (const { attacker, targetId } of raids) {
+    for (const { attacker, targetId, mode } of raids) {
       const target = this.data.players[targetId]!;
       const aSlot = slot(attacker.id);
       if (target.state.gameOver) {
         aSlot.entries.push({ tone: 'neutral', tag: 'raid', text: `${target.name} sığınağında artık kimse yok; ekip eli boş döndü.` });
         continue;
       }
-      const scoutOnly = attacker.state.characters.every(
-        (c) => c.status !== 'active' || c.orders.night.kind !== 'raidPlayer' || c.orders.night.targetPlayerId !== targetId || c.orders.night.mode === 'scout',
-      );
+      const scoutOnly = mode === 'scout';
       const pact = this.pactBetween(attacker.id, target.id);
       if (pact && !scoutOnly) {
         aSlot.entries.push({ tone: 'neutral', tag: 'raid', text: `${target.name} ile aranızda anlaşma var; ekip kapıya varmadan geri döndü.` });
@@ -824,14 +1109,61 @@ export class World {
         aSlot.entries.push({ tone: 'neutral', tag: 'raid', text: `${target.name} koruma kalkanı altında (${left} tur); ekip kapıya varmadan geri döndü.` });
         continue;
       }
+
+      // Ortak İttifak Baskını kontrolü: aynı gece aynı hedefe saldıran müttefik varsa müttefik muhafız gücü de savunmaya veya saldırıya yansır.
+      const coAllies =
+        mode === 'raid'
+          ? raids.filter(
+              (r) =>
+                r.mode === 'raid' &&
+                r.targetId === targetId &&
+                r.attacker.id !== attacker.id &&
+                this.pactBetween(attacker.id, r.attacker.id)?.kind === 'alliance',
+            )
+          : [];
+
       const res = resolvePvpNightRaid(attacker.state, attacker.name, target.state, target.id, target.name, rng, {
-        recentRaids: this.recentRaidsOn(target.id),
+        recentRaids: Math.max(0, this.recentRaidsOn(target.id) - coAllies.length),
         itemName: (id) => ITEMS[id].name,
+        allyDefenders: allyDefendersMap.get(target.id) ?? [],
+        turn: this.data.turn,
       });
       attacker.state = res.attacker;
       target.state = res.defender;
+      if (res.intelReport) {
+        attacker.intelReports ??= {};
+        attacker.intelReports[target.id] = res.intelReport;
+        // İttifak üyeleri istihbarat dosyalarını anında paylaşır!
+        const alliance = this.allianceOf(attacker.id);
+        if (alliance) {
+          for (const memberId of alliance.members) {
+            const ally = this.data.players[memberId];
+            if (ally && ally.id !== attacker.id) {
+              ally.intelReports ??= {};
+              ally.intelReports[target.id] = res.intelReport;
+            }
+          }
+        }
+      }
+      if (coAllies.length > 0 && res.mode === 'raid') {
+        const allyNames = coAllies.map((x) => x.attacker.name).join(', ');
+        aSlot.entries.push({
+          tone: 'good',
+          tag: 'raid',
+          text: `[Ortak İttifak Operasyonu] ${allyNames} ile eşzamanlı kuşatma sayesinde hedef savunması iki cepheye bölündü.`,
+        });
+      }
       aSlot.entries.push(...res.attackerEntries);
       slot(target.id).entries.push(...res.defenderEntries);
+
+      if (res.mode === 'sabotage' && res.sabotaged?.success) {
+        attacker.newbieShieldBroken = true;
+        this.systemRadio(
+          'SABOTAJ İHBARI',
+          `${target.name} sığınağında gece sabotajı yaşandı (${res.sabotaged.detail}).`,
+        );
+        continue;
+      }
       if (res.mode !== 'raid' || !res.outcome) continue;
 
       attacker.lastRaidTurn = this.data.turn;
@@ -1021,6 +1353,93 @@ export class World {
     return ok(pact);
   }
 
+  /**
+   * İttifak yakıt ve enerji paylaşımı: ittifak üyeleri kışta birbirine yakıt (2 odun veya 1 kömür/yakıt)
+   * ya da enerji (1 pil/powerbank veya doğrudan +10 Ah akü transferi) gönderebilir.
+   */
+  shareAllianceResource(
+    p: PlayerRecord,
+    body: { targetId?: unknown; kind?: unknown },
+  ): Result<{ kind: 'fuel' | 'energy'; targetName: string; summary: string }> {
+    const locked = this.lockedError(p);
+    if (locked) return fail(locked, 409);
+    if (!this.isLive(p)) return fail('Sezonun bitti.');
+    const targetId = typeof body.targetId === 'string' ? body.targetId : '';
+    const target = this.data.players[targetId];
+    if (!target || target.id === p.id || !this.isLive(target)) {
+      return fail('Hedef müttefik sığınak bulunamadı.', 404);
+    }
+    const pact = this.pactBetween(p.id, target.id);
+    if (!pact || pact.kind !== 'alliance') {
+      return fail(`Yakıt ve enerji paylaşımı yalnızca ittifak üyeleri arasında yapılabilir (${target.name} ile ittifak yok).`);
+    }
+    const kind = body.kind === 'energy' ? 'energy' : body.kind === 'fuel' ? 'fuel' : null;
+    if (!kind) return fail('Paylaşım türü yakıt (fuel) veya enerji (energy) olmalı.');
+
+    const sInv = { ...p.state.inventory };
+    const rInv = { ...target.state.inventory };
+    let summary = '';
+
+    if (kind === 'fuel') {
+      if (this.freeCount(p.state, 'wood') >= 2) {
+        sInv.wood = (sInv.wood ?? 0) - 2;
+        if (sInv.wood <= 0) delete sInv.wood;
+        rInv.wood = (rInv.wood ?? 0) + 2;
+        summary = '2 Odun';
+      } else if (this.freeCount(p.state, 'charcoal') >= 1) {
+        sInv.charcoal = (sInv.charcoal ?? 0) - 1;
+        if (sInv.charcoal <= 0) delete sInv.charcoal;
+        rInv.charcoal = (rInv.charcoal ?? 0) + 1;
+        summary = '1 Odun Kömürü';
+      } else if (this.freeCount(p.state, 'fuel') >= 1) {
+        sInv.fuel = (sInv.fuel ?? 0) - 1;
+        if (sInv.fuel <= 0) delete sInv.fuel;
+        rInv.fuel = (rInv.fuel ?? 0) + 1;
+        summary = '1 Yakıt Bidonu';
+      } else {
+        return fail('Paylaşacak yeterli yakıt yok (en az 2 Odun, 1 Kömür veya 1 Yakıt Bidonu gerekir).');
+      }
+      p.state = { ...p.state, inventory: sInv, moralRecord: p.state.moralRecord + 1, helped: p.state.helped + 1 };
+      target.state = { ...target.state, inventory: rInv };
+    } else {
+      if (this.freeCount(p.state, 'battery') >= 1) {
+        sInv.battery = (sInv.battery ?? 0) - 1;
+        if (sInv.battery <= 0) delete sInv.battery;
+        rInv.battery = (rInv.battery ?? 0) + 1;
+        summary = '1 Pil';
+        p.state = { ...p.state, inventory: sInv, moralRecord: p.state.moralRecord + 1, helped: p.state.helped + 1 };
+        target.state = { ...target.state, inventory: rInv };
+      } else if (this.freeCount(p.state, 'powerbank') >= 1) {
+        sInv.powerbank = (sInv.powerbank ?? 0) - 1;
+        if (sInv.powerbank <= 0) delete sInv.powerbank;
+        rInv.powerbank = (rInv.powerbank ?? 0) + 1;
+        summary = '1 Şarjlı Powerbank';
+        p.state = { ...p.state, inventory: sInv, moralRecord: p.state.moralRecord + 1, helped: p.state.helped + 1 };
+        target.state = { ...target.state, inventory: rInv };
+      } else if (p.state.powerStorage >= 12) {
+        p.state = {
+          ...p.state,
+          powerStorage: p.state.powerStorage - 10,
+          moralRecord: p.state.moralRecord + 1,
+          helped: p.state.helped + 1,
+        };
+        target.state = {
+          ...target.state,
+          powerStorage: Math.min(target.state.maxPowerStorage || 48, target.state.powerStorage + 10),
+        };
+        summary = '+10 Ah Akü Şarjı';
+      } else {
+        return fail('Paylaşacak yeterli enerji yok (en az 1 Pil, 1 Powerbank veya aküde 12 Ah enerji gerekir).');
+      }
+    }
+
+    this.systemRadio('İTTİFAK İKMALİ', `${p.name}, müttefiki ${target.name} sığınağına kış desteği gönderdi (${summary}).`);
+    this.dirty.add(target.id);
+    this.syncAll();
+    this.changed();
+    return ok({ kind, targetName: target.name, summary });
+  }
+
   /** Gece başında haraçlar ödenir; ödenemeyen haraç anlaşması biter. */
   private payTributes(out: Map<string, { handled: string[]; entries: ReportEntry[] }>): void {
     const slot = (id: string) => {
@@ -1075,17 +1494,29 @@ export class World {
   // Sezon
   // -------------------------------------------------------------------------
 
-  /** Sezon puanı: yaşayanlar, ateşkes, dayanılan günler ve sicil. */
+  /** Sezon puanı: yaşayanlar, ateşkes, dayanılan günler, bölge hakimiyeti ve sicil. */
   scoreOf(p: PlayerRecord): SeasonScore {
     const s = p.state;
     const survivors = activeCharacters(s).length;
+    const districtsHeld = this.controlledDistrictCount(p.id);
     const outcome = s.gameOver ? (s.gameOver.reason === 'ceasefire' ? 'ceasefire' : 'dead') : null;
     const score =
       survivors * SEASON_SCORE.survivor +
       (outcome === 'ceasefire' ? SEASON_SCORE.ceasefire : 0) +
       s.day * SEASON_SCORE.day +
-      s.moralRecord * SEASON_SCORE.moral;
-    return { playerId: p.id, name: p.name, score: Math.max(0, score), survivors, day: s.day, moralRecord: s.moralRecord, outcome };
+      s.moralRecord * SEASON_SCORE.moral +
+      districtsHeld * SEASON_SCORE.district;
+    return {
+      playerId: p.id,
+      name: p.name,
+      score: Math.max(0, score),
+      survivors,
+      day: s.day,
+      moralRecord: s.moralRecord,
+      districtsHeld,
+      ...(s.doctrine ? { doctrine: s.doctrine } : {}),
+      outcome,
+    };
   }
 
   scoreboard(): SeasonScore[] {
@@ -1126,6 +1557,7 @@ export class World {
       p.undo = [];
       p.nightTactic = null;
       p.waiting = false;
+      p.intelReports = {};
     }
     this.systemRadio(
       'SEZON SONU',
@@ -1134,6 +1566,23 @@ export class World {
     this.syncAll();
     this.changed();
     return result;
+  }
+
+  /** Lobi / Maç ayarlarını günceller (şehir adı, tur süresi, sezon uzunluğu). */
+  configureLobby(body: { cityName?: unknown; turnSeconds?: unknown; seasonTurns?: unknown }): Result<{ ok: true }> {
+    if (typeof body.cityName === 'string' && body.cityName.trim().length >= 2) {
+      this.data.cityName = body.cityName.trim().slice(0, 36);
+    }
+    if (typeof body.turnSeconds === 'number' && Number.isFinite(body.turnSeconds)) {
+      const sec = Math.max(60, Math.min(86400, Math.round(body.turnSeconds)));
+      this.setTurnSeconds(sec);
+    }
+    if (typeof body.seasonTurns === 'number' && Number.isFinite(body.seasonTurns)) {
+      this.cfg.seasonTurns = Math.max(15, Math.min(120, Math.round(body.seasonTurns)));
+    }
+    this.syncAll();
+    this.changed();
+    return ok({ ok: true });
   }
 
   /** Yönetim: oyuncuyu şehirden çıkarır (ilanları geri döner, anlaşmaları düşer). */
@@ -1212,6 +1661,10 @@ export class World {
       day: s.day,
       survivorCount: activeCharacters(s).length,
       defenseEstimate: s.gameOver ? 'Düşük' : defenseTier(homeSnapshot(s, allocateWeapons(s))),
+      defenseScore: s.gameOver ? 0 : Math.round(defenseScore(s)),
+      ...(s.doctrine ? { doctrine: s.doctrine, doctrineLevel: s.doctrineLevel ?? 1 } : {}),
+      controlledDistricts: this.controlledDistrictCount(p.id),
+      ...(p.bot ? { bot: true } : {}),
       moralTier: s.moralRecord >= 3 ? 'İnsancıl' : s.moralRecord <= -3 ? 'Acımasız' : 'Temkinli',
       shielded: left > 0,
       shieldTurnsLeft: left,
@@ -1224,6 +1677,7 @@ export class World {
   }
 
   publicCity(isOnline: (id: string) => boolean): MultiplayerCityState {
+    const city = this.ensureCity();
     return {
       cityName: this.data.cityName,
       turn: this.data.turn,
@@ -1235,6 +1689,7 @@ export class World {
       radioMessages: this.data.radio,
       raidLogs: this.data.raidLogs,
       pacts: this.pacts.filter((x) => x.status === 'active'),
+      districtControl: structuredClone(city.districtControl),
       season: { number: this.data.season ?? 1, lastTurn: this.cfg.seasonTurns, joinUntilTurn: this.cfg.joinUntilTurn },
       scoreboard: this.scoreboard(),
       history: (this.data.history ?? []).slice(0, 3),

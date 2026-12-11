@@ -5,22 +5,73 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, CREW_MAX, DOCTRINES, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
   Character,
+  DoctrineLevel,
   GameState,
   Inventory,
   ItemId,
   LocationId,
   NightMission,
   PowerSwitchId,
+  ShelterDoctrineId,
   Stance,
   StructureId,
   WeaponAllocation,
   WeaponChoice,
 } from './types';
+
+export interface DoctrineBonuses {
+  doctrine?: ShelterDoctrineId;
+  level: DoctrineLevel;
+  combatMult: number;
+  defenseMult: number;
+  carryBonus: number;
+  tradeDiscount: number;
+  craftMult: number;
+  powerMult: number;
+  stealthBonus: number;
+  breachBonus: number;
+  dividendBonus: number;
+}
+
+export function doctrineBonus(
+  state?: Pick<GameState, 'doctrine' | 'doctrineLevel'> | null,
+): DoctrineBonuses {
+  const doc = state?.doctrine ? DOCTRINES[state.doctrine] : undefined;
+  const level: DoctrineLevel = (state?.doctrineLevel ?? 1) as DoctrineLevel;
+  const idx = Math.max(0, Math.min(2, level - 1));
+  if (!doc) {
+    return {
+      level: 1,
+      combatMult: 1,
+      defenseMult: 1,
+      carryBonus: 0,
+      tradeDiscount: 0,
+      craftMult: 1,
+      powerMult: 1,
+      stealthBonus: 0,
+      breachBonus: 0,
+      dividendBonus: 0,
+    };
+  }
+  return {
+    doctrine: doc.id,
+    level,
+    combatMult: doc.combatMult[idx]!,
+    defenseMult: doc.defenseMult[idx]!,
+    carryBonus: doc.carryBonus[idx]!,
+    tradeDiscount: doc.tradeDiscount[idx]!,
+    craftMult: doc.craftMult[idx]!,
+    powerMult: doc.powerMult[idx]!,
+    stealthBonus: doc.stealthBonus[idx]!,
+    breachBonus: doc.id === 'military' && level >= 3 ? 1.0 : 0,
+    dividendBonus: doc.id === 'trade' ? (level === 3 ? 2 : level === 2 ? 1 : 0) : 0,
+  };
+}
 
 export function count(inv: Inventory, item: ItemId): number {
   return inv[item] ?? 0;
@@ -58,7 +109,7 @@ export function nextLevelXp(xp: number): number | null {
 }
 
 export function maxCharacters(xp: number): number {
-  return Math.min(6, 1 + levelForXp(xp));
+  return Math.min(CREW_MAX, 1 + levelForXp(xp));
 }
 
 export function isWinter(state: GameState): boolean {
@@ -115,9 +166,14 @@ export function powerCapacity(state: Pick<GameState, 'structures'>): number {
   return (state.structures.batteryBank ?? 0) * POWER.batteryCapacity;
 }
 
-/** Bugünün havasında bir güneş panelinin verimi (0..1). */
+/** Bugünün havasında bir güneş panelinin verimi (0..1). Kar temizlendiyse yarıya (%50) kadar geri gelir. */
 export function solarFactor(state: GameState): number {
-  return POWER.solarWeather[weatherOn(state, state.day)] ?? 1;
+  const base = POWER.solarWeather[weatherOn(state, state.day)] ?? 1;
+  const cleared =
+    Boolean(state.panelsClearedToday) ||
+    state.characters.some((c) => c.status === 'active' && c.orders.day.kind === 'clearPanels');
+  if (cleared && base < 0.5) return 0.5;
+  return base;
 }
 
 /** Elektrik şebekesindeki cihazın şalteri açık mı (varsayılan: açık / true)? */
@@ -188,7 +244,8 @@ export function dailyPowerBalance(
   withGenerator: boolean | 'auto' = 'auto',
 ): PowerBalanceBreakdown {
   const engineerBonusActive = hasActiveArchetype(state, 'engineer');
-  const engineerBonus = engineerBonusActive ? 1.25 : 1;
+  const docPowerMult = doctrineBonus(state).powerMult;
+  const engineerBonus = (engineerBonusActive ? 1.25 : 1) * docPowerMult;
   const rawSolar = (state.structures.solarPanel ?? 0) * POWER.solarPerPanel * solarFactor(state);
   const genActive = withGenerator === 'auto' ? generatorRuns(state) : withGenerator;
   const rawGen = genActive ? POWER.generator : 0;
@@ -371,7 +428,8 @@ export function backpackSlotBreakdown(c: Character, state?: GameState): Backpack
   if (isWeak(c)) penaltySlots += SURVIVAL.weakness.slots;
 
   const masteryBonus = MASTERY.scoutSlots[skillRank(c, 'scout')] ?? 0;
-  const maxPotentialSlots = baseSlots + traitBonus + packBonus + toolBonus + masteryBonus;
+  const docCarry = doctrineBonus(state).carryBonus;
+  const maxPotentialSlots = baseSlots + traitBonus + packBonus + toolBonus + masteryBonus + docCarry;
   const totalSlots = Math.max(4, maxPotentialSlots - penaltySlots);
 
   return {
@@ -429,10 +487,11 @@ export function characterPowerBreakdown(
   if (c.thirst >= 75) penalty += 0.8;
   if (isWeak(c)) penalty += SURVIVAL.weakness.power;
 
-  const equippedPower10 = Math.max(1.0, Number((basePower10 + traitBonus + weaponBonus + armorBonus - penalty).toFixed(1)));
+  const docCombatMult = doctrineBonus(state).combatMult;
+  const equippedPower10 = Math.max(1.0, Number(((basePower10 + traitBonus + weaponBonus + armorBonus - penalty) * docCombatMult).toFixed(1)));
   const combatScore = Math.max(
     0.8,
-    Number((1.5 + arch.combatBonus + traitBonus * 0.8 + weaponBonus + armorBonus - penalty * 0.8).toFixed(1)),
+    Number(((1.5 + arch.combatBonus + traitBonus * 0.8 + weaponBonus + armorBonus - penalty * 0.8) * docCombatMult).toFixed(1)),
   );
 
   return {
@@ -986,6 +1045,10 @@ export function sellPrice(state: GameState, item: ItemId): number {
   if (traderRep >= 25) {
     price = Math.ceil(price * 1.15);
   }
+  const docTrade = doctrineBonus(state).tradeDiscount;
+  if (docTrade > 0) {
+    price = Math.ceil(price * (1 + docTrade * 0.6));
+  }
   if (state.sharedCity) {
     // Ortak şehirde satış fiyatı da piyasayla oynar; tüccar sattığının en çok sellMargin katını öder.
     price = Math.ceil(price * marketMult(state, item));
@@ -1027,6 +1090,10 @@ export function buyPrice(state: GameState, item: ItemId): number {
   const traderRep = state.factions?.trader?.reputation ?? 0;
   if (traderRep >= 25) {
     price = Math.max(2, Math.floor(price * 0.85));
+  }
+  const docTrade = doctrineBonus(state).tradeDiscount;
+  if (docTrade > 0) {
+    price = Math.max(2, Math.floor(price * (1 - docTrade)));
   }
   return price;
 }

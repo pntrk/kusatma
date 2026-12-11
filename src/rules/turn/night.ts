@@ -20,7 +20,7 @@ import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, roomClimate, snowTrailDelta } from '../climate';
 import { assignSleepSpots, sleepRecovery, type SleepSpot } from '../sleep';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
-import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, hasActiveArchetype, isBroken } from '../helpers';
+import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, doctrineBonus, hasActiveArchetype, isBroken } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
 import { DILEMMA_TEMPLATES, fillChar } from '../dilemmas';
 import {
@@ -109,11 +109,13 @@ export function scavengePhase(ctx: TurnContext): void {
     const baseFatigue =
       mission === 'scout'
         ? NIGHT_MISSIONS.scout.fatigue
-        : mission === 'support'
-          ? NIGHT_MISSIONS.support.fatigue
-          : stance === 'aggressive'
-            ? 28
-            : 22;
+        : mission === 'patrol'
+          ? NIGHT_MISSIONS.patrol.fatigue
+          : mission === 'support'
+            ? NIGHT_MISSIONS.support.fatigue
+            : stance === 'aggressive'
+              ? 28
+              : 22;
     c.fatigue = clamp(c.fatigue + baseFatigue + route.fatigue);
 
     // Ayazda dışarıda geçen gece: palto yoksa donma
@@ -178,6 +180,9 @@ export function scavengePhase(ctx: TurnContext): void {
     if (stance === 'aggressive') encounterRisk *= 1.35;
     if (stance === 'cautious') encounterRisk *= 0.75;
     if (mission === 'scout') encounterRisk *= NIGHT_MISSIONS.scout.riskMult;
+    if (mission === 'patrol') encounterRisk *= NIGHT_MISSIONS.patrol.riskMult;
+    const docStealth = doctrineBonus(prevState).stealthBonus;
+    if (docStealth > 0) encounterRisk *= Math.max(0.6, 1 - docStealth);
     if (intel) encounterRisk *= NIGHT_MISSIONS.intel.riskMult;
     if (partners.length > 0) encounterRisk *= NIGHT_MISSIONS.pair.riskMult;
     // Ortak şehir: aynı gece aynı mekânda başka sığınaklardan insanlar da var.
@@ -197,9 +202,11 @@ export function scavengePhase(ctx: TurnContext): void {
 
     const encountered = rng.chance(encounterRisk);
 
-    if (mission === 'search') {
+    if (mission === 'search' || mission === 'patrol') {
       const toolMatchBonus = locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool ? 2 : 0;
-      const cap = carryCapacity(c, prevState) + toolMatchBonus + (intel ? NIGHT_MISSIONS.intel.capBonus : 0);
+      const rawCap = carryCapacity(c, prevState) + toolMatchBonus + (intel ? NIGHT_MISSIONS.intel.capBonus : 0);
+      const cap =
+        mission === 'patrol' ? Math.max(2, Math.floor(rawCap * NIGHT_MISSIONS.patrol.lootShare)) : rawCap;
       // Tehlikeyle karşılaşmayan çantasını doldurup döner; karşılaşan aceleyle eline geçeni alır.
       const hurried =
         stance === 'aggressive' ? Math.min(cap, rng.int(4, cap)) : Math.min(cap, rng.int(2, Math.max(2, cap - 2)));
@@ -215,7 +222,7 @@ export function scavengePhase(ctx: TurnContext): void {
         carried++;
       }
 
-      if (c.traits.includes('resourceful') && carried > 0 && rng.chance(0.45)) {
+      if (mission === 'search' && c.traits.includes('resourceful') && carried > 0 && rng.chance(0.45)) {
         // Becerikli olan, mekânın kendine has eşyalarından gözden kaçanı bulur.
         // Ortak şehirde gözden kaçan da raftaki stoktan gelir (eşya yoktan var olmaz).
         const pool = prevState.sharedCity
@@ -469,6 +476,16 @@ export function scavengePhase(ctx: TurnContext): void {
         tag: 'scout',
       });
       xpGain(NIGHT_MISSIONS.scout.xp);
+    } else if (mission === 'patrol') {
+      const d = districts[districtId];
+      d.hold = Math.min(TERRITORY.maxHold, d.hold + NIGHT_MISSIONS.patrol.holdGain);
+      locState.intelUntil = Math.max(locState.intelUntil ?? 0, day + 1);
+      entries.push({
+        tone: 'good',
+        text: `${c.name}, ${DISTRICTS[districtId].name} sokaklarında stratejik hakimiyet devriyesi attı; mahalle üzerindeki nüfuzumuz güçlendi (+${NIGHT_MISSIONS.patrol.influenceGain} nüfuz).`,
+        tag: 'support',
+      });
+      xpGain(NIGHT_MISSIONS.patrol.xp);
     } else if (offensive) {
       const sides = supportSides(districts, offensive);
       const holdGain = Math.round(NIGHT_MISSIONS.support.hold * (frontLost ? 0.5 : 1));

@@ -66,6 +66,8 @@ export interface Walker {
   /** Bu parçanın süresi (ms); 0 ise yerinde duruyor. */
   ms: number;
   walking: boolean;
+  /** Merdiven veya el merdiveninde dikey tırmanış/iniş yapıyor mu. */
+  climbing?: boolean;
   facingLeft: boolean;
   /** Varış noktası (değişince yeni rota çizilir). */
   goal: Pt;
@@ -73,8 +75,12 @@ export interface Walker {
   seg: number;
 }
 
+function isClimbSegment(a: Pt, b: Pt): boolean {
+  return Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+}
+
 export function idleWalker(p: Pt, facingLeft: boolean): Walker {
-  return { at: p, path: [], ms: 0, walking: false, facingLeft, goal: p, seg: 0 };
+  return { at: p, path: [], ms: 0, walking: false, climbing: false, facingLeft, goal: p, seg: 0 };
 }
 
 /** Yeni hedefe yürümeye başla. */
@@ -82,7 +88,11 @@ export function retarget(w: Walker, goal: Pt, goalFacingLeft: boolean): Walker {
   if (Math.hypot(goal.x - w.goal.x, goal.y - w.goal.y) < 1) {
     return w.walking ? w : { ...w, facingLeft: goalFacingLeft };
   }
-  const route = routeBetween(w.at, goal);
+  const rawRoute = routeBetween(w.at, goal);
+  const route =
+    rawRoute.length > 1 && Math.hypot(rawRoute[0]!.x - w.at.x, rawRoute[0]!.y - w.at.y) < 1
+      ? rawRoute.slice(1)
+      : rawRoute;
   const first = route[0]!;
   if (Math.hypot(first.x - w.at.x, first.y - w.at.y) < 1 && route.length === 1) {
     return { ...idleWalker(goal, goalFacingLeft), seg: w.seg + 1 };
@@ -92,6 +102,7 @@ export function retarget(w: Walker, goal: Pt, goalFacingLeft: boolean): Walker {
     path: route.slice(1),
     ms: segmentMs(w.at, first),
     walking: true,
+    climbing: isClimbSegment(w.at, first),
     facingLeft: first.x < w.at.x - 0.5 ? true : first.x > w.at.x + 0.5 ? false : w.facingLeft,
     goal,
     seg: w.seg + 1,
@@ -101,12 +112,13 @@ export function retarget(w: Walker, goal: Pt, goalFacingLeft: boolean): Walker {
 /** Bir parça bitti: sıradakine geç ya da dur. */
 export function advance(w: Walker, goalFacingLeft: boolean): Walker {
   const next = w.path[0];
-  if (!next) return { ...w, ms: 0, walking: false, facingLeft: goalFacingLeft, seg: w.seg + 1 };
+  if (!next) return { ...w, ms: 0, walking: false, climbing: false, facingLeft: goalFacingLeft, seg: w.seg + 1 };
   return {
     ...w,
     at: next,
     path: w.path.slice(1),
     ms: segmentMs(w.at, next),
+    climbing: isClimbSegment(w.at, next),
     facingLeft: next.x < w.at.x - 0.5 ? true : next.x > w.at.x + 0.5 ? false : w.facingLeft,
     seg: w.seg + 1,
   };

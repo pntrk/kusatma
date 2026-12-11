@@ -21,19 +21,77 @@ export const RAID_HOUR_IDX = 4;
 export const DISTANT_HOUR_IDX = 3;
 
 function RaiderFigure({ i, carry }: { i: number; carry: boolean }) {
-  // Kapüşonlu, yüzü sarılı yağmacı silueti; elinde levye ya da sopa.
-  const tone = ['#1d1b1a', '#23201c', '#1a1c1f', '#24211f'][i % 4];
+  // Karakalem & kehribar kenar ışıklı, kapüşonlu, yüzü sarılı eklemli yağmacı silueti; elinde levye ya da kısa tüfek.
+  const coat = ['#211e1c', '#282420', '#1e2124', '#2a2522'][i % 4]!;
+  const armedGun = i % 2 === 1;
   return (
-    <svg className="nsh-raider-svg" viewBox="0 0 44 100" width="40" height="92" aria-hidden="true">
-      <ellipse cx="22" cy="96" rx="12" ry="3" fill="rgba(0,0,0,0.5)" />
-      <g className="nsh-raider-body">
-        <path d="M14 58 L12 94 L19 94 L22 66 L25 94 L32 94 L30 58 Z" fill="#141312" />
-        <path d="M11 30 Q12 22 22 21 Q32 22 33 30 L34 60 L10 60 Z" fill={tone} stroke="#0a0908" strokeWidth="1" />
-        <path d="M15 14 Q15 4 22 4 Q29 4 29 14 Q29 22 22 23 Q15 22 15 14 Z" fill={tone} stroke="#0a0908" strokeWidth="1" />
-        <rect x="17" y="12" width="10" height="3" rx="1" fill="#0b0a09" />
-        <path d="M31 34 L38 52" stroke={tone} strokeWidth="5" strokeLinecap="round" />
-        <path className="nsh-raider-bar" d="M36 40 L41 70" stroke="#4c4f53" strokeWidth="2.4" strokeLinecap="round" />
-        {carry && <path d="M2 30 Q0 46 8 52 Q16 54 16 40 Q14 28 6 28 Z" fill="#6b5a40" stroke="#0a0908" strokeWidth="1" />}
+    <svg className="nsh-raider-svg" viewBox="0 0 50 104" width="44" height="94" aria-hidden="true">
+      <ellipse cx="24" cy="99.5" rx="13.5" ry="3.2" fill="rgba(0,0,0,0.58)" />
+      <g className="nsh-raider-body" style={{ transformOrigin: '24px 96px', transformBox: 'view-box' }}>
+        {/* Yağmalanan erzak çuvalı (kaçarken sırtta) */}
+        {carry && (
+          <g className="nsh-raider-loot">
+            <path
+              d="M3.5 31 Q1 47 9.5 54 Q18.5 56 18.5 41 Q16.5 28 7 28.5 Z"
+              fill="#6e5c42"
+              stroke="#0a0908"
+              strokeWidth="1.05"
+            />
+            <path d="M6 38 Q12 40 17 37 M8 46 Q13 48 17 45" fill="none" stroke="#3c3122" strokeWidth="0.7" />
+          </g>
+        )}
+
+        {/* Eklemli arka ve ön bacaklar */}
+        <g className="nsh-raider-leg b" style={{ transformOrigin: '20px 59px', transformBox: 'view-box' }}>
+          <path d="M16.5 58 L14.5 96 L20.5 96 L22.5 58 Z" fill="#121110" stroke="#080706" strokeWidth="0.8" />
+          <path d="M13.8 94.5 H22.4 V98.6 H13.8 Z" fill="#0c0b0a" />
+        </g>
+        <g className="nsh-raider-leg a" style={{ transformOrigin: '27px 59px', transformBox: 'view-box' }}>
+          <path d="M24 58 L25.5 96 L31.8 96 L30 58 Z" fill="#1a1816" stroke="#080706" strokeWidth="0.8" />
+          <path d="M24.8 94.5 H34.2 Q35 96.4 34.6 98.6 H24.8 Z" fill="#11100f" />
+        </g>
+
+        {/* Yıpranmış kapüşonlu paltosu ve çapraz kuşağı */}
+        <path
+          d="M12.5 30.5 Q14 22 24 21.2 Q34 22 35.2 30.5 L36.8 62.5 L11.2 62.5 Z"
+          fill={coat}
+          stroke="#090807"
+          strokeWidth="1.05"
+          strokeLinejoin="round"
+        />
+        <path d="M13.5 33 l3.5 -2.5 M13 40 l4 -2.8 M12.8 48 l4.2 -3" stroke="#0b0a09" strokeWidth="0.55" opacity="0.7" />
+        <path d="M33.6 24.8 Q35.4 33 36.2 61" fill="none" stroke="rgba(222, 152, 86, 0.55)" strokeWidth="0.75" />
+        <line x1="16" y1="27" x2="33" y2="54" stroke="#110f0d" strokeWidth="1.8" />
+
+        {/* Kapüşon, yüz sargısı ve soğuk göz parıltısı */}
+        <path
+          d="M16.2 14.2 Q16 3.6 24.2 3.6 Q31.8 4 32.4 14.4 Q31.8 22.8 24.2 23.6 Q16.8 22.6 16.2 14.2 Z"
+          fill={coat}
+          stroke="#090807"
+          strokeWidth="1.05"
+        />
+        <path d="M18.6 14.8 Q24.5 13.8 31.2 15.2 L30.6 22.2 Q24.2 23.4 18.4 21.4 Z" fill="#151311" />
+        <rect x="20.5" y="11.8" width="9.6" height="2.8" rx="1" fill="#090807" />
+        <circle cx="27.8" cy="13.2" r="0.75" fill="#e6b87d" opacity="0.88" />
+        <path d="M28.8 5.4 Q31.8 8.2 32.1 14.2" fill="none" stroke="rgba(222, 152, 86, 0.62)" strokeWidth="0.65" />
+
+        {/* Ön kol ve silah/levye (omuzdan savrulur) */}
+        <g className="nsh-raider-arm" style={{ transformOrigin: '31px 32px', transformBox: 'view-box' }}>
+          <path d="M31 32 L38.5 50.5" stroke={coat} strokeWidth="5.2" strokeLinecap="round" />
+          <circle cx="39" cy="51.5" r="1.9" fill="#181614" />
+          {armedGun ? (
+            <path d="M35 48.5 L48.5 44.5 L49 46.8 L36 51.2 Z" fill="#2c2e30" stroke="#090807" strokeWidth="0.8" />
+          ) : (
+            <path
+              className="nsh-raider-bar"
+              d="M37.4 42.5 L43.2 71.5 Q43.8 74.2 46.2 72.8"
+              fill="none"
+              stroke="#5c6066"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          )}
+        </g>
       </g>
     </svg>
   );

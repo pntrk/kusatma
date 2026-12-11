@@ -1,4 +1,4 @@
-import { ARCHETYPES, CLIMATE, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, MARKET, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
+import { ARCHETYPES, CLIMATE, DOCTRINES, DOCTRINE_COSTS, DOCTRINE_IDS, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, MARKET, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships, reconcileEquipment } from './internal';
 import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
@@ -12,6 +12,7 @@ import { cloneDistricts, districtsOf, initialDistricts, neighbors, supportFactio
 import { rivalPenalties } from './factionWar';
 import { canSupportAt } from './nightMissions';
 import { applyNightTacticChoice } from './nightTactics';
+import { kitchenBlocker } from './kitchen';
 import { nextUpgrade, recipeBonus, structureLevel, upgradeBlocker } from './upgrades';
 import { territoryPhase } from './turn/territory';
 import { createTurnContext } from './turn/context';
@@ -197,6 +198,13 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       if (action.task.kind === 'radio' && (state.structures.radio ?? 0) === 0) {
         return { ok: false, error: 'Önce Telsiz İstasyonu kurmalısın.' };
       }
+      if (action.task.kind === 'cook') {
+        const blocked = kitchenBlocker(state);
+        if (blocked) return { ok: false, error: blocked };
+      }
+      if (action.task.kind === 'clearPanels' && (state.structures.solarPanel ?? 0) === 0) {
+        return { ok: false, error: 'Önce Güneş Paneli kurmalısın.' };
+      }
       const characters = state.characters.map((c, i) =>
         i === idx ? { ...c, orders: { ...c.orders, day: action.task } } : c,
       );
@@ -234,12 +242,19 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           : undefined;
       if (action.task.kind === 'raidPlayer' && playerTarget) {
         const target = playerTarget;
-        if (target.pact && action.task.mode !== 'scout') {
-          const label = target.pact === 'alliance' ? 'ittifak' : target.pact === 'truce' ? 'ateşkes' : 'haraç anlaşması';
-          return { ok: false, error: `Baskın yapılamaz: ${target.name} ile aranızda ${label} var.` };
-        }
-        if (target.shieldTurnsLeft > 0 && action.task.mode !== 'scout') {
-          return { ok: false, error: `Baskın yapılamaz: ${target.name} koruma kalkanı altında (${target.shieldTurnsLeft} tur).` };
+        const mode = action.task.mode ?? 'raid';
+        if (mode === 'support') {
+          if (target.pact !== 'alliance') {
+            return { ok: false, error: `Savunma desteği yalnızca ittifak kurduğun sığınaklara gönderilebilir (${target.name} ile ittifak yok).` };
+          }
+        } else if (mode !== 'scout') {
+          if (target.pact) {
+            const label = target.pact === 'alliance' ? 'ittifak' : target.pact === 'truce' ? 'ateşkes' : 'haraç anlaşması';
+            return { ok: false, error: `Baskın/sabotaj yapılamaz: ${target.name} ile aranızda ${label} var.` };
+          }
+          if (target.shieldTurnsLeft > 0) {
+            return { ok: false, error: `Baskın/sabotaj yapılamaz: ${target.name} koruma kalkanı altında (${target.shieldTurnsLeft} tur).` };
+          }
         }
         const other = state.characters.find(
           (c) =>
@@ -249,9 +264,12 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
             c.orders.night.targetPlayerId !== target.id &&
             (state.sharedCity?.targets ?? []).some((t) => c.orders.night.kind === 'raidPlayer' && t.id === c.orders.night.targetPlayerId),
         );
-        if (other) return { ok: false, error: 'Bir gecede yalnızca bir sığınağa baskın yapılabilir.' };
+        if (other) return { ok: false, error: 'Bir gecede yalnızca bir sığınağa operasyon düzenlenebilir.' };
       } else if (action.task.kind === 'raidPlayer') {
         const rival = (state.rivals ?? []).find((r) => r.id === (action.task as { targetPlayerId: string }).targetPlayerId);
+        if (action.task.mode === 'support') {
+          return { ok: false, error: 'Savunma desteği yalnızca çevrimiçi şehirdeki müttefik sığınaklara gönderilebilir.' };
+        }
         const blocker = rivalRaidBlocker(rival, state.day);
         if (blocker && action.task.mode !== 'scout') return { ok: false, error: `Baskın yapılamaz: ${blocker}.` };
         if (!rival) return { ok: false, error: 'Hedef sığınak bulunamadı.' };
@@ -767,6 +785,31 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       };
     }
 
+    case 'clearSolarPanels': {
+      if ((state.structures.solarPanel ?? 0) === 0) {
+        return { ok: false, error: 'Temizlenecek güneş paneli yok.' };
+      }
+      const active = activeCharacters(state).filter((c) => !isBroken(c));
+      if (active.length === 0) {
+        return { ok: false, error: 'Panel temizleyecek uygun karakter yok.' };
+      }
+      const target =
+        (action.charId ? active.find((c) => c.id === action.charId) : null) ??
+        active.find((c) => c.orders.day.kind === 'rest') ??
+        active[0]!;
+      const characters = state.characters.map((c) =>
+        c.id === target.id ? { ...c, orders: { ...c.orders, day: { kind: 'clearPanels' as const } } } : c,
+      );
+      return {
+        ok: true,
+        state: {
+          ...state,
+          panelsClearedToday: true,
+          characters,
+        },
+      };
+    }
+
     case 'useItem': {
       const def = ITEMS[action.item];
       if (!def) return { ok: false, error: 'Bu eşya doğrudan kullanılamaz.' };
@@ -1144,6 +1187,88 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
 
     case 'resolveNightTactic': {
       return applyNightTacticChoice(state, action.event, action.choiceId);
+    }
+
+    case 'setDoctrine': {
+      if (!DOCTRINE_IDS.includes(action.doctrine)) {
+        return { ok: false, error: 'Geçersiz doktrin seçimi.' };
+      }
+      if (state.doctrine === action.doctrine) {
+        return { ok: true, state };
+      }
+      const isSwitching = Boolean(state.doctrine);
+      const cost = isSwitching ? DOCTRINE_COSTS.switchCost : 0;
+      if (state.xp < cost) {
+        return { ok: false, error: `Doktrin değiştirmek için ${cost} XP gerekli.` };
+      }
+      const docDef = DOCTRINES[action.doctrine];
+      const latestReport = state.reports[0];
+      const updatedReports = latestReport
+        ? [
+            {
+              ...latestReport,
+              entries: [
+                ...latestReport.entries,
+                {
+                  tone: 'event' as const,
+                  text: `Sığınak ${docDef.name} doktrinine geçti (Seviye 1: ${docDef.tiers[1].title}).`,
+                },
+              ],
+            },
+            ...state.reports.slice(1),
+          ]
+        : state.reports;
+      return {
+        ok: true,
+        state: {
+          ...state,
+          xp: state.xp - cost,
+          doctrine: action.doctrine,
+          doctrineLevel: 1,
+          reports: updatedReports,
+        },
+      };
+    }
+
+    case 'upgradeDoctrine': {
+      if (!state.doctrine) {
+        return { ok: false, error: 'Önce bir sığınak doktrini seçmelisin.' };
+      }
+      const curLevel = state.doctrineLevel ?? 1;
+      if (curLevel >= 3) {
+        return { ok: false, error: 'Sığınak doktrini zaten en üst seviyede (Seviye 3).' };
+      }
+      const nextLevel = (curLevel + 1) as 2 | 3;
+      const cost = DOCTRINE_COSTS.upgrade[nextLevel];
+      if (state.xp < cost) {
+        return { ok: false, error: `Doktrini Seviye ${nextLevel} yapmak için ${cost} XP gerekli (mevcut: ${state.xp} XP).` };
+      }
+      const docDef = DOCTRINES[state.doctrine];
+      const latestReport = state.reports[0];
+      const updatedReports = latestReport
+        ? [
+            {
+              ...latestReport,
+              entries: [
+                ...latestReport.entries,
+                {
+                  tone: 'good' as const,
+                  text: `${docDef.name} doktrini Seviye ${nextLevel} (${docDef.tiers[nextLevel].title}) düzeyine yükseltildi!`,
+                },
+              ],
+            },
+            ...state.reports.slice(1),
+          ]
+        : state.reports;
+      return {
+        ok: true,
+        state: {
+          ...state,
+          xp: state.xp - cost,
+          doctrineLevel: nextLevel,
+          reports: updatedReports,
+        },
+      };
     }
   }
 }

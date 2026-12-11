@@ -311,7 +311,7 @@ describe('oyuncular arası baskın', () => {
 });
 
 describe('herkese açık görünüm', () => {
-  it('depo ve kesin savunma puanı yayınlanmaz', () => {
+  it('depo yayınlanmaz; savunma puanı yalnızca yuvarlanmış olarak görünür', () => {
     const { world } = makeWorld();
     world.join('A');
     const city = world.publicCity(() => true);
@@ -319,7 +319,7 @@ describe('herkese açık görünüm', () => {
     expect(json).not.toContain('inventory');
     expect(json).not.toContain('stashPreview');
     expect(json).not.toContain('tokenHash');
-    expect(city.shelters[0]).not.toHaveProperty('defenseScore');
+    expect(Number.isInteger(city.shelters[0]!.defenseScore)).toBe(true);
   });
 });
 
@@ -720,3 +720,175 @@ describe('sezon ve kapalı deneme', () => {
     expect(world.data.pacts).toHaveLength(0);
   });
 });
+
+describe('stratejik çok oyunculu mekanikler', () => {
+  it('doktrin seçimi ve yükseltmesi: ilk seçim ücretsiz, yükseltme ve değişim XP harcar', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    expect(world.applyActions(a, [{ type: 'setDoctrine', doctrine: 'military' }]).ok).toBe(true);
+    expect(a.state.doctrine).toBe('military');
+    expect(a.state.doctrineLevel).toBe(1);
+    // Yetersiz XP ile yükseltme reddedilir
+    expect(world.applyActions(a, [{ type: 'upgradeDoctrine' }]).ok).toBe(false);
+    a.state = { ...a.state, xp: 80 };
+    expect(world.applyActions(a, [{ type: 'upgradeDoctrine' }]).ok).toBe(true);
+    expect(a.state.doctrineLevel).toBe(2);
+    expect(a.state.xp).toBe(60);
+    expect(world.applyActions(a, [{ type: 'upgradeDoctrine' }]).ok).toBe(true);
+    expect(a.state.doctrineLevel).toBe(3);
+    expect(a.state.xp).toBe(15);
+    // Doktrin değiştirme 15 XP harcar ve seviyeyi 1 yapar
+    expect(world.applyActions(a, [{ type: 'setDoctrine', doctrine: 'shadow' }]).ok).toBe(true);
+    expect(a.state.doctrine).toBe('shadow');
+    expect(a.state.doctrineLevel).toBe(1);
+    expect(a.state.xp).toBe(0);
+  });
+
+  it('bölge hakimiyeti: devriye (+3 nüfuz) mahalleyi ele geçirir, gecelik temettü ve sezon puanı verir', () => {
+    const { world } = makeWorld();
+    const a = world.join('Alfa').player;
+    const b = world.join('Beta').player;
+    const c = a.state.characters.find((x) => x.status === 'active')!;
+    const scoreBefore = world.scoreOf(a).score;
+    expect(
+      world.applyActions(a, [
+        {
+          type: 'setNightTask',
+          charId: c.id,
+          task: { kind: 'scavenge', locationId: 'supermarket', stance: 'cautious', weapon: 'none', mission: 'patrol' },
+        },
+      ]).ok,
+    ).toBe(true);
+    world.setReady(a, true);
+    world.setReady(b, true);
+
+    const dc = world.data.city!.districtControl!.centralBlvd;
+    expect(dc.ownerId).toBe(a.id);
+    expect(dc.leadPoints).toBe(3);
+    expect(world.controlledDistrictCount(a.id)).toBe(1);
+    expect(world.scoreOf(a).districtsHeld).toBe(1);
+    expect(world.scoreOf(a).score).toBeGreaterThanOrEqual(scoreBefore + SEASON_SCORE.district);
+    expect(a.state.reports[0]!.entries.some((e) => e.text.includes('Bölge Hakimiyeti'))).toBe(true);
+  });
+
+  it('casusluk ve istihbarat paylaşımı: gözetleme raporu müttefiklerle paylaşılır, sabotaj baskından önce aküyü boşaltır', () => {
+    const { world } = makeWorld(42);
+    const a = world.join('Alfa').player;
+    const b = world.join('Beta').player;
+    const d = world.join('Hedef').player;
+    // Alfa ve Beta ittifak kurar
+    const p = world.proposePact(a, { kind: 'alliance', targetId: b.id, turns: 6 });
+    expect(p.ok).toBe(true);
+    if (p.ok) world.respondPact(b, p.value.id, true);
+    // 5 tur geçsin (kalkan kalksın)
+    for (let i = 0; i < 5; i++) world.resolveNight();
+
+    // Alfa gölge doktriniyle Hedef'i gözetler, Beta ise Hedef'e akü sabotajı düzenler
+    world.applyActions(a, [{ type: 'setDoctrine', doctrine: 'shadow' }]);
+    world.applyActions(b, [{ type: 'setDoctrine', doctrine: 'shadow' }]);
+    // Hedef'te kimse nöbette olmasın ki gözetleme ve sabotaj kesin başarılı olsun
+    d.state = {
+      ...d.state,
+      powerStorage: 30,
+      characters: d.state.characters.map((ch) => ({ ...ch, orders: { ...ch.orders, night: { kind: 'sleep' as const } } })),
+    };
+    const ca = a.state.characters.find((x) => x.status === 'active')!;
+    const cb = b.state.characters.find((x) => x.status === 'active')!;
+    expect(
+      world.applyActions(a, [
+        { type: 'setNightTask', charId: ca.id, task: { kind: 'raidPlayer', targetPlayerId: d.id, weapon: 'none', mode: 'scout' } },
+      ]).ok,
+    ).toBe(true);
+    expect(
+      world.applyActions(b, [
+        {
+          type: 'setNightTask',
+          charId: cb.id,
+          task: { kind: 'raidPlayer', targetPlayerId: d.id, weapon: 'none', mode: 'sabotage', sabotageTarget: 'power' },
+        },
+      ]).ok,
+    ).toBe(true);
+
+    world.resolveNight();
+    // Alfa'nın çıkardığı istihbarat dosyası hem Alfa'da hem müttefiki Beta'da görünür
+    expect(a.intelReports?.[d.id]).toBeTruthy();
+    expect(b.intelReports?.[d.id]).toBeTruthy();
+    expect(a.state.sharedCity?.intelReports?.[d.id]?.defendersCount).toBeGreaterThan(0);
+  });
+
+  it('ittifak ortak savunma desteği ve lobi yapılandırması', () => {
+    const { world } = makeWorld(7);
+    const a = world.join('Alfa').player;
+    const b = world.join('Beta').player;
+    const r = world.join('Akıncı').player;
+    const p = world.proposePact(a, { kind: 'alliance', targetId: b.id, turns: 6 });
+    if (p.ok) world.respondPact(b, p.value.id, true);
+
+    a.state = {
+      ...a.state,
+      characters: a.state.characters.map((ch) => ({ ...ch, fatigue: 10, health: 100 })),
+    };
+    // Alfa bir muhafızını müttefiki Beta'ya savunma desteğine gönderir
+    const ca = a.state.characters.find((x) => x.status === 'active')!;
+    expect(
+      world.applyActions(a, [
+        { type: 'setNightTask', charId: ca.id, task: { kind: 'raidPlayer', targetPlayerId: b.id, weapon: 'knife', mode: 'support' } },
+      ]).ok,
+    ).toBe(true);
+    // İttifak olmayan sığınağa savunma desteği gönderilemez
+    expect(
+      world.applyActions(a, [
+        { type: 'setNightTask', charId: ca.id, task: { kind: 'raidPlayer', targetPlayerId: r.id, weapon: 'knife', mode: 'support' } },
+      ]).ok,
+    ).toBe(false);
+
+    world.resolveNight();
+    expect(a.state.reports[0]!.entries.some((e) => e.text.includes('ortak savunma nöbeti'))).toBe(true);
+    expect(b.state.reports[0]!.entries.some((e) => e.text.includes('Müttefik'))).toBe(true);
+
+    // Lobi yapılandırması
+    const cfgRes = world.configureLobby({ cityName: 'Kuzey Cephesi', turnSeconds: 120, seasonTurns: 35 });
+    expect(cfgRes.ok).toBe(true);
+    expect(world.data.cityName).toBe('Kuzey Cephesi');
+    expect(world.turnSeconds).toBe(120);
+  });
+
+  it('ittifak kış yardımlaşması: müttefikler yakıt ve enerji paylaşabilir, müttefik olmayanlar reddedilir', () => {
+    const { world } = makeWorld(19);
+    const a = world.join('Alfa').player;
+    const b = world.join('Beta').player;
+    const c = world.join('Yabancı').player;
+
+    a.state.inventory.wood = 6;
+    a.state.powerStorage = 24;
+    b.state.inventory.wood = 0;
+    b.state.powerStorage = 4;
+    const moralBefore = a.state.moralRecord;
+
+    // İttifak olmadan paylaşım reddedilir
+    expect(world.shareAllianceResource(a, { targetId: b.id, kind: 'fuel' }).ok).toBe(false);
+
+    // İttifak kurulduktan sonra yakıt ve enerji paylaşımı çalışır
+    const p = world.proposePact(a, { kind: 'alliance', targetId: b.id, turns: 6 });
+    expect(p.ok).toBe(true);
+    if (p.ok) world.respondPact(b, p.value.id, true);
+
+    const fuelRes = world.shareAllianceResource(a, { targetId: b.id, kind: 'fuel' });
+    expect(fuelRes.ok).toBe(true);
+    expect(count(a.state.inventory, 'wood')).toBe(4);
+    expect(count(b.state.inventory, 'wood')).toBe(2);
+    expect(a.state.moralRecord).toBe(moralBefore + 1);
+
+    delete a.state.inventory.battery;
+    delete a.state.inventory.powerbank;
+    const energyRes = world.shareAllianceResource(a, { targetId: b.id, kind: 'energy' });
+    expect(energyRes.ok).toBe(true);
+    expect(a.state.powerStorage).toBeLessThan(24);
+    expect(b.state.powerStorage).toBeGreaterThan(4);
+
+    // İttifak dışındaki sığınağa paylaşım yine reddedilir
+    expect(world.shareAllianceResource(a, { targetId: c.id, kind: 'fuel' }).ok).toBe(false);
+  });
+});
+
+

@@ -27,12 +27,14 @@ export function TurnClock({
   shieldTurnsLeft,
   waiting = false,
   onCancelReady,
+  onOpenLobby,
 }: {
   city: MultiplayerCityState | null;
   ready: boolean;
   shieldTurnsLeft: number;
   waiting?: boolean;
   onCancelReady: () => void;
+  onOpenLobby?: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -57,6 +59,11 @@ export function TurnClock({
         Hazır: {readyCount}/{live.length}
       </span>
       {shieldTurnsLeft > 0 && !waiting && <span className="turn-clock-shield">Kalkan: {shieldTurnsLeft} tur</span>}
+      {onOpenLobby && (
+        <button type="button" className="small" onClick={onOpenLobby}>
+          ⚙ Şehir Lobisi
+        </button>
+      )}
       {waiting && season && (
         <strong>
           Bu sezonun katılımı {season.joinUntilTurn}. turda kapandı. Yeni sezon en geç {Math.max(0, season.lastTurn - city.turn + 1)} tur

@@ -26,10 +26,32 @@ describe('yürüyen figürler', () => {
     let w = idleWalker({ x: 500, y: 596 }, false);
     w = retarget(w, { x: 300, y: 596 }, false);
     expect(w.walking).toBe(true);
+    expect(w.climbing).toBe(false);
     expect(w.facingLeft).toBe(true);
     w = advance(w, false);
     expect(w.walking).toBe(false);
+    expect(w.climbing).toBe(false);
     expect(w.facingLeft).toBe(false);
     expect(retarget(w, { x: 300, y: 596 }, true).walking).toBe(false);
+  });
+
+  it('merdiven parçasında climbing bayrağını açar, düz kata geçince kapatır', () => {
+    let w = idleWalker({ x: 600, y: 596 }, false);
+    w = retarget(w, { x: 920, y: 422 }, false);
+    // 1. parça: alt katta merdiven dibine yatay yürüyüş
+    expect(w.walking).toBe(true);
+    expect(w.climbing).toBe(false);
+    // 2. parça: el merdiveninden üst kata dikey tırmanış
+    w = advance(w, false);
+    expect(w.walking).toBe(true);
+    expect(w.climbing).toBe(true);
+    // 3. parça: su odasında hedefe yatay yürüyüş
+    w = advance(w, false);
+    expect(w.walking).toBe(true);
+    expect(w.climbing).toBe(false);
+    // Varış
+    w = advance(w, false);
+    expect(w.walking).toBe(false);
+    expect(w.climbing).toBe(false);
   });
 });

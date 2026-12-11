@@ -93,10 +93,12 @@ const SINGLE_ART = new Set<StructureId>(['barricade', 'batteryBank', 'trapAlarm'
 const DAY_TASK_LABELS: Record<Character['orders']['day']['kind'], string> = {
   rest: 'Dinleniyor',
   craft: 'Atölyede',
+  cook: 'Mutfakta',
   treat: 'Revirde',
   garden: 'Bahçede',
   radio: 'Telsizde',
   water: 'Su taşıyor',
+  clearPanels: 'Panel temizliyor',
 };
 
 const NIGHT_TASK_LABELS: Record<Character['orders']['night']['kind'], string> = {
@@ -203,6 +205,15 @@ function getCharacterStation(
 
   // 4) Gündüz ve gece görev istasyonları
   const task = c.orders.day.kind;
+  if (task === 'cook') {
+    // Mutfak: ocak başı.
+    const spots = [
+      { x: 456, faceLeft: false },
+      { x: 494, faceLeft: true },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', true);
+  }
   if (task === 'craft') {
     const spots = [
       { x: 1034, faceLeft: false },
@@ -237,6 +248,24 @@ function getCharacterStation(
     ];
     const spot = spots[slotInRoom % spots.length]!;
     return stationAt(spot.x, FLOORS.dorm - 3, spot.faceLeft, 'dorm', false);
+  }
+  if (task === 'water') {
+    const spots = [
+      { x: 856, faceLeft: false },
+      { x: 966, faceLeft: true },
+      { x: 904, faceLeft: true },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.water - 3, spot.faceLeft, 'water', true);
+  }
+  if (task === 'clearPanels') {
+    const spots = [
+      { x: 1054, faceLeft: false },
+      { x: 1138, faceLeft: true },
+      { x: 1096, faceLeft: false },
+    ];
+    const spot = spots[slotInRoom % spots.length]!;
+    return stationAt(spot.x, FLOORS.surface - 2, spot.faceLeft, 'surface', true);
   }
 
   // Dinlenen aşçı ocak kuruluysa ocak başında durur
@@ -705,7 +734,13 @@ export function Shelter3DScene({
             const isChatB = chatPair?.bId === c.id && !walking && !errand;
             const isChatting = isChatA || isChatB;
             const gait = resolveActorGait(c);
-            const pose: ActorPose = walking ? 'walk' : errand ? errand.pose : resolveActorPose(c, false, isChatting, state);
+            const pose: ActorPose = walking
+              ? walker?.climbing
+                ? 'climb'
+                : 'walk'
+              : errand
+                ? errand.pose
+                : resolveActorPose(c, false, isChatting, state);
             const isSel = c.id === selectedCharId && !inspectedStructure;
             const ringOpen = quickRingCharId === c.id;
             const isHovered = hoveredCharId === c.id;

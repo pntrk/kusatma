@@ -1,0 +1,191 @@
+/**
+ * Botlu şehirde bilgisayarın yönettiği sığınaklar. Gündüz ve gece emirlerini insan oyuncuyla aynı
+ * kurallarla (applyAction) verir: doktrin seçip yükseltir, mahallelerde devriye gezerek bölge
+ * hakimiyeti kurar, müttefiklerine savunma desteği yollar, rakiplerine baskın veya sabotaj düzenler.
+ */
+import { DOCTRINE_COSTS, PVP_RAID, RAID_GRACE_DAYS, WEAPONS, WEAPON_IDS } from '../rules/content';
+import {
+  activeCharacters,
+  applyAction,
+  attackScore,
+  count,
+  isBroken,
+  raidOdds,
+  type GameState,
+  type ShelterDoctrineId,
+  type WeaponChoice,
+} from '../rules';
+import type { Rng } from '../rules/rng';
+import { planDay } from './bot';
+import { rankTargets } from '../plan';
+
+export interface BotPersona {
+  /** 0..1: baskın fırsatını kollama isteği. */
+  aggression: number;
+  /** Baskına çıkmak için gereken en düşük tahmini kazanma yüzdesi. */
+  minOdds: number;
+  /** Bu botun tercih ettiği sığınak doktrini. */
+  preferredDoctrine: ShelterDoctrineId;
+}
+
+export const BOT_PERSONAS: Record<string, BotPersona> = {
+  calm: { aggression: 0.15, minOdds: 62, preferredDoctrine: 'engineering' },
+  normal: { aggression: 0.35, minOdds: 50, preferredDoctrine: 'trade' },
+  shadow: { aggression: 0.48, minOdds: 48, preferredDoctrine: 'shadow' },
+  raider: { aggression: 0.65, minOdds: 44, preferredDoctrine: 'military' },
+};
+
+function bestWeapon(state: GameState): WeaponChoice {
+  for (const w of WEAPON_IDS) {
+    if (count(state.inventory, w) === 0) continue;
+    const ammo = WEAPONS[w].ammo;
+    if (!ammo || count(state.inventory, ammo) > 0) return w;
+  }
+  return 'none';
+}
+
+function planDoctrine(state: GameState, persona: BotPersona): GameState {
+  let next = state;
+  if (!next.doctrine) {
+    const res = applyAction(next, { type: 'setDoctrine', doctrine: persona.preferredDoctrine });
+    if (res.ok) next = res.state;
+  }
+  const curLevel = next.doctrineLevel ?? 1;
+  if (next.doctrine && curLevel < 3) {
+    const nextLvl = (curLevel + 1) as 2 | 3;
+    if (next.xp >= DOCTRINE_COSTS.upgrade[nextLvl]) {
+      const up = applyAction(next, { type: 'upgradeDoctrine' });
+      if (up.ok) next = up.state;
+    }
+  }
+  return next;
+}
+
+/** Ortak şehirde baskın, sabotaj veya müttefik savunma desteği fırsatı varsa en dinç kişiyi yollar. */
+export function planPvpRaid(state: GameState, persona: BotPersona, rng: Rng): GameState {
+  const allTargets = state.sharedCity?.targets ?? [];
+  // Müttefik sığınak varsa ve 3+ kişiysek %25 olasılıkla 1 kişiyi müttefik savunma desteğine yolla
+  const allies = allTargets.filter((t) => t.pact === 'alliance');
+  const crew = activeCharacters(state);
+  if (allies.length > 0 && crew.length >= 3 && rng.chance(0.25)) {
+    const fitGuard = crew.find((c) => c.fatigue < 50 && c.health >= 65 && !isBroken(c));
+    if (fitGuard) {
+      const ally = rng.pick(allies);
+      const sup = applyAction(state, {
+        type: 'setNightTask',
+        charId: fitGuard.id,
+        task: { kind: 'raidPlayer', targetPlayerId: ally.id, weapon: bestWeapon(state), mode: 'support' },
+      });
+      if (sup.ok) return sup.state;
+    }
+  }
+
+  const targets = allTargets.filter((t) => !t.pact && t.shieldTurnsLeft === 0 && t.defenseScore !== undefined);
+  if (targets.length === 0 || state.day <= RAID_GRACE_DAYS || !rng.chance(persona.aggression)) return state;
+  if (crew.length < 2) return state;
+  const fit = crew
+    .filter((c) => c.fatigue < 60 && c.health >= 55 && !isBroken(c))
+    .sort((a, b) => attackScore(state, b, bestWeapon(state)) - attackScore(state, a, bestWeapon(state)));
+  const raider = fit[0];
+  if (!raider) return state;
+  const kit = count(state.inventory, 'molotov') > 0 ? { molotov: 1 } : undefined;
+  const res = applyAction(state, {
+    type: 'setNightTask',
+    charId: raider.id,
+    task: { kind: 'raidPlayer', targetPlayerId: targets[0]!.id, weapon: bestWeapon(state), ...(kit ? { kit } : {}) },
+  });
+  if (!res.ok) return state;
+  const singleAtk = attackScore(res.state, res.state.characters.find((c) => c.id === raider.id)!);
+  const canPair = crew.length >= 3 && fit.length >= 2;
+  const pairAtk = canPair ? singleAtk + attackScore(res.state, fit[1]!, bestWeapon(res.state)) : singleAtk;
+
+  let best: { id: string; odds: number; usePair: boolean } | null = null;
+  for (const t of targets) {
+    const odds1 = raidOdds(singleAtk, t.defenseScore!, PVP_RAID.homeAdvantage);
+    if (odds1 >= persona.minOdds && (!best || odds1 > best.odds)) {
+      best = { id: t.id, odds: odds1, usePair: false };
+    } else if (canPair) {
+      const odds2 = raidOdds(pairAtk, t.defenseScore!, PVP_RAID.homeAdvantage);
+      if (odds2 >= persona.minOdds && (!best || odds2 > best.odds)) {
+        best = { id: t.id, odds: odds2, usePair: true };
+      }
+    }
+  }
+
+  if (!best) {
+    // Doğrudan baskın şansı düşükse sabotaj veya istihbarat gözetlemesi ile hedefi zayıflatır
+    const weakest = [...targets].sort((a, b) => (a.defenseScore ?? 99) - (b.defenseScore ?? 99))[0]!;
+    const sabMode = state.doctrine === 'shadow' || rng.chance(0.6) ? 'sabotage' : 'scout';
+    const sabTarget = rng.pick(['power', 'traps', 'barricade'] as const);
+    const sab = applyAction(state, {
+      type: 'setNightTask',
+      charId: raider.id,
+      task: {
+        kind: 'raidPlayer',
+        targetPlayerId: weakest.id,
+        weapon: bestWeapon(state),
+        mode: sabMode,
+        ...(sabMode === 'sabotage' ? { sabotageTarget: sabTarget } : {}),
+      },
+    });
+    if (!sab.ok) return state;
+    let next = sab.state;
+    const home = activeCharacters(next).filter((c) => c.orders.night.kind === 'sleep' || c.orders.night.kind === 'guard');
+    if (home.length > 0 && !home.some((c) => c.orders.night.kind === 'guard')) {
+      const g = applyAction(next, { type: 'setNightTask', charId: home[0]!.id, task: { kind: 'guard' } });
+      if (g.ok) next = g.state;
+    }
+    return next;
+  }
+
+  const fin = applyAction(state, {
+    type: 'setNightTask',
+    charId: raider.id,
+    task: { kind: 'raidPlayer', targetPlayerId: best.id, weapon: bestWeapon(state), ...(kit ? { kit } : {}) },
+  });
+  if (!fin.ok) return state;
+  let next = fin.state;
+  if (best.usePair && fit[1]) {
+    const second = applyAction(next, {
+      type: 'setNightTask',
+      charId: fit[1].id,
+      task: { kind: 'raidPlayer', targetPlayerId: best.id, weapon: bestWeapon(next) },
+    });
+    if (second.ok) next = second.state;
+  }
+  // Kimse evde nöbet tutmuyorsa kalanlardan biri nöbete geçer.
+  const home = activeCharacters(next).filter((c) => c.orders.night.kind === 'sleep' || c.orders.night.kind === 'guard');
+  if (home.length > 0 && !home.some((c) => c.orders.night.kind === 'guard')) {
+    const g = applyAction(next, { type: 'setNightTask', charId: home[0]!.id, task: { kind: 'guard' } });
+    if (g.ok) next = g.state;
+  }
+  return next;
+}
+
+/**
+ * Ortak şehirde herkes aynı "en iyi" rafa koşarsa raf paylaşılır, kimse doymaz. Bot da bir insan gibi
+ * yarı olasılıkla en iyi üç hedeften birine yönelir ve bazen bölge hakimiyeti için devriye (`patrol`) gezer.
+ */
+function spreadSearches(state: GameState, rng: Rng): GameState {
+  let next = state;
+  for (const c of activeCharacters(state)) {
+    const t = c.orders.night;
+    if (t.kind !== 'scavenge' || (t.mission ?? 'search') !== 'search') continue;
+    const top = rankTargets(next, c).filter((o) => o.score > 0).slice(0, 3);
+    const locId = top.length > 0 && rng.chance(0.5) ? rng.pick(top).id : t.locationId;
+    const usePatrol = c.fatigue < 35 && c.health >= 70 && rng.chance(0.22);
+    const res = applyAction(next, {
+      type: 'setNightTask',
+      charId: c.id,
+      task: { ...t, locationId: locId, mission: usePatrol ? 'patrol' : 'search' },
+    });
+    if (res.ok) next = res.state;
+  }
+  return next;
+}
+
+/** Bir botun bu turki bütün emirleri. */
+export function planCityBot(state: GameState, persona: BotPersona, rng: Rng): GameState {
+  const withDoc = planDoctrine(state, persona);
+  return planPvpRaid(spreadSearches(planDay(withDoc), rng), persona, rng);
+}

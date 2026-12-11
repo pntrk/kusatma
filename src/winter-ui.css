@@ -1,0 +1,1482 @@
+/* ============================================================================
+   KUŞATMA — 3 Ekranlı Strateji Arayüzü, 7 Günlük Öngörü Şeridi,
+   Birleşik Kış Paneli, Sürükle-Bırak Görev Panoları ve 3D Sonuç Sinematiği
+   ============================================================================ */
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 7 Günlük Öngörü Şeridi + Tek Stratejik Öneri Kartı */
+.forecast-strip-bar {
+  width: min(1360px, calc(100% - 2rem));
+  margin: 0.55rem auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.forecast-strip-main {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.1fr) minmax(360px, 2fr) minmax(320px, 2.2fr);
+  gap: 0.65rem;
+  align-items: stretch;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 148, 86, 0.22);
+  background: linear-gradient(180deg, rgba(24, 22, 20, 0.94), rgba(16, 15, 14, 0.96));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+body.winter-theme .forecast-strip-main {
+  border-color: rgba(145, 186, 225, 0.28);
+  background: linear-gradient(180deg, rgba(18, 24, 32, 0.95), rgba(13, 17, 23, 0.97));
+}
+
+.forecast-phase-pill {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  padding-right: 0.75rem;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.forecast-phase-kicker {
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  color: rgba(217, 148, 86, 0.88);
+  font-weight: 600;
+}
+
+.forecast-phase-name {
+  font-size: 0.98rem;
+  color: #efe9de;
+}
+
+.forecast-phase-sub {
+  font-size: 0.72rem;
+  color: rgba(215, 208, 198, 0.74);
+}
+
+.forecast-runway-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.forecast-runway-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.forecast-runway-item.tone-good {
+  border-color: rgba(116, 178, 128, 0.28);
+}
+
+.forecast-runway-item.tone-warn {
+  border-color: rgba(226, 169, 86, 0.4);
+  background: rgba(226, 169, 86, 0.07);
+}
+
+.forecast-runway-item.tone-bad {
+  border-color: rgba(214, 96, 86, 0.5);
+  background: rgba(214, 96, 86, 0.11);
+}
+
+.forecast-runway-label {
+  font-size: 0.67rem;
+  color: rgba(215, 208, 198, 0.68);
+}
+
+.forecast-runway-val {
+  font-size: 0.82rem;
+  color: #f3ede2;
+}
+
+.forecast-runway-item.tone-warn .forecast-runway-val {
+  color: #f0c078;
+}
+
+.forecast-runway-item.tone-bad .forecast-runway-val {
+  color: #f39a91;
+}
+
+.forecast-days-timeline {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.forecast-day-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.08rem;
+  padding: 0.25rem 0.2rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 0.72rem;
+}
+
+.forecast-day-cell.is-today {
+  border-color: rgba(217, 148, 86, 0.6);
+  background: rgba(217, 148, 86, 0.12);
+}
+
+.forecast-day-cell.is-freezing {
+  border-color: rgba(130, 180, 230, 0.35);
+}
+
+.forecast-day-cell.is-extreme-cold {
+  border-color: rgba(145, 200, 255, 0.55);
+  background: rgba(110, 165, 225, 0.12);
+}
+
+.forecast-day-cell.is-locked {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.forecast-day-num {
+  font-size: 0.64rem;
+  color: rgba(215, 208, 198, 0.72);
+}
+
+.forecast-day-temp {
+  font-size: 0.74rem;
+  color: #f2ece2;
+}
+
+.forecast-suggestion-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(226, 169, 86, 0.38);
+  background: rgba(34, 28, 20, 0.92);
+  font-size: 0.84rem;
+}
+
+.forecast-suggestion-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.forecast-suggestion-kicker {
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  background: rgba(226, 169, 86, 0.16);
+  color: #f0c078;
+  font-weight: 600;
+}
+
+.forecast-suggestion-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+/* Neden? Zincir Rozeti & Popover */
+.why-chain-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.why-chain-trigger {
+  font-size: 0.72rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 169, 86, 0.45);
+  background: rgba(226, 169, 86, 0.12);
+  color: #f2c886;
+  cursor: pointer;
+}
+
+.why-chain-trigger.tone-bad {
+  border-color: rgba(225, 102, 92, 0.55);
+  background: rgba(225, 102, 92, 0.14);
+  color: #f5a69f;
+}
+
+.why-chain-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: min(340px, 85vw);
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 148, 86, 0.45);
+  background: #171513;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.why-chain-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.why-chain-close {
+  border: none;
+  background: transparent;
+  color: rgba(235, 228, 218, 0.7);
+  cursor: pointer;
+  padding: 0 0.25rem;
+}
+
+.why-chain-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.why-chain-arrow {
+  color: #d99456;
+  margin-right: 0.3rem;
+  font-weight: 700;
+}
+
+.why-chain-remedy {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #e4ddd2;
+}
+
+/* 4-Kademeli Birleşik Durum Göstergeleri */
+.tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.73rem;
+  padding: 0.16rem 0.48rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2dbd0;
+}
+
+.tier-pill.tier-good {
+  border-color: rgba(116, 178, 128, 0.36);
+  background: rgba(116, 178, 128, 0.1);
+  color: #b7e2be;
+}
+
+.tier-pill.tier-ok {
+  border-color: rgba(180, 176, 168, 0.26);
+}
+
+.tier-pill.tier-warn {
+  border-color: rgba(226, 169, 86, 0.45);
+  background: rgba(226, 169, 86, 0.12);
+  color: #f3ca88;
+}
+
+.tier-pill.tier-bad {
+  border-color: rgba(222, 98, 88, 0.55);
+  background: rgba(222, 98, 88, 0.16);
+  color: #f8a7a0;
+}
+
+/* 1. EKRAN: SABAH */
+.morning-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.morning-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.morning-eyebrow {
+  display: inline-block;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: #d99456;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.morning-hero h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.32rem;
+}
+
+.morning-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.morning-cinema-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 148, 86, 0.48);
+  background: rgba(217, 148, 86, 0.14);
+  color: #f3d2a4;
+  cursor: pointer;
+}
+
+.morning-cinema-btn:hover {
+  background: rgba(217, 148, 86, 0.24);
+}
+
+.morning-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 0.95rem;
+  align-items: start;
+}
+
+.morning-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.morning-section-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.morning-chains-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.morning-chain-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.morning-chain-card.tone-bad {
+  border-color: rgba(222, 98, 88, 0.42);
+}
+
+.morning-chain-card.tone-warn {
+  border-color: rgba(226, 169, 86, 0.36);
+}
+
+.morning-chain-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.morning-chain-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.morning-tone-pill {
+  font-size: 0.68rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.morning-tone-pill.tone-bad {
+  background: rgba(222, 98, 88, 0.2);
+  color: #f8a7a0;
+}
+
+.morning-tone-pill.tone-warn {
+  background: rgba(226, 169, 86, 0.18);
+  color: #f3ca88;
+}
+
+.morning-chain-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 0.81rem;
+  color: #e6dfd4;
+}
+
+.morning-chain-arrow {
+  color: #d99456;
+  margin-right: 0.35rem;
+  font-weight: 700;
+}
+
+.morning-chain-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.morning-crew-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.morning-crew-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 0.75rem;
+}
+
+.morning-crew-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(217, 148, 86, 0.3);
+}
+
+.morning-crew-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.morning-crew-name-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.morning-crew-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+/* BİRLEŞİK KIŞ, ISI & ENERJİ PANELİ (WinterPanel) */
+.winter-unified-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.winter-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.winter-panel-eyebrow {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: #d99456;
+  font-weight: 600;
+}
+
+.winter-panel-title-block h3 {
+  margin: 0.15rem 0 0.2rem;
+}
+
+.winter-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+  gap: 0.55rem;
+  flex: 1;
+  min-width: min(100%, 460px);
+}
+
+.winter-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.winter-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 0.9rem;
+}
+
+.winter-col-heat,
+.winter-col-power {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.winter-subcard {
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(14, 13, 12, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.winter-subcard-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.winter-subcard-head h4 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.winter-heater-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.winter-impact-preview {
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid rgba(217, 148, 86, 0.28);
+  background: rgba(217, 148, 86, 0.08);
+  font-size: 0.8rem;
+  color: #ece4d8;
+}
+
+.winter-impact-preview.tone-bad {
+  border-color: rgba(222, 98, 88, 0.45);
+  background: rgba(222, 98, 88, 0.1);
+}
+
+.winter-snow-panel-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid rgba(135, 185, 235, 0.28);
+  background: rgba(115, 165, 220, 0.07);
+}
+
+.winter-snow-panel-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.winter-melt-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.winter-device-cat {
+  font-size: 0.66rem;
+  padding: 0.1rem 0.38rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(225, 218, 208, 0.78);
+}
+
+/* SIĞINAK SÜRÜKLE-BIRAK GÖREV PANOSU & TEK KUYRUK ÜRETİM */
+.shelter-dnd-board {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.shelter-dnd-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.shelter-dnd-head h4 {
+  margin: 0 0 0.15rem;
+}
+
+.shelter-dnd-crew {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 0.55rem;
+}
+
+.shelter-dnd-char {
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.shelter-dnd-char.is-selected {
+  border-color: rgba(217, 148, 86, 0.75);
+  background: rgba(217, 148, 86, 0.1);
+}
+
+.shelter-dnd-char-top {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.shelter-dnd-char-top img {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.shelter-dnd-char-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.shelter-dnd-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.shelter-dnd-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.5rem;
+}
+
+.shelter-dnd-zone {
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px dashed rgba(217, 148, 86, 0.32);
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.shelter-dnd-zone:hover,
+.shelter-dnd-zone.is-hover {
+  border-style: solid;
+  border-color: rgba(217, 148, 86, 0.8);
+  background: rgba(217, 148, 86, 0.12);
+}
+
+.shelter-dnd-zone.is-urgent {
+  border-color: rgba(135, 190, 240, 0.7);
+  background: rgba(110, 165, 225, 0.1);
+}
+
+.shelter-dnd-zone.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shelter-dnd-zone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.shelter-dnd-assigned {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(217, 148, 86, 0.2);
+  color: #f2cb92;
+}
+
+.shelter-single-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.shelter-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.shelter-queue-head h4 {
+  margin: 0 0 0.15rem;
+}
+
+.shelter-queue-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.shelter-active-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.shelter-active-queue-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.shelter-active-queue-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.shelter-queue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid rgba(217, 148, 86, 0.35);
+  background: rgba(217, 148, 86, 0.08);
+  font-size: 0.82rem;
+}
+
+.shelter-recipes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0.65rem;
+}
+
+.shelter-recipe-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.shelter-recipe-card.is-blocked {
+  opacity: 0.74;
+}
+
+.shelter-recipe-top {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.shelter-recipe-img {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.shelter-recipe-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.shelter-recipe-impact {
+  margin: 0;
+  padding: 0.38rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(217, 148, 86, 0.09);
+  border: 1px solid rgba(217, 148, 86, 0.22);
+  color: #efe7da;
+}
+
+.shelter-recipe-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* 3. EKRAN: GECE SÜRÜKLE-BIRAK PLANLAMA */
+.night-screen-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.night-quick-planner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.night-planner-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.night-planner-eyebrow {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: #d99456;
+  font-weight: 600;
+}
+
+.night-planner-head h3 {
+  margin: 0.15rem 0 0.2rem;
+}
+
+.night-planner-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.night-summary-counts {
+  display: flex;
+  gap: 0.65rem;
+}
+
+.night-launch-btn {
+  padding: 0.55rem 1.05rem;
+  font-weight: 600;
+}
+
+.night-crew-drag-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.55rem;
+}
+
+.night-drag-card {
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.night-drag-card.is-selected {
+  border-color: rgba(217, 148, 86, 0.75);
+  background: rgba(217, 148, 86, 0.1);
+}
+
+.night-drag-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.night-drag-card-top img {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.night-drag-card-id {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.night-order-tag {
+  font-size: 0.72rem;
+  padding: 0.14rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(217, 148, 86, 0.15);
+  color: #f3ce98;
+}
+
+.night-drag-mini-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.night-drag-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.night-stance-toggle {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.night-drop-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.5rem;
+}
+
+.night-drop-zone {
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px dashed rgba(217, 148, 86, 0.34);
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.night-drop-zone:hover,
+.night-drop-zone.is-hover {
+  border-style: solid;
+  border-color: rgba(217, 148, 86, 0.85);
+  background: rgba(217, 148, 86, 0.12);
+}
+
+.night-drop-zone.is-road-closed {
+  opacity: 0.55;
+  border-color: rgba(222, 98, 88, 0.45);
+}
+
+.night-drop-zone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.night-zone-badge {
+  font-style: normal;
+  font-size: 0.7rem;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(217, 148, 86, 0.22);
+  color: #f3ce98;
+}
+
+.night-drop-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  color: #dfd8cc;
+}
+
+.night-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* GENİŞ ÇEKMECE (Ticaret / Telsiz & İttifak) */
+.drawer-wide {
+  width: min(920px, 95vw);
+}
+
+.drawer-subtabs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+  padding-right: 2.2rem;
+}
+
+.drawer-mode-pills {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.pact-share-group {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+/* ============================================================================
+   3D / KARAKALEM SONUÇ SİNEMATİĞİ OYNATICISI (CinematicPlayer)
+   ============================================================================ */
+.cinematic-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #090807;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.cinematic-stage {
+  position: relative;
+  width: min(1140px, 100%);
+  height: min(640px, 86vh);
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(217, 148, 86, 0.34);
+  background: #0e0d0c;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+}
+
+.cinematic-camera-rig {
+  position: absolute;
+  inset: 0;
+  transform-origin: center center;
+}
+
+.cinematic-camera-rig.move-dollyIn {
+  animation: cinDollyIn 7s ease-out forwards;
+}
+
+.cinematic-camera-rig.move-panRight {
+  animation: cinPanRight 7s ease-in-out forwards;
+}
+
+.cinematic-camera-rig.move-wideEstablishing {
+  animation: cinWide 8s ease-out forwards;
+}
+
+.cinematic-camera-rig.move-slowPush {
+  animation: cinSlowPush 6.8s ease-out forwards;
+}
+
+@keyframes cinDollyIn {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.13);
+  }
+}
+
+@keyframes cinPanRight {
+  from {
+    transform: scale(1.08) translateX(-2.2%);
+  }
+  to {
+    transform: scale(1.11) translateX(2.2%);
+  }
+}
+
+@keyframes cinWide {
+  from {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(1.02);
+  }
+}
+
+@keyframes cinSlowPush {
+  from {
+    transform: scale(1.03) translateY(0.8%);
+  }
+  to {
+    transform: scale(1.09) translateY(-1.2%);
+  }
+}
+
+.cinematic-backdrop-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: contrast(1.08) saturate(0.76) brightness(0.62);
+}
+
+.cinematic-overlay.grade-coldBlue .cinematic-backdrop-img {
+  filter: contrast(1.1) saturate(0.55) brightness(0.55) hue-rotate(15deg);
+}
+
+.cinematic-overlay.grade-memorialMono .cinematic-backdrop-img {
+  filter: grayscale(1) contrast(1.18) brightness(0.45);
+}
+
+.cinematic-room-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cinematic-room-glow.is-warm-lit {
+  background: radial-gradient(circle at 72% 65%, rgba(255, 154, 66, 0.28), transparent 58%);
+}
+
+.cinematic-room-glow.is-freezing-frost {
+  background: radial-gradient(circle at 24% 25%, rgba(130, 185, 240, 0.25), transparent 62%);
+}
+
+.cinematic-structure-spotlight {
+  position: absolute;
+  top: 18%;
+  right: 10%;
+  width: 190px;
+  height: 140px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(217, 148, 86, 0.65);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  z-index: 3;
+}
+
+.cinematic-structure-spotlight img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cinematic-floor-shadow-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34%;
+  background:
+    radial-gradient(ellipse at 50% 25%, rgba(217, 148, 86, 0.12), transparent 62%),
+    linear-gradient(180deg, transparent 0%, rgba(7, 6, 5, 0.82) 56%, rgba(5, 4, 4, 0.96) 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cinematic-actors-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2.4rem;
+  z-index: 4;
+}
+
+.cinematic-actor-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.42rem;
+  animation: cinActorFade 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cinematic-actor-slot.is-entering {
+  animation: cinActorWalkIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cinActorWalkIn {
+  from {
+    opacity: 0;
+    transform: translateX(-34px) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) translateY(0);
+  }
+}
+
+@keyframes cinActorFade {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cinematic-actor-figure {
+  transform: scale(1.45);
+  transform-origin: bottom center;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72));
+}
+
+.cinematic-breath-plume {
+  position: absolute;
+  top: -12px;
+  left: 56%;
+  width: 26px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(225, 238, 255, 0.42), transparent 72%);
+  animation: cinBreath 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes cinBreath {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px) scale(0.6);
+  }
+  35% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(18px, -16px) scale(1.6);
+  }
+}
+
+.cinematic-actor-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(14, 13, 12, 0.84);
+  border: 1px solid rgba(217, 148, 86, 0.36);
+  font-size: 0.76rem;
+  color: #f3ede2;
+}
+
+.cinematic-actor-tag img {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.cinematic-actor-wound {
+  font-style: normal;
+  color: #f49991;
+  font-weight: 600;
+}
+
+.cinematic-actor-cold {
+  font-style: normal;
+  color: #a4ccf5;
+  font-weight: 600;
+}
+
+.cinematic-atmo-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.cinematic-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, transparent 48%, rgba(7, 6, 5, 0.78) 100%);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.cinematic-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  background: linear-gradient(180deg, rgba(10, 9, 8, 0.85), transparent);
+}
+
+.cinematic-scene-counter {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  color: #e4c094;
+  font-weight: 600;
+}
+
+.cinematic-controls {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.cinematic-skip-btn,
+.cinematic-skip-all-btn {
+  padding: 0.42rem 0.8rem;
+  border-radius: 7px;
+  border: 1px solid rgba(217, 148, 86, 0.55);
+  background: rgba(18, 16, 14, 0.82);
+  color: #f4ece0;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.cinematic-skip-btn:hover,
+.cinematic-skip-all-btn:hover {
+  background: rgba(217, 148, 86, 0.24);
+}
+
+.cinematic-caption-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  padding: 1.15rem 1.35rem 1rem;
+  background: linear-gradient(0deg, rgba(9, 8, 7, 0.95) 55%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cinematic-caption-text h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.45rem;
+  color: #f6f0e6;
+}
+
+.cinematic-caption-text p {
+  margin: 0;
+  font-size: 0.94rem;
+  color: rgba(236, 229, 218, 0.86);
+  max-width: 72ch;
+}
+
+.cinematic-loot-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.cinematic-loot-kicker {
+  font-size: 0.74rem;
+  color: #d99456;
+  font-weight: 600;
+}
+
+.cinematic-loot-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cinematic-loot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.78rem;
+  color: #f3ede2;
+}
+
+.cinematic-loot-chip img {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.cinematic-progress-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.cinematic-progress-fill {
+  height: 100%;
+  background: #d99456;
+  transition: width 60ms linear;
+}
+
+/* Mobil ve Orta Ekran Uyumluluğu */
+@media (max-width: 1080px) {
+  .forecast-strip-main {
+    grid-template-columns: 1fr;
+  }
+  .forecast-phase-pill {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding-right: 0;
+    padding-bottom: 0.45rem;
+  }
+  .morning-grid,
+  .winter-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .forecast-strip-bar {
+    width: calc(100% - 1rem);
+  }
+  .forecast-runway-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .winter-kpi-strip {
+    grid-template-columns: 1fr;
+  }
+  .cinematic-actors-row {
+    gap: 1rem;
+  }
+  .cinematic-actor-figure {
+    transform: scale(1.05);
+  }
+}

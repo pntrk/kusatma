@@ -145,15 +145,57 @@ export type PackChoice = 'none' | 'tacticalPack';
 export type EatChoice = 'auto' | 'none' | 'meal' | 'canned' | 'rawFood' | 'vegetables';
 export type MedicineChoice = 'auto' | 'none';
 
-export type DayTask = { kind: 'rest' | 'craft' | 'treat' | 'garden' | 'radio' | 'water' };
+/** Gündüz işi. cook: mutfakta yemek pişirir, suyu arıtır (src/rules/kitchen.ts). clearPanels: panellerin karını temizler. */
+export type DayTask = { kind: 'rest' | 'craft' | 'cook' | 'treat' | 'garden' | 'radio' | 'water' | 'clearPanels' };
 
 /**
  * Gece görevinin türü:
  * - search: mekânı ara, ganimetle dön (varsayılan).
  * - scout: ganimet yok; sessizce gözetle, mekânın istihbaratını ve komşu sokakları çıkar.
  * - support: saldırı altındaki mahallenin savunmasına destek ol.
+ * - patrol: mahallede stratejik hakimiyet devriyesi at, sığınağın bölge nüfuzunu artır.
  */
-export type NightMission = 'search' | 'scout' | 'support';
+export type NightMission = 'search' | 'scout' | 'support' | 'patrol';
+
+/** Sığınak stratejik doktrinleri ve uzmanlık kademeleri. */
+export type ShelterDoctrineId = 'military' | 'trade' | 'engineering' | 'shadow';
+export type DoctrineLevel = 1 | 2 | 3;
+
+/** Sabotaj operasyonunun hedeflediği altyapı. */
+export type SabotageTarget = 'power' | 'traps' | 'barricade';
+
+/** Rakip veya müttefik sığınağa gönderilen gece harekât kipi. */
+export type PvpNightMode = 'raid' | 'scout' | 'sabotage' | 'support';
+
+/** Gözetleme veya sızma sonucu elde edilen kalıcı rakip sığınak istihbarat dosyası. */
+export interface RivalIntelReport {
+  targetId: string;
+  targetName?: string;
+  turn?: number;
+  observedTurn: number;
+  defendersCount: number;
+  guardsCount: number;
+  armedCount: number;
+  steelDoor: number;
+  barricade: number;
+  traps: number;
+  alarmOnline: boolean;
+  powerStorage: number;
+  doctrine?: ShelterDoctrineId;
+  doctrineLevel?: DoctrineLevel;
+  topItems: { item: ItemId; qty: number }[];
+}
+
+/** Çok oyunculu şehirde bir mahallenin sığınaklar arası stratejik hakimiyet durumu. */
+export interface DistrictControlInfo {
+  districtId: DistrictId;
+  ownerId: string | null;
+  ownerName: string | null;
+  allianceNames?: string[];
+  leadPoints: number;
+  influence: Record<string, number>;
+  dividend: Partial<Record<ItemId, number>>;
+}
 
 export type NightTask =
   | { kind: 'sleep' }
@@ -172,8 +214,14 @@ export type NightTask =
       targetPlayerId: string;
       weapon: WeaponChoice;
       kit?: RaidKit;
-      /** scout: sessizce gözetle, savunmasını çıkar (ganimet yok). Varsayılan raid. */
-      mode?: 'raid' | 'scout';
+      /**
+       * raid: silahlı baskın (varsayılan)
+       * scout: derin casusluk ve istihbarat dosyası çıkarma
+       * sabotage: şebeke, tuzak veya barikat sabotajı
+       * support: müttefik sığınağa gece savunma muhafızı desteği
+       */
+      mode?: PvpNightMode;
+      sabotageTarget?: SabotageTarget;
     };
 
 /** Çevrimiçi şehirde gece baskını için seçilebilen başka bir oyuncunun sığınağı. */
@@ -182,8 +230,19 @@ export interface SharedRaidTarget {
   name: string;
   /** Kalkan altındaysa kaç tur kaldığı (0 = açık). */
   shieldTurnsLeft: number;
-  /** Aranızda yürürlükte bir anlaşma varsa türü (baskın yapılamaz; gözetleme serbest). */
+  /** Aranızda yürürlükte bir anlaşma varsa türü (baskın yapılamaz; gözetleme ve müttefik desteği serbest). */
   pact?: PactKind;
+  /** Sığınağın bu geceki savunma puanı (src/rules/score.ts). */
+  defenseScore?: number;
+  /** Bot sığınak mı. */
+  bot?: boolean;
+  /** Sığınağın seçtiği stratejik doktrin ve kademesi. */
+  doctrine?: ShelterDoctrineId;
+  doctrineLevel?: DoctrineLevel;
+  /** Hakim olduğu mahalle sayısı. */
+  controlledDistricts?: number;
+  /** Bu sığınak hakkında eldeki son istihbarat dosyası. */
+  intel?: RivalIntelReport;
 }
 
 /**
@@ -474,7 +533,7 @@ export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
-  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow';
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow' | 'city';
   /** Raporda görsel kartlarla listelenecek eşyalar (keşif ganimeti veya çalınan eşyalar). */
   items?: Partial<Record<ItemId, number>>;
   itemKind?: 'loot' | 'stolen';
@@ -776,8 +835,13 @@ export interface GameState {
   heaterMode?: HeaterMode;
   /** Elektrik cihaz şalterleri (varsayılan: tümü açık). */
   powerSwitches?: PowerSwitches;
+  /** Sığınağın stratejik doktrini ve uzmanlık seviyesi (1–3). */
+  doctrine?: ShelterDoctrineId;
+  doctrineLevel?: DoctrineLevel;
   /** Bugün kaç kez kar eritildi. */
   snowMeltedToday?: number;
+  /** Bugün güneş panellerinin üzerindeki kar temizlendi mi. */
+  panelsClearedToday?: boolean;
   /** Tayın düzeni (yoksa ölçülü). */
   rationPolicy?: RationPolicy;
   /** Yaklaşan şehir olayları (eski kayıtlarda yok). */
@@ -798,6 +862,10 @@ export interface GameState {
     pressure?: Partial<Record<ItemId, number>>;
     /** Şehir mekânlarındaki yiyecek/ilaç stoğunun başlangıca oranı (0–1). */
     supply?: { food: number; medical: number };
+    /** Mahallelerin sığınaklar arası stratejik hakimiyet durumu. */
+    districtControl?: Record<DistrictId, DistrictControlInfo>;
+    /** Gözetlenen rakip sığınakların istihbarat dosyaları. */
+    intelReports?: Record<string, RivalIntelReport>;
   };
 }
 
@@ -834,8 +902,14 @@ export type GameAction =
   | { type: 'setRationPolicy'; policy: RationPolicy }
   /** Elektrik şebekesindeki cihazın şalterini açar veya kapatır. */
   | { type: 'setPowerSwitch'; device: PowerSwitchId; enabled: boolean }
+  /** Sığınağın stratejik doktrinini seçer veya değiştirir. */
+  | { type: 'setDoctrine'; doctrine: ShelterDoctrineId }
+  /** Seçili stratejik doktrini bir üst kademeye (2 veya 3) yükseltir. */
+  | { type: 'upgradeDoctrine' }
   /** Kapı önündeki karı sobada eritir; boil ise kaynatıp temiz su yapar. */
   | { type: 'meltSnow'; boil: boolean }
+  /** Çatıdaki güneş panellerinin üzerindeki karı temizler (karakter o gün üretim yapamaz). */
+  | { type: 'clearSolarPanels'; charId?: string }
   | { type: 'acceptNewcomer' }
   | { type: 'rejectNewcomer' }
   | { type: 'resolveNightTactic'; event: import('./nightTactics').NightTacticEvent; choiceId: string }
@@ -883,6 +957,10 @@ export interface OnlinePlayerShelter {
   day: number;
   survivorCount: number;
   defenseEstimate: 'Düşük' | 'Orta' | 'Yüksek' | 'Tahkimatlı';
+  /** Savunma puanı (src/rules/score.ts). */
+  defenseScore?: number;
+  /** Bilgisayarın yönettiği sığınak. */
+  bot?: boolean;
   moralTier: 'İnsancıl' | 'Temkinli' | 'Acımasız';
   /** Koruma kalkanı bu turun sonuna kadar sürer mi (sunucu hesaplar). */
   shielded: boolean;
@@ -895,6 +973,11 @@ export interface OnlinePlayerShelter {
   finished: boolean;
   /** Sezona geç katıldı; bir sonraki sezonu bekliyor (oynamıyor, hedef olamaz). */
   waiting?: boolean;
+  /** Sığınağın seçtiği stratejik doktrin ve kademesi. */
+  doctrine?: ShelterDoctrineId;
+  doctrineLevel?: DoctrineLevel;
+  /** Hakim olduğu mahalle sayısı. */
+  controlledDistricts?: number;
 }
 
 export interface CityTradeOffer {
@@ -949,6 +1032,8 @@ export interface MultiplayerCityState {
   raidLogs: RaidLogEntry[];
   /** Yürürlükteki anlaşmalar (herkes görür). */
   pacts?: CityPact[];
+  /** Mahallelerin sığınaklar arası stratejik hakimiyet durumu. */
+  districtControl?: Record<DistrictId, DistrictControlInfo>;
   /** Sezon bilgisi: kaçıncı sezon, kaç tur sürer, katılımın son turu. */
   season?: SeasonInfo;
   /** Bu sezonun anlık sıralaması. */
@@ -974,6 +1059,10 @@ export interface SeasonScore {
   moralRecord: number;
   /** ceasefire: ateşkese ulaştı; dead: herkes öldü; null: sürüyor. */
   outcome: 'ceasefire' | 'dead' | null;
+  /** Hakim olduğu mahalle sayısı. */
+  districtsHeld?: number;
+  /** Seçili stratejik doktrin. */
+  doctrine?: ShelterDoctrineId;
 }
 
 export interface SeasonResult {

@@ -18,8 +18,11 @@ import type {
   NightTask,
   PackChoice,
   PowerSwitchId,
+  PvpNightMode,
   RationPolicy,
+  SabotageTarget,
   SearchFocus,
+  ShelterDoctrineId,
   Stance,
   StructureId,
   ToolChoice,
@@ -35,15 +38,18 @@ const WEAPON_SET = new Set<string>(['none', ...Object.keys(WEAPONS)]);
 const ARMOR_SET = new Set<string>(['none', ...Object.keys(ARMORS)]);
 const TOOL_SET = new Set<ToolChoice>(['none', 'crowbar', 'lockpick', 'flashlight', 'shovel', 'nightScope']);
 const PACK_SET = new Set<PackChoice>(['none', 'tacticalPack']);
-const DAY_KINDS = new Set<DayTask['kind']>(['rest', 'craft', 'treat', 'garden', 'radio', 'water']);
+const DAY_KINDS = new Set<DayTask['kind']>(['rest', 'craft', 'cook', 'treat', 'garden', 'radio', 'water']);
 const EAT_SET = new Set<EatChoice>(['auto', 'none', 'meal', 'canned', 'rawFood', 'vegetables']);
 const FACTION_SET = new Set<FactionId>(['trader', 'church', 'gang', 'military']);
 const FACTION_ACTIONS = new Set(['bribe', 'aid', 'intel', 'pass'] as const);
 const HEATER_SET = new Set<HeaterMode>(['off', 'save', 'warm']);
 const RATION_SET = new Set<RationPolicy>(['generous', 'measured', 'strict']);
 const POWER_SET = new Set<PowerSwitchId>(['nightLights', 'trapAlarm', 'floodlight', 'airPurifier', 'cooler', 'radio']);
+const DOCTRINE_SET = new Set<ShelterDoctrineId>(['military', 'trade', 'engineering', 'shadow']);
+const PVP_MODE_SET = new Set<PvpNightMode>(['raid', 'scout', 'sabotage', 'support']);
+const SABOTAGE_SET = new Set<SabotageTarget>(['power', 'traps', 'barricade']);
 const STANCE_SET = new Set<Stance>(['cautious', 'aggressive']);
-const MISSION_SET = new Set<NightMission>(['search', 'scout', 'support']);
+const MISSION_SET = new Set<NightMission>(['search', 'scout', 'support', 'patrol']);
 const FOCUS_SET = new Set<SearchFocus>(['any', 'food', 'medical', 'materials', 'gear']);
 const WEAPON_UPGRADES = new Set(['knife', 'pistol', 'rifle'] as const);
 const KITCHEN_RECIPES = new Set([
@@ -100,7 +106,10 @@ function nightTask(v: unknown): NightTask | null {
     const targetPlayerId = str(t.targetPlayerId, 60);
     if (!targetPlayerId) return null;
     const task: NightTask = { kind: 'raidPlayer', targetPlayerId, weapon };
-    if (t.mode === 'raid' || t.mode === 'scout') task.mode = t.mode;
+    const mode = oneOf(t.mode, PVP_MODE_SET);
+    if (mode) task.mode = mode;
+    const sabotageTarget = oneOf(t.sabotageTarget, SABOTAGE_SET);
+    if (sabotageTarget) task.sabotageTarget = sabotageTarget;
     if (t.kit && typeof t.kit === 'object') {
       const k = t.kit as Raw;
       task.kit = { molotov: int(k.molotov, 0, 4) ?? 0, breachCharge: int(k.breachCharge, 0, 3) ?? 0 };
@@ -203,6 +212,12 @@ export function sanitizeAction(input: unknown): GameAction | null {
       const device = oneOf(a.device, POWER_SET);
       return device && typeof a.enabled === 'boolean' ? { type: 'setPowerSwitch', device, enabled: a.enabled } : null;
     }
+    case 'setDoctrine': {
+      const doctrine = oneOf(a.doctrine, DOCTRINE_SET);
+      return doctrine ? { type: 'setDoctrine', doctrine } : null;
+    }
+    case 'upgradeDoctrine':
+      return { type: 'upgradeDoctrine' };
     case 'meltSnow':
       return typeof a.boil === 'boolean' ? { type: 'meltSnow', boil: a.boil } : null;
     case 'instantKitchenAction': {

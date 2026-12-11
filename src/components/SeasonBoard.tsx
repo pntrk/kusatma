@@ -1,13 +1,19 @@
-import { SEASON_SCORE, type MultiplayerCityState, type SeasonScore } from '@kusatma/rules';
+import { DOCTRINES, SEASON_SCORE, type MultiplayerCityState, type SeasonScore } from '@kusatma/rules';
 import { Chip } from './ui';
 
 function Row({ s, i, me }: { s: SeasonScore; i: number; me: string }) {
+  const doc = s.doctrine ? DOCTRINES[s.doctrine] : null;
   return (
     <li className={`season-row ${s.playerId === me ? 'is-me' : ''}`}>
       <span className="mono season-rank">{i + 1}.</span>
       <strong>{s.name}</strong>
+      {doc && (
+        <span className="small muted">
+          {doc.icon} {doc.name}
+        </span>
+      )}
       <span className="small muted">
-        {s.survivors} kişi · {s.day}. gün · sicil {s.moralRecord > 0 ? `+${s.moralRecord}` : s.moralRecord}
+        {s.survivors} kişi · {s.day}. gün · {s.districtsHeld ?? 0} mahalle · sicil {s.moralRecord > 0 ? `+${s.moralRecord}` : s.moralRecord}
       </span>
       {s.outcome === 'ceasefire' && <Chip tone="good">Ateşkese ulaştı</Chip>}
       {s.outcome === 'dead' && <Chip tone="bad">Sığınak düştü</Chip>}
@@ -32,7 +38,7 @@ export function SeasonBoard({ city, playerId }: { city: MultiplayerCityState | n
           <p className="muted small">
             Sezon {city.season.lastTurn}. turun gecesinde ya da herkesin oyunu bitince kapanır; sonra şehir sıfırlanır ve herkes
             yeniden başlar. Katılım {city.season.joinUntilTurn}. tura kadar açık, sonra gelenler yeni sezonu bekler. Puan:
-            yaşayan kişi başına {S.survivor}, ateşkese ulaşmak {S.ceasefire}, her gün {S.day}, sicilin her puanı {S.moral}.
+            yaşayan kişi başına {S.survivor}, hakim olunan mahalle başına {S.district}, ateşkese ulaşmak {S.ceasefire}, her gün {S.day}, sicilin her puanı {S.moral}.
           </p>
         </div>
       </div>

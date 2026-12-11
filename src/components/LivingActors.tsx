@@ -16,6 +16,7 @@ import type { Dispatch } from '../store';
 
 export type ActorPose =
   | 'walk'
+  | 'climb'
   | 'chat'
   | 'guard'
   | 'craft'
@@ -27,13 +28,16 @@ export type ActorPose =
   | 'scavenge'
   | 'cook'
   | 'eat'
-  | 'drink';
+  | 'drink'
+  | 'water'
+  | 'clearPanels';
 
-export type ActorGait = 'normal' | 'limp' | 'slouch';
+export type ActorGait = 'normal' | 'limp' | 'slouch' | 'shiver';
 
 export function resolveActorGait(c: Character): ActorGait {
   if (c.wound > 0 || c.health < 45) return 'limp';
-  if (c.fatigue >= 68 || c.hunger >= 70 || c.thirst >= 70 || c.illness > 0) return 'slouch';
+  if (c.specialCondition === 'hypothermia' || c.specialCondition === 'frostbite' || c.illness > 0) return 'shiver';
+  if (c.fatigue >= 68 || c.hunger >= 70 || c.thirst >= 70) return 'slouch';
   return 'normal';
 }
 
@@ -48,15 +52,18 @@ export function resolveActorPose(
   if (c.lastPoseAction) return c.lastPoseAction.pose;
   if (c.thirst >= 50 && c.thirst >= c.hunger) return 'drink';
   if (c.hunger >= 50) return 'eat';
+  const dayKind = c.orders.day.kind;
+  if (dayKind === 'clearPanels') return 'clearPanels';
+  if (dayKind === 'water') return 'water';
   if (
-    (state?.structures.stove ?? 0) > 0 &&
-    (c.archetype === 'cook' || (c.orders.day.kind === 'rest' && c.hunger >= 35))
+    dayKind === 'cook' ||
+    ((state?.structures.stove ?? 0) > 0 &&
+      (c.archetype === 'cook' || (dayKind === 'rest' && c.hunger >= 35)))
   ) {
     return 'cook';
   }
   // Gündüz sahnesi: önce gündüz işi. Gece nöbeti tutacak biri gündüz atölyedeyse atölyede görünür;
   // yalnız gündüz dinlenen nöbetçi ve keşifçi kapı başında hazırlanır.
-  const dayKind = c.orders.day.kind;
   if (dayKind === 'craft') return 'craft';
   if (dayKind === 'garden') return 'garden';
   if (dayKind === 'radio') return 'radio';
@@ -114,6 +121,11 @@ export function QuickActionRing({
   const dayTasks: { kind: DayTask['kind']; label: string; icon: string }[] = [
     { kind: 'rest', label: 'Dinlen', icon: '💤' },
     { kind: 'craft', label: 'Atölye', icon: '🔨' },
+    { kind: 'cook', label: 'Mutfak', icon: '🍲' },
+    { kind: 'water', label: 'Su Taşı', icon: '🪣' },
+    ...((state.structures.solarPanel ?? 0) > 0
+      ? ([{ kind: 'clearPanels', label: 'Panel Kar', icon: '❄' }] as const)
+      : []),
     { kind: 'garden', label: 'Bahçe', icon: '🌱' },
     { kind: 'radio', label: 'Telsiz', icon: '📻' },
     { kind: 'treat', label: 'Revir', icon: '✚' },
@@ -227,7 +239,11 @@ export function QuickActionRing({
               key={t.kind}
               type="button"
               className={`quick-ring-btn ${character.orders.day.kind === t.kind ? 'active' : ''}`}
-              onClick={() => dispatch({ type: 'setDayTask', charId: character.id, task: { kind: t.kind } })}
+              onClick={() =>
+                t.kind === 'clearPanels'
+                  ? dispatch({ type: 'clearSolarPanels', charId: character.id })
+                  : dispatch({ type: 'setDayTask', charId: character.id, task: { kind: t.kind } })
+              }
               title={`Gündüz: ${t.label}`}
             >
               <span>{t.icon}</span>

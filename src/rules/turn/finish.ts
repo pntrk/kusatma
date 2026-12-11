@@ -61,7 +61,8 @@ export function finishPhase(ctx: TurnContext): GameState {
   let pendingNewcomer = prevState.pendingNewcomer;
   if (!pendingNewcomer && survivors.length > 0 && nextDay <= prevState.seasonLength) {
     const roomAvailable = survivors.length < maxCharacters(xp);
-    if ((roomAvailable && rng.chance(0.32)) || (nextDay % 5 === 0 && rng.chance(0.65))) {
+    // Sığınak doluysa (en çok CREW_MAX kişi) kapıya kimse gelmez.
+    if (roomAvailable && (rng.chance(0.32) || (nextDay % 5 === 0 && rng.chance(0.65)))) {
       pendingNewcomer = createNewcomer(rng, { ...prevState, day: nextDay, characters });
       entries.push({
         tone: 'event',
@@ -92,6 +93,7 @@ export function finishPhase(ctx: TurnContext): GameState {
     helped,
     donatedToday: false,
     snowMeltedToday: 0,
+    panelsClearedToday: undefined,
     powerStorage,
     maxPowerStorage: powerCapacity({ structures: ctx.structures }),
     inventory: inv,

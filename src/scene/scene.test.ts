@@ -210,6 +210,14 @@ describe('sığınak sahnesi', () => {
     expect(input.shelling).toBeGreaterThan(0);
     expect(() => shelterSceneSpec(input)).not.toThrow();
   });
+
+  it('merdiven boşluğundan ışık huzmesi süzülür; sobasız kışta tabanda soğuk buğu oluşur', () => {
+    const coldWinter = spec({ winter: true, heaterLit: false });
+    const warmWinter = spec({ winter: true, heaterLit: true });
+    expect(coldWinter.shafts?.length).toBeGreaterThan(0);
+    expect(coldWinter.mist?.length).toBeGreaterThan(0);
+    expect(warmWinter.mist).toHaveLength(0);
+  });
 });
 
 describe('hareket ayarı', () => {

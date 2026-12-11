@@ -77,10 +77,19 @@ export function siegeRegenMult(day: number): number {
  * sığınak sayısıyla artar). Beklenen birim 1'i aşarsa bir gecede birden çok birim gelebilir;
  * mekânın en çok stoku aşılmaz.
  */
-export function regenLocationStock(id: LocationId, stock: Partial<Record<ItemId, number>>, day: number, rng: Rng, scale: number): void {
+export function regenLocationStock(
+  id: LocationId,
+  stock: Partial<Record<ItemId, number>>,
+  day: number,
+  rng: Rng,
+  scale: number,
+  /** Ortak şehirde raflar kalabalığa göre büyür (SHARED_CITY.shelfPerPlayer). */
+  capScale = 1,
+): void {
   const def = LOCATIONS[id];
   const siege = siegeRegenMult(day);
-  for (const [k, maxQty] of Object.entries(def.stock) as [ItemId, number][]) {
+  for (const [k, baseMax] of Object.entries(def.stock) as [ItemId, number][]) {
+    const maxQty = Math.round(baseMax * capScale);
     const cur = stock[k] ?? 0;
     if (cur >= maxQty) continue;
     const base = restockChance(k, maxQty);

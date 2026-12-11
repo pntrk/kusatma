@@ -37,9 +37,9 @@ const MEDS = ['bandage', 'meds', 'antibiotics', 'insulin', 'painkillers', 'steri
 const sum = (inv: Inventory, ids: readonly string[]) => ids.reduce((s, id) => s + count(inv, id as never), 0);
 
 const SCREENS: { id: Screen; label: string }[] = [
-  { id: 'shelter', label: 'Sığınak' },
-  { id: 'city', label: 'Şehir' },
-  { id: 'workshop', label: 'Atölye' },
+  { id: 'command', label: '1. Sabah' },
+  { id: 'shelter', label: '2. Sığınak' },
+  { id: 'city', label: '3. Gece' },
 ];
 
 interface Resource {
@@ -161,6 +161,8 @@ export function TopBar({
   canUndo,
   onUndo,
   onOpenInventory,
+  onOpenTrade,
+  onOpenRadio,
   onOpenJournal,
   onOpenHelp,
   showGuideButton,
@@ -178,6 +180,8 @@ export function TopBar({
   canUndo?: boolean;
   onUndo?: () => void;
   onOpenInventory?: () => void;
+  onOpenTrade?: () => void;
+  onOpenRadio?: () => void;
   onOpenJournal?: () => void;
   onOpenHelp?: () => void;
   showGuideButton?: boolean;
@@ -223,6 +227,7 @@ export function TopBar({
   const outsideTomorrow = outdoorTemp(state, state.day + 1);
   const snow = snowDepth(state, state.day);
   const closed = closedRoads(state).length;
+  const roadSummary = closed > 0 ? 'Kapalı' : snow >= 15 ? 'Zor' : 'Açık';
 
   return (
     <header className="tb tb-unified">
@@ -242,7 +247,7 @@ export function TopBar({
             <em>{seasonNote}</em>
             <span
               className="tb-weather"
-              title={`Bu gece: ${WEATHER_LABELS[today]}, ${formatTemp(outside)}. Yarın: ${WEATHER_LABELS[tomorrow]}, ${formatTemp(outsideTomorrow)}. Yağmur toplayıcı yalnızca yağmurda (kapalı havada az) su toplar; ayazda donar, karda soba yanıyorsa kar eritir.`}
+              title={`Bu gece: ${WEATHER_LABELS[today]}, ${formatTemp(outside)}. Yarın: ${WEATHER_LABELS[tomorrow]}, ${formatTemp(outsideTomorrow)}.`}
             >
               {WEATHER_ICONS[today]} <b className="tb-temp">{formatTemp(outside)}</b>
             </span>
@@ -250,9 +255,9 @@ export function TopBar({
               <span
                 className={`tb-snow ${closed > 0 ? 'closed' : ''}`}
                 data-testid="snow-depth"
-                title={`Yerde ${snow} cm kar. ${closed > 0 ? `${closed} yol karla kapalı; haritada kesik çizgiyle gösterilir.` : 'Yollar açık; derin karda yürümek yorar.'}`}
+                title={`Yol durumu: ${roadSummary}. ${closed > 0 ? `${closed} yol karla kapalı; haritada kesik çizgiyle gösterilir.` : snow >= 15 ? 'Derin kar yürüyüşü zorlaştırıyor.' : 'Yollar açık.'}`}
               >
-                ❄ {snow} cm{closed > 0 ? ` · ${closed} kapalı` : ''}
+                ❄ Yol: {roadSummary}
               </span>
             )}
           </div>
@@ -269,14 +274,14 @@ export function TopBar({
               key={s.id}
               type="button"
               data-screen={s.id}
-              className={`tb-screen-btn ${screen === s.id ? 'on' : ''}`}
+              className={`tb-screen-btn ${screen === s.id || (s.id === 'shelter' && screen === 'workshop') ? 'on' : ''}`}
               onClick={() => onGo(s.id)}
               title={`Kısayol: ${SCREENS.indexOf(s) + 1}`}
             >
               <span>{s.label}</span>
-              {s.id === 'shelter' && state.pendingNewcomer && <em className="nav-badge alert">kapıda</em>}
+              {s.id === 'command' && state.pendingNewcomer && <em className="nav-badge alert">kapıda</em>}
+              {s.id === 'shelter' && state.craftQueue.length > 0 && <em className="nav-badge">{state.craftQueue.length}</em>}
               {s.id === 'city' && scouts > 0 && <em className="nav-badge">{scouts}</em>}
-              {s.id === 'workshop' && state.craftQueue.length > 0 && <em className="nav-badge">{state.craftQueue.length}</em>}
             </button>
           ))}
         </nav>
@@ -318,7 +323,7 @@ export function TopBar({
               type="button"
               className="tb-tool"
               onClick={onOpenInventory}
-              title="Envanter (Kısayol: E)"
+              title="Depo ve Envanter (Kısayol: E)"
             >
               <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <path
@@ -330,7 +335,29 @@ export function TopBar({
                   strokeLinejoin="round"
                 />
               </svg>
-              <span className="tb-tool-text">Çanta</span>
+              <span className="tb-tool-text">Depo</span>
+            </button>
+          )}
+          {onOpenTrade && (
+            <button
+              type="button"
+              className="tb-tool"
+              onClick={onOpenTrade}
+              title="Ticaret ve Fraksiyonlar (Kısayol: T)"
+            >
+              <span aria-hidden="true">⚖</span>
+              <span className="tb-tool-text">Ticaret</span>
+            </button>
+          )}
+          {onOpenRadio && (
+            <button
+              type="button"
+              className="tb-tool"
+              onClick={onOpenRadio}
+              title="Telsiz ve İttifaklar (Kısayol: R)"
+            >
+              <span aria-hidden="true">📡</span>
+              <span className="tb-tool-text">Telsiz</span>
             </button>
           )}
           {onOpenJournal && (

@@ -5,6 +5,7 @@ export const MISSION_ICONS: Record<NightMission, string> = {
   search: '🎒',
   scout: '👁',
   support: '⚔',
+  patrol: '🚩',
 };
 
 /** Rapor satırlarındaki gece olayı işaretleri. */
@@ -17,6 +18,7 @@ export const ENTRY_TAG_ICONS: Record<NonNullable<ReportEntry['tag']>, string> = 
   raid: '🗡',
   defense: '🛡',
   snow: '❄',
+  city: '🏙',
 };
 
 export function EntryTag({ tag }: { tag?: ReportEntry['tag'] }) {
@@ -28,13 +30,14 @@ export function EntryTag({ tag }: { tag?: ReportEntry['tag'] }) {
   );
 }
 
-/** Gece görevinin türünü seçer: Ara / Gözetle / Cepheye destek. */
+/** Gece görevinin türünü seçer: Ara / Devriye / Gözetle / Cepheye destek. */
 export function MissionPicker({
   value,
   onChange,
   supportEnabled,
   scoutEnabled = true,
   searchEnabled = true,
+  patrolEnabled = true,
   hint = true,
 }: {
   value: NightMission;
@@ -42,6 +45,7 @@ export function MissionPicker({
   supportEnabled: boolean;
   scoutEnabled?: boolean;
   searchEnabled?: boolean;
+  patrolEnabled?: boolean;
   hint?: boolean;
 }) {
   return (
@@ -50,6 +54,7 @@ export function MissionPicker({
         value={value}
         options={[
           { value: 'search', label: `${MISSION_ICONS.search} ${MISSION_LABELS.search}`, disabled: !searchEnabled, title: MISSION_HINTS.search },
+          { value: 'patrol', label: `${MISSION_ICONS.patrol} ${MISSION_LABELS.patrol}`, disabled: !patrolEnabled, title: MISSION_HINTS.patrol },
           { value: 'scout', label: `${MISSION_ICONS.scout} ${MISSION_LABELS.scout}`, disabled: !scoutEnabled, title: MISSION_HINTS.scout },
           {
             value: 'support',

@@ -24,12 +24,14 @@ export const MISSION_LABELS: Record<NightMission, string> = {
   search: 'Ara',
   scout: 'Gözetle',
   support: 'Cepheye destek',
+  patrol: 'Hakimiyet devriyesi',
 };
 
 export const MISSION_HINTS: Record<NightMission, string> = {
   search: 'Mekânı ara ve taşıyabildiğin kadar malzemeyle dön.',
   scout: 'Ganimet yok. Sessizce gözetle: risk düşük, 3 gün boyunca buradaki aramalar daha güvenli ve verimli. Komşu sokakları da haritaya işleyebilir.',
   support: 'Saldırı altındaki mahallenin savunmasına katıl: hakimiyet artar, savunan fraksiyon minnettar kalır, saldırgan kızar. Çatışma riski yüksek.',
+  patrol: 'Mahallede stratejik devriye at: sığınağının bu mahalledeki hakimiyet nüfuzunu (+3) güçlü biçimde artırır; mahalleyi elinde tutan sığınak her gece kaynak temettüsü alır.',
 };
 
 export function missionOf(task: NightTask): NightMission {

@@ -918,8 +918,12 @@ body.no-scroll {
   100% { opacity: 0; transform: translate(14px, -30px) scale(1.2); }
 }
 
-/* Nöbetçi: fenerle volta */
+/* Nöbetçi: fenerle volta atarken ağır adımlarla yürür */
 .nsh-guard.patrol .nsh-flip { animation: nsh-patrol 7s ease-in-out infinite; animation-delay: inherit; }
+.nsh-guard.patrol .actor-leg-front { animation: actor-hip-walk 1.35s linear infinite; }
+.nsh-guard.patrol .actor-leg-front .actor-shin { animation: actor-knee-walk 1.35s linear infinite; }
+.nsh-guard.patrol .actor-leg-back { animation: actor-hip-walk 1.35s linear infinite; animation-delay: -0.675s; }
+.nsh-guard.patrol .actor-leg-back .actor-shin { animation: actor-knee-walk 1.35s linear infinite; animation-delay: -0.675s; }
 @keyframes nsh-patrol {
   0% { transform: translateX(-40px) scaleX(1); }
   45% { transform: translateX(40px) scaleX(1); }
@@ -939,14 +943,22 @@ body.no-scroll {
   50% { filter: drop-shadow(0 0 6px #ff3b2f) drop-shadow(0 0 2px #ff3b2f); }
 }
 
-/* Yağmacılar */
-.nsh-raider { transition: left 0.9s linear; }
-.nsh-raider .nsh-raider-body { animation: nsh-bob 0.42s ease-in-out infinite; transform-origin: 50% 100%; }
-@keyframes nsh-bob { 50% { transform: translateY(-2px); } }
-.nsh-raider.flee { transition-duration: 1.2s; }
-.nsh[data-beat='door'] .nsh-raider-bar,
-.nsh[data-beat='clash'] .nsh-raider-bar { animation: nsh-swing 0.22s linear infinite; transform-origin: 36px 40px; }
-@keyframes nsh-swing { 50% { transform: rotate(-28deg); } }
+/* Yağmacılar: yaklaşırken sinsi adım, kapıda levye savurma, kaçarken koşu */
+.nsh-raider { transition: left 0.9s cubic-bezier(0.25, 0.9, 0.35, 1); }
+.nsh-raider .nsh-raider-body { animation: nsh-bob 0.44s ease-in-out infinite; }
+@keyframes nsh-bob { 50% { transform: translateY(-2.2px) rotate(1.2deg); } }
+.nsh[data-beat='approach'] .nsh-raider-leg.a,
+.nsh[data-beat='inside'] .nsh-raider-leg.a { animation: nsh-raider-step 0.56s ease-in-out infinite alternate; }
+.nsh[data-beat='approach'] .nsh-raider-leg.b,
+.nsh[data-beat='inside'] .nsh-raider-leg.b { animation: nsh-raider-step 0.56s ease-in-out infinite alternate-reverse; }
+.nsh-raider.flee { transition-duration: 1.15s; }
+.nsh-raider.flee .nsh-raider-leg.a { animation: nsh-raider-run 0.34s ease-in-out infinite alternate; }
+.nsh-raider.flee .nsh-raider-leg.b { animation: nsh-raider-run 0.34s ease-in-out infinite alternate-reverse; }
+.nsh[data-beat='door'] .nsh-raider-arm,
+.nsh[data-beat='clash'] .nsh-raider-arm { animation: nsh-swing 0.32s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate; }
+@keyframes nsh-raider-step { from { transform: rotate(-16deg); } to { transform: rotate(18deg); } }
+@keyframes nsh-raider-run { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+@keyframes nsh-swing { from { transform: rotate(-26deg); } to { transform: rotate(12deg); } }
 
 .nsh-flash {
   position: absolute;
