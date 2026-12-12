@@ -37,7 +37,7 @@ import { regenLocationStock } from '../src/rules/turn/world';
 import { buildNightTactic, type NightTacticEvent } from '../src/rules/nightTactics';
 import { collectAllySupport, resolvePvpNightRaid } from '../src/rules/pvp';
 import { defenseTier, homeSnapshot, type ShelterDefender } from '../src/rules/raid';
-import { defenseScore } from '../src/rules/score';
+import { publicDefenseScore } from '../src/rules/score';
 import { Rng } from '../src/rules/rng';
 import { resolveTurn } from '../src/rules/engine';
 import type {
@@ -77,6 +77,20 @@ export interface WorldConfig {
   joinCode?: string;
   /** Şehirdeki en çok sığınak. */
   maxPlayers?: number;
+  /**
+   * Katılım süresi (joinUntilTurn) geçtikten sonra bu tura kadar gelen, beklemeden "mülteci" olarak
+   * girer (tek kişi, yarım erzak). Varsayılan: sezonun son 10 turundan öncesi.
+   */
+  lateJoinUntilTurn?: number;
+}
+
+/** Sunucu olay kaydına giden tek satır (kim, ne, hangi tur). */
+export interface WorldEvent {
+  type: string;
+  turn: number;
+  season: number;
+  playerId?: string;
+  [key: string]: unknown;
 }
 
 export interface PlayerRecord {
@@ -106,6 +120,10 @@ export interface PlayerRecord {
   bot?: boolean;
   /** Bu sığınağın casusluk/sabotaj ile topladığı rakip istihbarat dosyaları. */
   intelReports?: Record<string, RivalIntelReport>;
+  /** Sezona katılım süresinden sonra mülteci olarak girdi (puan tablosunda işaretlenir). */
+  lateJoin?: boolean;
+  /** Oyuncunun en son emir verdiği (ya da hazır dediği) şehir turu; yokluk buradan sayılır. */
+  lastOrderTurn?: number;
 }
 
 /** Bütün sığınakların paylaştığı şehir: mekân stokları, bölge hakimiyeti ve tek tüccar. */
@@ -210,9 +228,35 @@ export function emptyWorld(now: number, turnSeconds: number): WorldData {
 
 export class World {
   data: WorldData;
-  private readonly cfg: Required<WorldConfig>;
+  private readonly cfg: Omit<Required<WorldConfig>, 'lateJoinUntilTurn'> & { lateJoinUntilTurn?: number };
   /** Kayda değer bir değişiklikten sonra çağrılır (kalıcı kayıt için). */
   onChange: () => void = () => {};
+  /** Olay kaydı (bkz. WorldEvent): ağ katmanı bunu dosyaya ekler. */
+  onEvent: (e: WorldEvent) => void = () => {};
+
+  private emit(type: string, data: Record<string, unknown> = {}): void {
+    try {
+      this.onEvent({ type, turn: this.data.turn, season: this.data.season ?? 1, ...data });
+    } catch {
+      // kayıt hatası oyunu durdurmaz
+    }
+  }
+
+  /** Mülteci katılımının açık olduğu son tur. */
+  private lateJoinCutoff(): number {
+    return this.cfg.lateJoinUntilTurn ?? this.cfg.seasonTurns - 10;
+  }
+
+  /**
+   * Bu tur gelen yeni sığınağın durumu: katılım süresinde normal başlangıç, sonra (sezonun son
+   * turlarına kadar) mülteci, en sonda bir sonraki sezonu bekleme.
+   */
+  private entryFor(): { state: GameState; lateJoin: boolean; waiting: boolean } {
+    const state = newGame(this.cfg.seed());
+    if (this.data.turn <= this.cfg.joinUntilTurn) return { state, lateJoin: false, waiting: false };
+    if (this.data.turn > this.lateJoinCutoff()) return { state, lateJoin: false, waiting: true };
+    return { state: refugeeStart(state), lateJoin: true, waiting: false };
+  }
 
   constructor(cfg: WorldConfig, data?: WorldData) {
     this.cfg = {
@@ -352,7 +396,7 @@ export class World {
           name: o.name,
           shieldTurnsLeft: this.shieldTurnsLeft(o),
           // Savunma puanı herkese açık ama yuvarlak: kimin evde, kimin nöbette olduğu ayrıntısı sızmasın.
-          defenseScore: Math.round(defenseScore(o.state)),
+          defenseScore: Math.round(publicDefenseScore(o.state)),
           controlledDistricts: this.controlledDistrictCount(o.id),
           ...(o.state.doctrine ? { doctrine: o.state.doctrine, doctrineLevel: o.state.doctrineLevel ?? 1 } : {}),
           ...(intel ? { intel } : {}),
@@ -438,11 +482,12 @@ export class World {
     const used = new Set(Object.values(this.data.players).map((p) => p.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
+    const entry = this.entryFor();
     const player: PlayerRecord = {
       id,
       name,
       tokenHash: hashToken(token),
-      state: newGame(this.cfg.seed()),
+      state: entry.state,
       joinedTurn: this.data.turn,
       newbieShieldBroken: false,
       lastRaidedTurn: null,
@@ -452,10 +497,12 @@ export class World {
       lastRadioAt: 0,
       nightTactic: null,
       undo: [],
-      // Katılım süresi geçtiyse bir sonraki sezonu bekler.
-      ...(this.data.turn > this.cfg.joinUntilTurn ? { waiting: true } : {}),
+      // Katılım süresi geçtiyse mülteci olarak girer; sezon bitmek üzereyse bir sonrakini bekler.
+      ...(entry.waiting ? { waiting: true } : {}),
+      ...(entry.lateJoin ? { lateJoin: true } : {}),
     };
     this.data.players[id] = player;
+    this.emit('join', { playerId: id, name, lateJoin: entry.lateJoin, waiting: entry.waiting });
     this.syncAll(id);
     this.changed();
     return { player, token };
@@ -538,6 +585,7 @@ export class World {
     // Tüccarla yapılan alışveriş geri alınamaz (mal başkasına satılmış olabilir).
     p.undo = traded === '' ? [] : [...p.undo.slice(-29), p.state];
     p.state = next;
+    p.lastOrderTurn = this.data.turn;
     if (traded === '') this.syncAll(p.id);
     this.changed();
     return ok(p.state);
@@ -556,10 +604,14 @@ export class World {
   /** Sezonu biten oyuncu baştan başlar; yeni oyuncu kalkanı yeniden tanınır. */
   restart(p: PlayerRecord): Result<GameState> {
     if (!p.state.gameOver) return fail('Sezon sürüyor; yalnızca biten sezon yeniden başlatılabilir.');
-    p.state = newGame(this.cfg.seed());
+    const entry = this.entryFor();
+    p.state = entry.state;
     p.joinedTurn = this.data.turn;
-    // Katılım süresi geçtiyse yeni sığınak bir sonraki sezonu bekler.
-    p.waiting = this.data.turn > this.cfg.joinUntilTurn;
+    p.lastOrderTurn = undefined;
+    // Katılım süresi geçtiyse mülteci olarak döner; sezon bitmek üzereyse bir sonrakini bekler.
+    p.waiting = entry.waiting;
+    p.lateJoin = entry.lateJoin;
+    this.emit('restart', { playerId: p.id, lateJoin: entry.lateJoin, waiting: entry.waiting });
     p.newbieShieldBroken = false;
     p.lastRaidedTurn = null;
     p.ready = false;
@@ -579,6 +631,7 @@ export class World {
     if (p.state.gameOver) return fail('Sezonun bitti; yeni sezon başlatabilirsin.');
     if (ready && p.state.pendingDilemma) return fail('Önce bekleyen kararı ver.');
     p.ready = ready;
+    p.lastOrderTurn = this.data.turn;
     this.changed();
     return ok({ resolved: this.tick() });
   }
@@ -796,10 +849,13 @@ export class World {
       const mineP = pvp.get(p.id);
       const injected: GameState = {
         ...p.state,
+        // Kaç turdur emir vermedi: karakterler özelliklerine göre kendi bildiğini yapar (turn/absent.ts).
+        absentDays: p.bot ? 0 : Math.max(0, this.data.turn - (p.lastOrderTurn ?? p.joinedTurn)),
         sharedCity: { rivalsAt, pvpHandled: mineP?.handled ?? [], pvpEntries: mineP?.entries ?? [] },
         locations: p.state.locations.map((l) => ({ ...l, stock: { ...(mine[l.id] ?? (searched.has(l.id) ? {} : city.stock[l.id])) } })),
       };
-      const after = resolveTurn(injected);
+      const resolved = resolveTurn(injected);
+      const { absentDays: _absent, ...after } = resolved;
       // Kalanlar ortak rafa döner; aranmayan mekânda yalnızca artış (konvoy gibi olaylar) eklenir.
       for (const l of after.locations) {
         const inj = injected.locations.find((x) => x.id === l.id)!.stock;
@@ -873,6 +929,13 @@ export class World {
     });
     this.syncAll();
     for (const [id, r] of results) r.after = this.data.players[id]!.state;
+    this.emit('night', {
+      resolvedTurn: this.data.turn - 1,
+      shelters: [...results.keys()].map((id) => {
+        const st = this.data.players[id]!.state;
+        return { id, day: st.day, alive: activeCharacters(st).length, over: st.gameOver?.reason ?? null };
+      }),
+    });
     if (this.seasonOver()) this.endSeason();
     this.changed();
     return results;
@@ -1183,10 +1246,22 @@ export class World {
         witnessIdentified: o.identified,
         loot: res.loot,
         summary: o.success
-          ? `${o.identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.`
-          : `${target.name} gece baskınını püskürttü.${o.identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ''}`,
+          ? `${o.identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.${o.identified ? '' : ` ${trailHint(target.slot, attacker.slot)}`}`
+          : `${target.name} gece baskınını püskürttü.${o.identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ` ${trailHint(target.slot, attacker.slot)}`}`,
       };
       this.data.raidLogs.unshift(log);
+      this.emit('raid', {
+        playerId: attacker.id,
+        targetId: target.id,
+        success: o.success,
+        identified: o.identified,
+        breached: o.breached,
+        winChance: Math.round(o.winChance * 100) / 100,
+        attackPower: Math.round(o.attackPower * 10) / 10,
+        defensePower: Math.round(o.defensePower * 10) / 10,
+        stance: target.state.nightStance ?? 'none',
+        loot: res.loot,
+      });
       this.data.raidLogs.length = Math.min(this.data.raidLogs.length, 60);
       this.systemRadio('GECE BASKIN RAPORU', log.summary);
     }
@@ -1515,6 +1590,7 @@ export class World {
       moralRecord: s.moralRecord,
       districtsHeld,
       ...(s.doctrine ? { doctrine: s.doctrine } : {}),
+      ...(p.lateJoin ? { lateJoin: true } : {}),
       outcome,
     };
   }
@@ -1538,6 +1614,7 @@ export class World {
     const number = this.data.season ?? 1;
     const result: SeasonResult = { number, endedAtTurn: this.data.turn, ranking: this.scoreboard() };
     this.data.history = [result, ...(this.data.history ?? [])].slice(0, 10);
+    this.emit('seasonEnd', { number, winner: result.ranking[0]?.playerId ?? null, players: result.ranking.length });
     const top = result.ranking[0];
     this.data.season = number + 1;
     this.data.turn = 1;
@@ -1550,6 +1627,7 @@ export class World {
     for (const p of Object.values(this.data.players)) {
       p.state = newGame(this.cfg.seed());
       p.joinedTurn = 1;
+      p.lastOrderTurn = undefined;
       p.newbieShieldBroken = false;
       p.lastRaidedTurn = null;
       p.lastRaidTurn = null;
@@ -1557,6 +1635,7 @@ export class World {
       p.undo = [];
       p.nightTactic = null;
       p.waiting = false;
+      p.lateJoin = false;
       p.intelReports = {};
     }
     this.systemRadio(
@@ -1580,6 +1659,7 @@ export class World {
     if (typeof body.seasonTurns === 'number' && Number.isFinite(body.seasonTurns)) {
       this.cfg.seasonTurns = Math.max(15, Math.min(120, Math.round(body.seasonTurns)));
     }
+    this.emit('config', { cityName: this.data.cityName, turnSeconds: this.cfg.turnSeconds, seasonTurns: this.cfg.seasonTurns });
     this.syncAll();
     this.changed();
     return ok({ ok: true });
@@ -1599,6 +1679,7 @@ export class World {
       }
     }
     delete this.data.players[p.id];
+    this.emit('kick', { playerId: p.id, name: p.name });
     this.syncAll();
     this.changed();
     return ok(p.name);
@@ -1661,7 +1742,7 @@ export class World {
       day: s.day,
       survivorCount: activeCharacters(s).length,
       defenseEstimate: s.gameOver ? 'Düşük' : defenseTier(homeSnapshot(s, allocateWeapons(s))),
-      defenseScore: s.gameOver ? 0 : Math.round(defenseScore(s)),
+      defenseScore: s.gameOver ? 0 : Math.round(publicDefenseScore(s)),
       ...(s.doctrine ? { doctrine: s.doctrine, doctrineLevel: s.doctrineLevel ?? 1 } : {}),
       controlledDistricts: this.controlledDistrictCount(p.id),
       ...(p.bot ? { bot: true } : {}),
@@ -1690,7 +1771,7 @@ export class World {
       raidLogs: this.data.raidLogs,
       pacts: this.pacts.filter((x) => x.status === 'active'),
       districtControl: structuredClone(city.districtControl),
-      season: { number: this.data.season ?? 1, lastTurn: this.cfg.seasonTurns, joinUntilTurn: this.cfg.joinUntilTurn },
+      season: { number: this.data.season ?? 1, lastTurn: this.cfg.seasonTurns, joinUntilTurn: this.cfg.joinUntilTurn, lateJoinUntilTurn: this.lateJoinCutoff() },
       scoreboard: this.scoreboard(),
       history: (this.data.history ?? []).slice(0, 3),
     };
@@ -1739,4 +1820,41 @@ function cleanName(raw: unknown): string {
 
 function isQty(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_OFFER_QTY;
+}
+
+/**
+ * Mülteci başlangıcı (sezona geç katılan): tek kişi, erzak ve malzemenin yarısı (aşağı yuvarlanır).
+ * Kuşanılan bıçak ve levye kalır; ikinci kişi ve onunla ilişkisi çıkar.
+ */
+export function refugeeStart(state: GameState): GameState {
+  const [first] = state.characters;
+  if (!first) return state;
+  const inventory: Inventory = {};
+  for (const [k, q] of Object.entries(state.inventory) as [ItemId, number][]) {
+    const keep = k === first.equipment.weapon || k === first.equipment.tool ? Math.max(1, Math.floor(q / 2)) : Math.floor(q / 2);
+    if (keep > 0) inventory[k] = keep;
+  }
+  return {
+    ...state,
+    inventory,
+    characters: [first],
+    relationships: state.relationships.filter((r) => r.charA === first.id && r.charB === first.id),
+  };
+}
+
+const DIRECTIONS = ['doğuya', 'güneydoğuya', 'güneye', 'güneybatıya', 'batıya', 'kuzeybatıya', 'kuzeye', 'kuzeydoğuya'] as const;
+
+/**
+ * Kimliği belirsiz baskının izi: sabah telsizde, izlerin hangi yöne gittiği söylenir (haritada kuzey
+ * yukarı, -z). Kimin yaptığını söylemez ama şüpheyi daraltır; baskın tamamen bedelsiz kalmaz.
+ */
+export function trailHint(targetSlot: number, attackerSlot: number): string {
+  const [tx, tz] = MAP_SLOTS[targetSlot % MAP_SLOTS.length]!;
+  const [ax, az] = MAP_SLOTS[attackerSlot % MAP_SLOTS.length]!;
+  const dx = ax - tx;
+  const dz = az - tz;
+  if (Math.abs(dx) + Math.abs(dz) < 0.01) return 'İzler sokakta kayboldu.';
+  const angle = Math.atan2(dz, dx); // +z güney
+  const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+  return `Kapının önündeki ayak izleri ${DIRECTIONS[idx]} gidiyordu.`;
 }

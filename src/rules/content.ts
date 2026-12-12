@@ -186,7 +186,7 @@ export const SCARCITY = {
  * - traderRestockTurns: tüccar kaç turda bir yenilenir.
  */
 export const SHARED_CITY = {
-  regenPerPlayer: 1,
+  regenPerPlayer: 0.8,
   rivalRisk: 0.1,
   rivalMax: 3,
   traderPerPlayer: 0.5,
@@ -377,7 +377,7 @@ export const DISTRICT_DIVIDENDS: Record<DistrictId, Partial<Record<ItemId, numbe
 /**
  * Oyuncular arası gece baskını (yalnız çevrimiçi şehir). Baskın gece emriyle verilir ve bütün
  * gecelerle birlikte çözülür; savunan evinde olduğu için güçlüdür.
- * - homeAdvantage: savunma gücünün katı (eşit güçte saldıranın kazanma şansı ~%35–40 olsun diye).
+ * - homeAdvantage: savunma gücünün katı (sim-pvp, 10. gün: 1,3 → eşit güçte %42–46, 1,5 → %34–35; hedef %35–40).
  * - repeatWindow / repeatLootDecay: aynı sığınak bu kadar tur içinde yeniden soyulursa her
  *   önceki başarılı baskın için ganimet bu katla azalır (zayıfı sürekli sağmak kârsızlaşır).
  * - bullyRatio: saldıranın yaşayan kişi sayısı savunanın bu katı ya da fazlasıysa "zayıfı ezme"
@@ -385,13 +385,16 @@ export const DISTRICT_DIVIDENDS: Record<DistrictId, Partial<Record<ItemId, numbe
  * - maxTargetsPerNight: bir sığınak bir gecede en çok bu kadar sığınağa baskın yapabilir.
  */
 export const PVP_RAID = {
-  homeAdvantage: 1.3,
+  homeAdvantage: 1.5,
   repeatWindow: 6,
   repeatLootDecay: 0.5,
   bullyRatio: 2,
   bullyMoral: -3,
   bullyMorale: 6,
   maxTargetsPerNight: 1,
+  /** Tek baskında depodan gidebilecek en büyük pay (parça sayısı) ve en az tavan. */
+  lootCapShare: 0.3,
+  lootCapMin: 3,
   sabotage: {
     baseChance: 0.68,
     powerDrain: 14,
@@ -401,6 +404,30 @@ export const PVP_RAID = {
     xp: 8,
   },
 } as const;
+
+/**
+ * Gece savunma duruşları (GameState.nightStance). Taş-kâğıt-makas: uyanık nöbet baskını zorlaştırır
+ * ama ekibi yorar; saklamak ganimeti küçültür ama işi yavaşlatır; pusu saldıranı yaralar ama baskın
+ * gelmezse boşa gider. Saldıran gözetleme (scout) ile duruşu öğrenip hedef seçer.
+ * - defenseMult: savunma gücü katı (ev avantajının üstüne).
+ * - lootMult: çalınabilecek miktarın katı.
+ * - homeFatigue: evde gece geçirenlerin ek yorgunluğu (her gece).
+ * - workMult: gündüz atölye işi katı.
+ * - attackerDamage: pusuya düşen her saldırana verilen hasar aralığı.
+ * - idleFatigue / idleMorale: pusu kurulup baskın gelmezse evdekilere ek yorgunluk ve moral kaybı.
+ */
+export const NIGHT_STANCE = {
+  watch: { defenseMult: 1.35, lootMult: 1, homeFatigue: 6, workMult: 1 },
+  hide: { defenseMult: 1, lootMult: 0.4, homeFatigue: 0, workMult: 0.8 },
+  ambush: { defenseMult: 1.1, lootMult: 1, homeFatigue: 0, workMult: 1, attackerDamage: [10, 18] as const, idleFatigue: 10, idleMorale: 3 },
+} as const;
+
+export const NIGHT_STANCE_INFO: Record<'none' | 'watch' | 'hide' | 'ambush', { name: string; short: string }> = {
+  none: { name: 'Olağan gece', short: 'Ek önlem yok.' },
+  watch: { name: 'Nöbet uyanık', short: 'Baskına karşı savunma ×1,35; evdekiler her gece biraz daha yorgun.' },
+  hide: { name: 'Malları sakla', short: 'Baskında çalınan %60 azalır; gündüz atölye işi %20 yavaş.' },
+  ambush: { name: 'Kapıda pusu', short: 'Baskına gelen herkes yaralanır; kimse gelmezse bekleyenler yorulur ve morali düşer.' },
+};
 
 /**
  * Sıcaklık ve kar: dış hava, bodrumun ısısı, sobanın ayarı, sıcaklığın sağlığa etkisi,
@@ -1167,8 +1194,9 @@ export const RECIPES: Recipe[] = [
   {
     id: 'build_garden',
     name: 'Sebze Bahçesi Kur',
-    work: 4,
-    inputs: { wood: 4, parts: 2, cleanWater: 2, seeds: 2 },
+    work: 3,
+    // Tahta kasa, naylon örtü, tohum ve can suyu: avluda elle kurulur, makine parçası gerekmez.
+    inputs: { wood: 3, cloth: 1, cleanWater: 2, seeds: 2 },
     output: { kind: 'structure', structure: 'garden' },
   },
   {
@@ -1698,86 +1726,126 @@ export const TRAITS: Record<TraitId, TraitDef> = {
     name: 'Cesur',
     kind: 'positive',
     description: 'Çatışma gücüne +1.0 ekler ve baskınlarda soğukkanlı kalır.',
+    absent: 'Yaralıyken bile aramaya çıkar; kimse durduramaz.',
   },
   empathetic: {
     id: 'empathetic',
     name: 'Empatik',
     kind: 'positive',
     description: 'Yardım ve bağışlarda ekstra moral kazanır; sığınak içi bağları güçlendirir.',
+    absent: 'Yiyecek azalınca payını en aç olana verir, kendisi aç yatar.',
   },
   silentStep: {
     id: 'silentStep',
     name: 'Sessiz Adım',
     kind: 'positive',
     description: 'Gece keşfinde fark edilme ve çatışma riskini azaltır.',
+    absent: 'Kendi başına bir şey değiştirmez; verilen işi sessizce yapar.',
   },
   strongBack: {
     id: 'strongBack',
     name: 'Güçlü Sırt',
     kind: 'positive',
     description: 'Keşifte çanta envanter kapasitesine +2 slot ve +0.5 fiziksel güç ekler.',
+    absent: 'Kendi başına bir şey değiştirmez; ağır işi her zamanki gibi üstlenir.',
   },
   resourceful: {
     id: 'resourceful',
     name: 'Pratik Zekâ',
     kind: 'positive',
     description: 'Harabelerde gözden kaçan ekstra malzeme ve tohum bulma şansı verir.',
+    absent: 'Atölyedeyse hurdadan arada bir parça çıkarır.',
   },
   optimist: {
     id: 'optimist',
     name: 'İyimser',
     kind: 'positive',
     description: 'Karanlık günlerde grup arkadaşlarının moralini ve ilişki uyumunu korur.',
+    absent: 'Akşamları herkesi toplar, moral verir.',
   },
   coward: {
     id: 'coward',
     name: 'Korkak',
     kind: 'negative',
     description: 'Çatışma gücü -0.8 düşer; tehlikeli gecelerde morali sarsılır.',
+    absent: 'Gece tehlikeliyse aramaya çıkmaz, evde kalır.',
   },
   selfish: {
     id: 'selfish',
     name: 'Bencil',
     kind: 'negative',
     description: 'Kıtlıkta grup içi tartışma çıkarır ve morali diğerlerinden hızlı bozulur.',
+    absent: 'Yiyecek azalınca gizlice fazladan yer; ötekilerin morali bozulur.',
   },
   cynic: {
     id: 'cynic',
     name: 'Kinik',
     kind: 'negative',
     description: 'İyi haberlere zor inanır; moral artışı daha yavaştır.',
+    absent: 'Morali düşükse işi bırakır, bütün gün yatar.',
   },
   insomniac: {
     id: 'insomniac',
     name: 'Uykusuz',
     kind: 'negative',
     description: 'Gece uykusunda yorgunluğu daha az azalır.',
+    absent: 'Kimse nöbette değilse geceyi kendiliğinden kapıda geçirir.',
   },
   asthma: {
     id: 'asthma',
     name: 'Astım',
     kind: 'negative',
     description: 'Soğuk kış gecelerinde solunum krizine daha kolay yakalanır (Hava Filtresi ile önlenir).',
+    absent: 'İlaç kuralına göre davranır; soğukta ve ilaçsız hızla kötüleşir.',
   },
   diabetic: {
     id: 'diabetic',
     name: 'Diyabet Hastası',
     kind: 'negative',
     description: 'Düzenli insülin dozu gerektirir; insülin bulunamazsa diyabet krizi başlar.',
+    absent: 'İnsülini kurala göre kendisi alır; insülin biterse kriz gelir.',
   },
   smoker: {
     id: 'smoker',
     name: 'Sigara Tiryakisi',
     kind: 'addiction',
     description: 'Günde 1 sigara tüketir; stokta yoksa morali düşer.',
+    absent: 'Stokta sigara varsa kendisi içer; yoksa huzursuzlanır.',
   },
   coffeeAddict: {
     id: 'coffeeAddict',
     name: 'Kahve Bağımlısı',
     kind: 'addiction',
     description: 'Günde 1 kahve tüketir; yoksa yorgunluğu ve huzursuzluğu artar.',
+    absent: 'Stokta kahve varsa kendisi içer; yoksa yorgunluğu artar.',
   },
 };
+
+/**
+ * Oyuncu yokken (turn/absent.ts). Olasılık: baseChance + perDay × (yokluk günü − 1), en çok maxChance.
+ * - shortFoodDays: depodaki yiyecek bu kadar günden azsa "kıtlık" sayılır (bencil/empatik devreye girer).
+ * - hurtHealth: sağlık bunun altındaysa yaralı sayılır (cesur olmayan dışarı çıkmaz).
+ * - cowardThreat: gece tehdidi bu seviye ve üstündeyse korkak çıkmaz.
+ * - cynicMorale: moral bunun altındaysa kinik işi bırakır.
+ */
+export const ABSENCE = {
+  baseChance: 0.35,
+  perDay: 0.15,
+  maxChance: 0.9,
+  shortFoodDays: 2,
+  hurtHealth: 45,
+  cowardThreat: 3,
+  cynicMorale: 35,
+  selfishMeal: 18,
+  selfishMorale: 3,
+  empathyHunger: 55,
+  empathyShare: 12,
+  optimistMorale: 2,
+  resourcefulShare: 0.5,
+} as const;
+
+/** Yiyeceklerin depodan alınma sırası (önce bozulacak olan). */
+export const FOOD_PRIORITY = ['vegetables', 'rawFood', 'meal', 'canned'] as const satisfies readonly ItemId[];
 
 export const SPECIAL_CONDITION_LABELS: Record<SpecialCondition, string> = {
   none: 'Normal',
@@ -2458,6 +2526,11 @@ export const POWER = {
 } as const;
 
 /** Avlu bahçesi: ayaz ve karda verim çarpanı. */
+/**
+ * Avlu bahçesi. Günlük hasat = min(maxDaily, bahçıvan + bahçe sayısı) + ustalık; ayazda/karda coldYield.
+ * Hedef (çevrimiçi plan, Aşama 2): bahçesine bakan sığınak yiyeceğinin önemli bir kısmını kendisi üretsin.
+ */
 export const GARDEN = {
   coldYield: 0.5,
+  maxDaily: 4,
 } as const;

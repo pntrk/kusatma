@@ -4,8 +4,8 @@
  * birlikte değiştirir. Saldıranın aldığı her eşya savunanın deposundan düşer (eşya yoktan var olmaz).
  * Savunan evinde olduğu için güçlüdür (PVP_RAID.homeAdvantage).
  */
-import { ITEMS, PVP_RAID, RAID } from './content';
-import { activeCharacters, allocateWeapons, ammoOf, count, isBroken } from './helpers';
+import { ITEMS, NIGHT_STANCE, NIGHT_STANCE_INFO, PVP_RAID, RAID } from './content';
+import { activeCharacters, allocateWeapons, ammoOf, capLoot, count, isBroken, nightStanceMods } from './helpers';
 import { clamp, reconcileEquipment, removeItem, addItem } from './internal';
 import {
   defenderFromCharacter,
@@ -53,6 +53,8 @@ export interface PvpNightRaidResult {
   /** Saldıranın yaşayan kişi sayısı savunanın PVP_RAID.bullyRatio katı ya da fazlası. */
   bully: boolean;
   /** Gözcüler veya sabotajcılar fark edildi mi. */
+  /** Savunan pusu kurmuştu; saldıranlar yaralandı. */
+  ambushed?: boolean;
   seen: boolean;
   /** Casusluk veya Gölge doktrini sabotajıyla elde edilen istihbarat dosyası. */
   intelReport?: RivalIntelReport;
@@ -165,6 +167,7 @@ export function buildIntelReport(
     alarmOnline: snap.trapAlarm > 0,
     powerStorage: Math.round(defender.powerStorage),
     ...(defender.doctrine ? { doctrine: defender.doctrine } : {}),
+    ...(defender.nightStance && defender.nightStance !== 'none' ? { stance: defender.nightStance } : {}),
     topItems,
   };
 }
@@ -242,7 +245,7 @@ export function resolvePvpNightRaid(
       res.attackerEntries.push({
         tone: 'good',
         tag: 'raid',
-        text: `${who}, ${defenderName} sığınağını gözetledi ve istihbarat dosyasını çıkardı: içeride ${report.defendersCount} kişi, ${report.guardsCount} nöbetçi, ${report.armedCount} ateşli silahlı; kapı ${report.steelDoor > 0 ? `çelik (sv.${report.steelDoor})` : 'ahşap'}, barikat ${report.barricade}, ${report.traps > 0 ? `${report.traps} tuzak` : 'tuzak yok'}, akü ${report.powerStorage} Ah.${topLine}`,
+        text: `${who}, ${defenderName} sığınağını gözetledi ve istihbarat dosyasını çıkardı: içeride ${report.defendersCount} kişi, ${report.guardsCount} nöbetçi, ${report.armedCount} ateşli silahlı; kapı ${report.steelDoor > 0 ? `çelik (sv.${report.steelDoor})` : 'ahşap'}, barikat ${report.barricade}, ${report.traps > 0 ? `${report.traps} tuzak` : 'tuzak yok'}, akü ${report.powerStorage} Ah${report.stance ? `; gece duruşu: ${NIGHT_STANCE_INFO[report.stance].name.toLowerCase()}` : ''}.${topLine}`,
       });
       attacker.xp += 6;
     }
@@ -358,8 +361,14 @@ export function resolvePvpNightRaid(
   const lootMult =
     Math.pow(PVP_RAID.repeatLootDecay, Math.max(0, opts.recentRaids ?? 0)) *
     (attacker.doctrine === 'military' && (attacker.doctrineLevel ?? 1) >= 2 ? 1.15 : 1);
-  const outcome = resolveRaid(squad, snap, rng, { defenseMult: PVP_RAID.homeAdvantage, lootMult });
+  const stance = nightStanceMods(defender);
+  const outcome = resolveRaid(squad, snap, rng, {
+    defenseMult: PVP_RAID.homeAdvantage * stance.defenseMult,
+    lootMult: lootMult * stance.lootMult,
+  });
   res.outcome = outcome;
+  // Ganimet tavanı: tek baskında deponun en çok PVP_RAID.lootCapShare'i gider (en az lootCapMin parça).
+  capLoot(outcome.loot, defender.inventory);
 
   // Savunan: harcanan tuzak/molotof/mermi, yaralar, çalınanlar.
   const dInv: Inventory = defender.inventory;
@@ -402,6 +411,18 @@ export function resolvePvpNightRaid(
     const c = attacker.characters.find((x) => x.id === h.id);
     if (c) applyDamage(c, h.damage);
   }
+  // Pusu: kapıya yaklaşan herkes karşılanır.
+  let ambushText = '';
+  if (defender.nightStance === 'ambush') {
+    const [lo, hi] = NIGHT_STANCE.ambush.attackerDamage;
+    const hits = members.map((m) => {
+      const dmg = rng.int(lo, hi);
+      applyDamage(m, dmg);
+      return `${m.name} (-${dmg})`;
+    });
+    ambushText = ` Kapıda pusuya düştüler: ${hits.join(', ')}.`;
+    res.ambushed = true;
+  }
   for (const [id, q] of Object.entries(res.loot) as [ItemId, number][]) addItem(aInv, id, q);
 
   const liveA = activeCharacters(attackerState).length;
@@ -433,10 +454,10 @@ export function resolvePvpNightRaid(
     tone: outcome.success ? 'good' : 'bad',
     tag: 'raid',
     text: outcome.success
-      ? `${who}, ${defenderName} baskınını kazandı (%${pct}). ${beats.join(' ')} Getirilen: ${lootLine || 'kayda değer bir şey yok'}.${repeat}${aHurt}`
+      ? `${who}, ${defenderName} baskınını kazandı (%${pct}). ${beats.join(' ')} Getirilen: ${lootLine || 'kayda değer bir şey yok'}.${repeat}${aHurt}${ambushText}`
       : outcome.breached
-        ? `${who}, ${defenderName} baskınında püskürtüldü (%${pct} şansla girdiler). ${beats.join(' ')}${aHurt}`
-        : `${who}, ${defenderName} kapısını aşamadan geri çekildi. ${beats.join(' ')}${aHurt}`,
+        ? `${who}, ${defenderName} baskınında püskürtüldü (%${pct} şansla girdiler). ${beats.join(' ')}${aHurt}${ambushText}`
+        : `${who}, ${defenderName} kapısını aşamadan geri çekildi. ${beats.join(' ')}${aHurt}${ambushText}`,
     ...(Object.keys(res.loot).length > 0 ? { items: { ...res.loot }, itemKind: 'loot' as const } : {}),
   });
   if (res.bully) {
@@ -451,8 +472,8 @@ export function resolvePvpNightRaid(
     tone: outcome.success ? 'bad' : 'good',
     tag: 'defense',
     text: outcome.success
-      ? `${whoD} gece sığınağına baskın yaptı ve savunmayı aştı.${lootLine ? ` Depodan çalınanlar: ${lootLine}.` : ' Depodan bir şey alamadan kaçtılar.'}${dHurt}`
-      : `${whoD} gece sığınağına baskın yaptı ama ${outcome.breached ? 'evdekiler onları püskürttü' : 'kapıyı aşamadı'}.${dHurt}`,
+      ? `${whoD} gece sığınağına baskın yaptı ve savunmayı aştı.${lootLine ? ` Depodan çalınanlar: ${lootLine}.` : ' Depodan bir şey alamadan kaçtılar.'}${dHurt}${res.ambushed ? ' Kapıdaki pusu onları yaralı gönderdi.' : ''}`
+      : `${whoD} gece sığınağına baskın yaptı ama ${outcome.breached ? 'evdekiler onları püskürttü' : 'kapıyı aşamadı'}.${dHurt}${res.ambushed ? ' Kapıdaki pusu onları yaralı gönderdi.' : ''}`,
     ...(Object.keys(res.loot).length > 0 ? { items: { ...res.loot }, itemKind: 'stolen' as const } : {}),
   });
   return res;

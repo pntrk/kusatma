@@ -184,6 +184,8 @@ export interface RivalIntelReport {
   doctrine?: ShelterDoctrineId;
   doctrineLevel?: DoctrineLevel;
   topItems: { item: ItemId; qty: number }[];
+  /** Gözetlendiği gecenin savunma duruşu. */
+  stance?: NightStance;
 }
 
 /** Çok oyunculu şehirde bir mahallenin sığınaklar arası stratejik hakimiyet durumu. */
@@ -355,6 +357,15 @@ export interface Character {
 /** Ustalaşılabilen işler: atölye, revir, bahçe (gündüz), nöbet, keşif (gece). */
 export type SkillId = 'craft' | 'treat' | 'garden' | 'guard' | 'scout';
 
+/**
+ * Gece savunma duruşu: baskına karşı evdekilerin o geceki hazırlığı. Saldıran gözetlemeyle öğrenebilir.
+ * - none: olağan gece.
+ * - watch: nöbetçiler uyanık; savunma güçlenir, evdekiler az uyur.
+ * - hide: değerli mal zulaya ve duvar arkasına; çalınan azalır, gündüz atölye işi yavaşlar.
+ * - ambush: kapıda pusu; baskına gelen yaralanır, kimse gelmezse bekleyenler boşuna yorulur.
+ */
+export type NightStance = 'none' | 'watch' | 'hide' | 'ambush';
+
 export interface CharacterRelationship {
   pairKey: string; // e.g. "c1:c2"
   charA: string;
@@ -465,6 +476,8 @@ export interface TraitDef {
   name: string;
   kind: 'positive' | 'negative' | 'addiction';
   description: string;
+  /** Oyuncu yokken ne yapar (karakter kartında gösterilir; bkz. turn/absent.ts). */
+  absent: string;
 }
 
 export interface LocationDef {
@@ -533,7 +546,7 @@ export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
-  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow' | 'city';
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow' | 'city' | 'absent';
   /** Raporda görsel kartlarla listelenecek eşyalar (keşif ganimeti veya çalınan eşyalar). */
   items?: Partial<Record<ItemId, number>>;
   itemKind?: 'loot' | 'stolen';
@@ -844,6 +857,13 @@ export interface GameState {
   panelsClearedToday?: boolean;
   /** Tayın düzeni (yoksa ölçülü). */
   rationPolicy?: RationPolicy;
+  /**
+   * Çevrimiçi: oyuncunun son emir verdiği turdan bu yana geçen tur (sunucu gece çözümünden önce yazar;
+   * 0/yok = oyuncu buradaydı). Bkz. turn/absent.ts.
+   */
+  absentDays?: number;
+  /** Gece savunma duruşu (yoksa olağan). Gün içinde seçilir, değiştirilene kadar sürer. */
+  nightStance?: NightStance;
   /** Yaklaşan şehir olayları (eski kayıtlarda yok). */
   upcomingEvents?: UpcomingEvent[];
   /**
@@ -900,6 +920,7 @@ export type GameAction =
   | { type: 'setHeaterMode'; mode: HeaterMode }
   /** Otomatik yiyenlerin tayın düzeni. */
   | { type: 'setRationPolicy'; policy: RationPolicy }
+  | { type: 'setNightStance'; stance: NightStance }
   /** Elektrik şebekesindeki cihazın şalterini açar veya kapatır. */
   | { type: 'setPowerSwitch'; device: PowerSwitchId; enabled: boolean }
   /** Sığınağın stratejik doktrinini seçer veya değiştirir. */
@@ -1046,8 +1067,10 @@ export interface SeasonInfo {
   number: number;
   /** Sezonun son turu; bu tur çözülünce sezon biter. */
   lastTurn: number;
-  /** Bu turdan sonra katılanlar bir sonraki sezonu bekler. */
+  /** Bu tura kadar katılan normal başlar; sonra gelen mülteci olarak girer (bkz. lateJoinUntilTurn). */
   joinUntilTurn: number;
+  /** Bu tura kadar gelen mülteci olarak (tek kişi, yarım erzak) katılır; sonra yeni sezonu bekler. */
+  lateJoinUntilTurn?: number;
 }
 
 export interface SeasonScore {
@@ -1063,6 +1086,8 @@ export interface SeasonScore {
   districtsHeld?: number;
   /** Seçili stratejik doktrin. */
   doctrine?: ShelterDoctrineId;
+  /** Sezona katılım süresinden sonra mülteci olarak girdi. */
+  lateJoin?: boolean;
 }
 
 export interface SeasonResult {

@@ -46,12 +46,16 @@ import {
 /** Botun her gün kuyruğa eklemeyi denediği tarifler, öncelik sırasıyla. */
 const CRAFT_PRIORITY = [
   'build_rainCollector',
+  'build_garden',
+  'build_barricade',
+  'build_hiddenStash',
   'build_waterTank',
   'build_waterFilter',
   'filter_water',
   'filter_water_charcoal',
   'build_stove',
   'cook_meal',
+  'build_steelDoor',
   'build_heater',
   'burn_charcoal',
   'grow_vegetables',
@@ -59,15 +63,11 @@ const CRAFT_PRIORITY = [
   'can_food',
   'mix_gunpowder',
   'craft_ammo',
-  'build_sofa',
-  'build_bed',
-  'build_garden',
-  'build_barricade',
-  'build_steelDoor',
   'craft_bandage',
   'craft_meds',
-  'build_hiddenStash',
   'craft_barbedWire',
+  'build_sofa',
+  'build_bed',
   'craft_bearTrap',
 ];
 
@@ -133,6 +133,13 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
   const winterNear = state.winterStart - state.day <= 12 && state.day <= state.winterEnd;
   const needScrap = winterNear && (state.structures.heater ?? 0) === 0 && count(state.inventory, 'scrap') < 5;
   const needWood = winterNear && (state.structures.heater ?? 0) > 0 && heatStock(state.inventory) < crewSize * 4;
+  // Savunma ve bahçe için malzeme: barikat/zula/bahçe/çelik kapı eksikken odun, hurda, parça aranır.
+  const defenseMissing =
+    (state.structures.barricade ?? 0) === 0 ||
+    (state.structures.hiddenStash ?? 0) === 0 ||
+    (state.structures.garden ?? 0) === 0 ||
+    (state.structures.steelDoor ?? 0) === 0;
+  const needBuild = defenseMissing && count(state.inventory, 'wood') + count(state.inventory, 'scrap') + count(state.inventory, 'parts') < 14;
   let best: LocationId | null = null;
   let bestScore = -Infinity;
   for (const id of LOCATION_IDS) {
@@ -147,6 +154,7 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
     if (needFood) score += stockOf(FOOD_ITEMS) * 0.4;
     if (needScrap) score += stockOf(['scrap', 'parts']) * 0.4;
     if (needWood) score += stockOf(['wood']) * 0.4;
+    if (needBuild) score += stockOf(['wood', 'scrap', 'parts', 'cloth']) * 0.25;
     if (!isLocationScouted(state, id)) score += 1.5; // keşif merakı
     score -= planRoute(state, id).danger * 8;
     if (score > bestScore) {
@@ -257,7 +265,10 @@ export function planDay(input: GameState): GameState {
 
   // Kışa hazırlık: kış yaklaşınca soba, palto ve yalıtım öne geçer.
   const winterNear = state.winterStart - state.day <= 10 && state.day <= state.winterEnd;
-  const priority = winterNear ? [...WINTER_PRIORITY, ...CRAFT_PRIORITY] : CRAFT_PRIORITY;
+  const base = winterNear ? [...WINTER_PRIORITY, ...CRAFT_PRIORITY] : CRAFT_PRIORITY;
+  // Kalıcı yapılar (build_*) tekrarlanan işlerin önüne geçer: yoksa her gün kuyruğa yemek/su girer,
+  // bahçe, barikat, çelik kapı ve zula hiç sıra bulamaz (önceki ölçüm: sezon sonunda 0).
+  const priority = [...base.filter((id) => id.startsWith('build_')), ...base.filter((id) => !id.startsWith('build_'))];
 
   // Su azsa kapı önündeki karı erit (temiz su yapabiliyorsa kaynat).
   for (let k = 0; k < 2 && waterUnits(state) < activeCharacters(state).length * 2; k++) {
@@ -271,6 +282,8 @@ export function planDay(input: GameState): GameState {
       const cap = CRAFT_STOCK_CAP[recipeId];
       if (cap && count(state.inventory, cap[0]) >= cap[1]) continue;
       if (CRAFT_WHEN[recipeId] && !CRAFT_WHEN[recipeId](state)) continue;
+      // Aynı yapıyı aynı anda iki kez kurmaya kalkma (ikinci yağmur toplayıcı bahçenin odununu yiyordu).
+      if (recipeId.startsWith('build_') && state.craftQueue.some((q) => q.recipeId === recipeId)) continue;
       if (craftBlocker(state, recipeId) === null) {
         state = act(state, { type: 'enqueueCraft', recipeId });
         break;
@@ -308,7 +321,21 @@ export function planDay(input: GameState): GameState {
     const hasGarden = (state.structures.garden ?? 0) > 0;
     // Su azsa dinç biri gündüz çeşmeden su taşır.
     const fetchWater = !tired && waterUnits(state) < crew.length * 3 && i === (crew.length > 1 ? 1 : 0);
-    const dayKind = fetchWater ? 'water' : tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
+    // Bahçe varsa ekibin sonuncusu (en az dinç olan, ağır iş yapamayan) her gün bahçeye bakar.
+    const gardener = hasGarden && !tired && i === crew.length - 1;
+    const dayKind = fetchWater
+      ? 'water'
+      : tired
+        ? 'rest'
+        : gardener
+          ? 'garden'
+          : state.craftQueue.length > 0 && i % 2 === 0
+            ? 'craft'
+            : hasGarden
+              ? 'garden'
+              : state.craftQueue.length > 0
+                ? 'craft'
+                : 'rest';
     // Boş kalacak biri mutfağa girer: elde pişecek ya da arıtılacak bir şey varsa.
     const kitchenWork = count(state.inventory, 'rawFood') > 0 || count(state.inventory, 'dirtyWater') >= 2;
     const kind = dayKind === 'rest' && !tired && kitchenWork && kitchenBlocker(state) === null ? 'cook' : dayKind;

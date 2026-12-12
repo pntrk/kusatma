@@ -1,3 +1,4 @@
+import { absentPhase } from './turn/absent';
 import { ARCHETYPES, CLIMATE, DOCTRINES, DOCTRINE_COSTS, DOCTRINE_IDS, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, MARKET, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships, reconcileEquipment } from './internal';
@@ -746,6 +747,11 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       };
     }
 
+    case 'setNightStance': {
+      if (!['none', 'watch', 'hide', 'ambush'].includes(action.stance)) return { ok: false, error: 'Geçersiz gece duruşu.' };
+      return { ok: true, state: { ...state, nightStance: action.stance === 'none' ? undefined : action.stance } };
+    }
+
     case 'setRationPolicy': {
       if (!['generous', 'measured', 'strict'].includes(action.policy)) return { ok: false, error: 'Geçersiz tayın düzeni.' };
       return { ok: true, state: { ...state, rationPolicy: action.policy } };
@@ -1280,6 +1286,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
 export function resolveTurn(prevState: GameState): GameState {
   if (prevState.gameOver) return prevState;
   const ctx = createTurnContext(prevState);
+  absentPhase(ctx);
   powerPhase(ctx);
   dayTasksPhase(ctx);
   craftingPhase(ctx);

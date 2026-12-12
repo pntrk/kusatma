@@ -100,7 +100,19 @@ export function finishPhase(ctx: TurnContext): GameState {
     durability,
     structures,
     craftQueue,
-    characters: reconcileEquipment(characters, inv),
+    // Bahçe gece yıkıldıysa (topçu) bahçıvan ertesi gün boşta kalır, hayalet bahçeye gitmez.
+    // Oyuncu yokken yalnız bu gece değişen emirler (turn/absent.ts) kurduğu düzene geri döner.
+    characters: reconcileEquipment(
+      characters
+        .map((c) => {
+          const orig = ctx.orderRestore.get(c.id);
+          return orig && c.status === 'active' ? { ...c, orders: { ...c.orders, day: orig.day, night: orig.night } } : c;
+        })
+        .map((c) =>
+          (structures.garden ?? 0) > 0 || c.orders.day.kind !== 'garden' ? c : { ...c, orders: { ...c.orders, day: { kind: 'rest' as const } } },
+        ),
+      inv,
+    ),
     relationships,
     pendingNewcomer,
     pendingDilemma: triggeredDilemma,

@@ -19,6 +19,7 @@ export const ENTRY_TAG_ICONS: Record<NonNullable<ReportEntry['tag']>, string> = 
   defense: '🛡',
   snow: '❄',
   city: '🏙',
+  absent: '⌛',
 };
 
 export function EntryTag({ tag }: { tag?: ReportEntry['tag'] }) {
