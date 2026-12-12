@@ -66,6 +66,19 @@ export function defenseScore(state: GameState): number {
   return defenseBreakdown(state).total;
 }
 
+/**
+ * Rakiplerin gördüğü savunma puanı: yapılar, tuzaklar ve ekibin tamamı evde uyuyormuş gibi. Bu gecenin
+ * emirleri (kim dışarıda, kim nöbette, gece duruşu) gizlidir; gerçeği yalnız gözetleme gösterir.
+ * Aksi halde ev boşaldığı anda herkes görür ve boş ev neredeyse kesin soyulur.
+ */
+export function publicDefenseScore(state: GameState): number {
+  const atHome: GameState = {
+    ...state,
+    characters: state.characters.map((c) => (c.status === 'active' ? { ...c, orders: { ...c.orders, night: { kind: 'sleep' as const } } } : c)),
+  };
+  return defenseScore(atHome);
+}
+
 /** Bir kişinin gece emrindeki (yoksa kuşandığı) silahla saldırı puanı. Kit: yanına aldığı molotof/patlayıcı. */
 export function attackScore(state: GameState, c: Character, weaponOverride?: WeaponChoice): number {
   const night = c.orders.night;

@@ -100,7 +100,13 @@ export function finishPhase(ctx: TurnContext): GameState {
     durability,
     structures,
     craftQueue,
-    characters: reconcileEquipment(characters, inv),
+    // Bahçe gece yıkıldıysa (topçu) bahçıvan ertesi gün boşta kalır, hayalet bahçeye gitmez.
+    characters: reconcileEquipment(
+      (structures.garden ?? 0) > 0
+        ? characters
+        : characters.map((c) => (c.orders.day.kind === 'garden' ? { ...c, orders: { ...c.orders, day: { kind: 'rest' as const } } } : c)),
+      inv,
+    ),
     relationships,
     pendingNewcomer,
     pendingDilemma: triggeredDilemma,

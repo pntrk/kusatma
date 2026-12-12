@@ -746,6 +746,11 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       };
     }
 
+    case 'setNightStance': {
+      if (!['none', 'watch', 'hide', 'ambush'].includes(action.stance)) return { ok: false, error: 'Geçersiz gece duruşu.' };
+      return { ok: true, state: { ...state, nightStance: action.stance === 'none' ? undefined : action.stance } };
+    }
+
     case 'setRationPolicy': {
       if (!['generous', 'measured', 'strict'].includes(action.policy)) return { ok: false, error: 'Geçersiz tayın düzeni.' };
       return { ok: true, state: { ...state, rationPolicy: action.policy } };

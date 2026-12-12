@@ -1,6 +1,6 @@
-import { DISTRICTS, ITEMS, NIGHT_MISSIONS, RAID, RAID_GRACE_DAYS, SHARED_CITY, SLEEP } from '../content';
+import { DISTRICTS, ITEMS, NIGHT_MISSIONS, NIGHT_STANCE, RAID, RAID_GRACE_DAYS, SHARED_CITY, SLEEP } from '../content';
 import { nightThreat } from '../nightThreat';
-import { allocateWeapons, count, homeDefense, isBroken, raidChance } from '../helpers';
+import { allocateWeapons, count, homeDefense, isBroken, nightStanceMods, raidChance } from '../helpers';
 import { addItem, clamp, removeItem } from '../internal';
 import {
   detectionChance,
@@ -222,6 +222,7 @@ export function homeRaidPhase(ctx: TurnContext): void {
   const { powerStorage, alloc } = ctx;
 
   const snapState = { ...prevState, characters, structures, powerStorage, inventory: inv };
+  let npcRaided = false;
   const defense = homeDefense(snapState, alloc);
   const nobodyHome = defense.guards.length + defense.sleepers.length === 0;
   // Ortak şehirde gece baskınlarının bir kısmını artık öbür sığınaklar yapıyor: sokak yağmacıları seyrekleşir.
@@ -241,7 +242,12 @@ export function homeRaidPhase(ctx: TurnContext): void {
     const squad = revenge ? rivalSquad(avenger!, day) : npcRaiders(day, rng);
     // Silah dağıtımı turun başındaki duruma göre; baskın anındaki depo ile yeniden kurulur.
     const snap = homeSnapshot({ ...snapState, inventory: inv }, alloc ?? allocateWeapons(snapState));
-    const out = resolveRaid(squad, snap, rng);
+    const stance = nightStanceMods(prevState);
+    const out = resolveRaid(squad, snap, rng, { defenseMult: stance.defenseMult, lootMult: stance.lootMult });
+    npcRaided = true;
+    if (prevState.nightStance === 'ambush') {
+      entries.push({ tone: 'good', text: 'Kapıdaki pusu işe yaradı: yaklaşan yağmacılar karanlıkta karşılandı, yaralı geri çekilenler oldu.', tag: 'defense' });
+    }
 
     removeItem(inv, 'bearTrap', out.spent.defender.bearTrap);
     removeItem(inv, 'molotov', out.spent.defender.molotov);
@@ -316,8 +322,33 @@ export function homeRaidPhase(ctx: TurnContext): void {
     }
   }
 
+  stanceUpkeep(ctx, npcRaided);
   rivalWarPhase(ctx);
   rivalUpkeep(ctx.rivals, day, rng);
+}
+
+/**
+ * Gece duruşunun bedeli: uyanık nöbette evdekiler az uyur; pusu kurulup kimse gelmezse bekleyenler
+ * boşuna yorulur ve morali düşer. (Saklamanın bedeli gündüz atölye işindedir, bkz. day.ts.)
+ */
+function stanceUpkeep(ctx: TurnContext, npcRaided: boolean): void {
+  const { prevState, characters, alloc, entries } = ctx;
+  const st = prevState.nightStance;
+  if (!st || st === 'none') return;
+  const home = characters.filter((c) => c.status === 'active' && !(c.id in alloc.scavengers));
+  if (home.length === 0) return;
+  const mods = nightStanceMods(prevState);
+  if (mods.homeFatigue > 0) for (const c of home) c.fatigue = clamp(c.fatigue + mods.homeFatigue);
+  if (st === 'ambush') {
+    const pvpHit = (prevState.sharedCity?.pvpEntries ?? []).some((e) => e.tag === 'defense');
+    if (!npcRaided && !pvpHit) {
+      for (const c of home) {
+        c.fatigue = clamp(c.fatigue + NIGHT_STANCE.ambush.idleFatigue);
+        c.morale = clamp(c.morale - NIGHT_STANCE.ambush.idleMorale);
+      }
+      entries.push({ tone: 'neutral', text: 'Bütün gece kapıda pusuda beklendi; kimse gelmedi. Bekleyenler yorgun ve sinirli.', tag: 'defense' });
+    }
+  }
 }
 
 /**

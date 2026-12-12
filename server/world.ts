@@ -37,7 +37,7 @@ import { regenLocationStock } from '../src/rules/turn/world';
 import { buildNightTactic, type NightTacticEvent } from '../src/rules/nightTactics';
 import { collectAllySupport, resolvePvpNightRaid } from '../src/rules/pvp';
 import { defenseTier, homeSnapshot, type ShelterDefender } from '../src/rules/raid';
-import { defenseScore } from '../src/rules/score';
+import { publicDefenseScore } from '../src/rules/score';
 import { Rng } from '../src/rules/rng';
 import { resolveTurn } from '../src/rules/engine';
 import type {
@@ -394,7 +394,7 @@ export class World {
           name: o.name,
           shieldTurnsLeft: this.shieldTurnsLeft(o),
           // Savunma puanı herkese açık ama yuvarlak: kimin evde, kimin nöbette olduğu ayrıntısı sızmasın.
-          defenseScore: Math.round(defenseScore(o.state)),
+          defenseScore: Math.round(publicDefenseScore(o.state)),
           controlledDistricts: this.controlledDistrictCount(o.id),
           ...(o.state.doctrine ? { doctrine: o.state.doctrine, doctrineLevel: o.state.doctrineLevel ?? 1 } : {}),
           ...(intel ? { intel } : {}),
@@ -1238,8 +1238,8 @@ export class World {
         witnessIdentified: o.identified,
         loot: res.loot,
         summary: o.success
-          ? `${o.identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.`
-          : `${target.name} gece baskınını püskürttü.${o.identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ''}`,
+          ? `${o.identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.${o.identified ? '' : ` ${trailHint(target.slot, attacker.slot)}`}`
+          : `${target.name} gece baskınını püskürttü.${o.identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ` ${trailHint(target.slot, attacker.slot)}`}`,
       };
       this.data.raidLogs.unshift(log);
       this.emit('raid', {
@@ -1247,6 +1247,11 @@ export class World {
         targetId: target.id,
         success: o.success,
         identified: o.identified,
+        breached: o.breached,
+        winChance: Math.round(o.winChance * 100) / 100,
+        attackPower: Math.round(o.attackPower * 10) / 10,
+        defensePower: Math.round(o.defensePower * 10) / 10,
+        stance: target.state.nightStance ?? 'none',
         loot: res.loot,
       });
       this.data.raidLogs.length = Math.min(this.data.raidLogs.length, 60);
@@ -1728,7 +1733,7 @@ export class World {
       day: s.day,
       survivorCount: activeCharacters(s).length,
       defenseEstimate: s.gameOver ? 'Düşük' : defenseTier(homeSnapshot(s, allocateWeapons(s))),
-      defenseScore: s.gameOver ? 0 : Math.round(defenseScore(s)),
+      defenseScore: s.gameOver ? 0 : Math.round(publicDefenseScore(s)),
       ...(s.doctrine ? { doctrine: s.doctrine, doctrineLevel: s.doctrineLevel ?? 1 } : {}),
       controlledDistricts: this.controlledDistrictCount(p.id),
       ...(p.bot ? { bot: true } : {}),
@@ -1826,4 +1831,21 @@ export function refugeeStart(state: GameState): GameState {
     characters: [first],
     relationships: state.relationships.filter((r) => r.charA === first.id && r.charB === first.id),
   };
+}
+
+const DIRECTIONS = ['doğuya', 'güneydoğuya', 'güneye', 'güneybatıya', 'batıya', 'kuzeybatıya', 'kuzeye', 'kuzeydoğuya'] as const;
+
+/**
+ * Kimliği belirsiz baskının izi: sabah telsizde, izlerin hangi yöne gittiği söylenir (haritada kuzey
+ * yukarı, -z). Kimin yaptığını söylemez ama şüpheyi daraltır; baskın tamamen bedelsiz kalmaz.
+ */
+export function trailHint(targetSlot: number, attackerSlot: number): string {
+  const [tx, tz] = MAP_SLOTS[targetSlot % MAP_SLOTS.length]!;
+  const [ax, az] = MAP_SLOTS[attackerSlot % MAP_SLOTS.length]!;
+  const dx = ax - tx;
+  const dz = az - tz;
+  if (Math.abs(dx) + Math.abs(dz) < 0.01) return 'İzler sokakta kayboldu.';
+  const angle = Math.atan2(dz, dx); // +z güney
+  const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+  return `Kapının önündeki ayak izleri ${DIRECTIONS[idx]} gidiyordu.`;
 }

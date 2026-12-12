@@ -945,3 +945,26 @@ describe('stratejik çok oyunculu mekanikler', () => {
 });
 
 
+
+describe('baskın izi ve bot nöbeti', () => {
+  it('kimliği belirsiz baskında izler bir yöne gider', async () => {
+    const { trailHint } = await import('./world');
+    expect(trailHint(0, 2)).toMatch(/ayak izleri \S+ gidiyordu/);
+    expect(trailHint(0, 0)).toMatch(/kayboldu/);
+  });
+
+  it('bot kalkan bittikten sonra evi boş bırakmaz', async () => {
+    const { keepGuard } = await import('../src/sim/cityBot');
+    const s = newGame(5);
+    const out: GameState = {
+      ...s,
+      day: 10,
+      characters: s.characters.map((c) => ({ ...c, orders: { ...c.orders, night: { kind: 'scavenge', locationId: 'school', weapon: 'none' } } })),
+    };
+    const next = keepGuard(out);
+    expect(next.characters.filter((c) => c.orders.night.kind === 'guard')).toHaveLength(1);
+    // Kalkan günlerinde dokunmaz.
+    const early = { ...out, day: 2 };
+    expect(keepGuard(early)).toBe(early);
+  });
+});

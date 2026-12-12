@@ -12,6 +12,7 @@ import {
   isBroken,
   raidOdds,
   type GameState,
+  type NightStance,
   type ShelterDoctrineId,
   type WeaponChoice,
 } from '../rules';
@@ -184,8 +185,44 @@ function spreadSearches(state: GameState, rng: Rng): GameState {
   return next;
 }
 
+/**
+ * Gece duruşu: son günlerde soyulduysa nöbet uyanık; saldırgan bot bazen pusu kurar; deposu dolu
+ * ve kalabalık değilse malları saklar. İnsan gibi her gece değiştirmez, çoğu zaman eskisini sürdürür.
+ */
+export function planStance(state: GameState, persona: BotPersona, rng: Rng): GameState {
+  if (state.day <= RAID_GRACE_DAYS) return state;
+  if (rng.chance(0.6) && state.nightStance) return state;
+  const recent = state.reports.slice(0, 3).flatMap((r) => r.entries);
+  const hit = recent.some((e) => e.tag === 'defense' && e.tone === 'bad');
+  const crew = activeCharacters(state).length;
+  const stock = Object.values(state.inventory).reduce((a, q) => a + (q ?? 0), 0);
+  let stance: NightStance = 'none';
+  if (hit) stance = persona.aggression >= 0.5 && rng.chance(0.5) ? 'ambush' : 'watch';
+  else if (persona.aggression >= 0.5 && rng.chance(0.2)) stance = 'ambush';
+  else if (stock >= 45 && crew <= 2 && rng.chance(0.5)) stance = 'hide';
+  else if (stock >= 45 && rng.chance(0.35)) stance = 'watch';
+  const res = applyAction(state, { type: 'setNightStance', stance });
+  return res.ok ? res.state : state;
+}
+
+/**
+ * Ortak şehirde ev boş kalırsa baskın neredeyse kesin başarılı olur (ölçüm: savunma <1 iken %95).
+ * İnsan oyuncu gibi bot da kalkanı bittikten sonra en yorgun kişiyi evde nöbete bırakır.
+ */
+export function keepGuard(state: GameState): GameState {
+  if (state.day <= RAID_GRACE_DAYS) return state;
+  const crew = activeCharacters(state);
+  if (crew.length < 2 || crew.some((c) => c.orders.night.kind === 'guard')) return state;
+  const tired = [...crew]
+    .filter((c) => c.orders.night.kind !== 'raidPlayer')
+    .sort((a, b) => b.fatigue - a.fatigue)[0];
+  if (!tired) return state;
+  const res = applyAction(state, { type: 'setNightTask', charId: tired.id, task: { kind: 'guard' } });
+  return res.ok ? res.state : state;
+}
+
 /** Bir botun bu turki bütün emirleri. */
 export function planCityBot(state: GameState, persona: BotPersona, rng: Rng): GameState {
   const withDoc = planDoctrine(state, persona);
-  return planPvpRaid(spreadSearches(planDay(withDoc), rng), persona, rng);
+  return planStance(keepGuard(planPvpRaid(spreadSearches(planDay(withDoc), rng), persona, rng)), persona, rng);
 }

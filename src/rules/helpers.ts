@@ -5,7 +5,7 @@ import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, typ
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, CREW_MAX, DOCTRINES, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, CREW_MAX, DOCTRINES, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, NIGHT_STANCE, PVP_RAID, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -1169,4 +1169,33 @@ export function raidTargetName(state: GameState, targetId: string): string | und
     (state.rivals ?? []).find((r) => r.id === targetId)?.name ??
     (state.sharedCity?.targets ?? []).find((t) => t.id === targetId)?.name
   );
+}
+
+/** Gece savunma duruşunun katları (olağan gecede hepsi 1). */
+export function nightStanceMods(state: Pick<GameState, 'nightStance'>): {
+  defenseMult: number;
+  lootMult: number;
+  homeFatigue: number;
+  workMult: number;
+} {
+  const st = state.nightStance;
+  if (!st || st === 'none') return { defenseMult: 1, lootMult: 1, homeFatigue: 0, workMult: 1 };
+  const m = NIGHT_STANCE[st];
+  return { defenseMult: m.defenseMult, lootMult: m.lootMult, homeFatigue: m.homeFatigue, workMult: m.workMult };
+}
+
+/**
+ * Oyuncular arası baskın ganimet tavanı: çalınan toplam parça, deponun PVP_RAID.lootCapShare payını
+ * (en az lootCapMin) geçemez. En çok alınan kalemden başlayarak birer birer geri bırakılır. Yerinde değiştirir.
+ */
+export function capLoot(loot: Inventory, depot: Inventory): void {
+  const total = (Object.values(depot) as number[]).reduce((a, q) => a + Math.max(0, q ?? 0), 0);
+  const cap = Math.max(PVP_RAID.lootCapMin, Math.floor(total * PVP_RAID.lootCapShare));
+  let taken = (Object.values(loot) as number[]).reduce((a, q) => a + (q ?? 0), 0);
+  while (taken > cap) {
+    const [id] = (Object.entries(loot) as [ItemId, number][]).sort((a, b) => b[1] - a[1])[0]!;
+    loot[id] = (loot[id] ?? 0) - 1;
+    if ((loot[id] ?? 0) <= 0) delete loot[id];
+    taken--;
+  }
 }

@@ -6,6 +6,7 @@
  */
 import { ARMORS, ITEM_IDS, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, WEAPONS } from './content';
 import type {
+  NightStance,
   ArmorChoice,
   DayTask,
   EatChoice,
@@ -44,6 +45,7 @@ const FACTION_SET = new Set<FactionId>(['trader', 'church', 'gang', 'military'])
 const FACTION_ACTIONS = new Set(['bribe', 'aid', 'intel', 'pass'] as const);
 const HEATER_SET = new Set<HeaterMode>(['off', 'save', 'warm']);
 const RATION_SET = new Set<RationPolicy>(['generous', 'measured', 'strict']);
+const NIGHT_STANCE_SET = new Set<NightStance>(['none', 'watch', 'hide', 'ambush']);
 const POWER_SET = new Set<PowerSwitchId>(['nightLights', 'trapAlarm', 'floodlight', 'airPurifier', 'cooler', 'radio']);
 const DOCTRINE_SET = new Set<ShelterDoctrineId>(['military', 'trade', 'engineering', 'shadow']);
 const PVP_MODE_SET = new Set<PvpNightMode>(['raid', 'scout', 'sabotage', 'support']);
@@ -207,6 +209,10 @@ export function sanitizeAction(input: unknown): GameAction | null {
     case 'setRationPolicy': {
       const policy = oneOf(a.policy, RATION_SET);
       return policy ? { type: 'setRationPolicy', policy } : null;
+    }
+    case 'setNightStance': {
+      const stance = oneOf(a.stance, NIGHT_STANCE_SET);
+      return stance ? { type: 'setNightStance', stance } : null;
     }
     case 'setPowerSwitch': {
       const device = oneOf(a.device, POWER_SET);

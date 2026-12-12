@@ -184,6 +184,8 @@ export interface RivalIntelReport {
   doctrine?: ShelterDoctrineId;
   doctrineLevel?: DoctrineLevel;
   topItems: { item: ItemId; qty: number }[];
+  /** Gözetlendiği gecenin savunma duruşu. */
+  stance?: NightStance;
 }
 
 /** Çok oyunculu şehirde bir mahallenin sığınaklar arası stratejik hakimiyet durumu. */
@@ -354,6 +356,15 @@ export interface Character {
 
 /** Ustalaşılabilen işler: atölye, revir, bahçe (gündüz), nöbet, keşif (gece). */
 export type SkillId = 'craft' | 'treat' | 'garden' | 'guard' | 'scout';
+
+/**
+ * Gece savunma duruşu: baskına karşı evdekilerin o geceki hazırlığı. Saldıran gözetlemeyle öğrenebilir.
+ * - none: olağan gece.
+ * - watch: nöbetçiler uyanık; savunma güçlenir, evdekiler az uyur.
+ * - hide: değerli mal zulaya ve duvar arkasına; çalınan azalır, gündüz atölye işi yavaşlar.
+ * - ambush: kapıda pusu; baskına gelen yaralanır, kimse gelmezse bekleyenler boşuna yorulur.
+ */
+export type NightStance = 'none' | 'watch' | 'hide' | 'ambush';
 
 export interface CharacterRelationship {
   pairKey: string; // e.g. "c1:c2"
@@ -844,6 +855,8 @@ export interface GameState {
   panelsClearedToday?: boolean;
   /** Tayın düzeni (yoksa ölçülü). */
   rationPolicy?: RationPolicy;
+  /** Gece savunma duruşu (yoksa olağan). Gün içinde seçilir, değiştirilene kadar sürer. */
+  nightStance?: NightStance;
   /** Yaklaşan şehir olayları (eski kayıtlarda yok). */
   upcomingEvents?: UpcomingEvent[];
   /**
@@ -900,6 +913,7 @@ export type GameAction =
   | { type: 'setHeaterMode'; mode: HeaterMode }
   /** Otomatik yiyenlerin tayın düzeni. */
   | { type: 'setRationPolicy'; policy: RationPolicy }
+  | { type: 'setNightStance'; stance: NightStance }
   /** Elektrik şebekesindeki cihazın şalterini açar veya kapatır. */
   | { type: 'setPowerSwitch'; device: PowerSwitchId; enabled: boolean }
   /** Sığınağın stratejik doktrinini seçer veya değiştirir. */
