@@ -46,12 +46,15 @@ export function LobbyModal({
     if (callsign.trim() && callsign.trim() !== playerName) {
       onRename(callsign.trim());
     }
-    onSaveConfig({
-      cityName: cityName.trim() || 'Kuşatma Altındaki Şehir',
-      turnSeconds,
-      seasonTurns,
-      ...(isLocal ? { botCount } : {}),
-    });
+    // Canlı sunucuda şehir ayarlarını yalnız yönetici değiştirir; oyuncu yalnız kendi adını değiştirir.
+    if (isLocal) {
+      onSaveConfig({
+        cityName: cityName.trim() || 'Kuşatma Altındaki Şehir',
+        turnSeconds,
+        seasonTurns,
+        botCount,
+      });
+    }
     onClose();
   };
 
@@ -111,13 +114,14 @@ export function LobbyModal({
               value={cityName}
               maxLength={36}
               onChange={(e) => setCityName(e.target.value)}
+              disabled={!isLocal}
               placeholder="Kuşatma Altındaki Şehir"
             />
           </label>
 
           <label className="cmd-field">
             <span>Tur Süresi (Canlı Saat)</span>
-            <select value={turnSeconds} onChange={(e) => setTurnSeconds(Number(e.target.value))}>
+            <select disabled={!isLocal} value={turnSeconds} onChange={(e) => setTurnSeconds(Number(e.target.value))}>
               <option value={120}>Hızlı (2 dakika / tur)</option>
               <option value={240}>Normal (4 dakika / tur)</option>
               <option value={480}>Taktiksel (8 dakika / tur)</option>
@@ -127,7 +131,7 @@ export function LobbyModal({
 
           <label className="cmd-field">
             <span>Sezon Uzunluğu</span>
-            <select value={seasonTurns} onChange={(e) => setSeasonTurns(Number(e.target.value))}>
+            <select disabled={!isLocal} value={seasonTurns} onChange={(e) => setSeasonTurns(Number(e.target.value))}>
               <option value={35}>Kısa Sezon (35 Tur)</option>
               <option value={50}>Standart Sezon (50 Tur)</option>
               <option value={70}>Uzun Kuşatma (70 Tur)</option>
@@ -147,6 +151,11 @@ export function LobbyModal({
             </label>
           )}
         </div>
+        {!isLocal && (
+          <p className="muted small" style={{ margin: 0 }}>
+            Şehir adı, tur süresi ve sezon uzunluğu herkesi etkilediği için yalnız sunucu yöneticisi değiştirebilir.
+          </p>
+        )}
 
         <div>
           <div className="cmd-section-head" style={{ marginBottom: 6 }}>
@@ -188,22 +197,26 @@ export function LobbyModal({
         </div>
 
         <div className="cmd-section-head" style={{ marginBottom: 0, marginTop: 4 }}>
-          <button
-            type="button"
-            className="small"
-            onClick={() => {
-              onClose();
-              onRestartMatch();
-            }}
-          >
-            ↻ Yeni Maç / Sezonu Sıfırla
-          </button>
+          {isLocal ? (
+            <button
+              type="button"
+              className="small"
+              onClick={() => {
+                onClose();
+                onRestartMatch();
+              }}
+            >
+              ↻ Yeni Maç / Sezonu Sıfırla
+            </button>
+          ) : (
+            <span />
+          )}
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="small" onClick={onClose}>
               Vazgeç
             </button>
             <button type="button" className="cmd-upgrade-btn small" onClick={handleApply}>
-              ✓ Lobi Ayarlarını Uygula
+              {isLocal ? '✓ Lobi Ayarlarını Uygula' : '✓ Adımı Kaydet'}
             </button>
           </div>
         </div>

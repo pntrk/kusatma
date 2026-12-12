@@ -10,14 +10,18 @@
  *   EARLY_WHEN_READY    herkes hazırsa gece erken çöksün mü, varsayılan true
  *   DATA_FILE           kayıt dosyası, varsayılan ./data/world.json
  *   PORT                varsayılan 3000
+ *   ADMIN_TOKEN         yönetim uçları ve şehir ayarları (tur süresi, sezon) için; boşsa ikisi de kapalı
+ *   RATE_PER_MIN        oyuncu başına dakikada en çok istek (yazan uçlar), varsayılan 90
+ *   EVENT_LOG           olay kaydı (satır başına bir JSON), varsayılan ./data/events.jsonl; "off" kapatır
  */
 import express, { type Request, type Response } from 'express';
+import { appendFile, mkdirSync } from 'fs';
 import { createServer } from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { debouncedSaver, fileStore } from './server/persist';
-import { World, type NightResult, type PlayerRecord } from './server/world';
+import { World, type NightResult, type PlayerRecord, type WorldEvent } from './server/world';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,11 +32,15 @@ const EARLY_WHEN_READY = process.env.EARLY_WHEN_READY !== 'false';
 const DATA_FILE = process.env.DATA_FILE ?? path.join(__dirname, 'data', 'world.json');
 const SEASON_TURNS = Math.max(5, Number(process.env.SEASON_TURNS ?? 55));
 const JOIN_UNTIL_TURN = Math.max(1, Number(process.env.JOIN_UNTIL_TURN ?? 10));
+const LATE_JOIN_UNTIL_TURN = process.env.LATE_JOIN_UNTIL_TURN ? Math.max(1, Number(process.env.LATE_JOIN_UNTIL_TURN)) : undefined;
 const JOIN_CODE = process.env.JOIN_CODE ?? '';
 const MAX_PLAYERS = Math.max(2, Number(process.env.MAX_PLAYERS ?? 10));
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? '';
 /** Bir adresten saatte en çok kaç yeni sığınak açılabilir. */
 const JOINS_PER_HOUR = Math.max(1, Number(process.env.JOINS_PER_HOUR ?? 5));
+/** Oyuncu (ya da adres) başına dakikada en çok yazma isteği. */
+const RATE_PER_MIN = Math.max(10, Number(process.env.RATE_PER_MIN ?? 90));
+const EVENT_LOG = process.env.EVENT_LOG ?? path.join(__dirname, 'data', 'events.jsonl');
 
 const store = fileStore(DATA_FILE);
 const world = new World(
@@ -41,6 +49,7 @@ const world = new World(
     earlyWhenAllReady: EARLY_WHEN_READY,
     seasonTurns: SEASON_TURNS,
     joinUntilTurn: JOIN_UNTIL_TURN,
+    ...(LATE_JOIN_UNTIL_TURN ? { lateJoinUntilTurn: LATE_JOIN_UNTIL_TURN } : {}),
     joinCode: JOIN_CODE,
     maxPlayers: MAX_PLAYERS,
   },
@@ -49,6 +58,27 @@ const world = new World(
 const joinLog = new Map<string, number[]>();
 const saver = debouncedSaver(store, () => world.data);
 world.onChange = () => saver.schedule();
+
+// Olay kaydı: kim, ne, hangi tur. Şikâyet incelemesi ve kapalı deneme analizi için; sırayla eklenir.
+function logEvent(e: WorldEvent | (Record<string, unknown> & { type: string })) {
+  if (EVENT_LOG === 'off') return;
+  appendFile(EVENT_LOG, JSON.stringify({ t: new Date().toISOString(), ...e }) + '\n', () => {});
+}
+if (EVENT_LOG !== 'off') mkdirSync(path.dirname(EVENT_LOG), { recursive: true });
+world.onEvent = logEvent;
+
+/** Kayan pencereli istek sınırı: anahtar → son bir dakikadaki istek zamanları. */
+const rateLog = new Map<string, number[]>();
+function rateLimited(key: string, now = Date.now()): boolean {
+  const recent = (rateLog.get(key) ?? []).filter((t) => t > now - 60_000);
+  recent.push(now);
+  rateLog.set(key, recent);
+  return recent.length > RATE_PER_MIN;
+}
+setInterval(() => {
+  const cutoff = Date.now() - 60_000;
+  for (const [k, list] of rateLog) if (!list.some((t) => t > cutoff)) rateLog.delete(k);
+}, 60_000).unref();
 
 /** Oyuncu kimliği → açık bağlantıları. */
 const sockets = new Map<string, Set<WebSocket>>();
@@ -117,6 +147,37 @@ async function startServer() {
   // Barındırma bir vekil arkasındaysa gerçek istemci adresi (katılım sınırı için).
   if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
+  // Yazan uçlara oyuncu (anahtar) ya da adres başına hız sınırı; yönetim uçları hariç.
+  app.use('/api', (req, res, next) => {
+    if (req.method !== 'POST' || req.path.startsWith('/admin/')) return next();
+    const header = req.headers.authorization ?? '';
+    const key = header.startsWith('Bearer ') ? `t:${header.slice(7, 40)}` : `ip:${req.ip ?? 'unknown'}`;
+    if (rateLimited(key)) {
+      res.status(429).json({ error: 'Çok hızlı istek gönderiyorsun; biraz bekleyip tekrar dene.' });
+      return;
+    }
+    next();
+  });
+  // Oyuncunun şehirdeki etkileşimleri olay kaydına (takas, anlaşma, paylaşım, telsiz, ad).
+  const LOGGED = /^\/api\/(city\/(trade|pact|radio)|game\/(rename|restart))/;
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && LOGGED.test(req.path)) {
+      res.on('finish', () => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const { text: _text, ...rest } = body;
+        logEvent({
+          type: 'action',
+          turn: world.data.turn,
+          season: world.data.season ?? 1,
+          path: req.path,
+          status: res.statusCode,
+          playerId: res.locals.playerId as string | undefined,
+          body: rest,
+        });
+      });
+    }
+    next();
+  });
   // Her istekten sonra, isteği gönderen dışında durumu değişen oyunculara güncel durum gider.
   // (Baskınlar artık gece emri: gece çözümüyle birlikte gelir.)
   app.use((_req, res, next) => {
@@ -265,14 +326,6 @@ async function startServer() {
     }
   });
 
-  app.post('/api/city/config', (req, res) => {
-    const p = auth(req, res);
-    if (!p) return;
-    if (reply(res, world.configureLobby(req.body ?? {}), () => ({ city: world.publicCity(isOnline), me: world.me(p) }))) {
-      broadcastCity();
-    }
-  });
-
   // Yönetim (kapalı deneme): ADMIN_TOKEN tanımlıysa açılır.
   const admin = (req: Request, res: Response): boolean => {
     const header = req.headers.authorization ?? '';
@@ -282,6 +335,20 @@ async function startServer() {
     }
     return true;
   };
+
+  // Şehir ayarları (ad, tur süresi, sezon uzunluğu) herkesi etkiler: yalnız yönetici değiştirir.
+  // Oyuncu oturumuyla gelen istek reddedilir; aksi halde biri turu 60 saniyeye indirip rakiplerinin gecesini atlatabilirdi.
+  app.post('/api/city/config', (req, res) => {
+    const header = req.headers.authorization ?? '';
+    if (!ADMIN_TOKEN || header !== `Bearer ${ADMIN_TOKEN}`) {
+      res.status(403).json({ error: 'Şehir ayarlarını yalnız sunucu yöneticisi değiştirebilir.' });
+      return;
+    }
+    if (reply(res, world.configureLobby(req.body ?? {}), () => ({ city: world.publicCity(isOnline) }))) {
+      for (const p of Object.values(world.data.players)) pushMe(p);
+      broadcastCity();
+    }
+  });
 
   app.get('/api/admin/players', (req, res) => {
     if (!admin(req, res)) return;

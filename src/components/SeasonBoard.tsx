@@ -15,6 +15,7 @@ function Row({ s, i, me }: { s: SeasonScore; i: number; me: string }) {
       <span className="small muted">
         {s.survivors} kişi · {s.day}. gün · {s.districtsHeld ?? 0} mahalle · sicil {s.moralRecord > 0 ? `+${s.moralRecord}` : s.moralRecord}
       </span>
+      {s.lateJoin && <Chip tone="cold">Mülteci</Chip>}
       {s.outcome === 'ceasefire' && <Chip tone="good">Ateşkese ulaştı</Chip>}
       {s.outcome === 'dead' && <Chip tone="bad">Sığınak düştü</Chip>}
       <span className="mono season-score">{s.score}</span>
@@ -37,7 +38,8 @@ export function SeasonBoard({ city, playerId }: { city: MultiplayerCityState | n
           </h4>
           <p className="muted small">
             Sezon {city.season.lastTurn}. turun gecesinde ya da herkesin oyunu bitince kapanır; sonra şehir sıfırlanır ve herkes
-            yeniden başlar. Katılım {city.season.joinUntilTurn}. tura kadar açık, sonra gelenler yeni sezonu bekler. Puan:
+            yeniden başlar. Katılım {city.season.joinUntilTurn}. tura kadar açık; sonra gelenler{' '}
+            {city.season.lateJoinUntilTurn ? `${city.season.lateJoinUntilTurn}. tura kadar ` : ''}mülteci olarak (tek kişi, yarım erzak, kalkanla) girer, en son turlarda gelenler yeni sezonu bekler. Puan:
             yaşayan kişi başına {S.survivor}, hakim olunan mahalle başına {S.district}, ateşkese ulaşmak {S.ceasefire}, her gün {S.day}, sicilin her puanı {S.moral}.
           </p>
         </div>

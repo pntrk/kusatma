@@ -1046,8 +1046,10 @@ export interface SeasonInfo {
   number: number;
   /** Sezonun son turu; bu tur çözülünce sezon biter. */
   lastTurn: number;
-  /** Bu turdan sonra katılanlar bir sonraki sezonu bekler. */
+  /** Bu tura kadar katılan normal başlar; sonra gelen mülteci olarak girer (bkz. lateJoinUntilTurn). */
   joinUntilTurn: number;
+  /** Bu tura kadar gelen mülteci olarak (tek kişi, yarım erzak) katılır; sonra yeni sezonu bekler. */
+  lateJoinUntilTurn?: number;
 }
 
 export interface SeasonScore {
@@ -1063,6 +1065,8 @@ export interface SeasonScore {
   districtsHeld?: number;
   /** Seçili stratejik doktrin. */
   doctrine?: ShelterDoctrineId;
+  /** Sezona katılım süresinden sonra mülteci olarak girdi. */
+  lateJoin?: boolean;
 }
 
 export interface SeasonResult {

@@ -66,7 +66,7 @@ export function TurnClock({
       )}
       {waiting && season && (
         <strong>
-          Bu sezonun katılımı {season.joinUntilTurn}. turda kapandı. Yeni sezon en geç {Math.max(0, season.lastTurn - city.turn + 1)} tur
+          Sezon bitmek üzere; yeni sığınak alınmıyor. Yeni sezon en geç {Math.max(0, season.lastTurn - city.turn + 1)} tur
           sonra başlar; o zamana kadar şehri izleyebilirsin.
         </strong>
       )}
