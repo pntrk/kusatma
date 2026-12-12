@@ -7,11 +7,11 @@ import type { Character, ReportEntry, SkillId } from './types';
 export const SKILL_IDS: SkillId[] = ['craft', 'treat', 'garden', 'guard', 'scout'];
 
 export const SKILLS: Record<SkillId, { name: string; task: string; role: [string, string, string] }> = {
-  craft: { name: 'Atölye', task: 'atölyede çalışarak', role: ['tamirde eli alıştı', 'usta işçi', 'atölye ustası'] },
-  treat: { name: 'Revir', task: 'revirde bakarak', role: ['pansumanda eli alıştı', 'usta hasta bakıcı', 'revir uzmanı'] },
-  garden: { name: 'Bahçe', task: 'bahçede çalışarak', role: ['toprağa alıştı', 'usta bahçıvan', 'bahçe uzmanı'] },
-  guard: { name: 'Nöbet', task: 'nöbet tutarak', role: ['nöbete alıştı', 'usta nöbetçi', 'nöbet uzmanı'] },
-  scout: { name: 'Keşif', task: 'keşfe çıkarak', role: ['sokaklara alıştı', 'usta keşifçi', 'keşif uzmanı'] },
+  craft: { name: 'Atölye', task: 'atölyede çalışarak', role: ['tamire alışkın biri', 'usta işçi', 'atölye ustası'] },
+  treat: { name: 'Revir', task: 'revirde bakarak', role: ['pansumana alışkın biri', 'usta hasta bakıcı', 'revir uzmanı'] },
+  garden: { name: 'Bahçe', task: 'bahçede çalışarak', role: ['toprağa alışkın biri', 'usta bahçıvan', 'bahçe uzmanı'] },
+  guard: { name: 'Nöbet', task: 'nöbet tutarak', role: ['nöbete alışkın biri', 'usta nöbetçi', 'nöbet uzmanı'] },
+  scout: { name: 'Keşif', task: 'keşfe çıkarak', role: ['sokaklara alışkın biri', 'usta keşifçi', 'keşif uzmanı'] },
 };
 
 /** Denge sayıları. Basamaklar: 0 Acemi, 1 Alışkın, 2 Usta, 3 Uzman. */

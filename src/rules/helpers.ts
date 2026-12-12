@@ -706,7 +706,8 @@ export function simulateScavenge(
 ): ScavengeSimulationResult {
   const locDef = LOCATIONS[locationId];
   const stance: Stance = mission === 'scout' ? 'cautious' : stanceIn;
-  const hasAmmo = count(state.inventory, 'ammo') > 0;
+  const weaponAmmo = ammoOf(weapon);
+  const hasAmmo = !weaponAmmo || count(state.inventory, weaponAmmo) > 0;
   const slots = backpackSlotBreakdown(c, state);
   const hasRecommendedTool = Boolean(locDef.recommendedTool && c.equipment.tool === locDef.recommendedTool);
   const loc = state.locations.find((l) => l.id === locationId);

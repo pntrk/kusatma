@@ -241,7 +241,7 @@ export function scavengePhase(ctx: TurnContext): void {
         pairsAnnounced.add(`rivals_${task.locationId}`);
         entries.push({
           tone: 'event',
-          text: `${locDef.name}'de bu gece başka bir sığınaktan da insanlar vardı. Raflar paylaşıldı, karanlıkta birbirinizi kolladınız.`,
+          text: `${locDef.name}: bu gece orada başka bir sığınaktan da insanlar vardı. Raflar paylaşıldı, karanlıkta birbirinizi kolladınız.`,
           tag: 'road',
         });
       }
@@ -294,7 +294,7 @@ export function scavengePhase(ctx: TurnContext): void {
           const dmg = hit(14, 26, 8, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.min(2, c.wound + 1) as 0 | 1 | 2;
-          if (rng.chance(0.3)) c.specialCondition = 'infection';
+          if (c.specialCondition === 'none' && rng.chance(0.3)) c.specialCondition = 'infection';
           c.morale = clamp(c.morale - 8);
           entries.push({
             tone: 'bad',
@@ -324,7 +324,7 @@ export function scavengePhase(ctx: TurnContext): void {
           const dmg = hit(10, 18, 5, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.max(c.wound, 1) as 0 | 1 | 2;
-          if (rng.chance(0.35)) c.specialCondition = 'infection';
+          if (c.specialCondition === 'none' && rng.chance(0.35)) c.specialCondition = 'infection';
           entries.push({
             tone: 'bad',
             text: `${c.name}, ${locDef.name} çıkışında pusuya düştü; yaralı halde kaçmayı başardı.`,
@@ -355,7 +355,7 @@ export function scavengePhase(ctx: TurnContext): void {
           const dmg = hit(16, 30, 8, armorMitigation);
           c.health = clamp(c.health - dmg);
           c.wound = Math.min(2, c.wound + 1) as 0 | 1 | 2;
-          if (rng.chance(0.4)) c.specialCondition = 'infection';
+          if (c.specialCondition === 'none' && rng.chance(0.4)) c.specialCondition = 'infection';
           c.morale = clamp(c.morale - 10);
           entries.push({
             tone: 'bad',
@@ -482,7 +482,7 @@ export function scavengePhase(ctx: TurnContext): void {
       locState.intelUntil = Math.max(locState.intelUntil ?? 0, day + 1);
       entries.push({
         tone: 'good',
-        text: `${c.name}, ${DISTRICTS[districtId].name} sokaklarında stratejik hakimiyet devriyesi attı; mahalle üzerindeki nüfuzumuz güçlendi (+${NIGHT_MISSIONS.patrol.influenceGain} nüfuz).`,
+        text: `${c.name}, ${DISTRICTS[districtId].name} sokaklarında stratejik hakimiyet devriyesi attı; mahalle üzerindeki nüfuzumuz güçlendi (+${NIGHT_MISSIONS.patrol.holdGain} hakimiyet).`,
         tag: 'support',
       });
       xpGain(NIGHT_MISSIONS.patrol.xp);
@@ -613,16 +613,27 @@ export function sleepPhase(ctx: TurnContext): void {
   const room = sleeperCount > 0 ? roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: sleeperCount }) : null;
   const coldRoom = !!room && room.band !== 'warm' && room.band !== 'cool';
   const rough: Partial<Record<SleepSpot, string[]>> = {};
+  const stayedIn: string[] = [];
   for (const c of active()) {
+    // Morali çökmüş biri dışarı emri olsa da yola çıkamaz (bkz. scavengePhase): gece bodrumda kalır, köşede uyur.
+    const brokenStayer =
+      isBroken(c) && (c.orders.night.kind === 'scavenge' || c.orders.night.kind === 'raidPlayer');
+    if (brokenStayer) stayedIn.push(c.name.replace(/^Dr\. /, '').split(' ')[0]!);
     if (c.orders.night.kind === 'guard') {
       c.fatigue = clamp(c.fatigue + 18);
-    } else if (c.orders.night.kind === 'sleep') {
+    } else if (c.orders.night.kind === 'sleep' || brokenStayer) {
       const spot = spots[c.id] ?? 'floor';
       const r = sleepRecovery(c, spot, coldRoom);
       c.fatigue = clamp(c.fatigue - r.fatigue);
       c.health = clamp(c.health + r.health);
       if (spot === 'table' || spot === 'floor') (rough[spot] ??= []).push(c.name.replace(/^Dr\. /, '').split(' ')[0]!);
     }
+  }
+  if (stayedIn.length > 0) {
+    entries.push({
+      tone: 'bad',
+      text: `${stayedIn.join(', ')} bu gece kapıdan çıkacak gücü bulamadı; görevi bırakıp bir köşede kıvrıldı.`,
+    });
   }
   const parts: string[] = [];
   if (rough.table?.length) parts.push(`${rough.table.join(', ')} masa başında oturduğu yerde uyukladı`);

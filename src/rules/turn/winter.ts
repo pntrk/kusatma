@@ -59,9 +59,10 @@ export function winterPhase(ctx: TurnContext): void {
       const chance = fx.illness * (vulnerable ? CLIMATE.vulnerableMult : 1) * (purifierOnline ? 0.5 : 1);
       if (chance > 0 && rng.chance(chance)) {
         if (room.band === 'freezing' || (room.band === 'veryCold' && c.illness > 0)) {
+          const wasSick = c.illness > 0;
           c.illness = Math.min(2, c.illness + 1) as 0 | 1 | 2;
           if (c.illness === 2 && room.band === 'freezing' && c.specialCondition === 'none') c.specialCondition = 'hypothermia';
-          worsened.push(c);
+          (wasSick ? worsened : caught).push(c);
         } else if (c.illness === 0) {
           c.illness = 1;
           caught.push(c);

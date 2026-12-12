@@ -162,7 +162,7 @@ export function buildIntelReport(
     steelDoor: snap.steelDoor,
     barricade: snap.barricade,
     traps,
-    alarmOnline: snap.trapAlarm > 0,
+    alarmOnline: snap.alarmOnline && snap.trapAlarm > 0,
     powerStorage: Math.round(defender.powerStorage),
     ...(defender.doctrine ? { doctrine: defender.doctrine } : {}),
     topItems,
@@ -261,7 +261,7 @@ export function resolvePvpNightRaid(
     const detMult = shadowLevel > 0 ? Math.max(0.22, 0.45 - shadowLevel * 0.08) : 0.6;
     res.seen = rng.chance(detectionChance(squad, snap) * detMult);
 
-    const baseSuccess = 0.65 + shadowLevel * 0.1 - (res.seen ? 0.3 : 0) - snap.trapAlarm * 0.1;
+    const baseSuccess = 0.65 + shadowLevel * 0.1 - (res.seen ? 0.3 : 0) - (snap.alarmOnline ? snap.trapAlarm : 0) * 0.1;
     const success = rng.chance(clamp(baseSuccess * 100, 18, 92) / 100);
     let detail = '';
 

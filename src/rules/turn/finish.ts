@@ -16,8 +16,14 @@ export function finishPhase(ctx: TurnContext): GameState {
   // Gece başka bir ikilem çıkmadıysa: vadesi gelen bir geçmiş karar kapıya döner;
   // o da yoksa küçük bir ihtimalle sığınağın kapısında yeni bir sahne yaşanır.
   if (!triggeredDilemma && active().length > 0) {
-    const due = memories
-      .filter((m) => m.echoScene && m.dueDay !== undefined && m.dueDay <= nextDay && m.returnedDay === undefined)
+    const alive = new Set(active().map((c) => c.name));
+    const pending = memories.filter(
+      (m) => m.echoScene && m.dueDay !== undefined && m.dueDay <= nextDay && m.returnedDay === undefined,
+    );
+    // Kararı veren artık sığınakta değilse (öldü ya da gitti) sahnesi ona seslenemez: iz kapanır.
+    for (const m of pending) if (!alive.has(m.charName)) m.returnedDay = nextDay;
+    const due = pending
+      .filter((m) => alive.has(m.charName))
       .sort((a, b) => (a.dueDay ?? 0) - (b.dueDay ?? 0))[0];
     const scene = due?.echoScene ? ECHO_SCENES[due.echoScene] : undefined;
     if (due && scene) {

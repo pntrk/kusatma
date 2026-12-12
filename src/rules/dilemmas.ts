@@ -56,7 +56,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'hospital',
     title: 'Son Cerrah',
     description:
-      'Ameliyathanede tek başına kalan bir cerrah, {char}’ın çantasındaki yakıt bidonunu görüyor: “Jeneratör bu gece durursa yoğun bakımdaki üç hasta ölür.” Aynı anda eczane deposunun kapısı açık duruyor.',
+      'Ameliyathanede tek başına kalan bir cerrah, {char:gen} çantasındaki yakıt bidonunu görüyor: “Jeneratör bu gece durursa yoğun bakımdaki üç hasta ölür.” Aynı anda eczane deposunun kapısı açık duruyor.',
     choices: [
       {
         id: 'yakit_ver',
@@ -97,7 +97,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'supermarket',
     title: 'Kilitli Soğuk Hava Deposu',
     description:
-      'Süpermarketin arka koridorunda başka bir sığınaktan iki genç, sıkışmış depo kapısını açmaya çalışıyor. İçeride konserve ve tohum kolileri var. {char}’ı görünce donup kalıyorlar.',
+      'Süpermarketin arka koridorunda başka bir sığınaktan iki genç, sıkışmış depo kapısını açmaya çalışıyor. İçeride konserve ve tohum kolileri var. {char:acc} görünce donup kalıyorlar.',
     choices: [
       {
         id: 'cooperate_open',
@@ -164,7 +164,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       {
         id: 'payini_ver',
         label: 'Kendi payını yerdeki kadına ver',
-        summary: 'Kadın torbayı göğsüne bastırdı ve {char}’ın elini öptü.',
+        summary: 'Kadın torbayı göğsüne bastırdı ve {char:gen} elini öptü.',
         moralDelta: 2,
         moraleDelta: 5,
         factionId: 'church',
@@ -214,7 +214,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'checkpoint',
     title: 'Belgesiz Aile',
     description:
-      'Kontrol noktasında iki çocuklu bir aile, belgeleri olmadığı için geri çevriliyor. Nöbetçi asker {char}’a göz kırpıp fısıldıyor: “Bir paket sigara görürsem görmem.”',
+      'Kontrol noktasında iki çocuklu bir aile, belgeleri olmadığı için geri çevriliyor. Nöbetçi asker {char:dat} göz kırpıp fısıldıyor: “Bir paket sigara görürsem görmem.”',
     choices: [
       {
         id: 'sigarayi_ver',
@@ -251,7 +251,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'mall',
     title: 'Demir Köprü Çetesinin Pususu',
     description:
-      'AVM’nin zemin katında çete gözcüsü {char}’ın yolunu kesti. Geçiş için haraç istiyor ya da elindeki elektroniklere göz dikiyor.',
+      'AVM’nin zemin katında çete gözcüsü {char:gen} yolunu kesti. Geçiş için haraç istiyor ya da elindeki elektroniklere göz dikiyor.',
     choices: [
       {
         id: 'pay_toll',
@@ -286,7 +286,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'mall',
     title: 'Otoparktaki Çığlık',
     description:
-      'AVM otoparkında iki çeteci genç bir kızı kovalıyor. Kız {char}’ı görünce “Lütfen!” diye bağırıyor. Çetecilerin elinde sopa var, silah görünmüyor.',
+      'AVM otoparkında iki çeteci genç bir kızı kovalıyor. Kız {char:acc} görünce “Lütfen!” diye bağırıyor. Çetecilerin elinde sopa var, silah görünmüyor.',
     choices: [
       {
         id: 'kurtar',
@@ -327,7 +327,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'apartment',
     title: 'Kapısı Kilitli Daire',
     description:
-      'Dördüncü kattaki dairede yalnız yaşayan yaşlı bir kadın, {char}’ı oğlu sanıp içeri çağırıyor. Mutfakta son konserveler, duvarda kocasının av tüfeği asılı.',
+      'Dördüncü kattaki dairede yalnız yaşayan yaşlı bir kadın, {char:acc} oğlu sanıp içeri çağırıyor. Mutfakta son konserveler, duvarda kocasının av tüfeği asılı.',
     choices: [
       {
         id: 'oglu_gibi',
@@ -409,12 +409,12 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'school',
     title: 'Spor Salonundaki Sınıf',
     description:
-      'Okulun spor salonunda bir öğretmen, sekiz çocuğu tek bir sobayla ısıtmaya çalışıyor. Odun bitmek üzere. Çocuklar {char}’a çekinerek bakıyor.',
+      'Okulun spor salonunda bir öğretmen, sekiz çocuğu tek bir sobayla ısıtmaya çalışıyor. Odun bitmek üzere. Çocuklar {char:dat} çekinerek bakıyor.',
     choices: [
       {
         id: 'odun_ver',
         label: 'Odunlarını bırak',
-        summary: 'Soba yeniden harladı. Çocuklardan biri {char}’a kâğıttan bir kuş verdi.',
+        summary: 'Soba yeniden harladı. Çocuklardan biri {char:dat} kâğıttan bir kuş verdi.',
         moralDelta: 2,
         moraleDelta: 7,
         factionId: 'church',
@@ -449,7 +449,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'school',
     title: 'Laboratuvardaki Firari',
     description:
-      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Tüfeği yerde duruyor.',
+      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Tabancası ve şarjörü yerde duruyor.',
     choices: [
       {
         id: 'sakla',
@@ -475,7 +475,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       },
       {
         id: 'tufegini_al',
-        label: 'Tüfeğini al, git',
+        label: 'Tabancasını al, git',
         summary: 'Asker itiraz etmedi; belki de kurtulduğuna sevindi.',
         moralDelta: -1,
         moraleDelta: -1,
@@ -489,7 +489,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'elderly',
     title: 'Bodrumdaki Tavuklar',
     description:
-      'Yaşlı çift bodrumlarında üç tavuk besliyor. Kadının tansiyon ilacı bitmiş; yumurta karşılığı ilaç istiyorlar. Adamın gözü {char}’ın çantasında.',
+      'Yaşlı çift bodrumlarında üç tavuk besliyor. Kadının tansiyon ilacı bitmiş; yumurta karşılığı ilaç istiyorlar. Adamın gözü {char:gen} çantasında.',
     choices: [
       {
         id: 'ilac_yumurta',
@@ -526,7 +526,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'elderly',
     title: 'Donmuş Toprak',
     description:
-      'Bahçede yaşlı adam, karısını gömmeye çalışıyor. Toprak donmuş, küreği kırık. {char}’ı görünce durup soluklanıyor ama yardım istemiyor.',
+      'Bahçede yaşlı adam, karısını gömmeye çalışıyor. Toprak donmuş, küreği kırık. {char:acc} görünce durup soluklanıyor ama yardım istemiyor.',
     choices: [
       {
         id: 'mezar_kaz',
@@ -558,7 +558,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       {
         id: 'uyar',
         label: 'İşçileri uyar',
-        summary: 'İşçiler son anda kaçtı. Biri dönüp {char}’a başıyla selam verdi.',
+        summary: 'İşçiler son anda kaçtı. Biri dönüp {char:dat} başıyla selam verdi.',
         moralDelta: 2,
         moraleDelta: 4,
         factionId: 'military',
@@ -638,7 +638,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       {
         id: 'iceri_al',
         label: 'İçeri al, yarasını sar',
-        summary: '{char} yarayı sardı. Asker sabaha karşı sessizce gitti; kapının önüne pusulasını bırakmıştı.',
+        summary: '{char} yarayı sardı. Asker sabaha karşı sessizce gitti; kapının önüne el fenerini ve pusulasını bırakmıştı.',
         moralDelta: 3,
         moraleDelta: 2,
         costItems: { bandage: 1, cleanWater: 1 },
@@ -677,7 +677,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       {
         id: 'su_yemek_ver',
         label: 'Temiz su ve yiyecek ver',
-        summary: 'Kadın bebeğe suyu damla damla içirdi. Giderken {char}’ın adını sordu.',
+        summary: 'Kadın bebeğe suyu damla damla içirdi. Giderken {char:gen} adını sordu.',
         moralDelta: 3,
         moraleDelta: 6,
         costItems: { cleanWater: 2, canned: 1 },
@@ -983,7 +983,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
   garnizon_arama: {
     title: 'Garnizon Araması',
     description:
-      'Sabah erken saatte Garnizon askerleri sığınağı basıyor: “Çalınan silah sandığını arıyoruz.” Komutan defterine bakıyor; {char}’ın adı yazıyor.',
+      'Sabah erken saatte Garnizon askerleri sığınağı basıyor: “Çalınan silah sandığını arıyoruz.” Komutan defterine bakıyor; {char:gen} adı yazıyor.',
     choices: [
       {
         id: 'teslim_et_sandik',
@@ -1006,7 +1006,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
       {
         id: 'inkar',
         label: 'İnkâr et',
-        summary: 'Askerler sığınağı altüst etti, bulduklarını götürdü ve {char}’ı sorguda hırpaladı.',
+        summary: 'Askerler sığınağı altüst etti, bulduklarını götürdü ve {char:acc} sorguda hırpaladı.',
         moralDelta: 0,
         moraleDelta: -8,
         factionId: 'military',
@@ -1074,7 +1074,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
       {
         id: 'direnis',
         label: 'Kapıyı barikatla, direnin',
-        summary: 'Gece boyu kapıya taş ve demir yağdı. Sabah {char}’ın kolu sarılıydı ama kapı yerindeydi.',
+        summary: 'Gece boyu kapıya taş ve demir yağdı. Sabah {char:gen} kolu sarılıydı ama kapı yerindeydi.',
         moralDelta: 0,
         moraleDelta: 3,
         healthDelta: -20,
@@ -1328,7 +1328,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
       {
         id: 'kapat',
         label: 'Kapıyı kapat',
-        summary: 'Ertesi gün çete sokakta {char}’ın yolunu kesti.',
+        summary: 'Ertesi gün çete sokakta {char:gen} yolunu kesti.',
         moralDelta: -1,
         moraleDelta: -5,
         factionId: 'gang',
@@ -1392,7 +1392,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
   klor_minnet: {
     title: 'Aşağıdaki Sığınaktan',
     description:
-      'Fabrikanın altındaki sığınaktan üç kişi kapıda. “Vanayı kapatan sendin” diyorlar {char}’a. “Çocuklarımız o gece orada uyuyordu.”',
+      'Fabrikanın altındaki sığınaktan üç kişi kapıda. “Vanayı kapatan sendin” diyorlar {char:dat}. “Çocuklarımız o gece orada uyuyordu.”',
     choices: [
       {
         id: 'minneti_kabul',
@@ -1460,7 +1460,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
       {
         id: 'torbayi_al',
         label: 'Torbayı al, bebeği sev',
-        summary: 'Torbada konserve, kahve ve bir parça yağ vardı. Bebek {char}’ın parmağını bırakmadı.',
+        summary: 'Torbada konserve, kahve ve bir parça yağ vardı. Bebek {char:gen} parmağını bırakmadı.',
         moralDelta: 0,
         moraleDelta: 12,
         factionId: 'military',
@@ -1522,7 +1522,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
   aile_ac_kaldi: {
     title: 'Zulası Boşalan Aile',
     description:
-      'Zulasını boşalttığınız aileden baba, sokakta {char}’a yaklaşıyor. Tanımıyor. “Kızım iki gündür yemedi. Bir şey var mı?”',
+      'Zulasını boşalttığınız aileden baba, sokakta {char:dat} yaklaşıyor. Tanımıyor. “Kızım iki gündür yemedi. Bir şey var mı?”',
     choices: [
       {
         id: 'geri_ver_aile',
@@ -1548,10 +1548,36 @@ export function memoryTone(moralDelta: number): 'kind' | 'cruel' | 'neutral' {
   return moralDelta > 0 ? 'kind' : moralDelta < 0 ? 'cruel' : 'neutral';
 }
 
-/** Metindeki {char} yerine ilk adı koyar. */
+const BACK_VOWELS = 'aıou';
+const VOWELS = 'aıoueiöü';
+
+/**
+ * Özel ada büyük ünlü uyumuna göre kesme işaretiyle ek getirir:
+ * gen = ilgi (Mert’in, Sevgi’nin), dat = yönelme (Mert’e, Tuna’ya), acc = belirtme (Elif’i, Sevgi’yi).
+ */
+export function nameSuffix(name: string, kind: 'gen' | 'dat' | 'acc'): string {
+  const lower = name.toLocaleLowerCase('tr');
+  const vowels = [...lower].filter((ch) => VOWELS.includes(ch));
+  const last = vowels[vowels.length - 1] ?? 'e';
+  const endsWithVowel = VOWELS.includes(lower[lower.length - 1] ?? '');
+  const back = BACK_VOWELS.includes(last);
+  const narrow = last === 'a' || last === 'ı' ? 'ı' : last === 'e' || last === 'i' ? 'i' : last === 'o' || last === 'u' ? 'u' : 'ü';
+  if (kind === 'dat') return `${name}’${endsWithVowel ? 'y' : ''}${back ? 'a' : 'e'}`;
+  if (kind === 'acc') return `${name}’${endsWithVowel ? 'y' : ''}${narrow}`;
+  return `${name}’${endsWithVowel ? 'n' : ''}${narrow}n`;
+}
+
+/**
+ * Metindeki {char} yerine ilk adı koyar ("Dr." gibi unvanlar atlanır).
+ * {char:gen}, {char:dat} ve {char:acc} adı ünlü uyumuna uygun ekle yazar.
+ */
 export function fillChar(text: string, charName: string): string {
-  const first = charName.split(' ')[0] ?? charName;
-  return text.replaceAll('{char}', first);
+  const first = charName.replace(/^Dr\. /, '').split(' ')[0] || charName;
+  return text
+    .replaceAll('{char:gen}', nameSuffix(first, 'gen'))
+    .replaceAll('{char:dat}', nameSuffix(first, 'dat'))
+    .replaceAll('{char:acc}', nameSuffix(first, 'acc'))
+    .replaceAll('{char}', first);
 }
 
 /** Basit ve deterministik bir karma: aynı gün aynı karar hep aynı sonucu verir. */

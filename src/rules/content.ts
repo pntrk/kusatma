@@ -2106,8 +2106,9 @@ export const NIGHT_MISSIONS = {
     /** Bölge hakimiyet devriyesi: mahallede sığınak nüfuzunu artırır, sokak güvenliğini sağlar. */
     riskMult: 0.85,
     fatigue: 18,
-    influenceGain: 3,
     holdGain: 4,
+    /** Çevrimiçi şehirde devriyenin sığınaklar arası mahalle nüfuzuna katkısı (server/world.ts). */
+    influenceGain: 3,
     lootShare: 0.55,
     xp: 8,
   },

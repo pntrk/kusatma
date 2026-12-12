@@ -93,3 +93,20 @@ describe('sığınak balonları', () => {
     }
   });
 });
+
+describe('ikilem metinlerinde ad ekleri', () => {
+  it('unvanı atlar ve eki ünlü uyumuna göre yazar', async () => {
+    const { fillChar } = await import('./dilemmas');
+    expect(fillChar('{char:gen} çantası', 'Dr. Elif Karaca')).toBe('Elif’in çantası');
+    expect(fillChar('{char:gen} çantası', 'Sevgi Demir')).toBe('Sevgi’nin çantası');
+    expect(fillChar('{char:gen} çantası', 'Burak Kaya')).toBe('Burak’ın çantası');
+    expect(fillChar('{char:gen} çantası', 'Tuna Bozkurt')).toBe('Tuna’nın çantası');
+    expect(fillChar('{char:dat} baktı', 'Mert Ustaoğlu')).toBe('Mert’e baktı');
+    expect(fillChar('{char:dat} baktı', 'Tuna Bozkurt')).toBe('Tuna’ya baktı');
+    expect(fillChar('{char:acc} gördü', 'İrem Sönmez')).toBe('İrem’i gördü');
+    expect(fillChar('{char:acc} gördü', 'Zeynep Aksoy')).toBe('Zeynep’i gördü');
+    expect(fillChar('{char:acc} gördü', 'Hasan Yıldız')).toBe('Hasan’ı gördü');
+    expect(fillChar('{char:acc} gördü', 'Sevgi Demir')).toBe('Sevgi’yi gördü');
+    expect(fillChar('{char} geldi', 'Kerem Aslan')).toBe('Kerem geldi');
+  });
+});

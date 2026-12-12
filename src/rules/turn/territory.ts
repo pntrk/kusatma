@@ -74,7 +74,7 @@ export function territoryPhase(ctx: TurnContext): void {
     if (visible) {
       entries.push({
         tone: 'neutral',
-        text: `${name} cephesinde çatışma sürüyor. ${factionName(defender)} hakimiyeti ${target.hold}'e düştü.`,
+        text: `${name} cephesinde çatışma sürüyor. ${factionName(defender)} hakimiyeti ${target.hold} seviyesine düştü.`,
       });
     }
     keep.push(o);

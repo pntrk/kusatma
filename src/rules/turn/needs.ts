@@ -68,7 +68,7 @@ export function needsPhase(ctx: TurnContext): void {
 
     if (c.archetype === 'veteran' && rng.chance(0.14)) {
       c.morale = clamp(c.morale - 7);
-      if (c.morale < 30) c.specialCondition = 'trauma';
+      if (c.morale < 30 && c.specialCondition === 'none') c.specialCondition = 'trauma';
     }
     if (hasRetiree && c.archetype !== 'retiree') {
       c.morale = clamp(c.morale + 2);
@@ -131,7 +131,7 @@ function pilferPhase(ctx: TurnContext): void {
       c.morale = clamp(c.morale - 3);
       entries.push({
         tone: 'neutral',
-        text: `${guard.name} nöbette, gece kilere uzanan ${c.name}'i gördü; bir şey almadan yatağına döndü.`,
+        text: `${guard.name} nöbette, gece kilere uzanan ${c.name} ile göz göze geldi; bir şey almadan yatağına döndü.`,
       });
       continue;
     }

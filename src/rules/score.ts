@@ -22,7 +22,7 @@ export function snapshotDefenseScore(s: ShelterSnapshot): number {
   return (
     defensePower(s, true) +
     entryStrength(s) * 0.5 +
-    Math.min(s.molotov, Math.max(1, s.defenders.length)) * RAID.molotov.defense * 0.5 +
+    Math.min(s.molotov, s.defenders.length) * RAID.molotov.defense * 0.5 +
     s.bearTrap * RAID.bearTrap.chance * RAID.bearTrap.power +
     Math.min(s.barbedWire, RAID.barbedWire.max) * RAID.barbedWire.power +
     s.shock * RAID.shock.chance * RAID.shock.power

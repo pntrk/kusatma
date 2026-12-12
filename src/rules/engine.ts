@@ -1119,7 +1119,12 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       };
       const rng = new Rng(state.rngState);
       const nextCharacters = [...state.characters, char];
-      const relationships = syncRelationships(rng, nextCharacters, state.relationships, 1);
+      // Yalnız yeni gelenin ilişkileri kurulur; mevcut çiftlerin günlük ilişki gelişimi
+      // zaten tur sonunda işlendiği için burada ikinci kez uygulanmaz.
+      const existingPairs = new Map(state.relationships.map((r) => [r.pairKey, r]));
+      const relationships = syncRelationships(rng, nextCharacters, state.relationships, 1).map(
+        (r) => existingPairs.get(r.pairKey) ?? r,
+      );
 
       const latestReport = state.reports[0];
       const updatedReports = latestReport
@@ -1141,6 +1146,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           ...state,
           characters: nextCharacters,
           relationships,
+          rngState: rng.currentState,
           pendingNewcomer: null,
           nextCharSeq: state.nextCharSeq + 1,
           moralRecord: state.moralRecord + 1,
