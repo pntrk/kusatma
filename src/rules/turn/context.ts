@@ -94,6 +94,8 @@ export interface TurnContext {
   nextEvents: CityEvent[];
   nextDay: number;
   trader: TraderState;
+  /** Yalnız bu gece değişen emirler (oyuncu yokken): finishPhase özgün emirleri geri koyar. */
+  orderRestore: Map<string, Character['orders']>;
 }
 
 export function createTurnContext(prevState: GameState): TurnContext {
@@ -156,6 +158,7 @@ export function createTurnContext(prevState: GameState): TurnContext {
     trail: 0,
     blueprints: [...(prevState.blueprints ?? [])],
     rivals: (prevState.rivals ?? initialRivals()).map(cloneRival),
+    orderRestore: new Map(),
     nightLog: { day: prevState.day, threat: nightThreat(prevState.day).level, encounters: [], homeRaid: null, rivalRaids: [], scoutLoot: [] },
 
     relationships: prevState.relationships ?? [],

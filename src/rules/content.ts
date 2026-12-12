@@ -1726,86 +1726,126 @@ export const TRAITS: Record<TraitId, TraitDef> = {
     name: 'Cesur',
     kind: 'positive',
     description: 'Çatışma gücüne +1.0 ekler ve baskınlarda soğukkanlı kalır.',
+    absent: 'Yaralıyken bile aramaya çıkar; kimse durduramaz.',
   },
   empathetic: {
     id: 'empathetic',
     name: 'Empatik',
     kind: 'positive',
     description: 'Yardım ve bağışlarda ekstra moral kazanır; sığınak içi bağları güçlendirir.',
+    absent: 'Yiyecek azalınca payını en aç olana verir, kendisi aç yatar.',
   },
   silentStep: {
     id: 'silentStep',
     name: 'Sessiz Adım',
     kind: 'positive',
     description: 'Gece keşfinde fark edilme ve çatışma riskini azaltır.',
+    absent: 'Kendi başına bir şey değiştirmez; verilen işi sessizce yapar.',
   },
   strongBack: {
     id: 'strongBack',
     name: 'Güçlü Sırt',
     kind: 'positive',
     description: 'Keşifte çanta envanter kapasitesine +2 slot ve +0.5 fiziksel güç ekler.',
+    absent: 'Kendi başına bir şey değiştirmez; ağır işi her zamanki gibi üstlenir.',
   },
   resourceful: {
     id: 'resourceful',
     name: 'Pratik Zekâ',
     kind: 'positive',
     description: 'Harabelerde gözden kaçan ekstra malzeme ve tohum bulma şansı verir.',
+    absent: 'Atölyedeyse hurdadan arada bir parça çıkarır.',
   },
   optimist: {
     id: 'optimist',
     name: 'İyimser',
     kind: 'positive',
     description: 'Karanlık günlerde grup arkadaşlarının moralini ve ilişki uyumunu korur.',
+    absent: 'Akşamları herkesi toplar, moral verir.',
   },
   coward: {
     id: 'coward',
     name: 'Korkak',
     kind: 'negative',
     description: 'Çatışma gücü -0.8 düşer; tehlikeli gecelerde morali sarsılır.',
+    absent: 'Gece tehlikeliyse aramaya çıkmaz, evde kalır.',
   },
   selfish: {
     id: 'selfish',
     name: 'Bencil',
     kind: 'negative',
     description: 'Kıtlıkta grup içi tartışma çıkarır ve morali diğerlerinden hızlı bozulur.',
+    absent: 'Yiyecek azalınca gizlice fazladan yer; ötekilerin morali bozulur.',
   },
   cynic: {
     id: 'cynic',
     name: 'Kinik',
     kind: 'negative',
     description: 'İyi haberlere zor inanır; moral artışı daha yavaştır.',
+    absent: 'Morali düşükse işi bırakır, bütün gün yatar.',
   },
   insomniac: {
     id: 'insomniac',
     name: 'Uykusuz',
     kind: 'negative',
     description: 'Gece uykusunda yorgunluğu daha az azalır.',
+    absent: 'Kimse nöbette değilse geceyi kendiliğinden kapıda geçirir.',
   },
   asthma: {
     id: 'asthma',
     name: 'Astım',
     kind: 'negative',
     description: 'Soğuk kış gecelerinde solunum krizine daha kolay yakalanır (Hava Filtresi ile önlenir).',
+    absent: 'İlaç kuralına göre davranır; soğukta ve ilaçsız hızla kötüleşir.',
   },
   diabetic: {
     id: 'diabetic',
     name: 'Diyabet Hastası',
     kind: 'negative',
     description: 'Düzenli insülin dozu gerektirir; insülin bulunamazsa diyabet krizi başlar.',
+    absent: 'İnsülini kurala göre kendisi alır; insülin biterse kriz gelir.',
   },
   smoker: {
     id: 'smoker',
     name: 'Sigara Tiryakisi',
     kind: 'addiction',
     description: 'Günde 1 sigara tüketir; stokta yoksa morali düşer.',
+    absent: 'Stokta sigara varsa kendisi içer; yoksa huzursuzlanır.',
   },
   coffeeAddict: {
     id: 'coffeeAddict',
     name: 'Kahve Bağımlısı',
     kind: 'addiction',
     description: 'Günde 1 kahve tüketir; yoksa yorgunluğu ve huzursuzluğu artar.',
+    absent: 'Stokta kahve varsa kendisi içer; yoksa yorgunluğu artar.',
   },
 };
+
+/**
+ * Oyuncu yokken (turn/absent.ts). Olasılık: baseChance + perDay × (yokluk günü − 1), en çok maxChance.
+ * - shortFoodDays: depodaki yiyecek bu kadar günden azsa "kıtlık" sayılır (bencil/empatik devreye girer).
+ * - hurtHealth: sağlık bunun altındaysa yaralı sayılır (cesur olmayan dışarı çıkmaz).
+ * - cowardThreat: gece tehdidi bu seviye ve üstündeyse korkak çıkmaz.
+ * - cynicMorale: moral bunun altındaysa kinik işi bırakır.
+ */
+export const ABSENCE = {
+  baseChance: 0.35,
+  perDay: 0.15,
+  maxChance: 0.9,
+  shortFoodDays: 2,
+  hurtHealth: 45,
+  cowardThreat: 3,
+  cynicMorale: 35,
+  selfishMeal: 18,
+  selfishMorale: 3,
+  empathyHunger: 55,
+  empathyShare: 12,
+  optimistMorale: 2,
+  resourcefulShare: 0.5,
+} as const;
+
+/** Yiyeceklerin depodan alınma sırası (önce bozulacak olan). */
+export const FOOD_PRIORITY = ['vegetables', 'rawFood', 'meal', 'canned'] as const satisfies readonly ItemId[];
 
 export const SPECIAL_CONDITION_LABELS: Record<SpecialCondition, string> = {
   none: 'Normal',

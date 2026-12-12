@@ -1486,3 +1486,27 @@
 .ns-scout-loot-head {
   flex-wrap: nowrap;
 }
+
+/* Karakter kartı: özellikler ve oyuncu yokken ne yaptıkları */
+.trait-absent {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.trait-absent li {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--accent);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 4px;
+}
+.trait-absent span {
+  color: var(--muted);
+}
+.trait-absent em {
+  font-style: normal;
+  color: var(--accent-2);
+}

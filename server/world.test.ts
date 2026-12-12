@@ -946,25 +946,26 @@ describe('stratejik çok oyunculu mekanikler', () => {
 
 
 
-describe('baskın izi ve bot nöbeti', () => {
+describe('baskın izi', () => {
   it('kimliği belirsiz baskında izler bir yöne gider', async () => {
     const { trailHint } = await import('./world');
     expect(trailHint(0, 2)).toMatch(/ayak izleri \S+ gidiyordu/);
     expect(trailHint(0, 0)).toMatch(/kayboldu/);
   });
 
-  it('bot kalkan bittikten sonra evi boş bırakmaz', async () => {
-    const { keepGuard } = await import('../src/sim/cityBot');
-    const s = newGame(5);
-    const out: GameState = {
-      ...s,
-      day: 10,
-      characters: s.characters.map((c) => ({ ...c, orders: { ...c.orders, night: { kind: 'scavenge', locationId: 'school', weapon: 'none' } } })),
-    };
-    const next = keepGuard(out);
-    expect(next.characters.filter((c) => c.orders.night.kind === 'guard')).toHaveLength(1);
-    // Kalkan günlerinde dokunmaz.
-    const early = { ...out, day: 2 };
-    expect(keepGuard(early)).toBe(early);
+});
+
+describe('sen yokken (sunucu)', () => {
+  it('emir vermeyen oyuncunun gecesinde yokluk raporu çıkar, emir verende çıkmaz; kayıtta kalmaz', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    world.resolveNight();
+    world.applyActions(a, [{ type: 'setRationPolicy', policy: 'strict' }]);
+    world.resolveNight();
+    const absent = (p: PlayerRecord) => p.state.reports[0]!.entries.find((e) => e.tag === 'absent');
+    expect(absent(a)).toBeUndefined();
+    expect(absent(b)?.text).toMatch(/^Sen yokken \(1 gün\)/);
+    expect(b.state.absentDays).toBeUndefined();
   });
 });

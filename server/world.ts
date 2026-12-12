@@ -122,6 +122,8 @@ export interface PlayerRecord {
   intelReports?: Record<string, RivalIntelReport>;
   /** Sezona katılım süresinden sonra mülteci olarak girdi (puan tablosunda işaretlenir). */
   lateJoin?: boolean;
+  /** Oyuncunun en son emir verdiği (ya da hazır dediği) şehir turu; yokluk buradan sayılır. */
+  lastOrderTurn?: number;
 }
 
 /** Bütün sığınakların paylaştığı şehir: mekân stokları, bölge hakimiyeti ve tek tüccar. */
@@ -583,6 +585,7 @@ export class World {
     // Tüccarla yapılan alışveriş geri alınamaz (mal başkasına satılmış olabilir).
     p.undo = traded === '' ? [] : [...p.undo.slice(-29), p.state];
     p.state = next;
+    p.lastOrderTurn = this.data.turn;
     if (traded === '') this.syncAll(p.id);
     this.changed();
     return ok(p.state);
@@ -604,6 +607,7 @@ export class World {
     const entry = this.entryFor();
     p.state = entry.state;
     p.joinedTurn = this.data.turn;
+    p.lastOrderTurn = undefined;
     // Katılım süresi geçtiyse mülteci olarak döner; sezon bitmek üzereyse bir sonrakini bekler.
     p.waiting = entry.waiting;
     p.lateJoin = entry.lateJoin;
@@ -627,6 +631,7 @@ export class World {
     if (p.state.gameOver) return fail('Sezonun bitti; yeni sezon başlatabilirsin.');
     if (ready && p.state.pendingDilemma) return fail('Önce bekleyen kararı ver.');
     p.ready = ready;
+    p.lastOrderTurn = this.data.turn;
     this.changed();
     return ok({ resolved: this.tick() });
   }
@@ -844,10 +849,13 @@ export class World {
       const mineP = pvp.get(p.id);
       const injected: GameState = {
         ...p.state,
+        // Kaç turdur emir vermedi: karakterler özelliklerine göre kendi bildiğini yapar (turn/absent.ts).
+        absentDays: p.bot ? 0 : Math.max(0, this.data.turn - (p.lastOrderTurn ?? p.joinedTurn)),
         sharedCity: { rivalsAt, pvpHandled: mineP?.handled ?? [], pvpEntries: mineP?.entries ?? [] },
         locations: p.state.locations.map((l) => ({ ...l, stock: { ...(mine[l.id] ?? (searched.has(l.id) ? {} : city.stock[l.id])) } })),
       };
-      const after = resolveTurn(injected);
+      const resolved = resolveTurn(injected);
+      const { absentDays: _absent, ...after } = resolved;
       // Kalanlar ortak rafa döner; aranmayan mekânda yalnızca artış (konvoy gibi olaylar) eklenir.
       for (const l of after.locations) {
         const inj = injected.locations.find((x) => x.id === l.id)!.stock;
@@ -1619,6 +1627,7 @@ export class World {
     for (const p of Object.values(this.data.players)) {
       p.state = newGame(this.cfg.seed());
       p.joinedTurn = 1;
+      p.lastOrderTurn = undefined;
       p.newbieShieldBroken = false;
       p.lastRaidedTurn = null;
       p.lastRaidTurn = null;

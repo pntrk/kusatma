@@ -93,7 +93,7 @@ describe('ganimet tavanı ve gizli emirler', () => {
     const s = newGame(3);
     const out: GameState = {
       ...s,
-      characters: s.characters.map((c) => ({ ...c, orders: { ...c.orders, night: { kind: 'scavenge', locationId: 'school', weapon: 'none' } } })),
+      characters: s.characters.map((c) => ({ ...c, orders: { ...c.orders, night: { kind: 'scavenge', locationId: 'school', stance: 'cautious', weapon: 'none' } } })),
     };
     expect(defenseScore(out)).toBeLessThan(defenseScore(s));
     expect(publicDefenseScore(out)).toBe(publicDefenseScore(s));

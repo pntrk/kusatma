@@ -476,6 +476,8 @@ export interface TraitDef {
   name: string;
   kind: 'positive' | 'negative' | 'addiction';
   description: string;
+  /** Oyuncu yokken ne yapar (karakter kartında gösterilir; bkz. turn/absent.ts). */
+  absent: string;
 }
 
 export interface LocationDef {
@@ -544,7 +546,7 @@ export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
-  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow' | 'city';
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow' | 'city' | 'absent';
   /** Raporda görsel kartlarla listelenecek eşyalar (keşif ganimeti veya çalınan eşyalar). */
   items?: Partial<Record<ItemId, number>>;
   itemKind?: 'loot' | 'stolen';
@@ -855,6 +857,11 @@ export interface GameState {
   panelsClearedToday?: boolean;
   /** Tayın düzeni (yoksa ölçülü). */
   rationPolicy?: RationPolicy;
+  /**
+   * Çevrimiçi: oyuncunun son emir verdiği turdan bu yana geçen tur (sunucu gece çözümünden önce yazar;
+   * 0/yok = oyuncu buradaydı). Bkz. turn/absent.ts.
+   */
+  absentDays?: number;
   /** Gece savunma duruşu (yoksa olağan). Gün içinde seçilir, değiştirilene kadar sürer. */
   nightStance?: NightStance;
   /** Yaklaşan şehir olayları (eski kayıtlarda yok). */

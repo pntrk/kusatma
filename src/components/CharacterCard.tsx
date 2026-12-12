@@ -212,6 +212,17 @@ export function CharacterCard({
               <Chip tone="bad">{SPECIAL_CONDITION_LABELS[c.specialCondition]}</Chip>
             )}
           </div>
+          {c.traits.length > 0 && (
+            <ul className="trait-absent small" aria-label="Sen yokken ne yapar">
+              {c.traits.map((t) => (
+                <li key={t}>
+                  <strong>{TRAITS[t].name}</strong>
+                  <span>{TRAITS[t].description}</span>
+                  <em>Sen yokken: {TRAITS[t].absent}</em>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="tactical-pills">
             <span
