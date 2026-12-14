@@ -326,3 +326,119 @@ describe('doorVisitors ve trauma consoling — This War of Mine sığınak yaşa
     }
   });
 });
+
+describe('scavengeSession — regresyonlar', () => {
+  const setup = (seed: number) => {
+    const rng = new Rng(seed);
+    const state1 = newGame(seed);
+    const state2 = newGame(seed + 1);
+    const session = createScavengeSession(1, 'apartment', { canned: 3, wood: 2 }, rng, 1000);
+    for (const r of Object.values(session.rooms)) r.npc = null;
+    const join = (id: string, st: typeof state1, stance: 'cautious' | 'aggressive') =>
+      joinScavengeSession(session, {
+        playerId: id,
+        playerName: id,
+        state: st,
+        char: st.characters[0]!,
+        weapon: 'none',
+        hasAmmo: false,
+        stance,
+        bot: false,
+        now: 1000,
+      });
+    return { rng, session, join, state1, state2 };
+  };
+
+  it('Gölgelere Çekil ile Silah İndir buluşunca çatışma çıkmaz, çantalar korunur', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { rng, session, join, state1, state2 } = setup(seed);
+      const p1 = join('p1', state1, 'cautious');
+      const p2 = join('p2', state2, 'cautious');
+      p1.backpack = { canned: 2 };
+      p2.backpack = { wood: 2 };
+      p2.roomId = 'hall';
+      p2.visitedRooms.push('hall');
+      const hp1 = p1.health;
+      const hp2 = p2.health;
+      applyScavengeAction(session, 'p1', { type: 'move', roomId: 'hall' }, rng, 2000);
+      const enc = session.encounters[0]!;
+      applyScavengeAction(session, 'p1', { type: 'encounterChoice', encounterId: enc.id, tactic: 'retreat' }, rng, 2100);
+      applyScavengeAction(session, 'p2', { type: 'encounterChoice', encounterId: enc.id, tactic: 'share' }, rng, 2200);
+      expect(enc.resolved).toBe(true);
+      expect(enc.winnerId ?? null).toBeNull();
+      expect(p1.backpack).toEqual({ canned: 2 });
+      expect(p2.backpack).toEqual({ wood: 2 });
+      expect(p1.health).toBe(hp1);
+      expect(p2.health).toBe(hp2);
+    }
+  });
+
+  it('istemciden gelen geçersiz adet/eşya çoğaltmaz veya NaN üretmez', () => {
+    const { rng, session, join, state1 } = setup(7);
+    const p1 = join('p1', state1, 'cautious');
+    session.rooms.entry!.stock = { canned: 3 };
+    applyScavengeAction(session, 'p1', { type: 'search', roomId: 'entry' }, rng, 2000);
+    applyScavengeAction(session, 'p1', { type: 'take', roomId: 'entry', item: 'canned', qty: 1.5 }, rng, 2100);
+    expect(p1.backpack.canned).toBe(1);
+    applyScavengeAction(session, 'p1', { type: 'take', roomId: 'entry', item: 'canned', qty: NaN }, rng, 2200);
+    expect(p1.backpack.canned).toBe(2);
+    expect(session.rooms.entry!.stock.canned).toBe(1);
+    const bad = applyScavengeAction(
+      session,
+      'p1',
+      { type: 'take', roomId: 'entry', item: '__proto__' as ItemId },
+      rng,
+      2300,
+    );
+    expect(bad.ok).toBe(false);
+    applyScavengeAction(session, 'p1', { type: 'drop', roomId: 'entry', item: 'canned', qty: 0.5 }, rng, 2400);
+    expect(p1.backpack.canned).toBe(1);
+    expect(session.rooms.entry!.stock.canned).toBe(2);
+
+    session.rooms.entry!.npc = { kind: 'bandit', name: 'x', power: 10, hostile: true, hp: 50, maxHp: 50 };
+    applyScavengeAction(session, 'p1', { type: 'npcHitPlayer', roomId: 'entry', damage: NaN }, rng, 2500);
+    expect(Number.isFinite(p1.health)).toBe(true);
+  });
+
+  it('sivil odasından eşya almak önceki ahlak/moral cezalarını silmez', () => {
+    const { rng, session, join, state1 } = setup(9);
+    const p1 = join('p1', state1, 'cautious');
+    session.rooms.entry!.stock = { canned: 3 };
+    session.rooms.entry!.npc = { kind: 'civilian', name: 's', power: 5, hostile: false, hp: 40, maxHp: 40 };
+    p1.moralDelta = -6;
+    p1.moraleDelta = -20;
+    applyScavengeAction(session, 'p1', { type: 'search', roomId: 'entry' }, rng, 2000);
+    applyScavengeAction(session, 'p1', { type: 'take', roomId: 'entry', item: 'canned' }, rng, 2100);
+    expect(p1.moralDelta).toBe(-6);
+    expect(p1.moraleDelta).toBe(-20);
+  });
+
+  it('syncPose aynı tohumla deterministik (Math.random kullanılmaz)', () => {
+    const run = () => {
+      const { rng, session, join, state1 } = setup(11);
+      joinScavengeSession(session, {
+        playerId: 'bot',
+        playerName: 'bot',
+        state: state1,
+        char: state1.characters[1]!,
+        weapon: 'none',
+        hasAmmo: false,
+        stance: 'cautious',
+        bot: true,
+        now: 1000,
+      });
+      join('p1', state1, 'cautious');
+      for (let i = 0; i < 30; i++) {
+        applyScavengeAction(
+          session,
+          'p1',
+          { type: 'syncPose', roomId: 'entry', posX: 100 + i, posY: 375, facingLeft: false, posture: 'walk', hidden: false },
+          rng,
+          2000 + i * 300,
+        );
+      }
+      return JSON.stringify(session.actors.bot);
+    };
+    expect(run()).toBe(run());
+  });
+});

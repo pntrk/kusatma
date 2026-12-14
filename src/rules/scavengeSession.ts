@@ -258,6 +258,18 @@ export interface ScavengeClientView {
 }
 
 export const SCAVENGE_MAX_MINUTES = 480; // 21:00 -> 05:00
+const ENCOUNTER_TACTICS: readonly EncounterTactic[] = ['attack', 'holdup', 'retreat', 'share'];
+
+/** İstemciden gelen eşya kimliği gerçek bir eşya mı (prototip anahtarları dahil reddedilir). */
+function isItemId(item: unknown): item is ItemId {
+  return typeof item === 'string' && Object.prototype.hasOwnProperty.call(ITEMS, item);
+}
+
+/** İstemciden gelen adet: en az 1 tam sayı (NaN/kesirli/negatif değerler eşya çoğaltamaz). */
+function wholeQty(qty: unknown): number {
+  const n = typeof qty === 'number' && Number.isFinite(qty) ? Math.floor(qty) : 1;
+  return Math.max(1, n);
+}
 export const ENCOUNTER_TIMEOUT_MS = 15_000;
 
 /** Her mekân türüne özel 5 odalı mimari bina kesitleri. */
@@ -735,6 +747,18 @@ export function resolveEncounter(session: ScavengeSession, enc: ScavengeEncounte
     return;
   }
 
+  // 2b) Bir taraf silah indirdi, diğeri gölgelere çekildi: kimse saldırmadı, çatışma yok
+  if ((ta === 'retreat' && tb === 'share') || (ta === 'share' && tb === 'retreat')) {
+    const fleer = ta === 'retreat' ? a : b;
+    enc.resolved = true;
+    enc.winnerId = null;
+    fleer.roomId = retreatRoomFor(session, fleer, room);
+    enc.summary = `${fleer.charName} (${fleer.playerName}) gölgelere çekildi; ${room.name} odasında kan dökülmedi.`;
+    addLog(a, now, 'neutral', enc.summary);
+    addLog(b, now, 'neutral', enc.summary);
+    return;
+  }
+
   // 3) Bir taraf kaçıyor, diğeri saldırıyor veya tehdit ediyor
   const handleFleeVsAggro = (fleer: ScavengeActor, aggro: ScavengeActor, aggroTactic: EncounterTactic) => {
     const escapeChance = Math.min(0.82, Math.max(0.28, 0.45 + (fleer.stealth - aggro.stealth) * 0.04));
@@ -927,6 +951,9 @@ export function applyScavengeAction(
     if (!pendingEnc || pendingEnc.id !== action.encounterId) {
       return { ok: false, error: 'Aktif karşılaşma bulunamadı.' };
     }
+    if (!ENCOUNTER_TACTICS.includes(action.tactic)) {
+      return { ok: false, error: 'Geçersiz karşılaşma taktiği.' };
+    }
     pendingEnc.choices[playerId] = action.tactic;
     const bothReady = Boolean(pendingEnc.choices[pendingEnc.actorA] && pendingEnc.choices[pendingEnc.actorB]);
     if (bothReady) {
@@ -1109,21 +1136,22 @@ export function applyScavengeAction(
 
     case 'take': {
       if (action.roomId !== actor.roomId) return { ok: false, error: 'Önce odaya girmelisin.' };
+      if (!isItemId(action.item)) return { ok: false, error: 'Geçersiz eşya.' };
       if (!actor.searchedRooms.includes(currentRoom.id)) return { ok: false, error: 'Önce dolabı aramalısın.' };
       const avail = currentRoom.stock[action.item] ?? 0;
       if (avail <= 0) return { ok: false, error: 'Bu eşya rafta kalmadı (başka biri almış olabilir).' };
       const free = actor.maxSlots - bagCount(actor.backpack);
       if (free <= 0) return { ok: false, error: `Sırt çantası dolu (${actor.maxSlots}/${actor.maxSlots}). Önce bir eşya bırak.` };
 
-      const takeQty = Math.min(avail, free, Math.max(1, action.qty ?? 1));
+      const takeQty = Math.min(avail, free, wholeQty(action.qty));
       currentRoom.stock[action.item] = avail - takeQty;
       if ((currentRoom.stock[action.item] ?? 0) <= 0) delete currentRoom.stock[action.item];
       actor.backpack[action.item] = (actor.backpack[action.item] ?? 0) + takeQty;
 
       // Sivilin yaşadığı odadan eşya çalmak ahlaki vicdan azabı yaratır
       if (currentRoom.npc && currentRoom.npc.kind === 'civilian' && !currentRoom.npc.defeated) {
-        actor.moralDelta = Math.max(-4, actor.moralDelta - 1);
-        actor.moraleDelta = Math.max(-14, actor.moraleDelta - 3);
+        actor.moralDelta = Math.min(actor.moralDelta, Math.max(-4, actor.moralDelta - 1));
+        actor.moraleDelta = Math.min(actor.moraleDelta, Math.max(-14, actor.moraleDelta - 3));
       }
       return { ok: true };
     }
@@ -1139,8 +1167,8 @@ export function applyScavengeAction(
         actor.minutesElapsed = Math.min(SCAVENGE_MAX_MINUTES, actor.minutesElapsed + 6);
         if (!actor.visitedRooms.includes(target.id)) actor.visitedRooms.push(target.id);
       }
-      actor.posX = Math.max(0, Math.min(1280, Math.round(action.posX)));
-      actor.posY = Math.max(0, Math.min(720, Math.round(action.posY)));
+      if (Number.isFinite(action.posX)) actor.posX = Math.max(0, Math.min(1280, Math.round(action.posX)));
+      if (Number.isFinite(action.posY)) actor.posY = Math.max(0, Math.min(720, Math.round(action.posY)));
       actor.facingLeft = Boolean(action.facingLeft);
       actor.posture = action.posture;
       actor.hidden = Boolean(action.hidden);
@@ -1159,7 +1187,7 @@ export function applyScavengeAction(
 
       if (!actor.hidden) {
         const enc = maybeTriggerEncounter(session, actor, now);
-        if (!enc && Math.random() < 0.25) tickBotScavengers(session, rng, now);
+        if (!enc && rng.chance(0.25)) tickBotScavengers(session, rng, now);
       }
       return { ok: true };
     }
@@ -1196,10 +1224,10 @@ export function applyScavengeAction(
         npc.defeated = true;
         actor.killsOrAmbush = true;
         if (!npc.hostile) {
-          actor.moralDelta = Math.max(-5, actor.moralDelta - 3);
-          actor.moraleDelta = Math.max(-20, actor.moraleDelta - 14);
+          actor.moralDelta = Math.min(actor.moralDelta, Math.max(-5, actor.moralDelta - 3));
+          actor.moraleDelta = Math.min(actor.moraleDelta, Math.max(-20, actor.moraleDelta - 14));
         } else {
-          actor.moraleDelta = Math.max(-14, actor.moraleDelta - 2);
+          actor.moraleDelta = Math.min(actor.moraleDelta, Math.max(-14, actor.moraleDelta - 2));
         }
         addLog(
           actor,
@@ -1231,7 +1259,8 @@ export function applyScavengeAction(
       }
       if (actor.hidden) return { ok: true };
       const armor = armorMitigationOf({ equipment: { armor: actor.armor } } as Character);
-      const dmg = Math.max(4, Math.min(22, Math.round(action.damage * armor)));
+      const rawDmg = Number.isFinite(action.damage) ? action.damage : 4;
+      const dmg = Math.max(4, Math.min(22, Math.round(rawDmg * armor)));
       actor.health = Math.max(10, actor.health - dmg);
       if (dmg >= 14) actor.wound = Math.min(2, Math.max(actor.wound, 1)) as 0 | 1 | 2;
       addLog(actor, now, 'bad', `${room.npc.name} seni fark edip saldırdı (−${dmg} can)!`);
@@ -1240,9 +1269,10 @@ export function applyScavengeAction(
 
     case 'drop': {
       if (action.roomId !== actor.roomId) return { ok: false, error: 'Bulunduğun odaya bırakabilirsin.' };
+      if (!isItemId(action.item)) return { ok: false, error: 'Geçersiz eşya.' };
       const have = actor.backpack[action.item] ?? 0;
       if (have <= 0) return { ok: false, error: 'Bu eşya çantanda yok.' };
-      const dropQty = Math.min(have, Math.max(1, action.qty ?? 1));
+      const dropQty = Math.min(have, wholeQty(action.qty));
       actor.backpack[action.item] = have - dropQty;
       if ((actor.backpack[action.item] ?? 0) <= 0) delete actor.backpack[action.item];
       currentRoom.stock[action.item] = (currentRoom.stock[action.item] ?? 0) + dropQty;
