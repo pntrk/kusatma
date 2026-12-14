@@ -1,4 +1,5 @@
 import { ITEMS, ITEM_ROLES, SURVIVAL } from '../content';
+import { difficultyProfile } from '../difficulty';
 import { count, isBroken, isWeak } from '../helpers';
 import { clamp, removeItem, syncRelationships } from '../internal';
 import type { TurnContext } from './context';
@@ -15,16 +16,26 @@ export function needsPhase(ctx: TurnContext): void {
   pilferPhase(ctx);
   guardCoffee(ctx);
 
-  const ration = SURVIVAL.rations[prevState.rationPolicy ?? 'measured'];
+  const profile = difficultyProfile(prevState);
+  const rationPolicy = prevState.rationPolicy ?? 'measured';
+  const ration = SURVIVAL.rations[rationPolicy];
   for (const c of active()) {
     const H = SURVIVAL.hunger;
-    const baseGain = c.archetype === 'athlete' ? H.athleteGain : c.archetype === 'retiree' ? H.retireeGain : H.dailyGain;
+    const baseGain =
+      (c.archetype === 'athlete' ? H.athleteGain : c.archetype === 'retiree' ? H.retireeGain : H.dailyGain) *
+      profile.hungerMult;
     // Tayın düzeni otomatik yiyenlere uygulanır; kendi tayınını seçen kişi düzenin dışındadır.
     const onPolicy = c.orders.eat === 'auto';
-    const hungerGain = onPolicy ? Math.round(baseGain * ration.hungerGainMult) : baseGain;
+    const hungerGain = Math.round(onPolicy ? baseGain * ration.hungerGainMult : baseGain);
     c.hunger = clamp(c.hunger + hungerGain);
-    if (onPolicy && ration.dailyMorale) c.morale = clamp(c.morale + ration.dailyMorale);
-    if (onPolicy && ration.dailyFatigue) c.fatigue = clamp(c.fatigue + ration.dailyFatigue);
+    if (onPolicy && ration.dailyMorale) {
+      const mDelta = rationPolicy === 'strict' ? Math.round(ration.dailyMorale * profile.strictRationPenaltyMult) : ration.dailyMorale;
+      c.morale = clamp(c.morale + mDelta);
+    }
+    if (onPolicy && ration.dailyFatigue) {
+      const fDelta = rationPolicy === 'strict' ? Math.round(ration.dailyFatigue * profile.strictRationPenaltyMult) : ration.dailyFatigue;
+      c.fatigue = clamp(c.fatigue + fDelta);
+    }
 
     // Açlıktan bitkinlik: günlerce aç kalan zayıf düşer, toparlanması da günler sürer.
     const Wk = SURVIVAL.weakness;
@@ -47,7 +58,8 @@ export function needsPhase(ctx: TurnContext): void {
     }
 
     const T = SURVIVAL.thirst;
-    c.thirst = clamp(c.thirst + (c.archetype === 'athlete' ? T.athleteGain : T.dailyGain));
+    const thirstGain = Math.round((c.archetype === 'athlete' ? T.athleteGain : T.dailyGain) * profile.thirstMult);
+    c.thirst = clamp(c.thirst + thirstGain);
     if (c.thirst >= T.severe) {
       c.health = clamp(c.health - T.severeHealthLoss);
       c.morale = clamp(c.morale - T.severeMoraleLoss);
@@ -57,14 +69,15 @@ export function needsPhase(ctx: TurnContext): void {
       c.fatigue = clamp(c.fatigue + T.moderateFatigueGain);
     }
 
-    if (c.wound >= 2) c.health = clamp(c.health - 9);
-    else if (c.wound === 1) c.health = clamp(c.health - 3);
+    const harsh = profile.id === 'hardcore';
+    if (c.wound >= 2) c.health = clamp(c.health - (harsh ? 11 : 9));
+    else if (c.wound === 1) c.health = clamp(c.health - (harsh ? 4 : 3));
 
-    if (c.illness >= 2) c.health = clamp(c.health - 9);
-    else if (c.illness === 1) c.health = clamp(c.health - 3);
+    if (c.illness >= 2) c.health = clamp(c.health - (harsh ? 11 : 9));
+    else if (c.illness === 1) c.health = clamp(c.health - (harsh ? 4 : 3));
 
-    if (c.specialCondition === 'infection') c.health = clamp(c.health - 6);
-    if (c.specialCondition === 'diabeticCrisis') c.health = clamp(c.health - 8);
+    if (c.specialCondition === 'infection') c.health = clamp(c.health - (harsh ? 8 : 6));
+    if (c.specialCondition === 'diabeticCrisis') c.health = clamp(c.health - (harsh ? 10 : 8));
 
     if (c.archetype === 'veteran' && rng.chance(0.14)) {
       c.morale = clamp(c.morale - 7);

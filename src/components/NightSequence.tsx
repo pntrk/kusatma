@@ -10,6 +10,7 @@ import {
   buildNightTactic,
   canAffordTacticChoice,
   count,
+  isWinter,
   missionOf,
   type Character,
   type GameState,
@@ -83,7 +84,12 @@ function NightMap({
   return (
     <div className={`ns-map ${cue ? `ns-cue-${cue}` : ''}`} aria-hidden="true">
       <div className="ns-map-layer" style={{ animationDuration: `${NIGHT_MS + 1500}ms` }}>
-        <img className="ns-map-img" src={SCENE_ILLUSTRATIONS.cityTacticalMap} alt="" draggable={false} />
+        <img
+          className="ns-map-img"
+          src={isWinter(before) ? SCENE_ILLUSTRATIONS.cityTacticalMapWinter : SCENE_ILLUSTRATIONS.cityTacticalMap}
+          alt=""
+          draggable={false}
+        />
         <div className="ns-map-tint" />
         <SceneCanvas spec={spec} />
         <svg ref={svgRef} className="ns-map-svg" viewBox="0 0 1000 560" preserveAspectRatio="none">
@@ -220,27 +226,6 @@ function NightMap({
       {cue && <div className={`ns-cue-flash cue-${cue}`} />}
     </div>
   );
-}
-
-function CountUp({ from, to, ms = 900 }: { from: number; to: number; ms?: number }) {
-  const [v, setV] = useState(from);
-  useEffect(() => {
-    if (prefersReducedMotion() || from === to) {
-      setV(to);
-      return;
-    }
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / ms);
-      const eased = 1 - (1 - t) ** 3;
-      setV(Math.round(from + (to - from) * eased));
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [from, to, ms]);
-  return <>{v}</>;
 }
 
 /** Bu gecenin özeti (yalnızca bu geceye aitse). */
@@ -530,15 +515,13 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
         </header>
 
         <ul className="ns-res">
-          {resources.map((r, i) => {
+          {resources.map((r) => {
             const d = r.b - r.a;
             return (
-              <li key={r.id} data-res={r.id} style={{ animationDelay: `${150 + i * 90}ms` }}>
+              <li key={r.id} data-res={r.id}>
                 <span className="ns-res-icon">{r.icon}</span>
                 <span className="ns-res-label">{r.label}</span>
-                <strong>
-                  <CountUp from={r.a} to={r.b} />
-                </strong>
+                <strong>{r.b}</strong>
                 {d !== 0 && <span className={`ns-res-d ${d > 0 ? 'up' : 'down'}`}>{d > 0 ? `+${d}` : d}</span>}
               </li>
             );
@@ -630,11 +613,11 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
         )}
 
         <ul className="ns-people">
-          {people.map(({ c, now }, i) => {
+          {people.map(({ c, now }) => {
             const dh = now.health - c.health;
             const gone = now.status !== 'active';
             return (
-              <li key={c.id} className={gone ? `gone ${now.status}` : ''} style={{ animationDelay: `${350 + i * 90}ms` }}>
+              <li key={c.id} className={gone ? `gone ${now.status}` : ''}>
                 <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
                 <span className="ns-person">
                   <strong>{firstName(c)}</strong>
@@ -658,7 +641,7 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
 
         <ol className="ns-entries">
           {(report?.entries.length ? report.entries : [{ tone: 'neutral' as const, text: 'Sessiz bir gece geçti.' }]).map((e, i) => (
-            <li key={i} className={`ns-entry ${e.tone}`} style={{ animationDelay: `${600 + i * 140}ms` }}>
+            <li key={i} className={`ns-entry ${e.tone}`}>
               <EntryTag tag={'tag' in e ? e.tag : undefined} />
               {e.text}
             </li>
@@ -741,10 +724,7 @@ export function NightSequence({
           onSkipToMorning={() => setPhase('morning')}
         />
       ) : (
-        <div className="ns-dawn-in">
-          <div className="ns-sunrise" aria-hidden="true" />
-          <MorningReport before={before} after={after} onClose={onClose} />
-        </div>
+        <MorningReport before={before} after={after} onClose={onClose} />
       )}
     </div>
   );

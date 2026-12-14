@@ -1,4 +1,4 @@
-import type { GameState } from '@kusatma/rules';
+import { DIFFICULTY_PROFILES, type DifficultyMode, type GameState } from '@kusatma/rules';
 import { useEffect, useMemo, useState } from 'react';
 import type { Screen } from '../alerts';
 import { guideProgress, type GuideStep, type GuideView } from '../guide';
@@ -232,7 +232,53 @@ export function GuideSpotlight({
   );
 }
 
-export function WelcomeModal({ onStart, closing }: { onStart: (withGuide: boolean) => void; closing?: boolean }) {
+function DifficultyPicker({
+  value,
+  onChange,
+}: {
+  value: DifficultyMode;
+  onChange: (mode: DifficultyMode) => void;
+}) {
+  const modes: DifficultyMode[] = ['standard', 'hardcore'];
+  return (
+    <div className="difficulty-grid" role="radiogroup" aria-label="Zorluk seviyesi">
+      {modes.map((id) => {
+        const p = DIFFICULTY_PROFILES[id];
+        const selected = value === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            className={`difficulty-card ${selected ? 'is-selected' : ''} ${id === 'hardcore' ? 'is-hardcore' : ''}`}
+            onClick={() => onChange(id)}
+          >
+            <div className="difficulty-card-head">
+              <strong>{p.label}</strong>
+              <span className="mono small">
+                Kış {p.winterStart}–{p.winterEnd}.g
+              </span>
+            </div>
+            <p className="small muted">{p.summary}</p>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function WelcomeModal({
+  initialDifficulty = 'standard',
+  onStart,
+  closing,
+}: {
+  initialDifficulty?: DifficultyMode;
+  onStart: (withGuide: boolean, difficulty: DifficultyMode) => void;
+  closing?: boolean;
+}) {
+  const [difficulty, setDifficulty] = useState<DifficultyMode>(initialDifficulty);
+  const profile = DIFFICULTY_PROFILES[difficulty];
   return (
     <div
       className={`modal-backdrop ${closing ? 'is-closing' : ''}`}
@@ -241,41 +287,86 @@ export function WelcomeModal({ onStart, closing }: { onStart: (withGuide: boolea
       aria-label="Kuşatma'ya hoş geldin"
     >
       <div className="modal welcome">
-        <div className="gameover-eyebrow mono">1. GÜN</div>
+        <div className="gameover-eyebrow mono">1. GÜN · 45 GÜNLÜK KUŞATMA</div>
         <h2>Şehir kuşatma altında</h2>
         <p className="muted">
-          Şehirde beş sığınak daha var; saat kendiliğinden işler, gece herkes için aynı anda çöker. Sığınağında en çok üç kişi
-          kalabilir. Ateşkese kadar dayan.
+          Üç ekranla sığınağını yönet: Sabah brifingini oku, Sığınak&apos;ta ekibi ve üretimi kur, Gece keşif ve
+          savunmayı planla.
         </p>
+
+        <DifficultyPicker value={difficulty} onChange={setDifficulty} />
+
         <ol className="welcome-steps">
           <li style={{ ['--i' as string]: 0 }}>
             <span aria-hidden="true">☀</span>
             <div>
-              <strong>Gündüz</strong>
-              <p>Komuta ekranında herkese iş ver: mutfak, atölye, su, revir. Atölyede geceye savunma hazırla.</p>
+              <strong>1. Sabah &amp; 2. Sığınak</strong>
+              <p>Tayın politikasını seç, gündüz işlerini ata; kış gelmeden soba, yalıtım ve su arıtmayı kur.</p>
             </div>
           </li>
           <li style={{ ['--i' as string]: 1 }}>
             <span aria-hidden="true">☾</span>
             <div>
-              <strong>Gece</strong>
-              <p>Kim uyuyacak, kim nöbet tutacak, kim nereye yağmaya ya da baskına gidecek; yanına ne alacak.</p>
+              <strong>3. Gece &amp; Tükenen Şehir</strong>
+              <p>Keşifçi ve nöbetçileri belirle. Günler ilerledikçe yakın mahalleler boşalır, gece baskınları sertleşir.</p>
             </div>
           </li>
           <li style={{ ['--i' as string]: 2 }}>
-            <span aria-hidden="true">⛨</span>
+            <span aria-hidden="true">❄</span>
             <div>
-              <strong>Saldırı ve savunma</strong>
-              <p>Savunma puanın baskında evini, saldırı puanın dışarıdakileri korur. Kış 18. günde başlar.</p>
+              <strong>Derin Kış ({profile.winterStart}–{profile.winterEnd}. gün)</strong>
+              <p>Ağır hastalık antibiyotik ister; yakıt ve savunma hazırlığı olmadan 45. güne ulaşmak zordur.</p>
             </div>
           </li>
         </ol>
         <div className="welcome-actions">
-          <button type="button" className="primary" onClick={() => onStart(true)} autoFocus>
+          <button type="button" className="primary" onClick={() => onStart(true, difficulty)} autoFocus>
             Rehberle başla
           </button>
-          <button type="button" onClick={() => onStart(false)}>
+          <button type="button" onClick={() => onStart(false, difficulty)}>
             Rehbersiz oyna
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function NewGameModal({
+  currentDifficulty,
+  isLocal,
+  inProgress,
+  onConfirm,
+  onClose,
+}: {
+  currentDifficulty: DifficultyMode;
+  isLocal: boolean;
+  inProgress: boolean;
+  onConfirm: (difficulty: DifficultyMode) => void;
+  onClose: () => void;
+}) {
+  const [difficulty, setDifficulty] = useState<DifficultyMode>(currentDifficulty);
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Yeni Oyun ve Zorluk Seçimi" onClick={onClose}>
+      <div className="modal welcome" onClick={(e) => e.stopPropagation()}>
+        <div className="gameover-eyebrow mono">YENİ SEZON</div>
+        <h2>Zorluk seviyesini seç</h2>
+        <p className="muted">
+          {inProgress
+            ? isLocal
+              ? 'Şehir ve bütün sığınaklar seçtiğin zorlukla 1. günden yeniden kurulacak.'
+              : 'Mevcut kuşatma sıfırlanır ve seçtiğin zorlukla 1. günden yeni bir sığınak başlar.'
+            : 'Yeni 45 günlük kuşatma için zorluk seviyesini belirle.'}
+        </p>
+
+        <DifficultyPicker value={difficulty} onChange={setDifficulty} />
+
+        <div className="welcome-actions">
+          <button type="button" className="primary" onClick={() => onConfirm(difficulty)} autoFocus>
+            {DIFFICULTY_PROFILES[difficulty].label} ile başlat
+          </button>
+          <button type="button" onClick={onClose}>
+            Vazgeç
           </button>
         </div>
       </div>

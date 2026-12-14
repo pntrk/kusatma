@@ -4,14 +4,17 @@ import {
   ARCHETYPES,
   ITEMS,
   SURVIVAL,
-   count,
+  activeCharacters,
+  count,
   heatStock,
+  isBroken,
   craftBlocker,
   type Character,
   type DayTask,
   type GameState,
   type ItemId,
 } from '@kusatma/rules';
+import { play } from '../sound';
 import type { Dispatch } from '../store';
 
 export type ActorPose =
@@ -49,7 +52,9 @@ export function resolveActorPose(
 ): ActorPose {
   if (isChatting) return 'chat';
   if (isWalking) return 'walk';
-  if (c.lastPoseAction) return c.lastPoseAction.pose;
+  if (c.lastPoseAction) {
+    return c.lastPoseAction.pose === 'console' ? 'chat' : c.lastPoseAction.pose;
+  }
   if (c.thirst >= 50 && c.thirst >= c.hunger) return 'drink';
   if (c.hunger >= 50) return 'eat';
   const dayKind = c.orders.day.kind;
@@ -137,6 +142,15 @@ export function QuickActionRing({
   const bestWater = pickBestWaterInStock(state);
   const canCookMeal = !craftBlocker(state, 'cook_meal');
   const canFilterWater = !craftBlocker(state, 'filter_water');
+  const activeCrew = activeCharacters(state);
+  const consoledToday = state.consoledToday ?? [];
+  const canBeConsoled = character.morale < 70 && !consoledToday.includes(character.id);
+  const availableHelpers = canBeConsoled
+    ? activeCrew.filter((h) => h.id !== character.id && !isBroken(h))
+    : [];
+  const sadFriendsToConsole = !isBroken(character)
+    ? activeCrew.filter((t) => t.id !== character.id && t.morale < 70 && !consoledToday.includes(t.id))
+    : [];
 
   return (
     <div
@@ -149,12 +163,17 @@ export function QuickActionRing({
         <strong>{character.name}</strong>
         <span className="mono small">
           {ARCHETYPES[character.archetype].name} · Açlık {Math.round(character.hunger)} · Susuzluk{' '}
-          {Math.round(character.thirst)}
+          {Math.round(character.thirst)} · Moral {Math.round(character.morale)}
         </span>
         <button type="button" className="quick-ring-close" onClick={onClose} aria-label="Kapat">
           ✕
         </button>
       </div>
+      {character.traumaNote && (
+        <div className="quick-ring-trauma small">
+          “{character.traumaNote}”
+        </div>
+      )}
 
       <div className="quick-ring-row">
         <span className="quick-ring-label mono">BESLENME & SU</span>
@@ -297,10 +316,40 @@ export function QuickActionRing({
         </div>
       </div>
 
-      {(hasCoffee || hasCigs) && (
+      {(hasCoffee || hasCigs || availableHelpers.length > 0 || sadFriendsToConsole.length > 0) && (
         <div className="quick-ring-row">
-          <span className="quick-ring-label mono">MORAL</span>
+          <span className="quick-ring-label mono">TESELLİ &amp; MORAL</span>
           <div className="quick-ring-btns">
+            {availableHelpers.map((helper) => (
+              <button
+                key={`h-${helper.id}`}
+                type="button"
+                className="quick-ring-btn console-btn active"
+                onClick={() => {
+                  play('console');
+                  dispatch({ type: 'consoleCharacter', helperId: helper.id, targetId: character.id });
+                }}
+                title={`${helper.name} yanına oturup konuşsun (Moral +16, travmayı hafifletir)`}
+              >
+                <span>🤝</span>
+                <em>{helper.name.split(' ')[0]} Teselli Etsin</em>
+              </button>
+            ))}
+            {sadFriendsToConsole.map((target) => (
+              <button
+                key={`t-${target.id}`}
+                type="button"
+                className="quick-ring-btn console-btn"
+                onClick={() => {
+                  play('console');
+                  dispatch({ type: 'consoleCharacter', helperId: character.id, targetId: target.id });
+                }}
+                title={`${character.name}, ${target.name} ile konuşsun (Moral +16)`}
+              >
+                <span>💬</span>
+                <em>{target.name.split(' ')[0]} ile Konuş</em>
+              </button>
+            ))}
             {hasCoffee && (
               <button
                 type="button"

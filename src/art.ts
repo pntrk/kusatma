@@ -5,6 +5,10 @@ import chapterFrontlineImg from './assets/images/chapter-frontline-close.jpg';
 import endingHopeImg from './assets/images/ending-hope-ceasefire.jpg';
 import endingIronFistImg from './assets/images/ending-iron-fist.jpg';
 import endingSilenceImg from './assets/images/ending-silence-fall.jpg';
+import shelterCutawayRealisticImg from './assets/images/shelter_cutaway_realistic_1797093654239.jpg';
+import shelterCutawayWinterImg from './assets/images/shelter_cutaway_winter_1797093654608.jpg';
+import cityMapRealisticImg from './assets/images/city_map_realistic_1797093657039.jpg';
+import cityMapWinterImg from './assets/images/city_map_winter_1797093655969.jpg';
 
 /** Görsellerin kök yolu; statik (göreli) derlemelerde de doğru çalışır. */
 const ART = `${import.meta.env.BASE_URL}art/`;
@@ -144,8 +148,10 @@ export const HUB_IMAGES = {
 } as const;
 
 export const SCENE_ILLUSTRATIONS = {
-  shelterCutawayBackdrop: `${ART}scenes/shelterCutaway.jpg`,
-  cityTacticalMap: `${ART}scenes/cityMap.jpg`,
+  shelterCutawayBackdrop: shelterCutawayRealisticImg,
+  shelterCutawayWinter: shelterCutawayWinterImg,
+  cityTacticalMap: cityMapRealisticImg,
+  cityTacticalMapWinter: cityMapWinterImg,
 } as const;
 
 export interface MapNodeMeta {

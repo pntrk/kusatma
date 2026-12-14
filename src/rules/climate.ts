@@ -1,4 +1,5 @@
 import { CLIMATE, LOCATIONS, ROUTES, HOME_DISTRICT } from './content';
+import { difficultyProfile } from './difficulty';
 import { hashString } from './dilemmas';
 import { heatStock, weatherOn } from './scarcity';
 import type { Character, GameState, HeaterMode, LocationId, RouteDef } from './types';
@@ -9,7 +10,7 @@ import type { Character, GameState, HeaterMode, LocationId, RouteDef } from './t
  * kapanacak yolları önceden gösterebilir.
  */
 
-type ClimateState = Pick<GameState, 'seed' | 'winterStart' | 'winterEnd'>;
+type ClimateState = Pick<GameState, 'seed' | 'winterStart' | 'winterEnd' | 'difficulty'>;
 
 const unit = (state: ClimateState, salt: string) => (hashString(`${state.seed}:${salt}`) % 10000) / 10000;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -18,15 +19,22 @@ const inRange = (r: readonly [number, number], t: number) => lerp(r[0], r[1], t)
 /** Gecenin dış sıcaklığı (°C, tam sayı). */
 export function outdoorTemp(state: ClimateState, day: number): number {
   const O = CLIMATE.outdoor;
+  const profile = difficultyProfile(state);
   const w = weatherOn(state, day);
   const t = unit(state, `t${day}`);
   let temp: number;
   if (day >= state.winterStart && day <= state.winterEnd) {
-    temp = inRange(w === 'snow' ? O.winterSnow : O.winterFrost, t);
+    temp = inRange(w === 'snow' ? O.winterSnow : O.winterFrost, t) + profile.coldTempOffset;
+    // Derin kış zirvesi: kışın orta haftasında ek donma dalgası
+    const deepStart = state.winterStart + 3;
+    const deepEnd = state.winterEnd - 2;
+    if (day >= deepStart && day <= deepEnd) {
+      temp += profile.deepWinterExtraCold;
+    }
   } else if (day < state.winterStart && w === 'frost') {
-    temp = inRange(O.frostLead, t);
+    temp = inRange(O.frostLead, t) + (profile.id === 'hardcore' ? -1 : 0);
   } else if (day > state.winterEnd) {
-    temp = inRange(O.thaw, t);
+    temp = inRange(O.thaw, t) + (profile.id === 'hardcore' ? -1 : 0);
   } else {
     const k = Math.min(1, Math.max(0, (day - 1) / Math.max(1, state.winterStart - 1)));
     temp = lerp(inRange(O.autumnStart, t), inRange(O.autumnEnd, t), k);
@@ -40,7 +48,8 @@ export function outdoorTemp(state: ClimateState, day: number): number {
 export function snowfallOn(state: ClimateState, day: number): number {
   if (weatherOn(state, day) !== 'snow') return 0;
   const [a, b] = CLIMATE.snow.fall;
-  return Math.round(a + (b - a) * unit(state, `s${day}`));
+  const mult = difficultyProfile(state).snowfallMult;
+  return Math.round((a + (b - a) * unit(state, `s${day}`)) * mult);
 }
 
 /** Gece sonunda yerdeki kar (cm). Kış öncesinden o geceye kadar birikir, oturur ve erir. */

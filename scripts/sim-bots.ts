@@ -4,6 +4,7 @@
 import { BOT_PERSONAS, planCityBot } from '../src/sim/cityBot';
 import { Rng } from '../src/rules/rng';
 import { World } from '../server/world';
+import { dailyFoodUse } from '../src/rules/helpers';
 
 import { SHARED_CITY } from '../src/rules/content';
 if (process.env.SHELF) (SHARED_CITY as { shelfPerPlayer: number }).shelfPerPlayer = Number(process.env.SHELF);
@@ -17,6 +18,12 @@ let raids = 0;
 let wins = 0;
 let loot = 0;
 const causes: Record<string, number> = {};
+const DEF = ['barricade', 'steelDoor', 'hiddenStash', 'garden'] as const;
+const defSum: Record<string, number> = {};
+let defN = 0;
+// Yiyecek üretimi payı: bahçeden toplanan sebze (porsiyon) / tüketilen porsiyon (dailyFoodUse).
+let grown = 0;
+let eaten = 0;
 const perPersona: Record<string, { n: number; cf: number }> = {};
 for (let k = 0; k < cities; k++) {
   let seed = 5000 + k * 53;
@@ -38,6 +45,13 @@ for (let k = 0; k < cities; k++) {
       if (l.success) wins++;
       loot += Object.values(l.loot).reduce((a, b) => a + (b ?? 0), 0);
     }
+    for (const [, r] of res) {
+      eaten += dailyFoodUse(r.before);
+      for (const e of r.after.reports[0]?.entries ?? []) {
+        const m = /(\d+)\s+(adet\s+)?taze sebze/.exec(e.text);
+        if (m && e.tone === 'good') grown += Number(m[1]) * (30 / 35);
+      }
+    }
     for (const [id, r] of res) {
       for (const c of r.after.characters) {
         const was = r.before.characters.find((x) => x.id === c.id);
@@ -46,7 +60,12 @@ for (let k = 0; k < cities; k++) {
           causes[cause] = (causes[cause] ?? 0) + 1;
         }
       }
-      if (r.after.gameOver && !ended.has(id)) ended.set(id, r.after.gameOver.reason);
+      if (r.after.gameOver && !ended.has(id)) {
+        ended.set(id, r.after.gameOver.reason);
+        // Sezon herkes bitince kapanıp durumlar sıfırlandığı için yapılar bitiş anında okunur.
+        defN++;
+        for (const k of DEF) defSum[k] = (defSum[k] ?? 0) + ((r.after.structures as Record<string, number>)[k] ?? 0);
+      }
     }
   }
   players.forEach((p, i) => {
@@ -66,3 +85,5 @@ console.log(
   `Oyuncular arası baskın: şehir başına ${(raids / cities).toFixed(1)} · başarı ${pct(wins, raids)} · ort. ganimet ${(loot / Math.max(1, wins)).toFixed(1)}`,
 );
 console.log('Ölüm nedenleri:', Object.entries(causes).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));
+console.log('Sezon sonu yapı (sığınak başına):', DEF.map((k) => `${k} ${((defSum[k] ?? 0) / Math.max(1, defN)).toFixed(2)}`).join(' · '));
+console.log(`Yiyecek üretimi (bahçe) / tüketim: ${pct(grown, eaten)}`);

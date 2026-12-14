@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   DISTRICTS,
   ITEMS,
+  NIGHT_STANCE_INFO,
   RAID,
   RECIPES_BY_ID,
   WEAPONS,
@@ -23,6 +24,7 @@ import {
   type GameAction,
   type GameState,
   type ItemId,
+  type NightStance,
   type RivalShelter,
   type WeaponChoice,
   exposureReasons,
@@ -43,6 +45,35 @@ function grudgeLabel(r: RivalShelter): { text: string; tone: 'good' | 'warn' | '
   if (r.grudge >= RAID.grudge.retaliate) return { text: 'İntikam peşinde', tone: 'bad' };
   if (r.grudge >= 20) return { text: 'Sana kin besliyor', tone: 'warn' };
   return { text: 'Seni tanıyorlar', tone: 'good' };
+}
+
+const STANCES: NightStance[] = ['none', 'watch', 'hide', 'ambush'];
+
+/** Gece duruşu: baskına karşı o geceki hazırlık. Değiştirilene kadar her gece sürer. */
+export function StancePicker({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+  const current = state.nightStance ?? 'none';
+  return (
+    <div className="dp-stance" role="radiogroup" aria-label="Gece duruşu">
+      <span className="dp-stance-label small">Gece duruşu</span>
+      <div className="dp-stance-row">
+        {STANCES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            role="radio"
+            aria-checked={current === s}
+            className={`small ${current === s ? 'is-on' : ''}`}
+            onClick={() => dispatch({ type: 'setNightStance', stance: s })}
+          >
+            {NIGHT_STANCE_INFO[s].name}
+          </button>
+        ))}
+      </div>
+      <p className="small muted dp-stance-note">
+        {NIGHT_STANCE_INFO[current].short} Rakipler bunu yalnız gözetleyerek öğrenir.
+      </p>
+    </div>
+  );
 }
 
 /** Sığınak ekranındaki savunma özeti: kapı, tuzaklar, nöbet ve zula. */
@@ -76,6 +107,7 @@ export function DefensePanel({ state, dispatch }: { state: GameState; dispatch: 
             .join(' · ')}
         </p>
       )}
+      <StancePicker state={state} dispatch={dispatch} />
       <div className="dp-grid">
         <div className="dp-stat">
           <span>Giriş</span>

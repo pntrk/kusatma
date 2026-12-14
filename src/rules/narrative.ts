@@ -288,6 +288,23 @@ export function pickShelterBubble(char: Character, state: GameState, tick: numbe
   const winter = isWinter(state);
   const lines: string[] = [];
 
+  if (char.traumaNote) {
+    lines.push(char.traumaNote);
+  }
+  if (char.morale <= 20) {
+    lines.push(
+      'Artık dayanamıyorum… biriyle konuşmaya ihtiyacım var.',
+      'Her şey anlamsız geliyor, nefes almak bile ağır.',
+      'Gözümü kapatsam o sesler gitmiyor…',
+    );
+  } else if (char.morale <= 42) {
+    lines.push(
+      'İçim daralıyor, bu kuşatma hiç bitmeyecekmiş gibi.',
+      'Biraz dertleşecek biri olsa belki kafam dağılır.',
+      'Ellerim titriyor, kendimi toparlamam lazım…',
+    );
+  }
+
   if (char.thirst >= 70 && char.thirst >= char.hunger) {
     lines.push(
       'Boğazım kurudu, bir yudum su iyi gelirdi…',

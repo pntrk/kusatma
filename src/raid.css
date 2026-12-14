@@ -90,6 +90,27 @@
 .dp-threats {
   padding: 6px 14px 0;
 }
+.dp-stance {
+  padding: 10px 14px 0;
+}
+.dp-stance-label {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.dp-stance-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dp-stance-row button.is-on {
+  border-color: var(--accent, #c9a14a);
+  background: color-mix(in srgb, var(--accent, #c9a14a) 22%, transparent);
+  color: var(--text, inherit);
+}
+.dp-stance-note {
+  margin: 6px 0 0;
+}
 .dp-threats p {
   margin: 2px 0;
 }

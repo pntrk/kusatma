@@ -1,0 +1,25 @@
+{
+  "name": "KUŞATMA — Hayatta Kalma Stratejisi",
+  "short_name": "KUŞATMA",
+  "description": "Kuşatma altındaki bir şehirde çok oyunculu sığınak yönetimi ve sivil hayatta kalma stratejisi.",
+  "lang": "tr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23141518' stroke='%23b8562f' stroke-width='8'/%3E%3Cpath d='M96 36c-20 28-36 48-36 72a36 36 0 0 0 72 0c0-24-16-44-36-72z' fill='%23d97c46'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23141518' stroke='%23b8562f' stroke-width='18'/%3E%3Cpath d='M256 96c-54 74-96 128-96 192a96 96 0 0 0 192 0c0-64-42-118-96-192z' fill='%23d97c46'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

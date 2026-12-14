@@ -21,3 +21,6 @@ export * from './kitchen';
 export * from './score';
 export * from './season';
 export * from './dynamics';
+export * from './difficulty';
+export * from './doorVisitors';
+export * from './scavengeSession';

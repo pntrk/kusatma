@@ -9,6 +9,7 @@ import {
   characterHealthStatus,
   characterProvisionsStatus,
   isBroken,
+  locationDepletionStatus,
   previewNightScavengeImpact,
   type GameAction,
   type GameState,
@@ -23,13 +24,12 @@ import { CommandTab } from './CommandTab';
 import { MapTab } from './MapTab';
 import { RaidTab } from './RaidPanels';
 
-type NightSubView = 'expedition' | 'warroom' | 'defense';
+type NightSubView = 'expedition' | 'command';
 
 /**
- * 3. Ekran: GECE
- * - Üstte sürükle-bırak Gece Keşif & Duruş Planlama Çubuğu (karakteri mekâna sürükle, Temkinli/Agresif seç,
- *   anlık risk/ganimet/donma/3 kademeli yol durumu önizlemesi gör, "Hazırım / Geceyi Başlat")
- * - Alt sekmeler: Şehir Haritası, Komuta & Operasyonlar (çok oyunculu hakimiyet/casusluk/sabotaj/doktrin), Savunma & Nöbet
+ * 3. Ekran: GECE (Sadeleştirilmiş)
+ * - Üstte sürükle-bırak Gece Keşif & Nöbet Planlayıcı (bölge tükenme + yol durumu dahil)
+ * - Altta 2 odaklı görünüm: Şehir Haritası | Komuta & Savunma
  */
 export function NightScreen({
   state,
@@ -44,9 +44,8 @@ export function NightScreen({
   onOpenRadio,
   onOpenLobby,
   onProposePact,
-  onEndTurn,
-  endTurnLabel = 'Geceyi Başlat',
-  endTurnDisabled = false,
+  onStartLiveScavenge,
+  hasActiveScavenge,
 }: {
   state: GameState;
   previous?: GameState | null;
@@ -60,7 +59,9 @@ export function NightScreen({
   onOpenRadio: () => void;
   onOpenLobby?: () => void;
   onProposePact?: (proposal: PactProposal) => void;
-  onEndTurn: () => void;
+  onStartLiveScavenge?: (charId?: string) => void;
+  hasActiveScavenge?: boolean;
+  onEndTurn?: () => void;
   endTurnLabel?: string;
   endTurnDisabled?: boolean;
 }) {
@@ -109,37 +110,52 @@ export function NightScreen({
     });
   };
 
+  const liveDoneIds = new Set(state.liveScavengedIds ?? []);
+  const liveReadyScout = active.find(
+    (c) =>
+      c.orders.night.kind === 'scavenge' &&
+      (c.orders.night.mission ?? 'search') === 'search' &&
+      !isBroken(c) &&
+      !liveDoneIds.has(c.id),
+  );
   const scoutsCount = active.filter((c) => c.orders.night.kind === 'scavenge').length;
   const guardsCount = active.filter((c) => c.orders.night.kind === 'guard').length;
   const opsCount = active.filter((c) => c.orders.night.kind === 'raidPlayer').length;
 
   return (
     <div className="night-screen-shell" data-testid="night-screen">
-      {/* ÜST GECE PLANLAMA ŞERİDİ: Sürükle-Bırak Karakterler + Hızlı Mekân Hedefleri + "Geceyi Başlat" */}
+      {/* ÜST GECE PLANLAMA ŞERİDİ */}
       <section className="card night-quick-planner" aria-label="Gece emirleri sürükle bırak panosu">
         <div className="night-planner-head">
           <div>
-            <span className="night-planner-eyebrow">3. GECE HAZIRLIĞI · SÜRÜKLE-BIRAK KEŞİF &amp; NÖBET</span>
-            <h3>Ekibi Gece Görevlerine Yerleştir</h3>
+            <h3>Gece Görevleri</h3>
             <p className="small muted no-margin">
-              Bir karakter kartını aşağıdaki açık bölgelere, Nöbet ya da Uyku alanına sürükle (veya tıkla). Anlık risk,
-              tahmini ganimet, donma ve 3 kademeli yol durumu (Açık / Zor / Kapalı) hemen hesaplanır.
+              Karakteri bölgeye ata, ardından binaya girip oda oda keşfet ve rakip oyuncularla karşılaş.
             </p>
           </div>
-          <div className="night-planner-cta">
-            <div className="night-summary-counts small muted">
-              <span>🎒 {scoutsCount} keşif</span>
-              <span>🛡 {guardsCount} nöbet</span>
-              {opsCount > 0 && <span>⚔ {opsCount} operasyon</span>}
+          <div className="night-head-actions">
+            {onStartLiveScavenge && (hasActiveScavenge || liveReadyScout) && (
+              <button
+                type="button"
+                className="primary live-scavenge-cta"
+                onClick={() => onStartLiveScavenge(liveReadyScout?.id)}
+              >
+                {hasActiveScavenge
+                  ? 'Canlı Keşfe Devam Et →'
+                  : `Binaya Gir · ${liveReadyScout!.name.split(' ')[0]} →`}
+              </button>
+            )}
+            <div className="night-summary-counts small muted mono">
+              <span>{scoutsCount} keşif</span>
+              <span className="tb-sep">·</span>
+              <span>{guardsCount} nöbet</span>
+              {opsCount > 0 && (
+                <>
+                  <span className="tb-sep">·</span>
+                  <span>{opsCount} operasyon</span>
+                </>
+              )}
             </div>
-            <button
-              type="button"
-              className="primary night-launch-btn"
-              disabled={!!state.gameOver || endTurnDisabled}
-              onClick={onEndTurn}
-            >
-              🌙 {endTurnLabel}
-            </button>
           </div>
         </div>
 
@@ -182,19 +198,21 @@ export function NightScreen({
                   </div>
                   <span className="night-order-tag">
                     {n.kind === 'scavenge'
-                      ? `🎒 ${LOCATIONS[n.locationId].name}`
+                      ? LOCATIONS[n.locationId].name
                       : n.kind === 'guard'
-                        ? '🛡 Nöbet'
+                        ? 'Nöbet'
                         : n.kind === 'raidPlayer'
-                          ? '⚔ Operasyon'
-                          : '💤 Uyku'}
+                          ? 'Operasyon'
+                          : 'Uyku'}
                   </span>
                 </div>
 
-                <div className="night-drag-mini-tiers">
-                  <span className={`tier-pill tier-${prov.tier}`}>{prov.label}</span>
-                  <span className={`tier-pill tier-${hlth.tier}`}>{hlth.label}</span>
-                  <span className={`tier-pill tier-${fatg.tier}`}>{fatg.label}</span>
+                <div className="night-drag-mini-tiers small">
+                  <span className={`tier-text tier-${prov.tier}`}>{prov.label}</span>
+                  <span className="tb-sep">·</span>
+                  <span className={`tier-text tier-${hlth.tier}`}>{hlth.label}</span>
+                  <span className="tb-sep">·</span>
+                  <span className={`tier-text tier-${fatg.tier}`}>{fatg.label}</span>
                 </div>
 
                 {n.kind === 'scavenge' && impact && (
@@ -220,6 +238,22 @@ export function NightScreen({
                       >
                         Agresif
                       </button>
+                      {onStartLiveScavenge && (n.mission ?? 'search') === 'search' && !broken && (
+                        liveDoneIds.has(c.id) ? (
+                          <span className="small good-text mono">Döndü ✓</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="small primary live-enter-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onStartLiveScavenge(c.id);
+                            }}
+                          >
+                            Binaya Gir →
+                          </button>
+                        )
+                      )}
                     </div>
                     <span className="small muted">{impact.summary}</span>
                   </div>
@@ -246,8 +280,8 @@ export function NightScreen({
             }}
             onClick={() => focusedChar && dispatch({ type: 'setNightTask', charId: focusedChar.id, task: { kind: 'guard' } })}
           >
-            <strong>🛡 Evde Nöbet</strong>
-            <span className="small muted">Tam güç savunma · Baskını erken fark eder</span>
+            <strong>Evde Nöbet</strong>
+            <span className="small muted">Tam güç savunma · Erken uyarı</span>
           </div>
 
           <div
@@ -265,12 +299,13 @@ export function NightScreen({
             }}
             onClick={() => focusedChar && dispatch({ type: 'setNightTask', charId: focusedChar.id, task: { kind: 'sleep' } })}
           >
-            <strong>💤 Evde Uyku</strong>
-            <span className="small muted">Yorgunluğu atar, iyileşmeyi hızlandırır</span>
+            <strong>Evde Uyku</strong>
+            <span className="small muted">Yorgunluğu atar, iyileşmeyi destekler</span>
           </div>
 
           {openLocations.map((locId) => {
             const loc = LOCATIONS[locId];
+            const dep = locationDepletionStatus(state, locId);
             const preview = focusedChar
               ? previewNightScavengeImpact(state, focusedChar, locId, 'cautious', focusedChar.equipment.weapon)
               : null;
@@ -278,12 +313,19 @@ export function NightScreen({
               (c) => c.orders.night.kind === 'scavenge' && c.orders.night.locationId === locId,
             ).length;
 
+            const depClass =
+              dep.tier === 'stripped'
+                ? 'bad-text'
+                : dep.tier === 'scarce'
+                  ? 'warn-text'
+                  : 'muted';
+
             return (
               <div
                 key={locId}
                 className={`night-drop-zone ${dropHoverLoc === locId ? 'is-hover' : ''} ${
                   preview?.roadLabel === 'Kapalı' ? 'is-road-closed' : ''
-                }`}
+                } ${dep.tier === 'stripped' ? 'is-depleted' : ''}`}
                 onDragOver={(e) => {
                   e.preventDefault();
                   setDropHoverLoc(locId);
@@ -300,9 +342,13 @@ export function NightScreen({
               >
                 <div className="night-drop-zone-top">
                   <strong>{loc.name}</strong>
-                  {assignedCount > 0 && <em className="night-zone-badge">{assignedCount} kişi</em>}
+                  {assignedCount > 0 && <em className="night-zone-badge mono">{assignedCount} kişi</em>}
                 </div>
-                <span className="small muted">{DISTRICTS[loc.district].name}</span>
+                <div className="night-drop-sub small">
+                  <span className="muted">{DISTRICTS[loc.district].name}</span>
+                  <span className="tb-sep">·</span>
+                  <span className={depClass}>{dep.label}</span>
+                </div>
                 {preview && (
                   <div className="night-drop-metrics small tabular-nums">
                     <span>Risk %{preview.riskPct}</span>
@@ -316,7 +362,7 @@ export function NightScreen({
                             : 'good-text'
                       }
                     >
-                      · Yol: {preview.roadLabel}
+                      · {preview.roadLabel}
                     </span>
                   </div>
                 )}
@@ -326,7 +372,7 @@ export function NightScreen({
         </div>
       </section>
 
-      {/* ALT SEKME SEÇİCİ: Şehir Haritası | Çok Oyunculu Komuta & Harekât | Savunma */}
+      {/* 2 ODAKLI ALT GÖRÜNÜM: Şehir Haritası | Komuta & Savunma */}
       <div className="night-subtabs" role="tablist" aria-label="Gece görünümleri">
         <button
           type="button"
@@ -335,25 +381,16 @@ export function NightScreen({
           className={`deck-tab ${subView === 'expedition' ? 'on' : ''}`}
           onClick={() => setSubView('expedition')}
         >
-          <span>🗺 Şehir Haritası &amp; Keşif</span>
+          <span>Şehir Haritası &amp; Keşif</span>
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={subView === 'warroom'}
-          className={`deck-tab ${subView === 'warroom' ? 'on' : ''}`}
-          onClick={() => setSubView('warroom')}
+          aria-selected={subView === 'command'}
+          className={`deck-tab ${subView === 'command' ? 'on' : ''}`}
+          onClick={() => setSubView('command')}
         >
-          <span>⚔ Çok Oyunculu Komuta, Bölge Hakimiyeti &amp; Doktrinler</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subView === 'defense'}
-          className={`deck-tab ${subView === 'defense' ? 'on' : ''}`}
-          onClick={() => setSubView('defense')}
-        >
-          <span>🛡 Baskın &amp; Sığınak Savunması</span>
+          <span>Komuta, Baskın &amp; Savunma</span>
         </button>
       </div>
 
@@ -369,20 +406,21 @@ export function NightScreen({
         />
       )}
 
-      {subView === 'warroom' && (
-        <CommandTab
-          state={state}
-          playerId={playerId}
-          dispatch={dispatch}
-          dispatchMany={dispatchMany}
-          onOpenWorkshop={onOpenWorkshop}
-          onOpenCity={() => setSubView('expedition')}
-          onOpenLobby={onOpenLobby}
-          onProposePact={onProposePact}
-        />
+      {subView === 'command' && (
+        <div className="night-command-stack">
+          <CommandTab
+            state={state}
+            playerId={playerId}
+            dispatch={dispatch}
+            dispatchMany={dispatchMany}
+            onOpenWorkshop={onOpenWorkshop}
+            onOpenCity={() => setSubView('expedition')}
+            onOpenLobby={onOpenLobby}
+            onProposePact={onProposePact}
+          />
+          <RaidTab state={state} dispatchMany={dispatchMany} />
+        </div>
       )}
-
-      {subView === 'defense' && <RaidTab state={state} dispatchMany={dispatchMany} />}
     </div>
   );
 }

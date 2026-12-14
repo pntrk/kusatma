@@ -1,5 +1,6 @@
 import { powerCapacity } from '../helpers';
 import { maxCharacters } from '../helpers';
+import { difficultyProfile } from '../difficulty';
 import { createNewcomer, computeSeasonScore, reconcileEquipment, removeItem } from '../internal';
 import { count, waterCapacity } from '../helpers';
 import { DILEMMA_TEMPLATES, ECHO_SCENES, fillChar } from '../dilemmas';
@@ -33,13 +34,16 @@ export function finishPhase(ctx: TurnContext): GameState {
         choices: scene.choices,
         recall: due.text,
       } satisfies PendingDilemma;
-    } else if (day >= 3 && rng.chance(0.08)) {
+    } else if (day >= 3 && rng.chance(difficultyProfile(prevState).dilemmaDoorChance + (day >= 18 ? 0.06 : 0))) {
       const seen = prevState.seenDilemmas ?? [];
       const doors = DILEMMA_TEMPLATES.filter(
         (d) => d.locationId === 'home' && (d.minDay ?? 0) <= nextDay && !seen.includes(d.id),
       );
       if (doors.length > 0) {
-        const t = rng.pick(doors);
+        // Kış ve geç kuşatmada yüksek gün eşikli kritik ikilemlere öncelik ver
+        const lateDoors = doors.filter((d) => (d.minDay ?? 0) >= 16);
+        const pool = lateDoors.length > 0 && rng.chance(0.75) ? lateDoors : doors;
+        const t = rng.pick(pool);
         const crew = active();
         const witness = crew.find((c) => c.orders.night.kind === 'guard') ?? rng.pick(crew);
         triggeredDilemma = {
@@ -94,13 +98,27 @@ export function finishPhase(ctx: TurnContext): GameState {
     donatedToday: false,
     snowMeltedToday: 0,
     panelsClearedToday: undefined,
+    consoledToday: undefined,
+    liveScavengedIds: undefined,
     powerStorage,
     maxPowerStorage: powerCapacity({ structures: ctx.structures }),
     inventory: inv,
     durability,
     structures,
     craftQueue,
-    characters: reconcileEquipment(characters, inv),
+    // Bahçe gece yıkıldıysa (topçu) bahçıvan ertesi gün boşta kalır, hayalet bahçeye gitmez.
+    // Oyuncu yokken yalnız bu gece değişen emirler (turn/absent.ts) kurduğu düzene geri döner.
+    characters: reconcileEquipment(
+      characters
+        .map((c) => {
+          const orig = ctx.orderRestore.get(c.id);
+          return orig && c.status === 'active' ? { ...c, orders: { ...c.orders, day: orig.day, night: orig.night } } : c;
+        })
+        .map((c) =>
+          (structures.garden ?? 0) > 0 || c.orders.day.kind !== 'garden' ? c : { ...c, orders: { ...c.orders, day: { kind: 'rest' as const } } },
+        ),
+      inv,
+    ),
     relationships,
     pendingNewcomer,
     pendingDilemma: triggeredDilemma,

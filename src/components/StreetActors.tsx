@@ -1,7 +1,7 @@
-// Şehir haritasındaki canlı figürler: gerçek ölçekte insanlar, askerler ve kamyonlar.
+// Şehir haritasındaki canlı figürler: gerçek ölçekte, hacimsel gölgeli insanlar, askerler ve kamyonlar.
 // Hepsi src/streets.ts'deki sokak ağı üzerinde yürür; insanlar her zaman dik durur,
 // gittikleri yöne döner, hedefte beklerken çevrelerini kolaçan eder; araçlar sokağın eğimine göre yatar.
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { MAP_SCALE, pathLength, pointAt, type Pt } from '../streets';
 
 // ---------- Tek bir requestAnimationFrame döngüsü ----------
@@ -27,6 +27,16 @@ const pivot = (x: number, y: number): CSSProperties => ({
   transformOrigin: `${x}px ${y}px`,
   transformBox: 'view-box',
 });
+
+function shadeHex(hex: string, k: number): string {
+  if (!hex.startsWith('#') || hex.length !== 7) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)));
+  const r = ch((n >> 16) & 255);
+  const g = ch((n >> 8) & 255);
+  const b = ch(n & 255);
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+}
 
 /**
  * Konumu bir sokak yolu üzerinde ilerleyen grup.
@@ -127,7 +137,7 @@ const H = MAP_SCALE.personHeight;
 
 export type MapPersonKind = 'soldier' | 'civilian-m' | 'civilian-f' | 'scout';
 
-/** Gerçek ölçekte yürüyen karakalem insan silueti (yaklaşık 1,75 m). */
+/** Gerçek ölçekte, anatomik orantılı ve hacimsel gölgeli yürüyen figür (~1,75 m). */
 export function MapPerson({
   kind,
   coat = '#4a4540',
@@ -139,88 +149,107 @@ export function MapPerson({
   accent?: string;
   lamp?: boolean;
 }) {
-  const k = H / 7.5;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const k = H / 7.6;
   const female = kind === 'civilian-f';
+  const coatDark = shadeHex(coat, -0.38);
+  const coatHi = shadeHex(coat, 0.2);
+  const coatGradId = `mpc_${uid}`;
+  const lampGradId = `mpl_${uid}`;
+
   return (
     <g className={`mp mp-${kind}`} transform={`scale(${k})`}>
-      <ellipse cx="0" cy="0" rx="2.35" ry="0.68" fill="rgba(0,0,0,0.62)" />
+      <defs>
+        <linearGradient id={coatGradId} x1="0" y1="0" x2="1" y2="0.15">
+          <stop offset="0%" stopColor={coatDark} />
+          <stop offset="55%" stopColor={coat} />
+          <stop offset="100%" stopColor={coatHi} />
+        </linearGradient>
+        {lamp && (
+          <linearGradient id={lampGradId} x1="0" y1="0.5" x2="1" y2="0.5">
+            <stop offset="0%" stopColor="rgba(255, 224, 158, 0.34)" />
+            <stop offset="55%" stopColor="rgba(255, 214, 140, 0.12)" />
+            <stop offset="100%" stopColor="rgba(255, 214, 140, 0)" />
+          </linearGradient>
+        )}
+      </defs>
+
+      {/* Çift katmanlı zemin temas gölgesi */}
+      <ellipse cx="0" cy="0.1" rx="2.5" ry="0.72" fill="rgba(4, 3, 2, 0.36)" />
+      <ellipse cx="0" cy="0" rx="1.45" ry="0.38" fill="rgba(4, 3, 2, 0.78)" />
+
       {lamp && (
-        <g className="mp-lamp-group" style={pivot(1.5, -4.6)}>
-          <polygon className="mp-lamp" points="1.5,-4.6 17.5,-9.2 17.5,-0.4" fill="rgba(255,222,152,0.24)" />
-          <polygon points="1.5,-4.6 9.5,-6.9 9.5,-2.3" fill="rgba(255,238,186,0.18)" />
-          <circle cx="1.6" cy="-4.6" r="0.48" fill="#fff3c4" />
+        <g className="mp-lamp-group" style={pivot(1.4, -4.6)}>
+          <polygon className="mp-lamp" points="1.4,-4.6 18.0,-9.6 18.0,-0.2" fill={`url(#${lampGradId})`} />
+          <circle cx="1.5" cy="-4.6" r="0.42" fill="#fff2c8" opacity="0.92" />
         </g>
       )}
 
       <g className="mp-pose-root" style={pivot(0, -1)}>
-        {/* Arka kol */}
-        <g className="mp-arm back" style={pivot(-0.2, -5.8)}>
-          <line x1="-0.2" y1="-5.8" x2="-0.6" y2="-3.8" stroke="#1b1918" strokeWidth="0.72" strokeLinecap="round" />
+        {/* Arka kol (daralan kılıf) */}
+        <g className="mp-arm back" style={pivot(-0.25, -5.75)}>
+          <path d="M-0.55 -5.85 L0.05 -5.8 L-0.3 -3.75 L-0.78 -3.8 Z" fill={coatDark} />
         </g>
 
-        {/* Bacaklar ve botlar: kalçadan döner */}
-        <g className="mp-leg b" style={pivot(-0.15, -3.5)}>
-          <line x1="-0.15" y1="-3.5" x2="-0.25" y2="-0.45" stroke="#18191c" strokeWidth="0.95" strokeLinecap="round" />
-          <path d="M-0.75 -0.65 H0.55 V-0.05 H-0.75 Z" fill="#101113" />
+        {/* Anatomik bacaklar ve deri botlar */}
+        <g className="mp-leg b" style={pivot(-0.2, -3.55)}>
+          <path d="M-0.72 -3.55 L0.22 -3.55 L0.06 -0.45 L-0.58 -0.45 Z" fill="#1a1c20" />
+          <path d="M-0.72 -0.62 H0.46 Q0.58 -0.35 0.52 -0.02 H-0.72 Z" fill="#11100f" />
         </g>
-        <g className="mp-leg a" style={pivot(0.15, -3.5)}>
-          <line x1="0.15" y1="-3.5" x2="0.2" y2="-0.45" stroke="#282a2e" strokeWidth="0.98" strokeLinecap="round" />
-          <path d="M-0.35 -0.65 H1.0 V-0.05 H-0.35 Z" fill="#151619" />
+        <g className="mp-leg a" style={pivot(0.18, -3.55)}>
+          <path d="M-0.25 -3.55 L0.74 -3.55 L0.55 -0.45 L-0.1 -0.45 Z" fill="#2c2f35" />
+          <path d="M-0.25 -0.62 H0.95 Q1.06 -0.35 1.0 -0.02 H-0.25 Z" fill="#191614" />
         </g>
 
         {/* Sırt çantası ve dürülü battaniye */}
         {kind === 'scout' && (
           <g>
-            <rect x="-2.15" y="-6.15" width="1.5" height="2.75" rx="0.42" fill="#463728" stroke="#12100e" strokeWidth="0.28" />
-            <rect x="-2.05" y="-6.65" width="1.35" height="0.62" rx="0.25" fill="#635a4f" />
+            <path d="M-2.2 -6.05 Q-2.2 -6.3 -1.85 -6.3 H-0.75 V-3.45 H-1.95 Q-2.2 -3.45 -2.2 -3.75 Z" fill="#4c3e30" />
+            <rect x="-2.12" y="-6.72" width="1.32" height="0.58" rx="0.24" fill="#6b6256" />
           </g>
         )}
         {kind === 'soldier' && (
-          <rect x="-1.85" y="-6.05" width="1.15" height="2.15" rx="0.32" fill="#2c3326" stroke="#11130f" strokeWidth="0.26" />
+          <rect x="-1.85" y="-6.05" width="1.12" height="2.1" rx="0.28" fill="#2e3628" />
         )}
 
-        {/* Gövde / manto + karakalem kontur + kehribar ön kenar ışığı */}
+        {/* Hacimsel gölgeli manto / parka */}
         {female ? (
-          <path d="M-0.95 -6.15 Q0 -6.45 0.95 -6.1 L1.48 -2.35 L-1.42 -2.35 Z" fill={coat} stroke="#12100e" strokeWidth="0.3" />
+          <path d="M-0.96 -6.1 Q0 -6.45 0.96 -6.05 Q1.22 -4.6 1.44 -2.25 L-1.36 -2.25 Q-1.15 -4.5 -0.96 -6.1 Z" fill={`url(#${coatGradId})`} />
         ) : (
-          <path d="M-1.08 -6.22 Q0 -6.5 1.05 -6.18 L1.16 -3.25 L-1.15 -3.25 Z" fill={coat} stroke="#12100e" strokeWidth="0.3" />
+          <path d="M-1.1 -6.18 Q0 -6.5 1.04 -6.14 L1.14 -3.2 L-1.12 -3.2 Z" fill={`url(#${coatGradId})`} />
         )}
-        <path
-          d={female ? 'M0.9 -6.05 L1.38 -2.45' : 'M0.98 -6.12 L1.08 -3.35'}
-          stroke="rgba(232, 168, 102, 0.65)"
-          strokeWidth="0.26"
-          strokeLinecap="round"
-        />
-        {/* Boyun atkısı / yaka */}
-        <path d="M-0.9 -6.25 Q0.1 -5.85 1.0 -6.2" fill="none" stroke="#23201d" strokeWidth="0.55" strokeLinecap="round" />
-        {accent && <rect x="-1.05" y="-4.15" width="2.15" height="0.48" fill={accent} />}
+        {/* Bel ve yaka derinlik gölgesi */}
+        <path d="M-0.95 -4.35 H0.98" stroke="rgba(12, 10, 8, 0.36)" strokeWidth="0.26" />
+        <path d="M-0.86 -6.2 Q0.08 -5.82 0.96 -6.16" fill="none" stroke={coatDark} strokeWidth="0.48" strokeLinecap="round" />
+        {accent && <rect x="-1.02" y="-4.18" width="2.08" height="0.42" fill={accent} opacity="0.85" />}
 
-        {/* Ön kol */}
-        <g className="mp-arm front" style={pivot(0.25, -5.8)}>
-          <line x1="0.25" y1="-5.8" x2="0.65" y2="-3.65" stroke={coat} strokeWidth="0.82" strokeLinecap="round" />
-          <circle cx="0.7" cy="-3.55" r="0.32" fill="#bfa288" />
+        {/* Ön kol (daralan kılıf + el) */}
+        <g className="mp-arm front" style={pivot(0.24, -5.78)}>
+          <path d="M-0.1 -5.85 L0.58 -5.78 L0.88 -3.7 L0.34 -3.62 Z" fill={`url(#${coatGradId})`} />
+          <ellipse cx="0.64" cy="-3.5" rx="0.3" ry="0.26" fill="#bfa088" />
         </g>
 
         {kind === 'soldier' && (
           <g>
-            <line x1="-0.45" y1="-4.35" x2="2.75" y2="-5.45" stroke="#121314" strokeWidth="0.52" strokeLinecap="round" />
-            <line x1="1.1" y1="-4.9" x2="2.75" y2="-5.45" stroke="#52565c" strokeWidth="0.22" strokeLinecap="round" />
+            <path d="M-0.45 -4.35 L2.72 -5.42" stroke="#1b1c1e" strokeWidth="0.48" strokeLinecap="round" />
+            <path d="M1.1 -4.88 L2.72 -5.42" stroke="#63686f" strokeWidth="0.18" strokeLinecap="round" />
           </g>
         )}
 
-        {/* Baş, başlık / miğfer ve kenar ışığı */}
-        <circle cx="0.12" cy="-6.98" r="0.8" fill="#c9ab8e" stroke="#141210" strokeWidth="0.24" />
+        {/* Anatomik baş ve başlık/miğfer */}
+        <ellipse cx="0.12" cy="-7.0" rx="0.72" ry="0.82" fill="#c7a58c" />
+        <path d="M-0.42 -7.3 Q-0.55 -6.7 -0.05 -6.28 L0.12 -6.22 Q-0.25 -6.68 -0.18 -7.3 Z" fill="rgba(34, 24, 18, 0.34)" />
         {kind === 'soldier' && (
-          <path d="M-0.9 -7.0 C-0.85 -8.3 1.06 -8.3 1.12 -7.0 Z" fill="#2c3327" stroke="#11140f" strokeWidth="0.25" />
+          <path d="M-0.88 -7.02 C-0.84 -8.28 1.04 -8.28 1.1 -7.02 Z" fill="#323a2c" />
         )}
         {kind === 'scout' && (
-          <path d="M-0.88 -6.78 C-0.95 -8.12 0.95 -8.18 1.02 -7.02 L0.55 -7.12 Z" fill="#292420" stroke="#12100e" strokeWidth="0.24" />
+          <path d="M-0.86 -6.82 C-0.94 -8.12 0.94 -8.16 1.0 -7.04 L0.54 -7.12 Z" fill="#2d2722" />
         )}
         {kind === 'civilian-m' && (
-          <path d="M-0.78 -7.12 C-0.62 -7.96 0.85 -7.96 0.96 -7.2 Z" fill="#2b2621" />
+          <path d="M-0.75 -7.14 C-0.6 -7.95 0.84 -7.95 0.94 -7.22 Z" fill="#2d2621" />
         )}
         {female && (
-          <path d="M-0.98 -6.28 C-1.15 -8.05 0.94 -8.22 0.94 -7.1 L0.2 -7.42 L-0.55 -6.2 Z" fill="#3a2a20" />
+          <path d="M-0.94 -6.32 C-1.1 -8.04 0.92 -8.2 0.92 -7.12 L0.2 -7.42 L-0.52 -6.24 Z" fill="#3c2b21" />
         )}
       </g>
     </g>
@@ -242,51 +271,71 @@ export function MapPatrol({ color, lamp }: { color: string; lamp: boolean }) {
   );
 }
 
-/** Brandalı askerî kamyon, ≈8 m (yan-üç çeyrek görünüş, dönen tekerlekli). */
+/** Brandalı askerî kamyon, ≈8 m (yan-üç çeyrek görünüş, hacimsel gölgeli, dönen tekerlekli). */
 export function MapTruck({ lights }: { lights: boolean }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const k = MAP_SCALE.truckLength / 28;
+  const tarpGradId = `tarp_${uid}`;
+  const cabGradId = `cab_${uid}`;
+  const headGradId = `hl_${uid}`;
+
   return (
     <g className="map-truck" transform={`scale(${k})`}>
-      <ellipse cx="-1" cy="0.3" rx="15.4" ry="1.75" fill="rgba(0,0,0,0.56)" />
-      {lights && (
-        <g>
-          <polygon points="13.6,-4.6 36,-9.8 36,0.6" fill="rgba(255,232,166,0.22)" />
-          <polygon points="13.6,-4.6 24,-7.0 24,-2.0" fill="rgba(255,244,204,0.2)" />
-        </g>
-      )}
+      <defs>
+        <linearGradient id={tarpGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#637058" />
+          <stop offset="52%" stopColor="#46523e" />
+          <stop offset="100%" stopColor="#2c3427" />
+        </linearGradient>
+        <linearGradient id={cabGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#525f49" />
+          <stop offset="100%" stopColor="#2f3829" />
+        </linearGradient>
+        {lights && (
+          <linearGradient id={headGradId} x1="0" y1="0.5" x2="1" y2="0.5">
+            <stop offset="0%" stopColor="rgba(255, 238, 184, 0.34)" />
+            <stop offset="60%" stopColor="rgba(255, 224, 152, 0.1)" />
+            <stop offset="100%" stopColor="rgba(255, 224, 152, 0)" />
+          </linearGradient>
+        )}
+      </defs>
+
+      <ellipse cx="-1" cy="0.35" rx="15.8" ry="1.95" fill="rgba(4, 3, 2, 0.62)" />
+      {lights && <polygon points="13.6,-4.6 37,-10.2 37,0.8" fill={`url(#${headGradId})`} />}
+
       <g className="map-truck-chassis">
-        {/* Kasa ve branda */}
+        {/* Kasa ve kıvrımlı branda */}
         <path
           d="M-14 -3 L-14 -9.5 Q-14 -11.2 -12.3 -11.2 L3 -11.2 Q4.1 -11.2 4.1 -9.6 L4.1 -3 Z"
-          fill="#4b5843"
-          stroke="#181c16"
-          strokeWidth="0.65"
+          fill={`url(#${tarpGradId})`}
+          stroke="rgba(16, 18, 14, 0.55)"
+          strokeWidth="0.38"
         />
-        <path d="M-13.4 -10.4 H3.4" stroke="rgba(232, 214, 182, 0.32)" strokeWidth="0.5" />
-        <line x1="-9" y1="-10.9" x2="-9" y2="-3.2" stroke="#354030" strokeWidth="0.55" />
-        <line x1="-4" y1="-10.9" x2="-4" y2="-3.2" stroke="#354030" strokeWidth="0.55" />
-        <line x1="1" y1="-10.9" x2="1" y2="-3.2" stroke="#354030" strokeWidth="0.55" />
-        {/* Kabin */}
-        <path d="M4.6 -3 L4.6 -8.7 L10.1 -8.7 L13.7 -5.1 L13.7 -3 Z" fill="#3e4938" stroke="#181c16" strokeWidth="0.65" />
-        <path d="M6 -7.8 L9.7 -7.8 L12.1 -5.3 L6 -5.3 Z" fill="#92acc0" opacity="0.8" />
-        <line x1="12.2" y1="-5.2" x2="13.6" y2="-4.9" stroke="rgba(240, 190, 120, 0.55)" strokeWidth="0.4" />
+        <path d="M-13.2 -10.4 H3.3" stroke="rgba(232, 220, 196, 0.28)" strokeWidth="0.45" />
+        <line x1="-9" y1="-10.9" x2="-9" y2="-3.2" stroke="rgba(24, 30, 20, 0.5)" strokeWidth="0.55" />
+        <line x1="-4" y1="-10.9" x2="-4" y2="-3.2" stroke="rgba(24, 30, 20, 0.5)" strokeWidth="0.55" />
+        <line x1="1" y1="-10.9" x2="1" y2="-3.2" stroke="rgba(24, 30, 20, 0.5)" strokeWidth="0.55" />
+        {/* Kabin ve ön cam */}
+        <path d="M4.6 -3 L4.6 -8.7 L10.1 -8.7 L13.7 -5.1 L13.7 -3 Z" fill={`url(#${cabGradId})`} stroke="rgba(16, 18, 14, 0.55)" strokeWidth="0.38" />
+        <path d="M6 -7.8 L9.7 -7.8 L12.0 -5.4 L6 -5.4 Z" fill="#6f8496" opacity="0.82" />
+        <path d="M6.4 -7.5 L8.6 -7.5 L7.2 -5.8 L6.4 -5.8 Z" fill="rgba(220, 232, 242, 0.32)" />
         {/* Şasi */}
-        <rect x="-14.6" y="-3.2" width="28.7" height="1.45" rx="0.3" fill="#1a1d18" />
-        <circle cx="13.7" cy="-4.4" r="0.78" fill={lights ? '#fff3c0' : '#9a9a88'} />
-        <circle cx="-14.3" cy="-3.8" r="0.48" fill="#c94438" opacity="0.85" />
+        <rect x="-14.6" y="-3.2" width="28.7" height="1.45" rx="0.3" fill="#181b16" />
+        <circle cx="13.7" cy="-4.4" r="0.72" fill={lights ? '#fff3c4' : '#9a9a88'} />
+        <circle cx="-14.3" cy="-3.8" r="0.46" fill="#c94438" opacity="0.85" />
       </g>
       {[-10.5, -6.5, 9.5].map((x) => (
         <g key={x} transform={`translate(${x} -1.3)`}>
           <g className="map-wheel-spin" style={pivot(0, 0)}>
-            <circle r="1.95" fill="#151613" stroke="#0b0c0a" strokeWidth="0.3" />
-            <circle r="0.82" fill="#5e6059" />
-            <line x1="-1.3" y1="0" x2="1.3" y2="0" stroke="#363732" strokeWidth="0.42" />
-            <line x1="0" y1="-1.3" x2="0" y2="1.3" stroke="#363732" strokeWidth="0.42" />
+            <circle r="1.95" fill="#151613" />
+            <circle r="0.84" fill="#5e6059" />
+            <line x1="-1.3" y1="0" x2="1.3" y2="0" stroke="#363732" strokeWidth="0.4" />
+            <line x1="0" y1="-1.3" x2="0" y2="1.3" stroke="#363732" strokeWidth="0.4" />
           </g>
         </g>
       ))}
-      <circle className="truck-smoke s1" cx="-15.5" cy="-2.5" r="1.45" fill="rgba(176,182,188,0.48)" />
-      <circle className="truck-smoke s2" cx="-18.2" cy="-3.5" r="2.1" fill="rgba(176,182,188,0.3)" />
+      <circle className="truck-smoke s1" cx="-15.5" cy="-2.5" r="1.4" fill="rgba(176,182,188,0.4)" />
+      <circle className="truck-smoke s2" cx="-18.2" cy="-3.5" r="2.0" fill="rgba(176,182,188,0.24)" />
     </g>
   );
 }
@@ -295,16 +344,19 @@ export function MapTruck({ lights }: { lights: boolean }) {
 export function MapSentry({ x, y, color, lamp }: { x: number; y: number; color: string; lamp: boolean }) {
   return (
     <g className="map-sentry" transform={`translate(${x} ${y})`}>
-      {lamp && <polygon className="sentry-searchlight" points="1,-6 30,-15 30,2" fill="rgba(255,232,168,0.18)" />}
+      {lamp && <polygon className="sentry-searchlight" points="1,-6 30,-15 30,2" fill="rgba(255,232,168,0.14)" />}
       <g transform="translate(-2 0)">
         <MapPerson kind="soldier" coat={color} />
       </g>
       <g transform="translate(3 0.5) scale(-1 1)">
         <MapPerson kind="soldier" coat={color} />
       </g>
-      {/* Siper önde kalır */}
-      <path d="M-6 1 Q-6 -2 -3 -2.2 L5 -2.2 Q7.5 -2 7.5 1 Z" fill="#7c6e58" stroke="#2a241b" strokeWidth="0.5" />
-      <path d="M-4.5 -1.8 Q-4.5 -3.6 -2 -3.6 L4 -3.6 Q6 -3.6 6 -1.8 Z" fill="#8c7d65" stroke="#2a241b" strokeWidth="0.5" />
+      {/* Katmanlı kum torbası siperi */}
+      <ellipse cx="0.6" cy="1.2" rx="7.2" ry="1.1" fill="rgba(4, 3, 2, 0.5)" />
+      <path d="M-6 1 Q-6 -2 -3 -2.2 L5 -2.2 Q7.5 -2 7.5 1 Z" fill="#6d614e" stroke="rgba(28, 23, 17, 0.55)" strokeWidth="0.35" />
+      <path d="M-4.5 -1.8 Q-4.5 -3.6 -2 -3.6 L4 -3.6 Q6 -3.6 6 -1.8 Z" fill="#82755f" stroke="rgba(28, 23, 17, 0.55)" strokeWidth="0.35" />
+      <line x1="-1.2" y1="-3.4" x2="-1.2" y2="-1.8" stroke="rgba(28, 23, 17, 0.45)" strokeWidth="0.32" />
+      <line x1="2.2" y1="-3.4" x2="2.2" y2="-1.8" stroke="rgba(28, 23, 17, 0.45)" strokeWidth="0.32" />
     </g>
   );
 }

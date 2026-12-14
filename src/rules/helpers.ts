@@ -1,11 +1,12 @@
 import { MASTERY, skillRank } from './mastery';
 import { gearReadiness, threatModifiers } from './nightThreat';
+import { difficultyOf, difficultyProfile, lateSiegeFactor } from './difficulty';
 import { formatTemp, roomClimate, routeOpenTo } from './climate';
 import { homeRaidModifier, initialDistricts, planRoute, territoryRiskFactor, type RoutePlan } from './territory';
 import { initialRivals } from './rivals';
 import { WEATHER_LABELS, heatStock, weatherOn } from './scarcity';
 import { defensePower, homeSnapshot, previewRaid, raidStealCapacity, typicalRaiders } from './raid';
-import { ARCHETYPES, ARMORS, CREW_MAX, DOCTRINES, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
+import { ARCHETYPES, ARMORS, CREW_MAX, DOCTRINES, ITEMS, ITEM_ROLES, NIGHT_SCOPE_RISK, POWER, SALVAGE, LEVEL_XP, MARKET, NIGHT_STANCE, PVP_RAID, SCARCITY, WEAPONS, WEAPON_IDS, LOCATIONS, LOCATION_IDS, NIGHT_MISSIONS, RAID, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TRAITS } from './content';
 import type {
   Abundance,
   ArchetypeId,
@@ -650,20 +651,24 @@ export function exposureReasons(state: GameState): { label: string; add: number 
 }
 
 export function raidChance(state: GameState, nobodyHome: boolean): number {
-  if (state.day <= 5) return 0;
+  const profile = difficultyProfile(state);
+  if (state.day <= profile.raidGraceDays) return 0;
   if ((state.raidShieldUntil ?? 0) >= state.day) return 0;
-  let base = 0.16 + Math.min(0.3, (state.day - 5) * 0.009);
+  const late = lateSiegeFactor(state.day, state.seasonLength ?? 45);
+  let base =
+    (0.16 + Math.min(0.32, (state.day - profile.raidGraceDays) * 0.0095) + late * profile.lateRaidBoost) *
+    profile.raidChanceMult;
   const barricades = state.structures.barricade ?? 0;
   const alarmUnits = state.structures.trapAlarm ?? 0;
   const alarmOnline = isDeviceOnline(state, 'trapAlarm');
   const effectiveAlarms = alarmUnits * (alarmOnline ? 1 : 0.35);
   const floodlightActive = isDeviceOnline(state, 'floodlight');
   base -= barricades * 0.03 + effectiveAlarms * 0.04;
-  if (floodlightActive) base *= 0.75;
+  if (floodlightActive) base *= 0.78;
   if (state.factions?.gang?.reputation >= 20) base -= 0.06;
   base += homeRaidModifier(state) + exposureRaidBonus(state);
   if (nobodyHome) base += 0.25;
-  return Math.max(0.05, Math.min(0.65, base));
+  return Math.max(0.05, Math.min(0.78, base));
 }
 
 export interface ScavengeSimulationResult {
@@ -836,11 +841,12 @@ export function simulateNightDefense(state: GameState): NightDefenseSimulation {
   const def = homeDefense(state, alloc);
   const nobodyHome = def.guards.length + def.sleepers.length === 0;
   const rChancePct = Math.round(raidChance(state, nobodyHome) * 100);
+  const profile = difficultyProfile(state);
   const snap = homeSnapshot(state, alloc);
-  const raiders = typicalRaiders(state.day);
+  const raiders = typicalRaiders(state.day, profile.id);
   const preview = previewRaid(raiders, snap);
   const attack = raiders.fighters.reduce((s, f) => s + f.power, 0);
-  const repelSuccessPct = state.day <= 5 ? 100 : Math.max(2, Math.min(98, 100 - preview.winPct));
+  const repelSuccessPct = state.day <= profile.raidGraceDays ? 100 : Math.max(2, Math.min(98, 100 - preview.winPct));
   const stealInfo = raidStealCapacity(preview.capacity, def.total, preview.entry);
 
   return {
@@ -1015,6 +1021,7 @@ export function normalizeGameState(state: GameState): GameState {
 
   return {
     ...state,
+    difficulty: difficultyOf(state),
     locations,
     characters,
     pendingNewcomer,
@@ -1065,9 +1072,10 @@ export function waterCapacity(structures: Partial<Record<StructureId, number>>):
   return W.base + (structures.waterTank ?? 0) * W.perTank;
 }
 
-export function warInflation(day: number): number {
+export function warInflation(day: number, difficulty: 'standard' | 'hardcore' = 'standard'): number {
   const I = SCARCITY.inflation;
-  return Math.min(I.maxMult, 1 + Math.max(0, day - I.fromDay) * I.perDay);
+  const profile = difficultyProfile(difficulty);
+  return Math.min(profile.inflationMaxMult, 1 + Math.max(0, day - I.fromDay) * I.perDay * profile.inflationPerDayMult);
 }
 
 /** Ortak şehirde eşyanın piyasa katı (talep baskısı × kıtlık); tek oyunculuda 1. */
@@ -1083,7 +1091,9 @@ export function marketMult(state: GameState, item: ItemId): number {
 }
 
 export function buyPrice(state: GameState, item: ItemId): number {
-  let price = Math.ceil(ITEMS[item].baseValue * 1.6 * warInflation(state.day ?? 1) * marketMult(state, item));
+  let price = Math.ceil(
+    ITEMS[item].baseValue * 1.6 * warInflation(state.day ?? 1, difficultyOf(state)) * marketMult(state, item),
+  );
   if (hasActiveArchetype(state, 'merchant')) {
     price = Math.max(2, Math.floor(price * 0.8));
   }
@@ -1169,4 +1179,33 @@ export function raidTargetName(state: GameState, targetId: string): string | und
     (state.rivals ?? []).find((r) => r.id === targetId)?.name ??
     (state.sharedCity?.targets ?? []).find((t) => t.id === targetId)?.name
   );
+}
+
+/** Gece savunma duruşunun katları (olağan gecede hepsi 1). */
+export function nightStanceMods(state: Pick<GameState, 'nightStance'>): {
+  defenseMult: number;
+  lootMult: number;
+  homeFatigue: number;
+  workMult: number;
+} {
+  const st = state.nightStance;
+  if (!st || st === 'none') return { defenseMult: 1, lootMult: 1, homeFatigue: 0, workMult: 1 };
+  const m = NIGHT_STANCE[st];
+  return { defenseMult: m.defenseMult, lootMult: m.lootMult, homeFatigue: m.homeFatigue, workMult: m.workMult };
+}
+
+/**
+ * Oyuncular arası baskın ganimet tavanı: çalınan toplam parça, deponun PVP_RAID.lootCapShare payını
+ * (en az lootCapMin) geçemez. En çok alınan kalemden başlayarak birer birer geri bırakılır. Yerinde değiştirir.
+ */
+export function capLoot(loot: Inventory, depot: Inventory): void {
+  const total = (Object.values(depot) as number[]).reduce((a, q) => a + Math.max(0, q ?? 0), 0);
+  const cap = Math.max(PVP_RAID.lootCapMin, Math.floor(total * PVP_RAID.lootCapShare));
+  let taken = (Object.values(loot) as number[]).reduce((a, q) => a + (q ?? 0), 0);
+  while (taken > cap) {
+    const [id] = (Object.entries(loot) as [ItemId, number][]).sort((a, b) => b[1] - a[1])[0]!;
+    loot[id] = (loot[id] ?? 0) - 1;
+    if ((loot[id] ?? 0) <= 0) delete loot[id];
+    taken--;
+  }
 }

@@ -72,7 +72,7 @@ describe('sığınak figürleri', () => {
     expect(FIGURE_LOOKS[oldest].old).toBe(true);
   });
 
-  it('tüm figürler portrelerle uyumlu karakalem-grafit ton skalasını kullanır', () => {
+  it('tüm figürler gerçekçi, doygunluğu düşük savaş-hayatta kalma renk paletini kullanır', () => {
     const channelSpread = (hex: string) => {
       const n = parseInt(hex.slice(1), 16);
       const r = (n >> 16) & 255;
@@ -81,9 +81,9 @@ describe('sığınak figürleri', () => {
       return Math.max(r, g, b) - Math.min(r, g, b);
     };
     for (const [id, look] of Object.entries(FIGURE_LOOKS)) {
-      expect(channelSpread(look.skin), `${id} skin`).toBeLessThanOrEqual(20);
-      expect(channelSpread(look.topColor), `${id} topColor`).toBeLessThanOrEqual(18);
-      expect(channelSpread(look.pants), `${id} pants`).toBeLessThanOrEqual(15);
+      expect(channelSpread(look.skin), `${id} skin`).toBeLessThanOrEqual(65);
+      expect(channelSpread(look.topColor), `${id} topColor`).toBeLessThanOrEqual(45);
+      expect(channelSpread(look.pants), `${id} pants`).toBeLessThanOrEqual(35);
     }
   });
 });

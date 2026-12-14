@@ -14,6 +14,8 @@ import {
   type GameState,
   type ItemId,
   type MultiplayerCityState,
+  type RadioChannel,
+  type RadioMessage,
 } from '@kusatma/rules';
 import { useState } from 'react';
 import type { Dispatch } from '../store';
@@ -24,6 +26,17 @@ import { SeasonBoard } from './SeasonBoard';
 import { ChurchShelter, FactionActions, TraderStall } from './HubPanels';
 import { FactionRequestList } from './FactionRequests';
 
+
+const MUTED_PLAYERS_KEY = 'kusatma/muted-players-v1';
+
+function loadMutedPlayers(): string[] {
+  try {
+    const raw = localStorage.getItem(MUTED_PLAYERS_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export type MarketView = 'market' | 'diplomacy' | 'online';
 
@@ -36,6 +49,8 @@ export function TradeTab({
   setPlayerName,
   wsConnected,
   sendRadioMessage,
+  privateRadio = [],
+  onReportPlayer,
   createCityTradeOffer,
   acceptCityTradeOffer,
   cancelCityTradeOffer,
@@ -52,7 +67,9 @@ export function TradeTab({
   playerName: string;
   setPlayerName: (name: string) => void;
   wsConnected: boolean;
-  sendRadioMessage: (text: string) => Promise<void>;
+  sendRadioMessage: (text: string, opts?: { channel?: RadioChannel; recipientId?: string }) => Promise<void>;
+  privateRadio?: RadioMessage[];
+  onReportPlayer?: (targetPlayerId: string, reason: string) => Promise<void>;
   createCityTradeOffer: (offerItem: ItemId, offerQty: number, requestItem: ItemId, requestQty: number) => Promise<void>;
   acceptCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
   cancelCityTradeOffer: (offer: CityTradeOffer) => Promise<void>;
@@ -66,6 +83,9 @@ export function TradeTab({
   const active = activeCharacters(state).filter((c) => !isBroken(c));
   const [selectedRaiderId, setSelectedRaiderId] = useState<string>(active[0]?.id ?? '');
   const [radioDraft, setRadioDraft] = useState('');
+  const [radioChannel, setRadioChannel] = useState<RadioChannel>('public');
+  const [directTargetId, setDirectTargetId] = useState<string>('');
+  const [mutedIds, setMutedIds] = useState<string[]>(() => loadMutedPlayers());
   const [offerItem, setOfferItem] = useState<ItemId>(ownItems[0] ?? 'canned');
   const [offerQty, setOfferQty] = useState<number>(1);
   const [requestItem, setRequestItem] = useState<ItemId>('meds');
@@ -75,6 +95,25 @@ export function TradeTab({
     active.some((c) => c.id === selectedRaiderId) ? selectedRaiderId : (active[0]?.id ?? '');
 
   const otherShelters = (cityState?.shelters ?? []).filter((s) => s.playerId !== playerId);
+  const hasAlliance = pacts.some((x) => x.kind === 'alliance' && x.status === 'active');
+  const effectiveDirectTarget =
+    otherShelters.some((s) => s.playerId === directTargetId) ? directTargetId : (otherShelters[0]?.playerId ?? '');
+
+  const toggleMute = (id: string) => {
+    const next = mutedIds.includes(id) ? mutedIds.filter((x) => x !== id) : [...mutedIds, id];
+    setMutedIds(next);
+    try {
+      localStorage.setItem(MUTED_PLAYERS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const visibleMessages: RadioMessage[] = (
+    radioChannel === 'public'
+      ? (cityState?.radioMessages ?? [])
+      : privateRadio.filter((m) => m.channel === radioChannel)
+  ).filter((m) => m.isSystem || !mutedIds.includes(m.senderId));
 
   return (
     <div className="stack">
@@ -120,21 +159,98 @@ export function TradeTab({
               </div>
             </div>
 
+            <div className="chips" style={{ marginBottom: 8 }}>
+              <button
+                type="button"
+                className={`small ${radioChannel === 'public' ? 'primary' : ''}`}
+                onClick={() => setRadioChannel('public')}
+              >
+                📻 Ortak (104.8)
+              </button>
+              <button
+                type="button"
+                className={`small ${radioChannel === 'alliance' ? 'primary' : ''}`}
+                disabled={!hasAlliance}
+                title={hasAlliance ? 'Yalnız ittifak üyeleri görür' : 'Aktif ittifak gerekli'}
+                onClick={() => setRadioChannel('alliance')}
+              >
+                🛡 İttifak Kanalı
+              </button>
+              <button
+                type="button"
+                className={`small ${radioChannel === 'direct' ? 'primary' : ''}`}
+                disabled={otherShelters.length === 0}
+                onClick={() => setRadioChannel('direct')}
+              >
+                🔒 Özel Frekans
+              </button>
+              {radioChannel === 'direct' && otherShelters.length > 0 && (
+                <select
+                  value={effectiveDirectTarget}
+                  onChange={(e) => setDirectTargetId(e.target.value)}
+                  aria-label="Özel mesaj alıcısı"
+                >
+                  {otherShelters.map((s) => (
+                    <option key={s.playerId} value={s.playerId}>
+                      Alıcı: {s.playerName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {mutedIds.length > 0 && (
+              <div className="muted small" style={{ marginBottom: 6 }}>
+                Sessize alınan sığınak: {mutedIds.length}{' '}
+                <button type="button" className="link small" onClick={() => { setMutedIds([]); localStorage.removeItem(MUTED_PLAYERS_KEY); }}>
+                  (Tümünü aç)
+                </button>
+              </div>
+            )}
+
             <div className="radio-feed">
-              {(cityState?.radioMessages ?? []).length === 0 ? (
-                <p className="muted small">Frekans şu an sessiz.</p>
+              {visibleMessages.length === 0 ? (
+                <p className="muted small">Bu frekans şu an sessiz.</p>
               ) : (
-                (cityState?.radioMessages ?? []).slice(0, 10).map((msg) => (
-                  <div key={msg.id} className="radio-msg">
-                    <div className="radio-msg-head">
-                      <strong className="mono accent-text">{msg.senderName}</strong>
-                      <span className="mono muted small">
-                        [{msg.frequency}] · {msg.timestamp}
-                      </span>
+                visibleMessages.slice(0, 12).map((msg) => {
+                  const canModerate = !msg.isSystem && msg.senderId !== playerId && msg.senderId !== 'system';
+                  return (
+                    <div key={msg.id} className="radio-msg">
+                      <div className="radio-msg-head">
+                        <strong className="mono accent-text">
+                          {msg.senderName}
+                          {msg.channel === 'direct' && msg.recipientName ? ` → ${msg.recipientName}` : ''}
+                        </strong>
+                        <span className="mono muted small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <span>[{msg.frequency}] · {msg.timestamp}</span>
+                          {canModerate && (
+                            <>
+                              <button
+                                type="button"
+                                className="link small"
+                                title="Bu sığınağın telsiz mesajlarını gizle"
+                                onClick={() => toggleMute(msg.senderId)}
+                              >
+                                Sessize al
+                              </button>
+                              {onReportPlayer && (
+                                <button
+                                  type="button"
+                                  className="link small"
+                                  title="Rahatsız edici mesajı bildir"
+                                  onClick={() => void onReportPlayer(msg.senderId, msg.text)}
+                                >
+                                  Bildir
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </span>
+                      </div>
+                      <p className="small">{msg.text}</p>
                     </div>
-                    <p className="small">{msg.text}</p>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -143,7 +259,10 @@ export function TradeTab({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!radioDraft.trim()) return;
-                void sendRadioMessage(radioDraft);
+                void sendRadioMessage(radioDraft, {
+                  channel: radioChannel,
+                  ...(radioChannel === 'direct' ? { recipientId: effectiveDirectTarget } : {}),
+                });
                 setRadioDraft('');
               }}
             >
@@ -153,7 +272,13 @@ export function TradeTab({
                 value={radioDraft}
                 maxLength={220}
                 onChange={(e) => setRadioDraft(e.target.value)}
-                placeholder="104.8 MHz üzerinden şehre telsiz anonsu gönder..."
+                placeholder={
+                  radioChannel === 'alliance'
+                    ? 'İttifak üyelerine şifreli mesaj gönder...'
+                    : radioChannel === 'direct'
+                      ? 'Seçili sığınağa özel telsiz mesajı gönder...'
+                      : '104.8 MHz üzerinden şehre telsiz anonsu gönder...'
+                }
               />
               <button type="submit" className="small primary" disabled={!radioDraft.trim()}>
                 Anons Geç

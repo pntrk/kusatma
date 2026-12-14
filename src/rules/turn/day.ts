@@ -1,6 +1,6 @@
 import { DISTRICTS, DISTRICT_IDS, DOCTRINES, GARDEN, ITEMS, KITCHEN, RECIPES_BY_ID, SLEEP, STRUCTURES, SURVIVAL } from '../content';
 import { weatherOn } from '../scarcity';
-import { computeAbundance, isBroken, isWeak } from '../helpers';
+import { computeAbundance, isBroken, isWeak, nightStanceMods } from '../helpers';
 import { clamp, addItem } from '../internal';
 import { recipeBonus, workbenchMultiplier } from '../upgrades';
 import { MASTERY, skillRank } from '../mastery';
@@ -120,7 +120,7 @@ export function dayTasksPhase(ctx: TurnContext): void {
   }
 
   if (gardenersWorking > 0 && (structures.garden ?? 0) > 0) {
-    const base = Math.min(3, gardenersWorking + (structures.garden ?? 1)) + gardenMastery;
+    const base = Math.min(GARDEN.maxDaily, gardenersWorking + (structures.garden ?? 1)) + gardenMastery;
     // Avlu bahçesi açıkta: ayazda ve karda naylonun altında bile az büyür.
     const weather = weatherOn(ctx.prevState, ctx.day);
     const cold = weather === 'frost' || weather === 'snow';
@@ -163,7 +163,11 @@ export function dayTasksPhase(ctx: TurnContext): void {
   // Kısıntıda aç karnına atölyede iş yavaşlar.
   const rationWork = SURVIVAL.rations[ctx.prevState.rationPolicy ?? 'measured'].workMult;
   const docCraftMult = ctx.prevState.doctrine ? (DOCTRINES[ctx.prevState.doctrine]?.craftMult[(ctx.prevState.doctrineLevel ?? 1) - 1] ?? 1) : 1;
-  ctx.workPoints = Math.round(workPoints * rationWork * docCraftMult * workbenchMultiplier({ structures, structureLevels: ctx.prevState.structureLevels }));
+  // Mallar saklanmışsa (gece duruşu "sakla") atölyede aranan malzemeye ulaşmak zaman alır.
+  const stanceWork = nightStanceMods(ctx.prevState).workMult;
+  ctx.workPoints = Math.round(
+    workPoints * rationWork * docCraftMult * stanceWork * workbenchMultiplier({ structures, structureLevels: ctx.prevState.structureLevels }),
+  );
   ctx.doctorsTreating = doctorsTreating;
   ctx.gardenersWorking = gardenersWorking;
   ctx.radioOperators = radioOperators;

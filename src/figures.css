@@ -64,6 +64,18 @@
 .actor-svg.pose-walk .actor-body-root {
   animation: fig-bob calc(var(--gait) / 2) ease-in-out infinite;
 }
+.actor-svg.pose-walk .actor-torso {
+  animation: fig-walk-torso calc(var(--gait) / 2) ease-in-out infinite alternate;
+}
+.actor-svg.pose-walk .actor-head {
+  animation: fig-walk-head calc(var(--gait) / 2) ease-in-out infinite alternate;
+}
+.actor-svg.pose-walk .actor-floor-shadow,
+.actor-svg.pose-walk .actor-floor-shadow-outer {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fig-shadow-pulse calc(var(--gait) / 2) ease-in-out infinite;
+}
 
 @keyframes fig-thigh {
   0% { transform: rotate(-21deg); }
@@ -103,8 +115,20 @@
   50% { transform: rotate(-24deg); }
 }
 @keyframes fig-bob {
-  0%, 100% { transform: translateY(0.9px) rotate(1.5deg); }
-  50% { transform: translateY(-1.5px) rotate(1.5deg); }
+  0%, 100% { transform: translateY(0.85px) rotate(1.4deg); }
+  50% { transform: translateY(-1.35px) rotate(1.4deg); }
+}
+@keyframes fig-walk-torso {
+  from { transform: rotate(1.4deg); }
+  to { transform: rotate(2.8deg); }
+}
+@keyframes fig-walk-head {
+  from { transform: rotate(-0.8deg) translateY(0.25px); }
+  to { transform: rotate(0.7deg) translateY(-0.25px); }
+}
+@keyframes fig-shadow-pulse {
+  0%, 100% { transform: scaleX(1.06); opacity: 0.9; }
+  50% { transform: scaleX(0.92); opacity: 0.72; }
 }
 
 /* Yorgun ya da aç: kambur, kısa ve ağır adım. */
@@ -169,12 +193,9 @@
   }
 }
 
-/* Gerçekçi görünüm: ince kontur (kalın mürekkep çizgisi figürü çizgi film gibi gösteriyordu). */
-.actor-svg [stroke='#110f0d']:not(.limb-ink) {
-  stroke-width: 0.5px;
-}
-.actor-svg [stroke='#110f0d'] {
-  stroke: #1a1714;
+/* Gerçekçi görünüm: yumuşak kenarlı boyamsı derinlik (kalın mürekkep konturları yerine). */
+.actor-svg {
+  shape-rendering: geometricPrecision;
 }
 
 /* Doğal bekleyiş: kollar dirsekten hafif kırık, ağırlık yavaşça bir bacaktan ötekine, baş ara sıra çevrilir. */

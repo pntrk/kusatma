@@ -6,6 +6,7 @@
  * - Ekip Gündüz/Gece Emirleri ve Atölye Savunma Hazırlığı
  */
 import {
+  NIGHT_STANCE_INFO,
   ARCHETYPES,
   DISTRICT_DIVIDENDS,
   DISTRICT_IDS,
@@ -478,6 +479,7 @@ function StrategicWarMap({
                           <span>Kapı/Barikat: <b>{intel.steelDoor > 0 ? `Çelik Sv.${intel.steelDoor}` : 'Ahşap'} / Barikat {intel.barricade}</b></span>
                           <span>Tuzak/Alarm: <b>{intel.traps} tuzak · {intel.alarmOnline ? 'Alarm Aktif' : 'Alarm Yok'}</b></span>
                           <span>Akü Şebekesi: <b>{intel.powerStorage} Ah</b></span>
+                          <span>Gece duruşu: <b>{NIGHT_STANCE_INFO[intel.stance ?? 'none'].name}</b></span>
                         </div>
                         {intel.topItems.length > 0 && (
                           <div className="cmd-intel-loot muted">

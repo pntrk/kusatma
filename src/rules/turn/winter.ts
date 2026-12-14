@@ -1,4 +1,5 @@
 import { CLIMATE } from '../content';
+import { difficultyProfile } from '../difficulty';
 import { formatTemp, isVulnerableToCold, roomClimate, TEMP_BAND_LABELS } from '../climate';
 import { burnHeat, fuelText } from '../scarcity';
 import { clamp } from '../internal';
@@ -19,7 +20,16 @@ export function winterPhase(ctx: TurnContext): void {
   const sleepers = active().filter((c) => !isAway(c));
   const residents = active();
   if (residents.length > 0) {
-    const room = roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: sleepers.length });
+    const room = roomClimate(
+      {
+        ...prevState,
+        ...(ctx.heaterModeOverride ? { heaterMode: ctx.heaterModeOverride } : {}),
+        structures,
+        inventory: inv,
+        characters,
+      },
+      { people: sleepers.length },
+    );
     const tempText = `dışarısı ${formatTemp(room.outdoor)}, bodrum ${formatTemp(room.temp)}`;
     if (room.burn > 0) {
       const { used } = burnHeat(inv, room.burn);
@@ -42,6 +52,7 @@ export function winterPhase(ctx: TurnContext): void {
       });
     }
 
+    const profile = difficultyProfile(prevState);
     const fx = CLIMATE.effects[room.band];
     const purifierOnline =
       (structures.airPurifier ?? 0) > 0 &&
@@ -66,6 +77,13 @@ export function winterPhase(ctx: TurnContext): void {
           c.illness = 1;
           caught.push(c);
         }
+      } else if (
+        c.illness === 1 &&
+        (room.band === 'cold' || room.band === 'veryCold' || room.band === 'freezing' || c.fatigue >= 72) &&
+        rng.chance(profile.illnessWorsenChance * (purifierOnline ? 0.6 : 1))
+      ) {
+        c.illness = 2;
+        worsened.push(c);
       }
       // Hipotermi ve donma: sıcak oda iyileştirir, soğuk oda kötüleştirir.
       if (c.specialCondition === 'hypothermia') {

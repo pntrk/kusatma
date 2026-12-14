@@ -46,29 +46,30 @@ import {
 /** Botun her gün kuyruğa eklemeyi denediği tarifler, öncelik sırasıyla. */
 const CRAFT_PRIORITY = [
   'build_rainCollector',
-  'build_waterTank',
+  'build_garden',
+  'build_barricade',
+  'build_hiddenStash',
+  'build_steelDoor',
+  'build_trapAlarm',
   'build_waterFilter',
+  'build_waterTank',
+  'build_stove',
+  'build_heater',
   'filter_water',
   'filter_water_charcoal',
-  'build_stove',
   'cook_meal',
-  'build_heater',
   'burn_charcoal',
   'grow_vegetables',
   'save_seeds',
   'can_food',
   'mix_gunpowder',
   'craft_ammo',
-  'build_sofa',
-  'build_bed',
-  'build_garden',
-  'build_barricade',
-  'build_steelDoor',
   'craft_bandage',
   'craft_meds',
-  'build_hiddenStash',
   'craft_barbedWire',
   'craft_bearTrap',
+  'build_sofa',
+  'build_bed',
 ];
 
 /** Bu tariflerin çıktısı depoda bu kadar varsa yenisi yapılmaz. */
@@ -133,6 +134,13 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
   const winterNear = state.winterStart - state.day <= 12 && state.day <= state.winterEnd;
   const needScrap = winterNear && (state.structures.heater ?? 0) === 0 && count(state.inventory, 'scrap') < 5;
   const needWood = winterNear && (state.structures.heater ?? 0) > 0 && heatStock(state.inventory) < crewSize * 4;
+  // Savunma ve bahçe için malzeme: barikat/zula/bahçe/çelik kapı eksikken odun, hurda, parça aranır.
+  const defenseMissing =
+    (state.structures.barricade ?? 0) === 0 ||
+    (state.structures.hiddenStash ?? 0) === 0 ||
+    (state.structures.garden ?? 0) === 0 ||
+    (state.structures.steelDoor ?? 0) === 0;
+  const needBuild = defenseMissing && count(state.inventory, 'wood') + count(state.inventory, 'scrap') + count(state.inventory, 'parts') < 14;
   let best: LocationId | null = null;
   let bestScore = -Infinity;
   for (const id of LOCATION_IDS) {
@@ -147,6 +155,7 @@ function bestLocation(state: GameState, crewSize: number): LocationId | null {
     if (needFood) score += stockOf(FOOD_ITEMS) * 0.4;
     if (needScrap) score += stockOf(['scrap', 'parts']) * 0.4;
     if (needWood) score += stockOf(['wood']) * 0.4;
+    if (needBuild) score += stockOf(['wood', 'scrap', 'parts', 'cloth']) * 0.25;
     if (!isLocationScouted(state, id)) score += 1.5; // keşif merakı
     score -= planRoute(state, id).danger * 8;
     if (score > bestScore) {
@@ -217,6 +226,54 @@ function raidPlan(state: GameState, crew: Character[]): { target: string; ids: s
   return best ? { target: best.target, ids } : null;
 }
 
+/** Tüccarla alışveriş: fazla takas mallarını satar, kritik erzak ve savunma malzemelerini alır. */
+export function planTrade(input: GameState): GameState {
+  let state = input;
+  const crewSize = Math.max(1, activeCharacters(state).length);
+  const sellSurplus: [ItemId, number][] = [
+    ['alcohol', 0],
+    ['cigarettes', 1],
+    ['coffee', 1],
+    ['electronics', (state.structures.radio ?? 0) > 0 ? 1 : 3],
+    ['chemicals', 2],
+  ];
+  for (const [item, keep] of sellSurplus) {
+    while (count(state.inventory, item) > keep) {
+      const next = applyAction(state, { type: 'sell', item });
+      if (!next.ok) break;
+      state = next.state;
+    }
+  }
+
+  const wants: [ItemId, () => boolean][] = [
+    ['cleanWater', () => waterUnits(state) < crewSize],
+    ['canned', () => foodUnits(state) < crewSize * 2],
+    ['vegetables', () => foodUnits(state) < crewSize * 2],
+    ['meds', () => activeCharacters(state).some((c) => c.illness > 0) && count(state.inventory, 'meds') + count(state.inventory, 'antibiotics') === 0],
+    ['bandage', () => activeCharacters(state).some((c) => c.wound > 0) && count(state.inventory, 'bandage') === 0],
+    ['seeds', () => (state.structures.garden ?? 0) === 0 && count(state.inventory, 'seeds') < 2],
+    ['parts', () => (state.structures.steelDoor ?? 0) === 0 && count(state.inventory, 'parts') < 2 && state.day >= 4],
+    ['scrap', () => ((state.structures.barricade ?? 0) < 2 || (state.structures.steelDoor ?? 0) === 0) && count(state.inventory, 'scrap') < 6 && state.day >= 4],
+    ['wood', () => ((state.structures.barricade ?? 0) < 2 || (state.structures.hiddenStash ?? 0) === 0) && count(state.inventory, 'wood') < 4 && state.day >= 3],
+    ['cloth', () => (state.structures.hiddenStash ?? 0) === 0 && count(state.inventory, 'cloth') < 2 && state.day >= 3],
+  ];
+
+  for (let step = 0; step < 6; step++) {
+    let bought = false;
+    for (const [item, needed] of wants) {
+      if (!needed() || count(state.trader.stock, item) <= 0) continue;
+      const next = applyAction(state, { type: 'buy', item });
+      if (next.ok) {
+        state = next.state;
+        bought = true;
+        break;
+      }
+    }
+    if (!bought) break;
+  }
+  return state;
+}
+
 /** Bir günün emirlerini verir (turu çözmez). */
 export function planDay(input: GameState): GameState {
   let state = input;
@@ -255,9 +312,14 @@ export function planDay(input: GameState): GameState {
     if (gain >= cost) state = act(state, { type: 'fulfillRequest', requestId: req.id });
   }
 
+  state = planTrade(state);
+
   // Kışa hazırlık: kış yaklaşınca soba, palto ve yalıtım öne geçer.
   const winterNear = state.winterStart - state.day <= 10 && state.day <= state.winterEnd;
-  const priority = winterNear ? [...WINTER_PRIORITY, ...CRAFT_PRIORITY] : CRAFT_PRIORITY;
+  const base = winterNear ? [...WINTER_PRIORITY, ...CRAFT_PRIORITY] : CRAFT_PRIORITY;
+  // Kalıcı yapılar (build_*) tekrarlanan işlerin önüne geçer: yoksa her gün kuyruğa yemek/su girer,
+  // bahçe, barikat, çelik kapı ve zula hiç sıra bulamaz (önceki ölçüm: sezon sonunda 0).
+  const priority = [...base.filter((id) => id.startsWith('build_')), ...base.filter((id) => !id.startsWith('build_'))];
 
   // Su azsa kapı önündeki karı erit (temiz su yapabiliyorsa kaynat).
   for (let k = 0; k < 2 && waterUnits(state) < activeCharacters(state).length * 2; k++) {
@@ -271,6 +333,8 @@ export function planDay(input: GameState): GameState {
       const cap = CRAFT_STOCK_CAP[recipeId];
       if (cap && count(state.inventory, cap[0]) >= cap[1]) continue;
       if (CRAFT_WHEN[recipeId] && !CRAFT_WHEN[recipeId](state)) continue;
+      // Aynı yapıyı aynı anda iki kez kurmaya kalkma (ikinci yağmur toplayıcı bahçenin odununu yiyordu).
+      if (recipeId.startsWith('build_') && state.craftQueue.some((q) => q.recipeId === recipeId)) continue;
       if (craftBlocker(state, recipeId) === null) {
         state = act(state, { type: 'enqueueCraft', recipeId });
         break;
@@ -306,9 +370,23 @@ export function planDay(input: GameState): GameState {
 
     const tired = c.fatigue >= 60 || c.health < 50;
     const hasGarden = (state.structures.garden ?? 0) > 0;
-    // Su azsa dinç biri gündüz çeşmeden su taşır.
-    const fetchWater = !tired && waterUnits(state) < crew.length * 3 && i === (crew.length > 1 ? 1 : 0);
-    const dayKind = fetchWater ? 'water' : tired ? 'rest' : state.craftQueue.length > 0 && i % 2 === 0 ? 'craft' : hasGarden ? 'garden' : state.craftQueue.length > 0 ? 'craft' : 'rest';
+    // Su azsa dinç biri gündüz çeşmeden su taşır; su yeterliyse atölyede savunma/yapı işlerini bitirir.
+    const fetchWater = !tired && waterUnits(state) < Math.ceil(crew.length * 2.4) && i === (crew.length > 1 ? 1 : 0);
+    const urgentBuild = state.craftQueue.some((q) => q.recipeId.startsWith('build_'));
+    const gardener = hasGarden && !tired && !urgentBuild && i === crew.length - 1;
+    const dayKind = fetchWater
+      ? 'water'
+      : tired
+        ? 'rest'
+        : state.craftQueue.length > 0 && (urgentBuild || i % 2 === 0)
+          ? 'craft'
+          : gardener
+            ? 'garden'
+            : state.craftQueue.length > 0
+              ? 'craft'
+              : hasGarden
+                ? 'garden'
+                : 'rest';
     // Boş kalacak biri mutfağa girer: elde pişecek ya da arıtılacak bir şey varsa.
     const kitchenWork = count(state.inventory, 'rawFood') > 0 || count(state.inventory, 'dirtyWater') >= 2;
     const kind = dayKind === 'rest' && !tired && kitchenWork && kitchenBlocker(state) === null ? 'cook' : dayKind;
@@ -369,6 +447,14 @@ export function planDay(input: GameState): GameState {
     }
   }
 
+  // Nöbetçiye ve dışarı çıkanlara eldeki en iyi silahı kuşandır (depoda boş durmasın).
+  for (const c of activeCharacters(state)) {
+    if ((c.orders.night.kind === 'guard' || c.orders.night.kind === 'scavenge') && c.equipment.weapon === 'none') {
+      const w = bestWeapon(state);
+      if (w !== 'none') state = act(state, { type: 'setEquipment', charId: c.id, slot: 'weapon', value: w });
+    }
+  }
+
   return state;
 }
 
@@ -378,6 +464,14 @@ export function playSeason(start: GameState, maxDays = 200): GameState {
   for (let i = 0; i < maxDays && !state.gameOver; i++) {
     state = resolveTurn(planDay(state));
   }
+  // Nöbetçiye ve dışarı çıkanlara eldeki en iyi silahı kuşandır (depoda boş durmasın).
+  for (const c of activeCharacters(state)) {
+    if ((c.orders.night.kind === 'guard' || c.orders.night.kind === 'scavenge') && c.equipment.weapon === 'none') {
+      const w = bestWeapon(state);
+      if (w !== 'none') state = act(state, { type: 'setEquipment', charId: c.id, slot: 'weapon', value: w });
+    }
+  }
+
   return state;
 }
 
@@ -470,6 +564,14 @@ export function randomPlanDay(input: GameState, rng: Rng): GameState {
     }
     state = act(state, action);
   }
+  // Nöbetçiye ve dışarı çıkanlara eldeki en iyi silahı kuşandır (depoda boş durmasın).
+  for (const c of activeCharacters(state)) {
+    if ((c.orders.night.kind === 'guard' || c.orders.night.kind === 'scavenge') && c.equipment.weapon === 'none') {
+      const w = bestWeapon(state);
+      if (w !== 'none') state = act(state, { type: 'setEquipment', charId: c.id, slot: 'weapon', value: w });
+    }
+  }
+
   return state;
 }
 
@@ -480,6 +582,14 @@ export function playChaosSeason(start: GameState, botSeed: number, maxDays = 200
   for (let i = 0; i < maxDays && !state.gameOver; i++) {
     state = resolveTurn(randomPlanDay(state, rng));
   }
+  // Nöbetçiye ve dışarı çıkanlara eldeki en iyi silahı kuşandır (depoda boş durmasın).
+  for (const c of activeCharacters(state)) {
+    if ((c.orders.night.kind === 'guard' || c.orders.night.kind === 'scavenge') && c.equipment.weapon === 'none') {
+      const w = bestWeapon(state);
+      if (w !== 'none') state = act(state, { type: 'setEquipment', charId: c.id, slot: 'weapon', value: w });
+    }
+  }
+
   return state;
 }
 

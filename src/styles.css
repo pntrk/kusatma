@@ -2025,11 +2025,11 @@ select {
   height: 100%;
   object-fit: cover;
   display: block;
-  filter: contrast(1.04) saturate(0.96);
+  filter: contrast(1.03) saturate(0.98);
 }
 
 .scene2d-shell.night-mode .shelter-2d-backdrop-img {
-  filter: brightness(0.68) contrast(1.12) saturate(0.88);
+  filter: brightness(0.72) contrast(1.1) saturate(0.9);
 }
 
 .shelter-2d-winter-overlay,
@@ -2039,8 +2039,8 @@ select {
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(127, 166, 201, 0.22) 0%,
-    rgba(16, 22, 32, 0.25) 100%
+    rgba(140, 175, 210, 0.08) 0%,
+    rgba(16, 24, 34, 0.12) 100%
   );
 }
 

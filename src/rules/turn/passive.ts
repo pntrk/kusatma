@@ -78,16 +78,26 @@ export function passiveProductionPhase(ctx: TurnContext): void {
       });
     }
   }
-  // Bakımsız avlu bahçesi de arada bir sebze verir; ayazda ve karda vermez.
+  // Avlu naylon kasaları ve bodrum filiz/mantar sandıkları: bakımcı yokken de kurulu bahçe başına ürün verir;
+  // kışın soba yanıyorsa bodrumdaki mantar/filiz kasaları üretime devam eder.
+  const gardens = structures.garden ?? 0;
   const gardenWeather = weatherOn(prevState, day);
-  if (
-    (structures.garden ?? 0) > 0 &&
-    gardenersWorking === 0 &&
-    gardenWeather !== 'frost' &&
-    gardenWeather !== 'snow' &&
-    rng.chance(0.5)
-  ) {
-    addItem(inv, 'vegetables', 1);
-    entries.push({ tone: 'good', text: 'Avludaki naylon örtülü kasalardan 1 taze sebze toplandı.' });
+  const coldGarden = gardenWeather === 'frost' || gardenWeather === 'snow';
+  const warmCellar = roomClimate({ ...prevState, structures, inventory: inv, characters: ctx.characters }).burn > 0;
+  if (gardens > 0) {
+    let passiveVeg = 0;
+    for (let i = 0; i < gardens; i++) {
+      const p = coldGarden ? (warmCellar ? 0.6 : 0.25) : gardenersWorking > 0 ? 0.55 : 0.85;
+      if (rng.chance(p)) passiveVeg += 1;
+    }
+    if (passiveVeg > 0) {
+      addItem(inv, 'vegetables', passiveVeg);
+      entries.push({
+        tone: 'good',
+        text: coldGarden
+          ? `Bodrumdaki sıcak mantar ve filiz kasalarından ${passiveVeg} adet taze sebze toplandı.`
+          : `Avludaki naylon örtülü kasalardan ${passiveVeg} taze sebze toplandı.`,
+      });
+    }
   }
 }

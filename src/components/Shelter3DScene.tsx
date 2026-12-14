@@ -9,14 +9,21 @@ import {
   count,
   craftBlocker,
   dailyPowerBalance,
+  doorVisitorForDay,
+  isBroken,
+  isSolarClearedToday,
+  isSolarSnowCovered,
   isWinter,
   pickPairDialogue,
   pickShelterBubble,
   structureLevel,
   type Character,
+  type DayTask,
   type GameState,
+  type MultiplayerCityState,
   type StructureId,
 } from '@kusatma/rules';
+import { play } from '../sound';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatest } from '../fx';
 import { ScenePan } from './ScenePan';
@@ -32,7 +39,7 @@ import {
   type ActorPose,
 } from './LivingActors';
 import { useWalkers, type WalkTarget } from './useWalkers';
-import { routeBetween, segmentMs } from '../scene/walkers';
+import { PASSAGES, levelOf, routeBetween, segmentMs, type Pt } from '../scene/walkers';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
 import { ART_H, ART_W, FLOORS, PROP_SLOTS, PropArt, PropCover, PropDecor, artPct, slotStyle } from './ShelterProps';
@@ -158,7 +165,7 @@ function getCharacterStation(
   if (c.lastPoseAction?.pose === 'cook') {
     const offsets = [0, -24, 22, -42];
     const dx = offsets[slotInRoom % offsets.length]!;
-    return stationAt(606 + dx, FLOORS.center - 4, dx > 0, 'center', true);
+    return stationAt(606 + dx, FLOORS.center - 1, dx > 0, 'center', true);
   }
   if (c.lastPoseAction?.pose === 'eat') {
     const seats = [
@@ -168,7 +175,7 @@ function getCharacterStation(
       { x: 512, faceLeft: true },
     ];
     const seat = seats[slotInRoom % seats.length]!;
-    return stationAt(seat.x, FLOORS.center - 5, seat.faceLeft, 'center', true);
+    return stationAt(seat.x, FLOORS.center - 2, seat.faceLeft, 'center', true);
   }
   if (c.lastPoseAction?.pose === 'drink') {
     const spots = [
@@ -177,7 +184,7 @@ function getCharacterStation(
       { x: 868, faceLeft: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.water - 3, spot.faceLeft, 'water', true);
+    return stationAt(spot.x, FLOORS.water - 1, spot.faceLeft, 'water', true);
   }
 
   // 2) Susuzluk yükseldiyse su odasında filtre/arıtıcı başında durur
@@ -188,7 +195,7 @@ function getCharacterStation(
       { x: 866, faceLeft: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.water - 3, spot.faceLeft, 'water', true);
+    return stationAt(spot.x, FLOORS.water - 1, spot.faceLeft, 'water', true);
   }
 
   // 3) Açlık yükseldiyse mutfakta ocak veya yemek masası başında durur
@@ -200,7 +207,7 @@ function getCharacterStation(
       { x: 526, faceLeft: true, behind: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', spot.behind);
+    return stationAt(spot.x, FLOORS.center - 1, spot.faceLeft, 'center', spot.behind);
   }
 
   // 4) Gündüz ve gece görev istasyonları
@@ -212,7 +219,7 @@ function getCharacterStation(
       { x: 494, faceLeft: true },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', true);
+    return stationAt(spot.x, FLOORS.center - 1, spot.faceLeft, 'center', true);
   }
   if (task === 'craft') {
     const spots = [
@@ -221,7 +228,7 @@ function getCharacterStation(
       { x: 1006, faceLeft: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.shop - 4, spot.faceLeft, 'shop', true);
+    return stationAt(spot.x, FLOORS.shop - 1, spot.faceLeft, 'shop', true);
   }
   if (task === 'radio') {
     const spots = [
@@ -229,7 +236,7 @@ function getCharacterStation(
       { x: 1118, faceLeft: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.shop - 4, spot.faceLeft, 'shop', true);
+    return stationAt(spot.x, FLOORS.shop - 1, spot.faceLeft, 'shop', true);
   }
   if (task === 'garden') {
     const spots = [
@@ -238,7 +245,7 @@ function getCharacterStation(
       { x: 144, faceLeft: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.surface - 2, spot.faceLeft, 'surface', true);
+    return stationAt(spot.x, FLOORS.surface, spot.faceLeft, 'surface', true);
   }
   if (task === 'treat') {
     const spots = [
@@ -247,7 +254,7 @@ function getCharacterStation(
       { x: 826, faceLeft: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.dorm - 3, spot.faceLeft, 'dorm', false);
+    return stationAt(spot.x, FLOORS.dorm, spot.faceLeft, 'dorm', false);
   }
   if (task === 'water') {
     const spots = [
@@ -256,7 +263,7 @@ function getCharacterStation(
       { x: 904, faceLeft: true },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.water - 3, spot.faceLeft, 'water', true);
+    return stationAt(spot.x, FLOORS.water - 1, spot.faceLeft, 'water', true);
   }
   if (task === 'clearPanels') {
     const spots = [
@@ -265,12 +272,12 @@ function getCharacterStation(
       { x: 1096, faceLeft: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.surface - 2, spot.faceLeft, 'surface', true);
+    return stationAt(spot.x, FLOORS.surface, spot.faceLeft, 'surface', true);
   }
 
   // Dinlenen aşçı ocak kuruluysa ocak başında durur
   if (task === 'rest' && (state.structures.stove ?? 0) > 0 && c.archetype === 'cook') {
-    return stationAt(604, FLOORS.center - 4, false, 'center', true);
+    return stationAt(604, FLOORS.center - 1, false, 'center', true);
   }
 
   // Gece nöbet / keşif / baskın görevi olanlar giriş kemerinde kapı ve barikat yanında hazırlanır
@@ -286,7 +293,7 @@ function getCharacterStation(
       { x: 312, faceLeft: true, behind: false },
     ];
     const spot = spots[slotInRoom % spots.length]!;
-    return stationAt(spot.x, FLOORS.left - 3, spot.faceLeft, 'entry', spot.behind);
+    return stationAt(spot.x, FLOORS.left, spot.faceLeft, 'entry', spot.behind);
   }
 
   // Dinlenen diğer karakterler orta odada soba, masa ve koltuk çevresinde sabit durur
@@ -297,7 +304,7 @@ function getCharacterStation(
     { x: 658, faceLeft: true, behind: false },  // sağ dinlenme köşesi
   ];
   const spot = restSpots[slotInRoom % restSpots.length]!;
-  return stationAt(spot.x, FLOORS.center - 4, spot.faceLeft, 'center', spot.behind);
+  return stationAt(spot.x, FLOORS.center, spot.faceLeft, 'center', spot.behind);
 }
 
 /** Kısa ayak işleri: figür ara sıra kalkıp su içmeye, sobaya, kapıya ya da tezgâha gider, sonra yerine döner. */
@@ -312,32 +319,71 @@ interface Errand {
 
 function errandSpots(state: GameState): Omit<Errand, 'until'>[] {
   const spots: Omit<Errand, 'until'>[] = [
-    { x: 262, y: FLOORS.left - 3, facingLeft: true, pose: 'guard', zone: 'entry' },
-    { x: 642, y: FLOORS.center - 4, facingLeft: false, pose: 'warm', zone: 'center' },
+    { x: 262, y: FLOORS.left, facingLeft: true, pose: 'guard', zone: 'entry' },
+    { x: 642, y: FLOORS.center, facingLeft: false, pose: 'warm', zone: 'center' },
   ];
   if (count(state.inventory, 'cleanWater') + count(state.inventory, 'dirtyWater') > 0) {
-    spots.push({ x: 902, y: FLOORS.water - 3, facingLeft: true, pose: 'drink', zone: 'water' });
+    spots.push({ x: 902, y: FLOORS.water - 1, facingLeft: true, pose: 'drink', zone: 'water' });
   }
   if ((state.structures.heater ?? 0) > 0 || (state.structures.stove ?? 0) > 0) {
-    spots.push({ x: 560, y: FLOORS.center - 4, facingLeft: false, pose: 'warm', zone: 'center' });
+    spots.push({ x: 560, y: FLOORS.center, facingLeft: false, pose: 'warm', zone: 'center' });
   }
-  if ((state.structures.garden ?? 0) > 0) spots.push({ x: 192, y: FLOORS.surface - 2, facingLeft: false, pose: 'garden', zone: 'surface' });
-  if ((state.structures.workbench ?? 0) > 0) spots.push({ x: 1046, y: FLOORS.shop - 4, facingLeft: false, pose: 'craft', zone: 'shop' });
+  if ((state.structures.garden ?? 0) > 0) spots.push({ x: 192, y: FLOORS.surface, facingLeft: false, pose: 'garden', zone: 'surface' });
+  if ((state.structures.workbench ?? 0) > 0) spots.push({ x: 1046, y: FLOORS.shop - 1, facingLeft: false, pose: 'craft', zone: 'shop' });
   return spots;
+}
+
+type DayPhaseId = 'morning' | 'noon' | 'dusk' | 'twilight';
+
+function computeDayClock(cityState: MultiplayerCityState | null | undefined, nowMs: number): {
+  id: DayPhaseId;
+  hourText: string;
+  label: string;
+} {
+  let progress = 0.25;
+  if (cityState && cityState.turnSeconds > 0 && cityState.nextNightAt > 0) {
+    const totalMs = cityState.turnSeconds * 1000;
+    const leftMs = Math.max(0, Math.min(totalMs, cityState.nextNightAt - nowMs));
+    progress = Math.max(0, Math.min(1, 1 - leftMs / totalMs));
+  }
+  const totalMinutes = Math.round(7 * 60 + progress * 13 * 60); // 07:00 -> 20:00
+  const hh = Math.floor(totalMinutes / 60);
+  const mm = Math.floor((totalMinutes % 60) / 5) * 5;
+  const hourText = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  if (progress < 0.3) return { id: 'morning', hourText, label: 'Sabah' };
+  if (progress < 0.62) return { id: 'noon', hourText, label: 'Öğlen' };
+  if (progress < 0.86) return { id: 'dusk', hourText, label: 'İkindi' };
+  return { id: 'twilight', hourText, label: 'Alacakaranlık' };
+}
+
+function quickTaskForStructure(state: GameState, id: StructureId): { kind: DayTask['kind']; label: string } | null {
+  if (id === 'workbench') return { kind: 'craft', label: 'Atölyede çalıştır' };
+  if (id === 'stove') return { kind: 'cook', label: 'Mutfak görevine ver' };
+  if (id === 'bed') return { kind: 'rest', label: 'Dinlenmeye gönder' };
+  if (id === 'waterFilter' || id === 'rainCollector' || id === 'waterTank') return { kind: 'water', label: 'Su taşımaya gönder' };
+  if (id === 'garden') return { kind: 'garden', label: 'Bahçeye ver' };
+  if (id === 'radio') return { kind: 'radio', label: 'Telsiz başına geç' };
+  if (id === 'solarPanel' && isSolarSnowCovered(state) && !isSolarClearedToday(state)) {
+    return { kind: 'clearPanels', label: 'Panel karını temizle' };
+  }
+  return null;
 }
 
 export function Shelter3DScene({
   state,
+  cityState,
   selectedCharId,
   onSelectChar,
   onOpenChar,
   onOpenWorkshop,
   onOpenMap: _onOpenMap,
   onOpenPower,
+  onOpenDoorVisitor,
   previous,
   dispatch,
 }: {
   state: GameState;
+  cityState?: MultiplayerCityState | null;
   dispatch: Dispatch;
   previous?: GameState | null;
   selectedCharId: string | null;
@@ -347,11 +393,19 @@ export function Shelter3DScene({
   onOpenWorkshop: () => void;
   onOpenMap: () => void;
   onOpenPower?: () => void;
+  onOpenDoorVisitor?: () => void;
 }) {
   const [roomFocus, setRoomFocus] = useState<ShelterRoomFocus>('overview');
   const [nightPreview, setNightPreview] = useState(false);
   const [showUnbuilt, setShowUnbuilt] = useState(false);
   const [inspectedStructure, setInspectedStructure] = useState<StructureId | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
+  const dayPhase = computeDayClock(cityState, nowMs);
+  const doorVisitor = useMemo(() => doorVisitorForDay(state), [state]);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [pingKey, setPingKey] = useState(0);
   const [lifeStep, setLifeStep] = useState(0);
@@ -511,6 +565,307 @@ export function Shelter3DScene({
   );
   const walkers = useWalkers(walkTargets, motion !== 'off');
 
+  // --- Sığınak İçi 60 FPS Serbest Yürütme (WASD + Zemine Tıkla-Yürü + [E] Etkileşim) ---
+  const [manualActor, setManualActor] = useState<{
+    charId: string;
+    x: number;
+    y: number;
+    facingLeft: boolean;
+    moving: boolean;
+    climbing: boolean;
+    running: boolean;
+  } | null>(null);
+  const [shelterClickFx, setShelterClickFx] = useState<{ x: number; y: number; at: number } | null>(null);
+  const manualRef = useRef<{
+    charId: string;
+    x: number;
+    y: number;
+    facingLeft: boolean;
+    route: Pt[];
+    run: boolean;
+    active: boolean;
+    lastStepAt: number;
+  }>({
+    charId: '',
+    x: 540,
+    y: FLOORS.center,
+    facingLeft: false,
+    route: [],
+    run: false,
+    active: false,
+    lastStepAt: 0,
+  });
+  const shelterKeysRef = useRef<Record<string, boolean>>({});
+  const selectedCharRef = useRef(selectedChar);
+  selectedCharRef.current = selectedChar;
+  const doorVisitorRef = useRef(doorVisitor);
+  doorVisitorRef.current = doorVisitor;
+  const onOpenDoorVisitorRef = useRef(onOpenDoorVisitor);
+  onOpenDoorVisitorRef.current = onOpenDoorVisitor;
+  const dispatchRef = useRef(dispatch);
+  dispatchRef.current = dispatch;
+
+  // Seçili karakter değiştiğinde serbest yürütme oturumunu temizle
+  useEffect(() => {
+    if (selectedChar && manualRef.current.charId !== selectedChar.id) {
+      manualRef.current.active = false;
+      manualRef.current.route = [];
+      setManualActor(null);
+    }
+  }, [selectedChar]);
+
+  const nearestShelterAction = useMemo(() => {
+    if (!manualActor || !selectedChar || isBroken(selectedChar) || manualActor.charId !== selectedChar.id) {
+      return null;
+    }
+    const { x, y } = manualActor;
+    // 1) Çelik kapıda ziyaretçi
+    if (doorVisitor && onOpenDoorVisitor && levelOf(y) === 'ground' && Math.abs(x - 205) <= 88) {
+      return {
+        label: `Kapıya Bak · ${doorVisitor.visitorName}`,
+        run: () => {
+          play('knock');
+          onOpenDoorVisitor();
+        },
+      };
+    }
+    // 2) Yakında üzgün / travmalı arkadaş -> Teselli Et
+    const consoled = state.consoledToday ?? [];
+    for (const pl of actorPlacements.list) {
+      if (pl.c.id === selectedChar.id || pl.c.morale >= 70 || consoled.includes(pl.c.id)) continue;
+      const w = walkers[pl.c.id];
+      const tx = w ? w.at.x : (pl.xPct / 100) * ART_W;
+      const ty = w ? w.at.y : (pl.yPct / 100) * ART_H;
+      if (Math.hypot(tx - x, ty - y) <= 78) {
+        return {
+          label: `${pl.c.name.split(' ')[0]} ile Konuş (Teselli)`,
+          run: () => {
+            play('console');
+            dispatchRef.current({ type: 'consoleCharacter', helperId: selectedChar.id, targetId: pl.c.id });
+          },
+        };
+      }
+    }
+    // 3) Yakında kurulu mobilya / istasyon
+    for (const slot of PROP_SLOTS) {
+      if ((state.structures[slot.id] ?? 0) <= 0) continue;
+      const qt = quickTaskForStructure(state, slot.id);
+      if (!qt) continue;
+      const sx = slot.x + slot.w / 2;
+      const sy = slot.y + slot.h;
+      if (Math.abs(sx - x) <= 76 && Math.abs(sy - y) <= 72) {
+        return {
+          label: `${STRUCTURES[slot.id].name} · ${qt.label}`,
+          run: () => {
+            play('confirm');
+            if (qt.kind === 'clearPanels') {
+              dispatchRef.current({ type: 'clearSolarPanels', charId: selectedChar.id });
+            } else {
+              dispatchRef.current({ type: 'setDayTask', charId: selectedChar.id, task: { kind: qt.kind } });
+            }
+          },
+        };
+      }
+    }
+    return null;
+  }, [manualActor, selectedChar, doorVisitor, onOpenDoorVisitor, state, actorPlacements.list, walkers]);
+
+  const nearestActionRef = useRef(nearestShelterAction);
+  nearestActionRef.current = nearestShelterAction;
+
+  // Klavye dinleyici (sadece modal yokken ve metin kutusunda değilken)
+  useEffect(() => {
+    const isBlockedByUi = () => {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      return Boolean(document.querySelector('.modal-backdrop'));
+    };
+
+    const ensureManualAnchor = () => {
+      const sc = selectedCharRef.current;
+      if (!sc || isBroken(sc)) return false;
+      const m = manualRef.current;
+      if (!m.active || m.charId !== sc.id) {
+        const pl = placementsRef.current.find((p) => p.c.id === sc.id);
+        m.charId = sc.id;
+        m.x = pl ? (pl.xPct / 100) * ART_W : 540;
+        m.y = pl ? (pl.yPct / 100) * ART_H : FLOORS.center;
+        m.facingLeft = pl?.facingLeft ?? false;
+        m.route = [];
+        m.active = true;
+      }
+      return true;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isBlockedByUi()) return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        if (!ensureManualAnchor()) return;
+        e.preventDefault();
+        shelterKeysRef.current[k] = true;
+        manualRef.current.route = [];
+        setQuickRingCharId(null);
+      } else if (k === 'shift') {
+        shelterKeysRef.current[k] = true;
+      } else if (k === 'e') {
+        if (nearestActionRef.current) {
+          e.preventDefault();
+          nearestActionRef.current.run();
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      shelterKeysRef.current[e.key.toLowerCase()] = false;
+    };
+    const onBlur = () => {
+      shelterKeysRef.current = {};
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  // 60 FPS Sığınak Serbest Yürütme Döngüsü
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+    const FLOOR_LEVEL_Y = { surface: 250, water: 423, ground: 592 } as const;
+
+    const tick = (ts: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      const m = manualRef.current;
+      const keys = shelterKeysRef.current;
+
+      if (m.active && m.charId) {
+        const left = Boolean(keys['a'] || keys['arrowleft']);
+        const right = Boolean(keys['d'] || keys['arrowright']);
+        const up = Boolean(keys['w'] || keys['arrowup']);
+        const down = Boolean(keys['s'] || keys['arrowdown']);
+        const run = Boolean(keys['shift']) || m.run;
+
+        let vx = 0;
+        let vy = 0;
+        let climbing = false;
+
+        if (left || right || up || down) {
+          m.route = [];
+          const lvl = levelOf(m.y);
+          if ((up || down) && Math.abs(m.x - PASSAGES.ladderFoot.x) <= 58) {
+            if (up && (lvl === 'ground' || lvl === 'water')) {
+              const targetX = lvl === 'ground' ? PASSAGES.ladderTop.x : PASSAGES.stairTop.x;
+              m.x += (targetX - m.x) * Math.min(1, dt * 6);
+              vy = -96;
+              climbing = true;
+            } else if (down && (lvl === 'surface' || lvl === 'water')) {
+              const targetX = lvl === 'surface' ? PASSAGES.stairFoot.x : PASSAGES.ladderFoot.x;
+              m.x += (targetX - m.x) * Math.min(1, dt * 6);
+              vy = 96;
+              climbing = true;
+            }
+          }
+          if (!climbing) {
+            const snapY = FLOOR_LEVEL_Y[lvl];
+            if (Math.abs(m.y - snapY) > 2) {
+              m.y += Math.sign(snapY - m.y) * Math.min(Math.abs(snapY - m.y), 96 * dt);
+              climbing = true;
+            } else {
+              m.y = snapY;
+              const dir = (right ? 1 : 0) - (left ? 1 : 0);
+              if (dir !== 0) {
+                vx = dir * (run ? 215 : 126);
+                m.facingLeft = dir < 0;
+              }
+            }
+          }
+        } else if (m.route.length > 0) {
+          const target = m.route[0]!;
+          const dx = target.x - m.x;
+          const dy = target.y - m.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 5) {
+            m.x = target.x;
+            m.y = target.y;
+            m.route.shift();
+            if (m.route.length === 0) m.run = false;
+          } else {
+            climbing = Math.abs(dy) > Math.abs(dx);
+            const spd = climbing ? 92 : m.run ? 215 : 126;
+            vx = (dx / d) * spd;
+            vy = (dy / d) * spd;
+            if (Math.abs(dx) > 1) m.facingLeft = dx < 0;
+          }
+        }
+
+        if (vx !== 0 || vy !== 0) {
+          const lvl = levelOf(m.y);
+          const minX = lvl === 'surface' ? 140 : lvl === 'water' ? 760 : 185;
+          const maxX = lvl === 'water' ? 1050 : 1140;
+          m.x = Math.max(minX, Math.min(maxX, m.x + vx * dt));
+          m.y = Math.max(250, Math.min(592, m.y + vy * dt));
+          const nowMs = Date.now();
+          if (nowMs - m.lastStepAt > (run ? 310 : 520)) {
+            m.lastStepAt = nowMs;
+            play('step');
+          }
+        }
+
+        setManualActor({
+          charId: m.charId,
+          x: m.x,
+          y: m.y,
+          facingLeft: m.facingLeft,
+          moving: Math.abs(vx) > 2 || Math.abs(vy) > 2,
+          climbing,
+          running: run && (Math.abs(vx) > 2 || Math.abs(vy) > 2),
+        });
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  // Sığınak zeminine tıklayınca seçili karakteri oraya pürüzsüz yürüt
+  const onShelterFloorClick = (e: React.MouseEvent<HTMLDivElement>, run = false) => {
+    setQuickRingCharId(null);
+    const sc = selectedChar;
+    const cover = coverRef.current;
+    if (!sc || isBroken(sc) || !cover) return;
+    const rect = cover.getBoundingClientRect();
+    const clickX = ((e.clientX - rect.left) / rect.width) * ART_W;
+    const clickY = ((e.clientY - rect.top) / rect.height) * ART_H;
+    const lvl = levelOf(clickY);
+    const destY = lvl === 'surface' ? 250 : lvl === 'water' ? 423 : 592;
+    const minX = lvl === 'surface' ? 140 : lvl === 'water' ? 760 : 185;
+    const maxX = lvl === 'water' ? 1050 : 1140;
+    const destX = Math.max(minX, Math.min(maxX, clickX));
+
+    const m = manualRef.current;
+    if (!m.active || m.charId !== sc.id) {
+      const w = walkers[sc.id];
+      const pl = actorPlacements.list.find((p) => p.c.id === sc.id);
+      m.charId = sc.id;
+      m.x = w ? w.at.x : pl ? (pl.xPct / 100) * ART_W : 540;
+      m.y = w ? w.at.y : pl ? (pl.yPct / 100) * ART_H : FLOORS.center;
+      m.facingLeft = pl?.facingLeft ?? false;
+      m.active = true;
+    }
+    m.route = routeBetween({ x: m.x, y: m.y }, { x: destX, y: destY });
+    m.run = run;
+    setShelterClickFx({ x: destX, y: destY, at: Date.now() });
+  };
+
   const artRef = useRef<HTMLDivElement | null>(null);
   const sceneKey = JSON.stringify(shelterInput(state, nightPreview || powerBlackout));
   const sceneSpec = useMemo(() => shelterSceneSpec(JSON.parse(sceneKey)), [sceneKey]);
@@ -523,14 +878,14 @@ export function Shelter3DScene({
 
   return (
     <div
-      className={`scene2d-shell ${winter ? 'winter' : ''} ${nightPreview ? 'night-mode' : ''} ${powerBlackout ? 'power-blackout' : ''}`}
+      className={`scene2d-shell day-phase-${dayPhase.id} ${winter ? 'winter' : ''} ${nightPreview ? 'night-mode' : ''} ${powerBlackout ? 'power-blackout' : ''}`}
       onClick={() => setQuickRingCharId(null)}
     >
       {/* Top Status Bar */}
       <div className="scene3d-top-hud">
         <div className="scene3d-title-cluster">
-          <span className="mono small accent-text">
-            {builtCount}/{totalStructures} yapı kurulu
+          <span className="mono small accent-text tabular-nums">
+            {dayPhase.hourText} · {dayPhase.label} · {builtCount}/{totalStructures} yapı
           </span>
           <h2>{winter ? 'Kar altındaki bodrum' : 'Bodrum'}</h2>
         </div>
@@ -599,38 +954,77 @@ export function Shelter3DScene({
         >
           {/* Arka plan katmanı: illüstrasyon, ışık örtüleri ve canlı sahne. Bombardımanda yalnızca bu katman sarsılır. */}
           <div className="shelter-2d-art" ref={artRef}>
-            {/* Main Hand-Drawn Cross-Section Artwork */}
+            {/* Realistic Dark-Cinematic Cross-Section Artwork (Normal / Winter) */}
             <img
               className="shelter-2d-backdrop-img"
-              src={SCENE_ILLUSTRATIONS.shelterCutawayBackdrop}
-              alt="Sığınak mimari kesit illüstrasyonu"
+              src={winter ? SCENE_ILLUSTRATIONS.shelterCutawayWinter : SCENE_ILLUSTRATIONS.shelterCutawayBackdrop}
+              alt="Sığınak mimari kesit görseli"
               draggable={false}
+              referrerPolicy="no-referrer"
             />
 
-            {/* Seasonal Winter Frost & Night Atmosphere Lighting Overlays */}
+            {/* Subtle Seasonal & Night Atmospheric Depth Overlays */}
             {winter && (
               <div
                 className="shelter-2d-winter-overlay"
                 style={{
-                  backgroundImage: `linear-gradient(180deg, rgba(127, 166, 201, 0.28) 0%, rgba(14, 19, 28, 0.45) 45%, rgba(12, 15, 20, 0.22) 100%)`,
+                  backgroundImage: `linear-gradient(180deg, rgba(130, 170, 210, 0.1) 0%, rgba(12, 18, 28, 0.14) 55%, rgba(8, 12, 18, 0.16) 100%)`,
                 }}
               />
             )}
-            {(nightPreview || powerBlackout) && <div className="shelter-2d-night-overlay" />}
+            {(nightPreview || powerBlackout) ? (
+              <div className="shelter-2d-night-overlay" />
+            ) : (
+              <div className={`shelter-2d-daylight-overlay phase-${dayPhase.id}`} aria-hidden="true" />
+            )}
 
-            {/* Soba yanarken ateşin sıcak halkası (ışıklar ve projektör tuval sahnesinde) */}
+            {/* Soba yanarken ateşin sıcak halkası */}
             {heaterLit && <div className="shelter-2d-warm-glow" style={{ left: '43%', top: '70%' }} />}
             <SceneCanvas spec={sceneSpec} shakeTarget={artRef} />
           </div>
 
           {/* Çizimle hizalı katman: yapılar, oda adları ve karakterler çizimdeki gerçek yerinde durur */}
-          <div className="shelter-2d-cover" ref={coverRef} style={{ ['--figk' as string]: figK }}>
+          <div
+            className="shelter-2d-cover"
+            ref={coverRef}
+            style={{ ['--figk' as string]: figK }}
+            onClick={(e) => onShelterFloorClick(e, false)}
+            onDoubleClick={(e) => onShelterFloorClick(e, true)}
+          >
+          {shelterClickFx && Date.now() - shelterClickFx.at < 650 && (
+            <span
+              className="shelter-walk-ping"
+              style={{ left: `${(shelterClickFx.x / ART_W) * 100}%`, top: `${(shelterClickFx.y / ART_H) * 100}%` }}
+              aria-hidden="true"
+            />
+          )}
           <PropDecor built={(id) => state.structures[id] ?? 0} />
           {ZONE_TAGS.map((z) => (
             <div key={z.label} className="shelter-2d-zone-tag" style={{ left: `${(z.x / ART_W) * 100}%`, top: `${(z.y / ART_H) * 100}%` }}>
               {z.label}
             </div>
           ))}
+
+          {/* Kapıda Ziyaretçi Varsa Çelik Kapıda Etkileşimli Çalma İşareti */}
+          {doorVisitor && onOpenDoorVisitor && (
+            <button
+              type="button"
+              className="shelter-door-visitor-hotspot"
+              style={{ left: '15.5%', top: '61%' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                play('knock');
+                onOpenDoorVisitor();
+              }}
+              title={`${doorVisitor.visitorName} (${doorVisitor.roleLabel}) — Kapıyı açmak için tıkla`}
+            >
+              <span className="door-knock-ripple" aria-hidden="true" />
+              <span className="door-knock-tag">
+                <strong>Kapı Çalıyor</strong>
+                <em>{doorVisitor.visitorName}</em>
+              </span>
+            </button>
+          )}
 
           {/* Yapılar: kurulu olan çizimdeki yerinde bir nesne; kurulmamış yuvalar kesik çizgili taslak */}
           {PROP_SLOTS.map((slot) => {
@@ -664,12 +1058,22 @@ export function Shelter3DScene({
               previous.day === state.day - 1 &&
               unitBuilt &&
               (multi ? slot.unit >= (previous.structures[slot.id] ?? 0) : (previous.structures[slot.id] ?? 0) === 0);
+            const quickTask = unitBuilt ? quickTaskForStructure(state, slot.id) : null;
             const open = (e: React.MouseEvent) => {
               e.stopPropagation();
               setQuickRingCharId(null);
               setInspectedStructure((cur) => (cur === slot.id ? null : slot.id));
               setPingKey((k) => k + 1);
               setDockCollapsed(false);
+            };
+            const assignDirect = (e: React.MouseEvent) => {
+              e.stopPropagation();
+              if (!quickTask || !selectedChar || isBroken(selectedChar)) return;
+              if (quickTask.kind === 'clearPanels') {
+                dispatch({ type: 'clearSolarPanels', charId: selectedChar.id });
+              } else {
+                dispatch({ type: 'setDayTask', charId: selectedChar.id, task: { kind: quickTask.kind } });
+              }
             };
             const firstUnit = slot.unit === 0;
             const isForegroundProp = unitBuilt && FOREGROUND_PROP_IDS.has(slot.id);
@@ -691,9 +1095,14 @@ export function Shelter3DScene({
                     className={`shelter-prop ${unitBuilt ? 'built' : 'ghost'} ${!unitBuilt && !showUnbuilt && !queuedJob && !isSelected ? 'hint' : ''} ${isForegroundProp ? 'fg-prop' : ''} prop-${slot.id} ${isSelected ? 'selected' : ''} ${justBuilt ? 'just-built' : ''} ${queuedJob ? 'queued' : ''} ${slot.id === 'bed' && slot.unit >= 2 ? 'upper' : ''}`}
                     style={slotStyle(slot)}
                     onClick={open}
+                    onDoubleClick={assignDirect}
                     aria-expanded={isSelected}
                     aria-label={`${def.name} (${countBuilt}/${def.max})`}
-                    title={`${def.name} (${countBuilt}/${def.max})`}
+                    title={
+                      quickTask && selectedChar
+                        ? `${def.name} — Çift tıkla: ${selectedChar.name.split(' ')[0]} → ${quickTask.label}`
+                        : `${def.name} (${countBuilt}/${def.max})`
+                    }
                   >
                     {isSelected && firstUnit && <span key={pingKey} className="hotspot-ping" aria-hidden="true" />}
                     {unitBuilt ? (
@@ -718,29 +1127,46 @@ export function Shelter3DScene({
             );
           })}
 
-          {/* Sabit İstasyonlarda Doğal Beden Hareketi Yapan Karakter Figürleri */}
+          {/* Sabit İstasyonlarda veya Oyuncu Kontrolünde Doğal Beden Hareketi Yapan Karakter Figürleri */}
           {actorPlacements.list.map((placement) => {
             const { c } = placement;
+            const isManual = manualActor?.charId === c.id;
             const walker = walkers[c.id];
             const errand = errands[c.id];
-            const walking = !!walker?.walking;
-            const pos = walker ? artPct(walker.at.x, walker.at.y) : { xPct: placement.xPct, yPct: placement.yPct };
+            const walking = isManual ? manualActor!.moving : !!walker?.walking;
+            const pos = isManual
+              ? artPct(manualActor!.x, manualActor!.y)
+              : walker
+                ? artPct(walker.at.x, walker.at.y)
+                : { xPct: placement.xPct, yPct: placement.yPct };
             const { xPct, yPct } = pos;
-            const facingLeft = walking ? walker!.facingLeft : errand ? errand.facingLeft : placement.facingLeft;
+            const facingLeft = isManual
+              ? manualActor!.facingLeft
+              : walking
+                ? walker!.facingLeft
+                : errand
+                  ? errand.facingLeft
+                  : placement.facingLeft;
             const zone: ActorZone = errand && !walking ? errand.zone : placement.zone;
-            const behindProp = !walking && !errand && placement.behindProp;
+            const behindProp = !isManual && !walking && !errand && placement.behindProp;
             const chatPair = actorPlacements.chatPair;
-            const isChatA = chatPair?.aId === c.id && !walking && !errand;
-            const isChatB = chatPair?.bId === c.id && !walking && !errand;
+            const isChatA = chatPair?.aId === c.id && !walking && !errand && !isManual;
+            const isChatB = chatPair?.bId === c.id && !walking && !errand && !isManual;
             const isChatting = isChatA || isChatB;
             const gait = resolveActorGait(c);
-            const pose: ActorPose = walking
-              ? walker?.climbing
+            const pose: ActorPose = isManual
+              ? manualActor!.climbing
                 ? 'climb'
-                : 'walk'
-              : errand
-                ? errand.pose
-                : resolveActorPose(c, false, isChatting, state);
+                : manualActor!.moving
+                  ? 'walk'
+                  : resolveActorPose(c, false, false, state)
+              : walking
+                ? walker?.climbing
+                  ? 'climb'
+                  : 'walk'
+                : errand
+                  ? errand.pose
+                  : resolveActorPose(c, false, isChatting, state);
             const isSel = c.id === selectedCharId && !inspectedStructure;
             const ringOpen = quickRingCharId === c.id;
             const isHovered = hoveredCharId === c.id;
@@ -808,16 +1234,30 @@ export function Shelter3DScene({
             return (
               <div
                 key={c.id}
-                className={`shelter-2d-actor-wrap zone-${zone} ${litClass} ${behindProp ? 'behind-prop' : ''} ${walking ? 'walking' : ''} ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''}`}
+                className={`shelter-2d-actor-wrap zone-${zone} ${litClass} ${behindProp ? 'behind-prop' : ''} ${walking ? 'walking' : ''} ${isManual ? 'is-manual-steered' : ''} ${isSel ? 'selected' : ''} ${ringOpen ? 'ring-open' : ''}`}
                 style={{
                   left: `${xPct}%`,
                   top: `${yPct}%`,
-                  transition: walking ? `left ${walker!.ms}ms linear, top ${walker!.ms}ms linear` : 'none',
+                  transition: isManual ? 'none' : walking ? `left ${walker!.ms}ms linear, top ${walker!.ms}ms linear` : 'none',
                 }}
                 onPointerEnter={() => setHoveredCharId(c.id)}
                 onPointerLeave={() => setHoveredCharId((cur) => (cur === c.id ? null : cur))}
               >
-                {bubbleText && !ringOpen && (
+                {isManual && nearestShelterAction && !ringOpen && (
+                  <button
+                    type="button"
+                    className="shelter-e-prompt"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      nearestShelterAction.run();
+                    }}
+                  >
+                    <kbd>E</kbd>
+                    <span>{nearestShelterAction.label}</span>
+                  </button>
+                )}
+
+                {bubbleText && !ringOpen && !(isManual && nearestShelterAction) && (
                   <span
                     className={`char-speech-bubble role-${bubbleRole} ${c.hunger >= 50 || c.thirst >= 50 ? 'need-alert' : ''} ${c.lastPoseAction ? 'action-done' : ''}`}
                     role="status"
@@ -844,13 +1284,19 @@ export function Shelter3DScene({
                     pose={pose}
                     gait={gait}
                     winter={winter}
+                    indoorCalm={
+                      zone !== 'entry' &&
+                      zone !== 'surface' &&
+                      pose !== 'scavenge' &&
+                      pose !== 'guard'
+                    }
                   />
                   <span className="actor-foot-hp" aria-hidden="true">
                     <i style={{ width: `${Math.max(14, c.health)}%`, background: hpColor }} />
                   </span>
-                  <span className="actor-foot-tag" title={taskTitle}>
+                  <span className={`actor-foot-tag ${c.morale <= 42 || c.traumaNote ? 'is-sad' : ''}`} title={taskTitle}>
                     <strong>{firstName}</strong>
-                    <em>{taskBadge}</em>
+                    <em>{isBroken(c) ? 'Kırılmış' : c.morale <= 42 ? 'Üzgün' : taskBadge}</em>
                   </span>
                 </button>
 
@@ -922,6 +1368,25 @@ export function Shelter3DScene({
                           Ah/gün
                         </span>
                       )}
+                      {activeStructCount > 0 && selectedChar && !isBroken(selectedChar) && (() => {
+                        const qt = quickTaskForStructure(state, inspectedStructure);
+                        if (!qt) return null;
+                        return (
+                          <button
+                            type="button"
+                            className="small primary"
+                            onClick={() => {
+                              if (qt.kind === 'clearPanels') {
+                                dispatch({ type: 'clearSolarPanels', charId: selectedChar.id });
+                              } else {
+                                dispatch({ type: 'setDayTask', charId: selectedChar.id, task: { kind: qt.kind } });
+                              }
+                            }}
+                          >
+                            {selectedChar.name.split(' ')[0]} · {qt.label}
+                          </button>
+                        );
+                      })()}
                       {activeStructCount < activeStructDef.max && (
                         <button
                           type="button"

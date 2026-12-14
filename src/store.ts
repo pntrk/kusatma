@@ -7,11 +7,16 @@ import {
   resolveTurn,
   type CityPact,
   type CityTradeOffer,
+  type DifficultyMode,
   type PactKind,
   type GameAction,
   type GameState,
   type ItemId,
   type MultiplayerCityState,
+  type RadioChannel,
+  type RadioMessage,
+  type ScavengeAction,
+  type ScavengeClientView,
 } from '@kusatma/rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { localCity, resetLocalCity, type LocalCity, type LocalMessage } from './localCity';
@@ -35,6 +40,23 @@ const SAVE_KEY = 'kusatma/save-v2';
 const PLAYER_NAME_KEY = 'kusatma/player-name';
 /** Sunucunun verdiği gizli oturum anahtarı (oyuncu kimliği bundan bulunur). */
 const SESSION_KEY = 'kusatma/session-token';
+const DIFFICULTY_KEY = 'kusatma/difficulty';
+
+function readSavedDifficulty(): DifficultyMode {
+  try {
+    return localStorage.getItem(DIFFICULTY_KEY) === 'hardcore' ? 'hardcore' : 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+
+function writeSavedDifficulty(difficulty: DifficultyMode): void {
+  try {
+    localStorage.setItem(DIFFICULTY_KEY, difficulty);
+  } catch {
+    // ignore
+  }
+}
 
 function readLocalToken(): string | null {
   try {
@@ -102,6 +124,7 @@ export type NetMode = 'checking' | 'online' | 'offline';
 export interface MeInfo {
   playerId: string;
   playerName: string;
+  email?: string | null;
   state: GameState;
   ready: boolean;
   canUndo: boolean;
@@ -109,8 +132,14 @@ export interface MeInfo {
   raidedThisTurn: boolean;
   /** Bu sığınağın taraf olduğu anlaşmalar ve öneriler. */
   pacts?: CityPact[];
+  /** İttifak ve özel telsiz mesajları. */
+  privateRadio?: RadioMessage[];
+  /** Sezonlar arası kazanılmış kalıcı unvanlar. */
+  titles?: string[];
   /** Sezona geç katıldı; bir sonraki sezonu bekliyor. */
   waiting?: boolean;
+  /** Aktif canlı gece keşif oturumu görünümü. */
+  activeScavenge?: ScavengeClientView | null;
 }
 
 export interface PactProposal {
@@ -170,7 +199,11 @@ function openSession(tokenRef: { current: string | null }): Promise<SessionResul
     let res: SessionResult = { ok: false, status: 401, error: '' };
     if (tokenRef.current) res = await api('/api/game/me', tokenRef.current);
     if (!res.ok && res.status === 401) {
-      res = await api('/api/session/join', null, { name: getOrInitPlayerName(), code: readJoinCode() });
+      res = await api('/api/session/join', null, {
+        name: getOrInitPlayerName(),
+        code: readJoinCode(),
+        difficulty: readSavedDifficulty(),
+      });
       if (res.ok && res.data.token) {
         tokenRef.current = res.data.token;
         if (!local) writeToken(res.data.token);
@@ -215,7 +248,7 @@ export function useGame() {
   /** Şehir tarayıcıda botlarla mı çalışıyor (sunucu yok). */
   const [isLocal, setIsLocal] = useState(false);
   const [localSpeed, setLocalSpeedState] = useState(240);
-  const [state, setState] = useState<GameState>(() => load() ?? newGame(randomSeed()));
+  const [state, setState] = useState<GameState>(() => load() ?? newGame(randomSeed(), readSavedDifficulty()));
   /** Bir önceki günün durumu: kaynak değişimlerini göstermek için (kaydedilmez). */
   const [previous, setPrevious] = useState<GameState | null>(null);
   /** Gün içindeki eylemlerin geri alma yığını (gece başlayınca temizlenir). Yalnızca tek oyunculuda. */
@@ -229,6 +262,8 @@ export function useGame() {
   const [me, setMe] = useState<Omit<MeInfo, 'state'> | null>(null);
   /** Sunucuda çözülen gecenin sonucu: arayüz gece sahnesini bundan oynatır. */
   const [nightResult, setNightResult] = useState<NightRun | null>(null);
+  /** Canlı oda oda gece keşfi ve çok oyunculu karşılaşma görünümü. */
+  const [activeScavenge, setActiveScavenge] = useState<ScavengeClientView | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const tokenRef = useRef<string | null>(readToken());
   const stateRef = useRef(state);
@@ -253,6 +288,9 @@ export function useGame() {
     setMe(rest);
     setPlayerId(rest.playerId);
     setPlayerNameState(rest.playerName);
+    if (rest.activeScavenge !== undefined) {
+      setActiveScavenge(rest.activeScavenge ?? null);
+    }
     // Yolda emir varken gelen eski durum, iyimser durumun üstüne yazılmaz.
     if (force || pendingRef.current === 0) setState(serverState);
   }, []);
@@ -334,10 +372,16 @@ export function useGame() {
             me?: MeInfo;
             before?: GameState;
             after?: GameState;
+            view?: ScavengeClientView | null;
           };
           if (msg.type === 'city:sync' && msg.state) setCityState(msg.state);
           else if (msg.type === 'game:sync') adopt(msg.me);
-          else if (msg.type === 'game:night' && msg.before && msg.after) onNight(msg.before, msg.after, msg.me);
+          else if (msg.type === 'game:night' && msg.before && msg.after) {
+            setActiveScavenge(null);
+            onNight(msg.before, msg.after, msg.me);
+          } else if (msg.type === 'scavenge:sync') {
+            setActiveScavenge(msg.view ?? null);
+          }
         } catch {
           // ignore
         }
@@ -472,13 +516,73 @@ export function useGame() {
     setNotice('Son işlem geri alındı.');
   };
 
-  const sendRadioMessage = async (text: string) => {
+  const sendRadioMessage = async (text: string, opts?: { channel?: RadioChannel; recipientId?: string }) => {
     if ((state.structures.radio ?? 0) === 0) {
       setError('Telsiz mesajı göndermek için sığınakta Telsiz İstasyonu kurulu olmalı.');
       return;
     }
-    const res = await api('/api/city/radio', tokenRef.current, { text });
+    const res = await api<{ ok: boolean; me?: MeInfo }>('/api/city/radio', tokenRef.current, {
+      text,
+      channel: opts?.channel ?? 'public',
+      recipientId: opts?.recipientId,
+    });
     if (!res.ok) setError(res.error);
+    else if (res.data.me) adopt(res.data.me);
+  };
+
+  const reportPlayer = async (targetPlayerId: string, reason: string) => {
+    const res = await api<{ ok: boolean }>('/api/city/report', tokenRef.current, { targetPlayerId, reason });
+    if (res.ok) setNotice('Bildirimin yönetici incelemesi için kaydedildi.');
+    else setError(res.error);
+  };
+
+  const requestAccountCode = async (
+    email: string,
+  ): Promise<{ ok: boolean; devCode?: string; existingShelterName?: string; error?: string }> => {
+    const res = await api<{ ok: boolean; devCode?: string; existingShelterName?: string }>(
+      '/api/account/request-code',
+      tokenRef.current,
+      { email },
+    );
+    if (!res.ok) {
+      setError(res.error);
+      return { ok: false, error: res.error };
+    }
+    return { ok: true, devCode: res.data.devCode, existingShelterName: res.data.existingShelterName };
+  };
+
+  const verifyAccountCode = async (email: string, code: string): Promise<boolean> => {
+    const res = await api<{ ok: boolean; bound: boolean; token?: string; me: MeInfo; city: MultiplayerCityState }>(
+      '/api/account/verify-code',
+      tokenRef.current,
+      { email, code },
+    );
+    if (!res.ok) {
+      setError(res.error);
+      return false;
+    }
+    if (res.data.token) {
+      tokenRef.current = res.data.token;
+      if (!isLocal) writeToken(res.data.token);
+      wsRef.current?.close();
+    }
+    adopt(res.data.me, true);
+    setCityState(res.data.city);
+    setNotice(res.data.bound ? 'E-posta adresin bu sığınağa bağlandı.' : `${res.data.me.playerName} sığınağı bu cihaza aktarıldı.`);
+    return true;
+  };
+
+  const logoutAllDevices = async () => {
+    const res = await api<{ token: string; me: MeInfo }>('/api/account/logout-all', tokenRef.current, {});
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    tokenRef.current = res.data.token;
+    if (!isLocal) writeToken(res.data.token);
+    wsRef.current?.close();
+    adopt(res.data.me, true);
+    setNotice('Diğer tüm cihazlardaki oturumlar kapatıldı.');
   };
 
   const createCityTradeOffer = async (offerItem: ItemId, offerQty: number, requestItem: ItemId, requestQty: number) => {
@@ -580,13 +684,18 @@ export function useGame() {
     window.location.reload();
   };
 
-  const restart = () => {
-    if (isLocal && !state.gameOver) {
+  const restart = (difficulty?: DifficultyMode, opts?: { inPlace?: boolean }) => {
+    const targetDiff: DifficultyMode = difficulty ?? state.difficulty ?? readSavedDifficulty();
+    writeSavedDifficulty(targetDiff);
+    if (isLocal && !state.gameOver && !opts?.inPlace) {
       resetCity();
       return;
     }
     if (online) {
-      void api<{ me: MeInfo }>('/api/game/restart', tokenRef.current, {}).then((res) => {
+      void api<{ me: MeInfo }>('/api/game/restart', tokenRef.current, {
+        difficulty: targetDiff,
+        force: opts?.inPlace === true,
+      }).then((res) => {
         if (res.ok) {
           setPrevious(null);
           adopt(res.data.me, true);
@@ -594,7 +703,7 @@ export function useGame() {
       });
       return;
     }
-    const fresh = newGame(randomSeed());
+    const fresh = newGame(randomSeed(), targetDiff);
     setUndoStack([]);
     setPrevious(null);
     setState(fresh);
@@ -620,6 +729,44 @@ export function useGame() {
     }
   };
 
+  const startLiveScavenge = async (charId?: string): Promise<boolean> => {
+    if (!online) {
+      setError('Canlı oda oda gece keşfi ortak şehirde çalışır.');
+      return false;
+    }
+    const res = await api<{ view: ScavengeClientView; me: MeInfo }>('/api/scavenge/start', tokenRef.current, { charId });
+    if (!res.ok) {
+      setError(res.error);
+      return false;
+    }
+    adopt(res.data.me, true);
+    setActiveScavenge(res.data.view);
+    return true;
+  };
+
+  const sendScavengeAction = async (action: ScavengeAction): Promise<{ ok: boolean; extracted?: boolean }> => {
+    if (!online) return { ok: false };
+    const res = await api<{ view: ScavengeClientView; extracted: boolean; me: MeInfo }>(
+      '/api/scavenge/action',
+      tokenRef.current,
+      { action },
+    );
+    if (!res.ok) {
+      setError(res.error);
+      return { ok: false };
+    }
+    adopt(res.data.me, true);
+    if (res.data.extracted) {
+      setActiveScavenge(null);
+      setNotice('Keşifçi sırt çantasındaki ganimetle sığınağa döndü!');
+    } else {
+      setActiveScavenge(res.data.view);
+    }
+    return { ok: true, extracted: res.data.extracted };
+  };
+
+  const closeLiveScavenge = () => setActiveScavenge(null);
+
   return {
     state,
     previous,
@@ -641,11 +788,19 @@ export function useGame() {
     turnInfo: me,
     nightResult,
     consumeNightResult: () => setNightResult(null),
+    activeScavenge,
+    startLiveScavenge,
+    sendScavengeAction,
+    closeLiveScavenge,
     dispatch,
     dispatchMany,
     undo,
     canUndo: online ? Boolean(me?.canUndo) && !me?.ready : undoStack.length > 0,
     sendRadioMessage,
+    reportPlayer,
+    requestAccountCode,
+    verifyAccountCode,
+    logoutAllDevices,
     createCityTradeOffer,
     cancelCityTradeOffer,
     proposePact,

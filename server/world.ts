@@ -37,12 +37,29 @@ import { regenLocationStock } from '../src/rules/turn/world';
 import { buildNightTactic, type NightTacticEvent } from '../src/rules/nightTactics';
 import { collectAllySupport, resolvePvpNightRaid } from '../src/rules/pvp';
 import { defenseTier, homeSnapshot, type ShelterDefender } from '../src/rules/raid';
-import { defenseScore } from '../src/rules/score';
+import { publicDefenseScore } from '../src/rules/score';
 import { Rng } from '../src/rules/rng';
 import { resolveTurn } from '../src/rules/engine';
+import {
+  applyScavengeAction,
+  bagCount,
+  collectRemainingStock,
+  createScavengeSession,
+  joinScavengeSession,
+  projectScavengeView,
+  resolveExpiredEncounters,
+  type ScavengeAction,
+  type ScavengeActor,
+  type ScavengeClientView,
+  type ScavengeSession,
+} from '../src/rules/scavengeSession';
+import { ammoOf, isBridgeAccessible, isLocationKnown } from '../src/rules/helpers';
+import { routeOpenTo } from '../src/rules/climate';
+import { clamp } from '../src/rules/internal';
 import type {
   CityPact,
   CityTradeOffer,
+  DifficultyMode,
   DistrictControlInfo,
   DistrictId,
   PactKind,
@@ -52,6 +69,7 @@ import type {
   LocationId,
   MultiplayerCityState,
   OnlinePlayerShelter,
+  RadioChannel,
   RadioMessage,
   RaidLogEntry,
   ReportEntry,
@@ -77,6 +95,20 @@ export interface WorldConfig {
   joinCode?: string;
   /** Şehirdeki en çok sığınak. */
   maxPlayers?: number;
+  /**
+   * Katılım süresi (joinUntilTurn) geçtikten sonra bu tura kadar gelen, beklemeden "mülteci" olarak
+   * girer (tek kişi, yarım erzak). Varsayılan: sezonun son 10 turundan öncesi.
+   */
+  lateJoinUntilTurn?: number;
+}
+
+/** Sunucu olay kaydına giden tek satır (kim, ne, hangi tur). */
+export interface WorldEvent {
+  type: string;
+  turn: number;
+  season: number;
+  playerId?: string;
+  [key: string]: unknown;
 }
 
 export interface PlayerRecord {
@@ -106,6 +138,18 @@ export interface PlayerRecord {
   bot?: boolean;
   /** Bu sığınağın casusluk/sabotaj ile topladığı rakip istihbarat dosyaları. */
   intelReports?: Record<string, RivalIntelReport>;
+  /** Sezona katılım süresinden sonra mülteci olarak girdi (puan tablosunda işaretlenir). */
+  lateJoin?: boolean;
+  /** Oyuncunun en son emir verdiği (ya da hazır dediği) şehir turu; yokluk buradan sayılır. */
+  lastOrderTurn?: number;
+  /** Cihazlar arası geçiş ve sığınak kurtarma için bağlanan e-posta adresi (şehir başına tekil). */
+  email?: string;
+  /** Ek cihaz oturum özetleri (en çok 4 ek cihaz; "diğer cihazlardan çık" ile temizlenir). */
+  extraTokenHashes?: string[];
+  /** Çoklu hesap suistimalini önlemek için son bağlantı IP özeti. */
+  ipHash?: string;
+  /** Bu sezon kaç kez oyuncu baskınına çıktığı (Barışçıl Sığınak unvanı için). */
+  raidsLaunchedThisSeason?: number;
 }
 
 /** Bütün sığınakların paylaştığı şehir: mekân stokları, bölge hakimiyeti ve tek tüccar. */
@@ -140,6 +184,10 @@ export interface WorldData {
   season?: number;
   /** Biten sezonlar (en yenisi başta, en çok 10). */
   history?: SeasonResult[];
+  /** İttifak ve özel telsiz mesajları (herkese açık yayına sızmaz). */
+  privateRadio?: RadioMessage[];
+  /** Sezonlar arası kalıcı sığınak unvanları (playerId -> unvan listesi). */
+  hallOfFame?: Record<string, string[]>;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };
@@ -210,9 +258,43 @@ export function emptyWorld(now: number, turnSeconds: number): WorldData {
 
 export class World {
   data: WorldData;
-  private readonly cfg: Required<WorldConfig>;
+  private readonly cfg: Omit<Required<WorldConfig>, 'lateJoinUntilTurn'> & { lateJoinUntilTurn?: number };
   /** Kayda değer bir değişiklikten sonra çağrılır (kalıcı kayıt için). */
   onChange: () => void = () => {};
+  /** Olay kaydı (bkz. WorldEvent): ağ katmanı bunu dosyaya ekler. */
+  onEvent: (e: WorldEvent) => void = () => {};
+  /** Gece çözülmeden hemen önce çağrılır (sunucu yedeklemesi için). */
+  beforeNight: () => void = () => {};
+  /** Geçici tek kullanımlık e-posta doğrulama kodları (bellekte tutulur, 10 dk geçerli). */
+  private readonly accountCodes = new Map<string, { code: string; expiresAt: number }>();
+  /** Aynı gece aynı mekâna giren oyuncuların paylaştığı canlı oda oda keşif oturumları. */
+  private readonly scavengeSessions = new Map<string, ScavengeSession>();
+  /** Oyuncu kimliği → aktif canlı keşif oturumu anahtarı. */
+  private readonly activeScavengeByPlayer = new Map<string, string>();
+
+  private emit(type: string, data: Record<string, unknown> = {}): void {
+    try {
+      this.onEvent({ type, turn: this.data.turn, season: this.data.season ?? 1, ...data });
+    } catch {
+      // kayıt hatası oyunu durdurmaz
+    }
+  }
+
+  /** Mülteci katılımının açık olduğu son tur. */
+  private lateJoinCutoff(): number {
+    return this.cfg.lateJoinUntilTurn ?? this.cfg.seasonTurns - 10;
+  }
+
+  /**
+   * Bu tur gelen yeni sığınağın durumu: katılım süresinde normal başlangıç, sonra (sezonun son
+   * turlarına kadar) mülteci, en sonda bir sonraki sezonu bekleme.
+   */
+  private entryFor(difficulty: DifficultyMode = 'standard'): { state: GameState; lateJoin: boolean; waiting: boolean } {
+    const state = newGame(this.cfg.seed(), difficulty);
+    if (this.data.turn <= this.cfg.joinUntilTurn) return { state, lateJoin: false, waiting: false };
+    if (this.data.turn > this.lateJoinCutoff()) return { state, lateJoin: false, waiting: true };
+    return { state: refugeeStart(state), lateJoin: true, waiting: false };
+  }
 
   constructor(cfg: WorldConfig, data?: WorldData) {
     this.cfg = {
@@ -352,7 +434,7 @@ export class World {
           name: o.name,
           shieldTurnsLeft: this.shieldTurnsLeft(o),
           // Savunma puanı herkese açık ama yuvarlak: kimin evde, kimin nöbette olduğu ayrıntısı sızmasın.
-          defenseScore: Math.round(defenseScore(o.state)),
+          defenseScore: Math.round(publicDefenseScore(o.state)),
           controlledDistricts: this.controlledDistrictCount(o.id),
           ...(o.state.doctrine ? { doctrine: o.state.doctrine, doctrineLevel: o.state.doctrineLevel ?? 1 } : {}),
           ...(intel ? { intel } : {}),
@@ -431,18 +513,19 @@ export class World {
     return null;
   }
 
-  join(rawName: unknown): { player: PlayerRecord; token: string } {
+  join(rawName: unknown, opts?: { ipHash?: string; difficulty?: DifficultyMode }): { player: PlayerRecord; token: string } {
     const name = cleanName(rawName);
     const token = randomToken(24);
     const id = this.nextId('p');
     const used = new Set(Object.values(this.data.players).map((p) => p.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
+    const entry = this.entryFor(opts?.difficulty);
     const player: PlayerRecord = {
       id,
       name,
       tokenHash: hashToken(token),
-      state: newGame(this.cfg.seed()),
+      state: entry.state,
       joinedTurn: this.data.turn,
       newbieShieldBroken: false,
       lastRaidedTurn: null,
@@ -452,10 +535,13 @@ export class World {
       lastRadioAt: 0,
       nightTactic: null,
       undo: [],
-      // Katılım süresi geçtiyse bir sonraki sezonu bekler.
-      ...(this.data.turn > this.cfg.joinUntilTurn ? { waiting: true } : {}),
+      ...(opts?.ipHash ? { ipHash: opts.ipHash } : {}),
+      // Katılım süresi geçtiyse mülteci olarak girer; sezon bitmek üzereyse bir sonrakini bekler.
+      ...(entry.waiting ? { waiting: true } : {}),
+      ...(entry.lateJoin ? { lateJoin: true } : {}),
     };
     this.data.players[id] = player;
+    this.emit('join', { playerId: id, name, lateJoin: entry.lateJoin, waiting: entry.waiting });
     this.syncAll(id);
     this.changed();
     return { player, token };
@@ -485,10 +571,82 @@ export class World {
   }
 
   /** Anahtardan oyuncu (anahtar sunucuda yalnızca özetiyle tutulur). */
-  authenticate(token: unknown): PlayerRecord | null {
+  authenticate(token: unknown, ipHash?: string): PlayerRecord | null {
     if (typeof token !== 'string' || token.length < 16 || token.length > 200) return null;
     const h = hashToken(token);
-    return Object.values(this.data.players).find((p) => p.tokenHash === h) ?? null;
+    const found =
+      Object.values(this.data.players).find(
+        (p) => p.tokenHash === h || (p.extraTokenHashes?.includes(h) ?? false),
+      ) ?? null;
+    if (found && ipHash && !found.bot && found.ipHash !== ipHash) {
+      found.ipHash = ipHash;
+    }
+    return found;
+  }
+
+  /** Aynı ağ özetini paylaşan iki insan oyuncuyu tespit eder (çoklu hesap beslemesine karşı). */
+  private sameNetwork(a: PlayerRecord, b: PlayerRecord): boolean {
+    return Boolean(!a.bot && !b.bot && a.ipHash && b.ipHash && a.ipHash === b.ipHash);
+  }
+
+  /** Şifresiz hesap bağlama / cihaz taşıma için 6 haneli tek kullanımlık kod üretir. */
+  requestAccountCode(rawEmail: unknown): Result<{ email: string; code: string; existingShelterName?: string }> {
+    const email = normalizeEmail(rawEmail);
+    if (!email) return fail('Geçerli bir e-posta adresi gir.');
+    const existing = Object.values(this.data.players).find((p) => p.email === email);
+    const num = 100000 + (parseInt(randomHex(4), 16) % 900000);
+    const code = String(num);
+    this.accountCodes.set(email, { code, expiresAt: this.cfg.now() + 10 * 60_000 });
+    this.emit('account_code_requested', { emailHash: sha256Hex(email).slice(0, 16), hasExisting: Boolean(existing) });
+    return ok({ email, code, ...(existing ? { existingShelterName: existing.name } : {}) });
+  }
+
+  /**
+   * 6 haneli kodu doğrular:
+   * - Bu e-postaya bağlı bir sığınak varsa yeni cihaz oturum anahtarı üretir (mevcut cihaz düşmez).
+   * - Yoksa ve istekte açık bir sığınak oturumu varsa e-postayı o sığınağa bağlar (1 e-posta = 1 sığınak).
+   */
+  verifyAccountCode(
+    rawEmail: unknown,
+    rawCode: unknown,
+    current?: PlayerRecord | null,
+  ): Result<{ player: PlayerRecord; token?: string; bound: boolean }> {
+    const email = normalizeEmail(rawEmail);
+    const code = typeof rawCode === 'string' ? rawCode.trim() : '';
+    if (!email || !/^\d{6}$/.test(code)) return fail('E-posta veya 6 haneli doğrulama kodu geçersiz.');
+    const pending = this.accountCodes.get(email);
+    if (!pending || this.cfg.now() > pending.expiresAt || pending.code !== code) {
+      return fail('Doğrulama kodu hatalı veya süresi dolmuş.', 401);
+    }
+    this.accountCodes.delete(email);
+
+    const existing = Object.values(this.data.players).find((p) => p.email === email);
+    if (existing) {
+      const token = randomToken(24);
+      const list = [...(existing.extraTokenHashes ?? []), hashToken(token)].slice(-4);
+      existing.extraTokenHashes = list;
+      this.emit('account_login', { playerId: existing.id });
+      this.changed();
+      return ok({ player: existing, token, bound: false });
+    }
+
+    if (!current || current.bot) {
+      return fail('Bu e-postaya bağlı bir sığınak bulunamadı. Önce sığınağındayken e-postanı kaydet.', 404);
+    }
+    current.email = email;
+    this.emit('account_bound', { playerId: current.id });
+    this.changed();
+    return ok({ player: current, bound: true });
+  }
+
+  /** Diğer tüm cihazlardaki oturum anahtarlarını iptal eder ve bu cihaz için taze anahtar döner. */
+  logoutAllDevices(p: PlayerRecord): Result<{ token: string }> {
+    const token = randomToken(24);
+    p.tokenHash = hashToken(token);
+    p.extraTokenHashes = [];
+    this.emit('account_logout_all', { playerId: p.id });
+    this.changed();
+    return ok({ token });
   }
 
   rename(p: PlayerRecord, rawName: unknown): void {
@@ -538,6 +696,7 @@ export class World {
     // Tüccarla yapılan alışveriş geri alınamaz (mal başkasına satılmış olabilir).
     p.undo = traded === '' ? [] : [...p.undo.slice(-29), p.state];
     p.state = next;
+    p.lastOrderTurn = this.data.turn;
     if (traded === '') this.syncAll(p.id);
     this.changed();
     return ok(p.state);
@@ -554,12 +713,17 @@ export class World {
   }
 
   /** Sezonu biten oyuncu baştan başlar; yeni oyuncu kalkanı yeniden tanınır. */
-  restart(p: PlayerRecord): Result<GameState> {
-    if (!p.state.gameOver) return fail('Sezon sürüyor; yalnızca biten sezon yeniden başlatılabilir.');
-    p.state = newGame(this.cfg.seed());
+  restart(p: PlayerRecord, difficulty?: DifficultyMode, force = false): Result<GameState> {
+    if (!force && !p.state.gameOver) return fail('Sezon sürüyor; yalnızca biten sezon yeniden başlatılabilir.');
+    const diff: DifficultyMode = difficulty ?? p.state.difficulty ?? 'standard';
+    const entry = this.entryFor(diff);
+    p.state = entry.state;
     p.joinedTurn = this.data.turn;
-    // Katılım süresi geçtiyse yeni sığınak bir sonraki sezonu bekler.
-    p.waiting = this.data.turn > this.cfg.joinUntilTurn;
+    p.lastOrderTurn = undefined;
+    // Katılım süresi geçtiyse mülteci olarak döner; sezon bitmek üzereyse bir sonrakini bekler.
+    p.waiting = entry.waiting;
+    p.lateJoin = entry.lateJoin;
+    this.emit('restart', { playerId: p.id, lateJoin: entry.lateJoin, waiting: entry.waiting });
     p.newbieShieldBroken = false;
     p.lastRaidedTurn = null;
     p.ready = false;
@@ -579,6 +743,7 @@ export class World {
     if (p.state.gameOver) return fail('Sezonun bitti; yeni sezon başlatabilirsin.');
     if (ready && p.state.pendingDilemma) return fail('Önce bekleyen kararı ver.');
     p.ready = ready;
+    p.lastOrderTurn = this.data.turn;
     this.changed();
     return ok({ resolved: this.tick() });
   }
@@ -746,9 +911,16 @@ export class World {
    * rastgele bir sığınağa düşer. Mekânlar ve tüccar herkes için bir kez yenilenir.
    */
   resolveNight(): Map<string, NightResult> {
+    try {
+      this.beforeNight();
+    } catch {
+      // yedekleme hatası geceyi durdurmaz
+    }
     const results = new Map<string, NightResult>();
     const city = this.ensureCity();
     const rng = new Rng(this.cfg.seed());
+    // Gece çökerken hâlâ binada kalan canlı keşifçileri çantalarıyla birlikte otomatik çıkar.
+    this.finalizeAllScavengeSessions();
     const live = this.livePlayers();
     const plans = new Map(live.map((p) => [p.id, this.nightPlan(p)]));
 
@@ -796,10 +968,13 @@ export class World {
       const mineP = pvp.get(p.id);
       const injected: GameState = {
         ...p.state,
+        // Kaç turdur emir vermedi: karakterler özelliklerine göre kendi bildiğini yapar (turn/absent.ts).
+        absentDays: p.bot ? 0 : Math.max(0, this.data.turn - (p.lastOrderTurn ?? p.joinedTurn)),
         sharedCity: { rivalsAt, pvpHandled: mineP?.handled ?? [], pvpEntries: mineP?.entries ?? [] },
         locations: p.state.locations.map((l) => ({ ...l, stock: { ...(mine[l.id] ?? (searched.has(l.id) ? {} : city.stock[l.id])) } })),
       };
-      const after = resolveTurn(injected);
+      const resolved = resolveTurn(injected);
+      const { absentDays: _absent, ...after } = resolved;
       // Kalanlar ortak rafa döner; aranmayan mekânda yalnızca artış (konvoy gibi olaylar) eklenir.
       for (const l of after.locations) {
         const inj = injected.locations.find((x) => x.id === l.id)!.stock;
@@ -873,6 +1048,13 @@ export class World {
     });
     this.syncAll();
     for (const [id, r] of results) r.after = this.data.players[id]!.state;
+    this.emit('night', {
+      resolvedTurn: this.data.turn - 1,
+      shelters: [...results.keys()].map((id) => {
+        const st = this.data.players[id]!.state;
+        return { id, day: st.day, alive: activeCharacters(st).length, over: st.gameOver?.reason ?? null };
+      }),
+    });
     if (this.seasonOver()) this.endSeason();
     this.changed();
     return results;
@@ -968,6 +1150,10 @@ export class World {
     if (offer.sellerId === buyer.id) return fail('Kendi ilanını kabul edemezsin.');
     const seller = this.data.players[offer.sellerId];
     if (!seller) return fail('Satıcı artık şehirde değil.', 404);
+    if (this.sameNetwork(buyer, seller)) {
+      this.emit('multi_account_blocked', { action: 'trade', playerId: buyer.id, otherId: seller.id });
+      return fail('Aynı ağ bağlantısını paylaşan sığınaklar birbiriyle doğrudan takas yapamaz.', 403);
+    }
     if (this.freeCount(buyer.state, offer.requestItem) < offer.requestQty) {
       return fail(`Bu teklif için ${offer.requestQty} ${ITEMS[offer.requestItem].name} gerekli.`);
     }
@@ -1167,6 +1353,7 @@ export class World {
       if (res.mode !== 'raid' || !res.outcome) continue;
 
       attacker.lastRaidTurn = this.data.turn;
+      attacker.raidsLaunchedThisSeason = (attacker.raidsLaunchedThisSeason ?? 0) + 1;
       attacker.newbieShieldBroken = true;
       const o = res.outcome;
       if (o.success) target.lastRaidedTurn = this.data.turn;
@@ -1183,12 +1370,29 @@ export class World {
         witnessIdentified: o.identified,
         loot: res.loot,
         summary: o.success
-          ? `${o.identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.`
-          : `${target.name} gece baskınını püskürttü.${o.identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ''}`,
+          ? `${o.identified ? attacker.name : 'Meçhul bir grup'}, ${target.name} sığınağının savunmasını aştı ve ${lootText} götürdü.${o.identified ? '' : ` ${trailHint(target.slot, attacker.slot)}`}`
+          : `${target.name} gece baskınını püskürttü.${o.identified ? ` Saldıranın ${attacker.name} olduğu anlaşıldı.` : ` ${trailHint(target.slot, attacker.slot)}`}`,
       };
       this.data.raidLogs.unshift(log);
+      if (o.success || o.breached) {
+        this.systemRadio('ŞEHİR TELSİZİ', log.summary);
+      }
+      this.emit('raid', {
+        playerId: attacker.id,
+        targetId: target.id,
+        success: o.success,
+        identified: o.identified,
+        breached: o.breached,
+        winChance: Math.round(o.winChance * 100) / 100,
+        attackPower: Math.round(o.attackPower * 10) / 10,
+        defensePower: Math.round(o.defensePower * 10) / 10,
+        stance: target.state.nightStance ?? 'none',
+        loot: res.loot,
+      });
       this.data.raidLogs.length = Math.min(this.data.raidLogs.length, 60);
-      this.systemRadio('GECE BASKIN RAPORU', log.summary);
+      if (!o.success && !o.breached) {
+        this.systemRadio('GECE BASKIN RAPORU', log.summary);
+      }
     }
     return out;
   }
@@ -1226,6 +1430,10 @@ export class World {
     if (kind !== 'alliance' && kind !== 'truce' && kind !== 'tribute') return fail('Geçersiz anlaşma türü.');
     const target = typeof body.targetId === 'string' ? this.data.players[body.targetId] : undefined;
     if (!target || target.id === p.id || !this.isLive(target)) return fail('Hedef sığınak bulunamadı.', 404);
+    if (kind === 'tribute' && this.sameNetwork(p, target)) {
+      this.emit('multi_account_blocked', { action: 'tribute', playerId: p.id, otherId: target.id });
+      return fail('Aynı ağ bağlantısını paylaşan sığınaklar arasında haraç anlaşması kurulamaz.', 403);
+    }
     const pending = this.pacts.filter((x) => x.status === 'proposed' && x.proposerId === p.id);
     if (pending.length >= PACTS.maxPending) return fail(`En çok ${PACTS.maxPending} öneri bekletilebilir.`);
     if (pending.some((x) => x.inviteeId === target.id && x.kind === kind)) return fail('Bu öneri zaten bekliyor.');
@@ -1369,6 +1577,10 @@ export class World {
     if (!target || target.id === p.id || !this.isLive(target)) {
       return fail('Hedef müttefik sığınak bulunamadı.', 404);
     }
+    if (this.sameNetwork(p, target)) {
+      this.emit('multi_account_blocked', { action: 'alliance_share', playerId: p.id, otherId: target.id });
+      return fail('Aynı ağ bağlantısını paylaşan sığınaklar arasında kaynak aktarımı yapılamaz.', 403);
+    }
     const pact = this.pactBetween(p.id, target.id);
     if (!pact || pact.kind !== 'alliance') {
       return fail(`Yakıt ve enerji paylaşımı yalnızca ittifak üyeleri arasında yapılabilir (${target.name} ile ittifak yok).`);
@@ -1506,6 +1718,7 @@ export class World {
       s.day * SEASON_SCORE.day +
       s.moralRecord * SEASON_SCORE.moral +
       districtsHeld * SEASON_SCORE.district;
+    const titles = this.data.hallOfFame?.[p.id];
     return {
       playerId: p.id,
       name: p.name,
@@ -1515,6 +1728,8 @@ export class World {
       moralRecord: s.moralRecord,
       districtsHeld,
       ...(s.doctrine ? { doctrine: s.doctrine } : {}),
+      ...(p.lateJoin ? { lateJoin: true } : {}),
+      ...(titles && titles.length > 0 ? { titles } : {}),
       outcome,
     };
   }
@@ -1533,30 +1748,56 @@ export class World {
     return this.data.turn > this.cfg.seasonTurns || playing.every((p) => p.state.gameOver);
   }
 
-  /** Sezonu kapatır: sıralama arşivlenir, şehir sıfırlanır, herkes (bekleyenler dahil) yeni sezona başlar. */
+  /** Sezonu kapatır: sıralama arşivlenir, kalıcı unvanlar verilir, şehir sıfırlanır, herkes yeni sezona başlar. */
   endSeason(): SeasonResult {
     const number = this.data.season ?? 1;
-    const result: SeasonResult = { number, endedAtTurn: this.data.turn, ranking: this.scoreboard() };
+    const ranking = this.scoreboard();
+    this.data.hallOfFame ??= {};
+    const topId = ranking[0] && ranking[0].score > 0 ? ranking[0].playerId : null;
+    for (const row of ranking) {
+      const p = this.data.players[row.playerId];
+      if (!p) continue;
+      const earned: string[] = [];
+      if (row.playerId === topId) earned.push('Şehir Birincisi');
+      const survivedSeason =
+        row.outcome === 'ceasefire' || (!p.state.gameOver && row.survivors > 0 && this.data.turn > this.cfg.seasonTurns);
+      if (survivedSeason) earned.push('Kıştan Sağ Çıkan');
+      if ((p.raidsLaunchedThisSeason ?? 0) === 0 && row.survivors > 0) earned.push('Barışçıl Sığınak');
+      if ((row.districtsHeld ?? 0) >= 2) earned.push('Mahalle Hakimi');
+      if (earned.length > 0) {
+        const merged = Array.from(new Set([...(this.data.hallOfFame[p.id] ?? []), ...earned])).slice(0, 6);
+        this.data.hallOfFame[p.id] = merged;
+        row.titles = merged;
+      } else if (this.data.hallOfFame[p.id]?.length) {
+        row.titles = this.data.hallOfFame[p.id];
+      }
+    }
+    const result: SeasonResult = { number, endedAtTurn: this.data.turn, ranking };
     this.data.history = [result, ...(this.data.history ?? [])].slice(0, 10);
+    this.emit('seasonEnd', { number, winner: result.ranking[0]?.playerId ?? null, players: result.ranking.length });
     const top = result.ranking[0];
     this.data.season = number + 1;
     this.data.turn = 1;
     this.data.offers = [];
     this.data.pacts = [];
     this.data.raidLogs = [];
+    this.data.privateRadio = [];
     this.data.city = undefined;
     this.ensureCity();
     this.data.nextNightAt = this.cfg.now() + this.cfg.turnSeconds * 1000;
     for (const p of Object.values(this.data.players)) {
       p.state = newGame(this.cfg.seed());
       p.joinedTurn = 1;
+      p.lastOrderTurn = undefined;
       p.newbieShieldBroken = false;
       p.lastRaidedTurn = null;
       p.lastRaidTurn = null;
+      p.raidsLaunchedThisSeason = 0;
       p.ready = false;
       p.undo = [];
       p.nightTactic = null;
       p.waiting = false;
+      p.lateJoin = false;
       p.intelReports = {};
     }
     this.systemRadio(
@@ -1580,6 +1821,7 @@ export class World {
     if (typeof body.seasonTurns === 'number' && Number.isFinite(body.seasonTurns)) {
       this.cfg.seasonTurns = Math.max(15, Math.min(120, Math.round(body.seasonTurns)));
     }
+    this.emit('config', { cityName: this.data.cityName, turnSeconds: this.cfg.turnSeconds, seasonTurns: this.cfg.seasonTurns });
     this.syncAll();
     this.changed();
     return ok({ ok: true });
@@ -1599,6 +1841,7 @@ export class World {
       }
     }
     delete this.data.players[p.id];
+    this.emit('kick', { playerId: p.id, name: p.name });
     this.syncAll();
     this.changed();
     return ok(p.name);
@@ -1621,25 +1864,100 @@ export class World {
     this.data.radio.length = Math.min(this.data.radio.length, 40);
   }
 
-  radio(p: PlayerRecord, rawText: unknown): Result<RadioMessage> {
+  radio(
+    p: PlayerRecord,
+    rawText: unknown,
+    opts?: { channel?: unknown; recipientId?: unknown },
+  ): Result<RadioMessage> {
     if ((p.state.structures.radio ?? 0) === 0) return fail('Telsiz mesajı göndermek için sığınakta Telsiz İstasyonu kurulu olmalı.');
-    const text = typeof rawText === 'string' ? rawText.trim().replace(/\s+/g, ' ').slice(0, 220) : '';
-    if (!text) return fail('Mesaj boş olamaz.');
+    const rawClean = typeof rawText === 'string' ? rawText.trim().replace(/\s+/g, ' ').slice(0, 220) : '';
+    if (!rawClean) return fail('Mesaj boş olamaz.');
+    const channel: RadioChannel =
+      opts?.channel === 'alliance' ? 'alliance' : opts?.channel === 'direct' ? 'direct' : 'public';
+    let recipient: PlayerRecord | undefined;
+    let alliance: CityPact | undefined;
+    if (channel === 'alliance') {
+      alliance = this.allianceOf(p.id);
+      if (!alliance) return fail('İttifak kanalını kullanmak için aktif bir ittifakta olmalısın.');
+    } else if (channel === 'direct') {
+      const rid = typeof opts?.recipientId === 'string' ? opts.recipientId : '';
+      recipient = this.data.players[rid];
+      if (!recipient || recipient.id === p.id) return fail('Özel mesaj için geçerli bir alıcı sığınak seç.');
+    }
     const now = this.cfg.now();
     if (now - p.lastRadioAt < RADIO_COOLDOWN_MS) return fail('Frekans meşgul; birkaç saniye sonra tekrar dene.', 429);
     p.lastRadioAt = now;
+    const text = filterProfanity(rawClean);
     const msg: RadioMessage = {
       id: this.nextId('msg'),
       senderId: p.id,
       senderName: p.name,
-      frequency: '104.8 MHz',
+      frequency: channel === 'alliance' ? 'İTTİFAK ŞİFRELİ' : channel === 'direct' ? 'ÖZEL FREKANS' : '104.8 MHz',
       text,
       timestamp: timeStr(now),
+      channel,
+      ...(recipient ? { recipientId: recipient.id, recipientName: recipient.name } : {}),
     };
-    this.data.radio.unshift(msg);
-    this.data.radio.length = Math.min(this.data.radio.length, 40);
+    if (channel === 'public') {
+      this.data.radio.unshift(msg);
+      this.data.radio.length = Math.min(this.data.radio.length, 40);
+    } else {
+      this.data.privateRadio ??= [];
+      this.data.privateRadio.unshift(msg);
+      this.data.privateRadio.length = Math.min(this.data.privateRadio.length, 80);
+      if (channel === 'alliance' && alliance) {
+        for (const mid of alliance.members) if (mid !== p.id) this.dirty.add(mid);
+      } else if (recipient) {
+        this.dirty.add(recipient.id);
+      }
+    }
     this.changed();
     return ok(msg);
+  }
+
+  /** Rahatsız edici davranış veya hakaret bildirimi (yönetici incelemesi için olay kaydına düşer). */
+  reportPlayer(reporter: PlayerRecord, targetPlayerId: unknown, rawReason: unknown): Result<{ ok: true }> {
+    const tid = typeof targetPlayerId === 'string' ? targetPlayerId : '';
+    const target = this.data.players[tid];
+    if (!target || target.id === reporter.id) return fail('Bildirilecek sığınak bulunamadı.', 404);
+    const reason = typeof rawReason === 'string' ? rawReason.trim().replace(/\s+/g, ' ').slice(0, 200) : 'Belirtilmedi';
+    this.emit('player_report', {
+      playerId: reporter.id,
+      reporterName: reporter.name,
+      targetId: target.id,
+      targetName: target.name,
+      reason: reason || 'Belirtilmedi',
+    });
+    return ok({ ok: true });
+  }
+
+  /** Kapalı deneme için anonim tur ve denge özeti. */
+  analyticsSummary() {
+    const all = Object.values(this.data.players);
+    const humans = all.filter((p) => !p.bot);
+    const liveHumans = humans.filter((p) => this.isLive(p));
+    const ordersGivenThisTurn = liveHumans.filter((p) => p.lastOrderTurn === this.data.turn).length;
+    const absentPlayers = liveHumans.filter((p) => this.data.turn - (p.lastOrderTurn ?? p.joinedTurn) >= 1).length;
+    const totalRaids = this.data.raidLogs.length;
+    const successfulRaids = this.data.raidLogs.filter((r) => r.success).length;
+    return {
+      season: this.data.season ?? 1,
+      turn: this.data.turn,
+      totalPlayers: all.length,
+      humanPlayers: humans.length,
+      botPlayers: all.length - humans.length,
+      livePlayers: this.livePlayers().length,
+      waitingPlayers: all.filter((p) => p.waiting).length,
+      lateJoinPlayers: all.filter((p) => p.lateJoin).length,
+      eliminatedPlayers: all.filter((p) => Boolean(p.state.gameOver)).length,
+      ordersGivenThisTurn,
+      absentPlayers,
+      activeOffers: this.data.offers.length,
+      activePacts: this.pacts.filter((x) => x.status === 'active').length,
+      totalRaidsThisSeason: totalRaids,
+      successfulRaidsThisSeason: successfulRaids,
+      raidWinRate: totalRaids > 0 ? Math.round((successfulRaids / totalRaids) * 1000) / 10 : 0,
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -1661,7 +1979,7 @@ export class World {
       day: s.day,
       survivorCount: activeCharacters(s).length,
       defenseEstimate: s.gameOver ? 'Düşük' : defenseTier(homeSnapshot(s, allocateWeapons(s))),
-      defenseScore: s.gameOver ? 0 : Math.round(defenseScore(s)),
+      defenseScore: s.gameOver ? 0 : Math.round(publicDefenseScore(s)),
       ...(s.doctrine ? { doctrine: s.doctrine, doctrineLevel: s.doctrineLevel ?? 1 } : {}),
       controlledDistricts: this.controlledDistrictCount(p.id),
       ...(p.bot ? { bot: true } : {}),
@@ -1673,6 +1991,7 @@ export class World {
       readyForNextTurn: p.ready,
       finished: Boolean(s.gameOver),
       ...(p.waiting ? { waiting: true } : {}),
+      ...(this.data.hallOfFame?.[p.id]?.length ? { titles: this.data.hallOfFame[p.id] } : {}),
     };
   }
 
@@ -1690,7 +2009,7 @@ export class World {
       raidLogs: this.data.raidLogs,
       pacts: this.pacts.filter((x) => x.status === 'active'),
       districtControl: structuredClone(city.districtControl),
-      season: { number: this.data.season ?? 1, lastTurn: this.cfg.seasonTurns, joinUntilTurn: this.cfg.joinUntilTurn },
+      season: { number: this.data.season ?? 1, lastTurn: this.cfg.seasonTurns, joinUntilTurn: this.cfg.joinUntilTurn, lateJoinUntilTurn: this.lateJoinCutoff() },
       scoreboard: this.scoreboard(),
       history: (this.data.history ?? []).slice(0, 3),
     };
@@ -1698,17 +2017,316 @@ export class World {
 
   /** Oyuncunun kendisine dönen bilgiler. */
   me(p: PlayerRecord) {
+    const alliance = this.allianceOf(p.id);
+    const privateRadio = (this.data.privateRadio ?? [])
+      .filter((m) => {
+        if (m.channel === 'alliance') {
+          return Boolean(alliance && alliance.members.includes(p.id) && alliance.members.includes(m.senderId));
+        }
+        if (m.channel === 'direct') {
+          return m.senderId === p.id || m.recipientId === p.id;
+        }
+        return false;
+      })
+      .slice(0, 30);
     return {
       playerId: p.id,
       playerName: p.name,
+      email: p.email ?? null,
       state: p.state,
       ready: p.ready,
       canUndo: p.undo.length > 0,
       shieldTurnsLeft: this.shieldTurnsLeft(p),
       raidedThisTurn: p.lastRaidTurn === this.data.turn,
       pacts: this.pacts.filter((x) => x.members.includes(p.id)),
+      privateRadio,
+      titles: this.data.hallOfFame?.[p.id] ?? [],
       waiting: Boolean(p.waiting),
+      activeScavenge: this.getScavengeView(p),
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Canlı Oda Oda Gece Keşfi ve Aynı Mekânda Çok Oyunculu Karşılaşma
+  // -------------------------------------------------------------------------
+
+  private scavengeParticipants(session: ScavengeSession): string[] {
+    return Object.values(session.actors)
+      .filter((a) => !a.bot)
+      .map((a) => a.playerId);
+  }
+
+  /** Oyuncunun aktif canlı keşif görünümünü döner (süresi dolan karşılaşmaları çözer). */
+  getScavengeView(p: PlayerRecord): ScavengeClientView | null {
+    const key = this.activeScavengeByPlayer.get(p.id);
+    if (!key) return null;
+    const session = this.scavengeSessions.get(key);
+    if (!session || session.turn !== this.data.turn) {
+      this.activeScavengeByPlayer.delete(p.id);
+      return null;
+    }
+    const actor = session.actors[p.id];
+    if (!actor || actor.extracted) {
+      this.activeScavengeByPlayer.delete(p.id);
+      return null;
+    }
+    const now = this.cfg.now();
+    const rng = new Rng(this.cfg.seed());
+    if (resolveExpiredEncounters(session, rng, now)) {
+      this.ensureCity().stock[session.locationId] = collectRemainingStock(session);
+    }
+    return projectScavengeView(session, p.id, now);
+  }
+
+  /** Süresi dolan 15 sn'lik çok oyunculu karşılaşmaları çözer; etkilenen oyuncu kimliklerini döner. */
+  tickScavengeTimeouts(): string[] {
+    const affected = new Set<string>();
+    const now = this.cfg.now();
+    const rng = new Rng(this.cfg.seed());
+    for (const session of this.scavengeSessions.values()) {
+      if (resolveExpiredEncounters(session, rng, now)) {
+        this.ensureCity().stock[session.locationId] = collectRemainingStock(session);
+        for (const id of this.scavengeParticipants(session)) affected.add(id);
+      }
+    }
+    return [...affected];
+  }
+
+  /** Oyuncuyu seçili keşif karakteriyle ortak mekân binasına sokar. */
+  startScavenge(
+    p: PlayerRecord,
+    charId?: string,
+  ): Result<{ view: ScavengeClientView; participantIds: string[] }> {
+    if (!this.isLive(p)) return fail('Sezonun bitti.');
+    if (p.ready) return fail('Gece için hazırsın; önce "Emirleri değiştir" de.');
+
+    const existing = this.getScavengeView(p);
+    if (existing) {
+      const sess = this.scavengeSessions.get(this.activeScavengeByPlayer.get(p.id)!)!;
+      return ok({ view: existing, participantIds: this.scavengeParticipants(sess) });
+    }
+
+    const doneIds = new Set(p.state.liveScavengedIds ?? []);
+    const candidates = p.state.characters.filter(
+      (c) =>
+        c.status === 'active' &&
+        !isBroken(c) &&
+        c.orders.night.kind === 'scavenge' &&
+        (c.orders.night.mission ?? 'search') === 'search' &&
+        !doneIds.has(c.id),
+    );
+    const char = charId ? candidates.find((c) => c.id === charId) : candidates[0];
+    if (!char || char.orders.night.kind !== 'scavenge') {
+      return fail('Canlı keşfe çıkacak uygun keşifçi yok. Önce Gece ekranından bir karakteri mekâna ata.');
+    }
+
+    const task = char.orders.night;
+    const locId = task.locationId;
+    if (!isLocationKnown(p.state, locId)) return fail('Bu mekân henüz sisin içinde.');
+    if (!isBridgeAccessible(p.state, locId)) return fail('Köprü kapalı olduğu için bu mekâna geçilemiyor.');
+    if (!routeOpenTo(p.state, locId)) return fail('Bu mekâna giden yol karla kapalı.');
+
+    const city = this.ensureCity();
+    const key = `${this.data.turn}:${locId}`;
+    const now = this.cfg.now();
+    const rng = new Rng(this.cfg.seed());
+
+    let session = this.scavengeSessions.get(key);
+    if (!session) {
+      session = createScavengeSession(this.data.turn, locId, city.stock[locId] ?? {}, rng, now);
+      this.scavengeSessions.set(key, session);
+    }
+
+    const alloc = allocateWeapons(p.state);
+    const wInfo = alloc.scavengers[char.id] ?? { weapon: char.equipment.weapon, hasAmmo: false };
+
+    joinScavengeSession(session, {
+      playerId: p.id,
+      playerName: p.name,
+      state: p.state,
+      char,
+      weapon: wInfo.weapon,
+      hasAmmo: wInfo.hasAmmo,
+      stance: task.stance,
+      bot: Boolean(p.bot),
+      now,
+    });
+    this.activeScavengeByPlayer.set(p.id, key);
+
+    // Aynı turda aynı mekâna giden (veya tehlikeli mekânda devriye atan) bot sığınakları da binaya girer
+    const botCandidates = this.livePlayers().filter((o) => o.bot && o.id !== p.id && !session!.actors[o.id]);
+    const sameLocBots = botCandidates.filter((b) =>
+      b.state.characters.some((c) => c.status === 'active' && !isBroken(c) && c.orders.night.kind === 'scavenge' && c.orders.night.locationId === locId),
+    );
+    const chosenBots =
+      sameLocBots.length > 0
+        ? sameLocBots.slice(0, 2)
+        : botCandidates.length > 0 && LOCATIONS[locId].hostility !== 'safe' && rng.chance(0.65)
+          ? [rng.pick(botCandidates)]
+          : [];
+
+    for (const b of chosenBots) {
+      const bChar =
+        b.state.characters.find((c) => c.status === 'active' && !isBroken(c) && c.orders.night.kind === 'scavenge' && c.orders.night.locationId === locId) ??
+        b.state.characters.find((c) => c.status === 'active' && !isBroken(c));
+      if (!bChar) continue;
+      const bAlloc = allocateWeapons(b.state);
+      const bw = bAlloc.scavengers[bChar.id] ?? { weapon: bChar.equipment.weapon, hasAmmo: false };
+      joinScavengeSession(session, {
+        playerId: b.id,
+        playerName: b.name,
+        state: b.state,
+        char: bChar,
+        weapon: bw.weapon,
+        hasAmmo: bw.hasAmmo,
+        stance: bChar.orders.night.kind === 'scavenge' ? bChar.orders.night.stance : 'cautious',
+        bot: true,
+        now,
+      });
+    }
+
+    city.stock[locId] = collectRemainingStock(session);
+    this.syncAll();
+
+    const view = projectScavengeView(session, p.id, now)!;
+    return ok({ view, participantIds: this.scavengeParticipants(session) });
+  }
+
+  /** Canlı keşif sırasında oda geçişi, kapı dinleme, arama, çanta transferi, karşılaşma ve çıkış hamlesi. */
+  scavengeAction(
+    p: PlayerRecord,
+    action: ScavengeAction,
+  ): Result<{ view: ScavengeClientView; participantIds: string[]; extracted: boolean }> {
+    const key = this.activeScavengeByPlayer.get(p.id);
+    if (!key) return fail('Aktif bir gece keşfinde değilsin.', 404);
+    const session = this.scavengeSessions.get(key);
+    if (!session || session.turn !== this.data.turn) {
+      this.activeScavengeByPlayer.delete(p.id);
+      return fail('Keşif oturumu sona erdi.', 410);
+    }
+    const actor = session.actors[p.id];
+    if (!actor) return fail('Keşif kaydı bulunamadı.', 404);
+
+    const now = this.cfg.now();
+    const rng = new Rng(this.cfg.seed());
+    const res = applyScavengeAction(session, p.id, action, rng, now);
+    if (!res.ok) return fail(res.error);
+
+    const city = this.ensureCity();
+    city.stock[session.locationId] = collectRemainingStock(session);
+
+    if (res.encounterResolved && res.encounterResolved.summary) {
+      if (res.encounterResolved.winnerId) {
+        this.systemRadio(
+          'GECE YANKISI',
+          `${session.locationName} yakınlarında gece çatışma sesleri duyuldu; iki ekip karanlıkta ganimet için karşılaştı.`,
+        );
+      }
+      // Karşılaşmanın öbür gerçek oyuncusu varsa onun durumu da güncellensin
+      const otherId = res.encounterResolved.actorA === p.id ? res.encounterResolved.actorB : res.encounterResolved.actorA;
+      if (this.data.players[otherId] && !this.data.players[otherId]!.bot) {
+        this.dirty.add(otherId);
+      }
+    }
+
+    const participants = this.scavengeParticipants(session);
+    const extracted = actor.extracted;
+    const view = projectScavengeView(session, p.id, now)!;
+
+    if (extracted) {
+      this.finalizeScavengeActor(p, session, actor);
+      this.activeScavengeByPlayer.delete(p.id);
+    }
+
+    this.changed();
+    return ok({ view, participantIds: participants, extracted });
+  }
+
+  /** Binadan çıkan keşifçinin sırt çantasını, hasarını, cephanesini ve ahlak etkisini sığınağa işler. */
+  private finalizeScavengeActor(p: PlayerRecord, session: ScavengeSession, actor: ScavengeActor): void {
+    const inv = { ...p.state.inventory };
+    const lootSummary: string[] = [];
+    for (const [item, qty] of Object.entries(actor.backpack) as [ItemId, number][]) {
+      if (!qty || qty <= 0) continue;
+      inv[item] = (inv[item] ?? 0) + qty;
+      lootSummary.push(`${qty} ${ITEMS[item]?.name ?? item}`);
+    }
+
+    // Harcanan mermi
+    if (actor.ammoSpent > 0) {
+      const ammo = ammoOf(actor.weapon);
+      if (ammo && (inv[ammo] ?? 0) > 0) {
+        inv[ammo] = Math.max(0, (inv[ammo] ?? 0) - actor.ammoSpent);
+        if (inv[ammo] === 0) delete inv[ammo];
+      }
+    }
+
+    const characters = p.state.characters.map((c) => {
+      if (c.id !== actor.charId) {
+        // Sivil soygunu / ihanet pususu empatik ev arkadaşlarını da üzer
+        if (actor.moralDelta <= -2 && c.status === 'active' && c.traits.includes('empathetic')) {
+          return {
+            ...c,
+            morale: clamp(c.morale - 6),
+            traumaNote: `${actor.charName} bu gece yaptıklarını anlatmadı ama gözlerindeki karanlık içimi ürpertti.`,
+          };
+        }
+        return c;
+      }
+      const nextHealth = clamp(actor.health, 1, 100);
+      const guiltNote =
+        actor.killsOrAmbush && (c.traits.includes('empathetic') || actor.moralDelta <= -3)
+          ? `${session.locationName} karanlığında vurduğum kişinin sesi hâlâ kulağımda…`
+          : actor.fled
+            ? `${session.locationName} binasında pusuya düştüm, canımı zor kurtardım.`
+            : c.traumaNote;
+      return {
+        ...c,
+        health: nextHealth,
+        wound: actor.wound,
+        fatigue: clamp(c.fatigue + 20),
+        morale: clamp(c.morale + actor.moraleDelta),
+        ...(guiltNote ? { traumaNote: guiltNote } : {}),
+      };
+    });
+
+    const liveIds = [...new Set([...(p.state.liveScavengedIds ?? []), actor.charId])];
+    const latest = p.state.reports[0];
+    const text =
+      lootSummary.length > 0
+        ? `Canlı Gece Keşfi (${session.locationName}): ${actor.charName} sırt çantasında ${lootSummary.join(', ')} ile döndü.`
+        : `Canlı Gece Keşfi (${session.locationName}): ${actor.charName} eli boş döndü.`;
+    const tone = actor.fled ? ('bad' as const) : lootSummary.length > 0 ? ('good' as const) : ('neutral' as const);
+    const reports = latest
+      ? [{ ...latest, entries: [...latest.entries, { tone, text }] }, ...p.state.reports.slice(1)]
+      : [{ day: p.state.day, entries: [{ tone, text }] }];
+
+    p.state = {
+      ...p.state,
+      inventory: inv,
+      characters,
+      moralRecord: p.state.moralRecord + actor.moralDelta,
+      xp: p.state.xp + (bagCount(actor.backpack) > 0 ? 6 : 2),
+      liveScavengedIds: liveIds,
+      reports,
+    };
+    this.syncPlayer(p);
+    this.dirty.add(p.id);
+  }
+
+  private finalizeAllScavengeSessions(): void {
+    const city = this.ensureCity();
+    for (const session of this.scavengeSessions.values()) {
+      for (const actor of Object.values(session.actors)) {
+        if (actor.bot || actor.extracted) continue;
+        actor.extracted = true;
+        const p = this.data.players[actor.playerId];
+        if (p) this.finalizeScavengeActor(p, session, actor);
+      }
+      city.stock[session.locationId] = collectRemainingStock(session);
+    }
+    this.scavengeSessions.clear();
+    this.activeScavengeByPlayer.clear();
   }
 }
 
@@ -1737,6 +2355,58 @@ function cleanName(raw: unknown): string {
   return s || 'Sığınak';
 }
 
+function normalizeEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const e = raw.trim().toLowerCase();
+  if (e.length < 5 || e.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
+  return e;
+}
+
+const PROFANITY_RE =
+  /\b(amk|aq|sik(?:tir|ik|eyim|erim|im)?|orospu|piç|pic|yavşak|yavsak|göt(?:veren)?|gotveren|ibne|kahpe|pezevenk|fuck|shit|bitch)\b/giu;
+
+/** Telsiz metinlerindeki ağır küfürleri maskeler. */
+export function filterProfanity(text: string): string {
+  return text.replace(PROFANITY_RE, '***');
+}
+
 function isQty(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_OFFER_QTY;
+}
+
+/**
+ * Mülteci başlangıcı (sezona geç katılan): tek kişi, erzak ve malzemenin yarısı (aşağı yuvarlanır).
+ * Kuşanılan bıçak ve levye kalır; ikinci kişi ve onunla ilişkisi çıkar.
+ */
+export function refugeeStart(state: GameState): GameState {
+  const [first] = state.characters;
+  if (!first) return state;
+  const inventory: Inventory = {};
+  for (const [k, q] of Object.entries(state.inventory) as [ItemId, number][]) {
+    const keep = k === first.equipment.weapon || k === first.equipment.tool ? Math.max(1, Math.floor(q / 2)) : Math.floor(q / 2);
+    if (keep > 0) inventory[k] = keep;
+  }
+  return {
+    ...state,
+    inventory,
+    characters: [first],
+    relationships: state.relationships.filter((r) => r.charA === first.id && r.charB === first.id),
+  };
+}
+
+const DIRECTIONS = ['doğuya', 'güneydoğuya', 'güneye', 'güneybatıya', 'batıya', 'kuzeybatıya', 'kuzeye', 'kuzeydoğuya'] as const;
+
+/**
+ * Kimliği belirsiz baskının izi: sabah telsizde, izlerin hangi yöne gittiği söylenir (haritada kuzey
+ * yukarı, -z). Kimin yaptığını söylemez ama şüpheyi daraltır; baskın tamamen bedelsiz kalmaz.
+ */
+export function trailHint(targetSlot: number, attackerSlot: number): string {
+  const [tx, tz] = MAP_SLOTS[targetSlot % MAP_SLOTS.length]!;
+  const [ax, az] = MAP_SLOTS[attackerSlot % MAP_SLOTS.length]!;
+  const dx = ax - tx;
+  const dz = az - tz;
+  if (Math.abs(dx) + Math.abs(dz) < 0.01) return 'İzler sokakta kayboldu.';
+  const angle = Math.atan2(dz, dx); // +z güney
+  const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+  return `Kapının önündeki ayak izleri ${DIRECTIONS[idx]} gidiyordu.`;
 }
