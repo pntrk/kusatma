@@ -142,7 +142,7 @@ export function raidOutPhase(ctx: TurnContext): void {
     const breachCharge = Math.min(wantCharge, count(inv, 'breachCharge'));
     const squad: AttackSquad = { name: 'Ekibin', fighters, molotov, breachCharge };
     const snap = rivalSnapshot(rival, day);
-    const out = resolveRaid(squad, snap, rng);
+    const out = resolveRaid(squad, snap, rng, { defenseLootCap: false });
     removeItem(inv, 'molotov', out.spent.attacker.molotov);
     removeItem(inv, 'breachCharge', out.spent.attacker.breachCharge);
 
@@ -379,7 +379,7 @@ function rivalWarPhase(ctx: TurnContext): void {
   const byRival = strongerRivals.length > 0 && !rng.chance(RAID.rivalWar.npcShare);
   const attacker = byRival ? rng.pick(strongerRivals) : null;
   const squad = attacker ? rivalSquad(attacker, day) : npcRaiders(day, rng);
-  const out = resolveRaid(squad, rivalSnapshot(target, day), rng);
+  const out = resolveRaid(squad, rivalSnapshot(target, day), rng, { defenseLootCap: false });
 
   target.defense.bearTrap = Math.max(0, target.defense.bearTrap - out.spent.defender.bearTrap);
   target.defense.molotov = Math.max(0, target.defense.molotov - out.spent.defender.molotov);

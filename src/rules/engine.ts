@@ -214,6 +214,11 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       const characters = state.characters.map((c, i) =>
         i === idx ? { ...c, orders: { ...c.orders, day: action.task } } : c,
       );
+      // Paneli temizleyen kişi başka işe alındıysa ve panelde kimse kalmadıysa temizlik bonusu da düşer.
+      const stillClearing = characters.some((c) => c.status === 'active' && c.orders.day.kind === 'clearPanels');
+      if (state.panelsClearedToday && !stillClearing) {
+        return { ok: true, state: { ...state, characters, panelsClearedToday: undefined } };
+      }
       return { ok: true, state: { ...state, characters } };
     }
 
@@ -352,6 +357,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
     }
 
     case 'repairEquipment': {
+      if (count(state.inventory, action.item) <= 0) return { ok: false, error: 'Depoda bu ekipman yok.' };
       const curDur = state.durability[action.item] ?? 100;
       if (curDur >= 100) return { ok: false, error: 'Bu ekipman zaten tam sağlamlıkta.' };
       const hasMechanic = hasActiveArchetype(state, 'mechanic');
@@ -735,6 +741,13 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       const price = sellPrice(state, action.item);
       const inv: Inventory = { ...state.inventory };
       removeItem(inv, action.item, 1);
+      // Son tanesi satıldıysa aşınma kaydı da gider; yoksa olmayan eşya onarılabiliyor,
+      // yeniden alınan eşya da eskisinin aşınmasını devralıyordu.
+      let durability = state.durability;
+      if (count(inv, action.item) <= 0 && action.item in durability) {
+        durability = { ...durability };
+        delete durability[action.item];
+      }
       // Ortak şehirde satılan mal tüccarın tezgâhına geçer; başka sığınak alabilir.
       const trader = state.sharedCity
         ? { ...state.trader, stock: { ...state.trader.stock, [action.item]: count(state.trader.stock, action.item) + 1 } }
@@ -745,6 +758,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           ...state,
           tradeCredit: state.tradeCredit + price,
           inventory: inv,
+          durability,
           trader,
           ...(state.sharedCity ? { sharedCity: pushMarket(state, action.item, -MARKET.sellPush) } : {}),
           xp: state.xp + 1,
@@ -1175,6 +1189,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           moralRecord: state.moralRecord + 1,
           xp: state.xp + 6,
           reports: updatedReports,
+          rngState: rng.currentState,
         },
       };
     }

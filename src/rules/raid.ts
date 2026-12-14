@@ -267,6 +267,12 @@ export interface RaidOptions {
   defenseMult?: number;
   /** Taşınabilecek ganimetin katı (aynı sığınağa üst üste baskında azalır). */
   lootMult?: number;
+  /**
+   * Savunma puanı ganimeti kıssın mı (oyuncunun kendi evi için; varsayılan açık).
+   * Bot sığınaklar yenildiğinde kapalıdır: savunmaları zaten aşılmıştır ve kademe 2-3 sığınakların
+   * yüksek savunma puanı kazanılan baskını her seferinde eli boş bırakıyordu.
+   */
+  defenseLootCap?: boolean;
 }
 
 export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng, opts: RaidOptions = {}): RaidOutcome {
@@ -398,7 +404,10 @@ export function resolveRaid(squad: AttackSquad, s: ShelterSnapshot, rng: Rng, op
   if (out.success) {
     const capacityShare = out.winChance >= 0.75 ? 1 : 0.75;
     const rawCarry = Math.floor(squad.fighters.reduce((sum, f) => sum + f.carry, 0) * capacityShare);
-    const stealInfo = raidStealCapacity(rawCarry, out.defensePower, out.entry);
+    const stealInfo =
+      opts.defenseLootCap === false
+        ? { capacity: rawCarry, savedByDefense: 0 }
+        : raidStealCapacity(rawCarry, out.defensePower, out.entry);
     let capacity = Math.floor(stealInfo.capacity * (opts.lootMult ?? 1));
     out.savedByDefense = stealInfo.savedByDefense;
     const share = hiddenShare(s.hiddenStash);

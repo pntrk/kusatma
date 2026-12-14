@@ -1110,12 +1110,13 @@ export function applyScavengeAction(
     case 'take': {
       if (action.roomId !== actor.roomId) return { ok: false, error: 'Önce odaya girmelisin.' };
       if (!actor.searchedRooms.includes(currentRoom.id)) return { ok: false, error: 'Önce dolabı aramalısın.' };
+      if (!Object.prototype.hasOwnProperty.call(ITEMS, action.item)) return { ok: false, error: 'Geçersiz eşya.' };
       const avail = currentRoom.stock[action.item] ?? 0;
       if (avail <= 0) return { ok: false, error: 'Bu eşya rafta kalmadı (başka biri almış olabilir).' };
       const free = actor.maxSlots - bagCount(actor.backpack);
       if (free <= 0) return { ok: false, error: `Sırt çantası dolu (${actor.maxSlots}/${actor.maxSlots}). Önce bir eşya bırak.` };
 
-      const takeQty = Math.min(avail, free, Math.max(1, action.qty ?? 1));
+      const takeQty = Math.min(avail, free, wholeQty(action.qty));
       currentRoom.stock[action.item] = avail - takeQty;
       if ((currentRoom.stock[action.item] ?? 0) <= 0) delete currentRoom.stock[action.item];
       actor.backpack[action.item] = (actor.backpack[action.item] ?? 0) + takeQty;
@@ -1240,15 +1241,21 @@ export function applyScavengeAction(
 
     case 'drop': {
       if (action.roomId !== actor.roomId) return { ok: false, error: 'Bulunduğun odaya bırakabilirsin.' };
+      if (!Object.prototype.hasOwnProperty.call(ITEMS, action.item)) return { ok: false, error: 'Geçersiz eşya.' };
       const have = actor.backpack[action.item] ?? 0;
       if (have <= 0) return { ok: false, error: 'Bu eşya çantanda yok.' };
-      const dropQty = Math.min(have, Math.max(1, action.qty ?? 1));
+      const dropQty = Math.min(have, wholeQty(action.qty));
       actor.backpack[action.item] = have - dropQty;
       if ((actor.backpack[action.item] ?? 0) <= 0) delete actor.backpack[action.item];
       currentRoom.stock[action.item] = (currentRoom.stock[action.item] ?? 0) + dropQty;
       return { ok: true };
     }
   }
+}
+
+/** İstemciden gelen adet: tam sayı ve en az 1 olmalı; NaN ya da kesirli adet stoğu bozuyordu. */
+function wholeQty(qty: unknown): number {
+  return typeof qty === 'number' && Number.isInteger(qty) && qty >= 1 ? qty : 1;
 }
 
 /** Oturumdan bir oyuncunun sadece kendi duyabileceği/görebileceği sisli görünümü üretir. */

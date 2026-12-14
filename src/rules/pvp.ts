@@ -164,7 +164,7 @@ export function buildIntelReport(
     steelDoor: snap.steelDoor,
     barricade: snap.barricade,
     traps,
-    alarmOnline: snap.trapAlarm > 0,
+    alarmOnline: snap.trapAlarm > 0 && snap.alarmOnline,
     powerStorage: Math.round(defender.powerStorage),
     ...(defender.doctrine ? { doctrine: defender.doctrine } : {}),
     ...(defender.nightStance && defender.nightStance !== 'none' ? { stance: defender.nightStance } : {}),
