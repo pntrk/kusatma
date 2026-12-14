@@ -10,7 +10,7 @@
  * böylece oyuncunun kurduğu döngü bozulmaz.
  */
 import { ABSENCE, FOOD_PRIORITY, LOCATION_IDS } from '../content';
-import { canTargetLocation, dailyFoodUse, isBroken } from '../helpers';
+import { allocateWeapons, canTargetLocation, dailyFoodUse, isBroken } from '../helpers';
 import { heatStock } from '../scarcity';
 import { nightThreat } from '../nightThreat';
 import { clamp, removeItem } from '../internal';
@@ -55,7 +55,7 @@ export function absentPhase(ctx: TurnContext): void {
   }
   if (rules.has('lowFoodScavenge') && foodLeft() < 3 && !crew.some((c) => c.orders.night.kind === 'scavenge')) {
     const fit = [...crew]
-      .filter((c) => c.health >= 45 && c.fatigue < 68 && !isBroken(c))
+      .filter((c) => !hurt(c) && c.health >= 45 && c.fatigue < 68 && !isBroken(c) && !ctx.orderRestore.has(c.id))
       .sort((a, b) => a.fatigue - b.fatigue)[0];
     const foodLocs = (['supermarket', 'bakery', 'apartment', 'elderly', 'school'] as const).filter((id) =>
       LOCATION_IDS.includes(id) && canTargetLocation(ctx.prevState, id),
@@ -125,6 +125,12 @@ export function absentPhase(ctx: TurnContext): void {
       inv.parts = (inv.parts ?? 0) + 1;
       lines.push(`${first(c)} atölyede hurdadan bir parça daha çıkardı.`);
     }
+  }
+
+  // Gece emirleri değiştiyse silah dağıtımı (kim dışarıda, kim kapıda) yeni emirlere göre yeniden kurulur;
+  // yoksa dışarı çıkan silahsız gider, yatan ise evin savunmasından düşer.
+  if (ctx.orderRestore.size > 0) {
+    ctx.alloc = allocateWeapons({ ...ctx.prevState, characters: ctx.characters });
   }
 
   entries.push({

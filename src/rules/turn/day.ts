@@ -128,7 +128,7 @@ export function dayTasksPhase(ctx: TurnContext): void {
     if (harvest > 0) addItem(inv, 'vegetables', harvest);
     entries.push(
       harvest > 0
-        ? { tone: 'good', text: `Avlu bahçesinde yapılan bakımla ${harvest} adet taze sebze toplandı${cold ? ' (soğuk vurdu, verim yarıya düştü)' : ''}.` }
+        ? { tone: 'good', text: `Avlu bahçesinde yapılan bakımla ${harvest} adet taze sebze toplandı${cold ? ' (soğuk vurdu, verim düştü)' : ''}.` }
         : { tone: 'neutral', text: 'Avlu bahçesi ayazda dondu; bugün toplanacak sebze çıkmadı.' },
     );
     xpGain(4);

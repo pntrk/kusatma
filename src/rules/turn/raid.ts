@@ -283,7 +283,14 @@ export function homeRaidPhase(ctx: TurnContext): void {
       }
       xpGain(8);
     } else {
-      for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) removeItem(inv, id, q);
+      // Ganimet dövüşten önceki depodan hesaplanır; savunmada harcanan mermi, molotof ve tuzak artık yoktur.
+      // Kalandan fazlası çalınamaz; rapor, gece günlüğü ve intikamcının deposu aynı gerçek sayıyı görür.
+      for (const [id, q] of Object.entries(out.loot) as [ItemId, number][]) {
+        const taken = Math.min(q, count(inv, id));
+        if (taken > 0) removeItem(inv, id, taken);
+        if (taken > 0) out.loot[id] = taken;
+        else delete out.loot[id];
+      }
       for (const c of characters) {
         if (c.status !== 'active' || c.id in alloc.scavengers) continue;
         c.morale = clamp(c.morale - (c.traits.includes('coward') ? 14 : 8));

@@ -20,7 +20,7 @@ import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, roomClimate, snowTrailDelta } from '../climate';
 import { assignSleepSpots, sleepRecovery, type SleepSpot } from '../sleep';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
-import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, doctrineBonus, hasActiveArchetype, isBroken } from '../helpers';
+import { ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, doctrineBonus, hasActiveArchetype, isBroken } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
 import { DILEMMA_TEMPLATES, fillChar } from '../dilemmas';
 import {
@@ -42,7 +42,8 @@ export function scavengePhase(ctx: TurnContext): void {
   let { moralRecord, moralDeltaToday } = ctx;
 
   // 4. GECE: SİLAH TAHSİSİ, KEŞİF, İKİLEMLER, NÖBET VE BASKIN
-  const alloc = allocateWeapons(prevState);
+  // absentPhase emirleri değiştirdiyse ctx.alloc yeniden kuruldu; burada önceki durumdan hesaplanmaz.
+  const alloc = ctx.alloc;
   let triggeredDilemma: PendingDilemma | null = prevState.pendingDilemma;
 
   const activeEvents = prevState.cityEvents ?? [];
@@ -484,7 +485,7 @@ export function scavengePhase(ctx: TurnContext): void {
       locState.intelUntil = Math.max(locState.intelUntil ?? 0, day + 1);
       entries.push({
         tone: 'good',
-        text: `${c.name}, ${DISTRICTS[districtId].name} sokaklarında stratejik hakimiyet devriyesi attı; mahalle üzerindeki nüfuzumuz güçlendi (+${NIGHT_MISSIONS.patrol.influenceGain} nüfuz).`,
+        text: `${c.name}, ${DISTRICTS[districtId].name} sokaklarında stratejik hakimiyet devriyesi attı; mahalle üzerindeki nüfuzumuz güçlendi (+${NIGHT_MISSIONS.patrol.holdGain} nüfuz).`,
         tag: 'support',
       });
       xpGain(NIGHT_MISSIONS.patrol.xp);
@@ -634,7 +635,7 @@ export function sleepPhase(ctx: TurnContext): void {
   }
 }
 
-/** Gece görevinde ateşlenen silahın cephanesi harcanır; cıvatalar çoğu zaman geri toplanır. */
+/** Silahla gece görevine çıkan her gece bir mermi harcar (karşılaşma, uyarı atışı); cıvatalar çoğu zaman geri toplanır. */
 export function spendAmmo(ctx: TurnContext, weapon: WeaponChoice, hasAmmo: boolean): void {
   const ammo = ammoOf(weapon);
   if (!ammo || !hasAmmo || weapon === 'none') return;
