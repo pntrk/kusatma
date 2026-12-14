@@ -224,3 +224,22 @@
   62%, 70% { transform: rotate(-5deg) translateY(0.4px); }
   78%, 86% { transform: rotate(3deg); }
 }
+
+/* ---- 3B figürler (three.js): tuval SVG'nin yerini ve boyutunu alır ---- */
+canvas.actor-3d {
+  display: block;
+  image-rendering: auto;
+}
+/* Yön modelin içinde (model döner): CSS aynalaması ışığı ters çevireceği için uygulanmaz */
+.facing-left canvas.actor-3d {
+  transform: none !important;
+}
+/* Sığınak kesitinde 3B figür: boya süzgeci (#prop-paint) kenarları tırtıklı ve kirli gösteriyordu;
+   yalnız hafif sepya ile çizimin sıcak paletine oturtulur. */
+.shelter-2d-cover .shelter-2d-actor-btn canvas.actor-3d {
+  filter: sepia(0.16) saturate(1.04) contrast(1.06) brightness(1.1);
+}
+.shelter-2d-cover .shelter-2d-actor-wrap:hover canvas.actor-3d,
+.shelter-2d-cover .shelter-2d-actor-wrap.selected canvas.actor-3d {
+  filter: sepia(0.16) saturate(1.04) contrast(1.06) brightness(1.18) drop-shadow(0 0 4px rgba(240, 162, 88, 0.55));
+}

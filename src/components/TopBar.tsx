@@ -1,3 +1,4 @@
+import { setFigureMode, useFigureMode } from '../figure3d/settings';
 import {
   WEATHER_ICONS,
   WEATHER_LABELS,
@@ -74,6 +75,7 @@ export function TopBar({
 }) {
   const [soundOn, setSoundOn] = useState(soundEnabled);
   const [musicOn, setMusicOn] = useState(musicEnabled);
+  const figureMode = useFigureMode();
   const [menuOpen, setMenuOpen] = useState(false);
   const [forecastOpen, setForecastOpen] = useState(false);
 
@@ -340,6 +342,15 @@ export function TopBar({
                 >
                   <span>{soundOn ? 'Ses Efektlerini Kapat' : 'Ses Efektlerini Aç'}</span>
                   <span className="muted small">{soundOn ? 'Açık' : 'Kapalı'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  title="3B: gerçek zamanlı eklemli insan modelleri. 2B: eski çizim figürler (zayıf cihazlar için)."
+                  onClick={() => setFigureMode(figureMode === '3d' ? '2d' : '3d')}
+                >
+                  <span>{figureMode === '3d' ? 'Figürleri 2B Çiz' : 'Figürleri 3B Çiz'}</span>
+                  <span className="muted small">{figureMode === '3d' ? '3B' : '2B'}</span>
                 </button>
                 <button
                   type="button"
