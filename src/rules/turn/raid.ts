@@ -227,7 +227,8 @@ export function homeRaidPhase(ctx: TurnContext): void {
   const defense = homeDefense(snapState, alloc);
   const nobodyHome = defense.guards.length + defense.sleepers.length === 0;
   // Ortak şehirde gece baskınlarının bir kısmını artık öbür sığınaklar yapıyor: sokak yağmacıları seyrekleşir.
-  const baseChance = raidChance(prevState, nobodyHome) * (prevState.sharedCity ? SHARED_CITY.npcRaidMult : 1);
+  // Otomatik idare bu gece sobayı kapattıysa bacadan duman çıkmaz (winter.ts ile aynı kip).
+  const baseChance = raidChance(ctx.heaterModeOverride ? { ...prevState, heaterMode: ctx.heaterModeOverride } : prevState, nobodyHome) * (prevState.sharedCity ? SHARED_CITY.npcRaidMult : 1);
   // İz bırakan dönüşler bu gecenin baskın olasılığını artırır (koruma varsa etkisiz).
   const trailBonus = baseChance > 0 ? ctx.trail * NIGHT_MISSIONS.trail.raidPerTrail : 0;
   let rChance = trailBonus > 0 ? Math.min(NIGHT_MISSIONS.trail.maxRaid, baseChance + trailBonus) : baseChance;

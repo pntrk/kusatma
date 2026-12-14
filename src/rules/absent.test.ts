@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, newGame, resolveTurn } from './engine';
 import { TRAITS } from './content';
 import type { Character, GameState, TraitId } from './types';
+import { createTurnContext } from './turn/context';
+import { absentPhase } from './turn/absent';
+import { scavengePhase } from './turn/night';
+import { passiveProductionPhase } from './turn/passive';
+import { weatherOn } from './scarcity';
 
 function withTrait(seed: number, trait: TraitId, patch: Partial<Character> = {}, night?: Character['orders']['night']): GameState {
   const s = newGame(seed);
@@ -129,5 +134,64 @@ describe('sen yokken', () => {
     expect(next.inventory.wood).toBe(1);
     expect(next.characters[0]!.orders.night.kind).toBe('scavenge');
     expect(next.characters[1]!.orders.night.kind).toBe('sleep');
+  });
+});
+
+describe('sen yokken: bu gecenin emirleri ve soba kipi tüm aşamalara yansır', () => {
+  function absentSetup(extra: Partial<GameState> = {}): GameState {
+    const s = { ...newGame(42), autoRules: ['lowFuelHeaterOff', 'lowHealthRest', 'lowFoodScavenge'] } as GameState;
+    const [injured, healthy, ...others] = s.characters;
+    return {
+      ...s,
+      day: 20,
+      absentDays: 2,
+      pendingDilemma: null,
+      structures: { ...s.structures, heater: 1 },
+      heaterMode: 'save',
+      inventory: { ...s.inventory, wood: 1, charcoal: 0, fuel: 0, canned: 1, rawFood: 0, vegetables: 0 },
+      characters: [
+        {
+          ...injured!,
+          traits: [],
+          health: 32,
+          orders: { ...injured!.orders, day: { kind: 'craft' }, night: { kind: 'scavenge', locationId: 'school', stance: 'cautious', weapon: 'knife' } },
+        },
+        { ...healthy!, traits: [], health: 95, fatigue: 10, orders: { ...healthy!.orders, day: { kind: 'rest' }, night: { kind: 'sleep' } } },
+        ...others.map((o) => ({ ...o, traits: [], orders: { ...o.orders, day: { kind: 'rest' as const }, night: { kind: 'guard' as const } } })),
+      ],
+      ...extra,
+    };
+  }
+
+  it('silah tahsisi değişen emirlerle yapılır: eve çekilen evde, aramaya çıkan dışarıda sayılır', () => {
+    const s = absentSetup();
+    const ctx = createTurnContext(s);
+    absentPhase(ctx);
+    scavengePhase(ctx);
+    const [injured, healthy] = s.characters;
+    expect(ctx.characters[0]!.orders.night.kind).toBe('sleep');
+    expect(ctx.characters[1]!.orders.night.kind).toBe('scavenge');
+    expect(injured!.id in ctx.alloc.scavengers).toBe(false);
+    expect(healthy!.id in ctx.alloc.scavengers).toBe(true);
+  });
+
+  it('kural sobayı kapattıysa pasif üretim de sobayı sönük sayar (kar eritme yok)', () => {
+    const probe = absentSetup();
+    const snowDay = Array.from({ length: probe.winterEnd - probe.winterStart + 1 }, (_, i) => probe.winterStart + i).find(
+      (d) => weatherOn(probe, d) === 'snow',
+    );
+    expect(snowDay).toBeDefined();
+    const base = absentSetup({ day: snowDay!, structures: { ...probe.structures, rainCollector: 1 } });
+
+    // Kontrol: kural yokken soba yanar ve kar erir.
+    const lit = createTurnContext({ ...base, absentDays: 0 });
+    passiveProductionPhase(lit);
+    expect(lit.inv.dirtyWater ?? 0).toBeGreaterThan(base.inventory.dirtyWater ?? 0);
+
+    const off = createTurnContext(base);
+    absentPhase(off);
+    expect(off.heaterModeOverride).toBe('off');
+    passiveProductionPhase(off);
+    expect(off.inv.dirtyWater ?? 0).toBe(base.inventory.dirtyWater ?? 0);
   });
 });

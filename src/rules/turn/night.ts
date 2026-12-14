@@ -42,7 +42,13 @@ export function scavengePhase(ctx: TurnContext): void {
   let { moralRecord, moralDeltaToday } = ctx;
 
   // 4. GECE: SİLAH TAHSİSİ, KEŞİF, İKİLEMLER, NÖBET VE BASKIN
-  const alloc = allocateWeapons(prevState);
+  // Oyuncu yokken (turn/absent.ts) bu gecenin emirleri değişmiş olabilir: tahsis bu gecenin emirleriyle yapılır,
+  // yoksa evde kalan "dışarıda", dışarı çıkan "evde" sayılır (savunmada çift sayım / eksik sayım).
+  const ordersNow = new Map(characters.map((c) => [c.id, c.orders]));
+  const alloc = allocateWeapons({
+    ...prevState,
+    characters: prevState.characters.map((c) => ({ ...c, orders: ordersNow.get(c.id) ?? c.orders })),
+  });
   let triggeredDilemma: PendingDilemma | null = prevState.pendingDilemma;
 
   const activeEvents = prevState.cityEvents ?? [];
@@ -612,7 +618,7 @@ export function sleepPhase(ctx: TurnContext): void {
 
   const spots = assignSleepSpots(characters, structures);
   const sleeperCount = Object.keys(spots).length;
-  const room = sleeperCount > 0 ? roomClimate({ ...prevState, structures, inventory: inv, characters }, { people: sleeperCount }) : null;
+  const room = sleeperCount > 0 ? roomClimate({ ...prevState, ...(ctx.heaterModeOverride ? { heaterMode: ctx.heaterModeOverride } : {}), structures, inventory: inv, characters }, { people: sleeperCount }) : null;
   const coldRoom = !!room && room.band !== 'warm' && room.band !== 'cool';
   const rough: Partial<Record<SleepSpot, string[]>> = {};
   for (const c of active()) {

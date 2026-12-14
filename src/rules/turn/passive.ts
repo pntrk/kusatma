@@ -16,7 +16,7 @@ export function passiveProductionPhase(ctx: TurnContext): void {
   if (collectors > 0) {
     const weather = weatherOn(prevState, day);
     const levels = { structures, structureLevels: prevState.structureLevels };
-    const heaterLit = roomClimate({ ...prevState, structures, inventory: inv, characters: ctx.characters }).burn > 0;
+    const heaterLit = roomClimate({ ...prevState, ...(ctx.heaterModeOverride ? { heaterMode: ctx.heaterModeOverride } : {}), structures, inventory: inv, characters: ctx.characters }).burn > 0;
     const collectorLevel = structureLevel(levels, 'rainCollector');
     const extra = collectorLevel >= 2 ? 1 : 0;
     let collected = 0;
@@ -83,7 +83,7 @@ export function passiveProductionPhase(ctx: TurnContext): void {
   const gardens = structures.garden ?? 0;
   const gardenWeather = weatherOn(prevState, day);
   const coldGarden = gardenWeather === 'frost' || gardenWeather === 'snow';
-  const warmCellar = roomClimate({ ...prevState, structures, inventory: inv, characters: ctx.characters }).burn > 0;
+  const warmCellar = roomClimate({ ...prevState, ...(ctx.heaterModeOverride ? { heaterMode: ctx.heaterModeOverride } : {}), structures, inventory: inv, characters: ctx.characters }).burn > 0;
   if (gardens > 0) {
     let passiveVeg = 0;
     for (let i = 0; i < gardens; i++) {
