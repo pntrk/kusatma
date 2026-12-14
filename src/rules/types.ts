@@ -184,6 +184,8 @@ export interface RivalIntelReport {
   doctrine?: ShelterDoctrineId;
   doctrineLevel?: DoctrineLevel;
   topItems: { item: ItemId; qty: number }[];
+  /** Gözetlendiği gecenin savunma duruşu. */
+  stance?: NightStance;
 }
 
 /** Çok oyunculu şehirde bir mahallenin sığınaklar arası stratejik hakimiyet durumu. */
@@ -306,6 +308,11 @@ export type HeaterMode = 'off' | 'save' | 'warm';
  */
 export type RationPolicy = 'generous' | 'measured' | 'strict';
 
+/** Oyuncu yokken sabit döngüyü koruyan isteğe bağlı otomatik idare koşulları (en çok 3). */
+export type AutoRuleId = 'lowFoodScavenge' | 'lowHealthRest' | 'lowFuelHeaterOff';
+
+export type RadioChannel = 'public' | 'alliance' | 'direct';
+
 /** Elektrik şebekesinden güç çeken ve şalterle açılıp kapatılabilen hatlar. */
 export type PowerSwitchId =
   | 'nightLights'
@@ -348,12 +355,23 @@ export interface Character {
   isolated?: boolean;
   /** Ustalık deneyimi (src/rules/mastery.ts). Eski kayıtlarda yok. */
   skills?: Partial<Record<SkillId, number>>;
-  /** Gündüz yapılan son beslenme, su içme veya yemek pişirme eylemi (sahnedeki canlı poz ve balon için). */
-  lastPoseAction?: { pose: 'eat' | 'drink' | 'cook'; label: string };
+  /** Gündüz yapılan son beslenme, su içme, yemek pişirme veya teselli eylemi (sahnedeki canlı poz ve balon için). */
+  lastPoseAction?: { pose: 'eat' | 'drink' | 'cook' | 'console'; label: string };
+  /** Son gece çatışması veya kapı kararından kalan psikolojik düşünce/travma izi. */
+  traumaNote?: string;
 }
 
 /** Ustalaşılabilen işler: atölye, revir, bahçe (gündüz), nöbet, keşif (gece). */
 export type SkillId = 'craft' | 'treat' | 'garden' | 'guard' | 'scout';
+
+/**
+ * Gece savunma duruşu: baskına karşı evdekilerin o geceki hazırlığı. Saldıran gözetlemeyle öğrenebilir.
+ * - none: olağan gece.
+ * - watch: nöbetçiler uyanık; savunma güçlenir, evdekiler az uyur.
+ * - hide: değerli mal zulaya ve duvar arkasına; çalınan azalır, gündüz atölye işi yavaşlar.
+ * - ambush: kapıda pusu; baskına gelen yaralanır, kimse gelmezse bekleyenler boşuna yorulur.
+ */
+export type NightStance = 'none' | 'watch' | 'hide' | 'ambush';
 
 export interface CharacterRelationship {
   pairKey: string; // e.g. "c1:c2"
@@ -465,6 +483,8 @@ export interface TraitDef {
   name: string;
   kind: 'positive' | 'negative' | 'addiction';
   description: string;
+  /** Oyuncu yokken ne yapar (karakter kartında gösterilir; bkz. turn/absent.ts). */
+  absent: string;
 }
 
 export interface LocationDef {
@@ -533,7 +553,7 @@ export interface ReportEntry {
   tone: 'good' | 'bad' | 'neutral' | 'event';
   text: string;
   /** Gece olaylarının türü (rapor simgeleri ve istatistik için). */
-  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow' | 'city';
+  tag?: 'road' | 'trail' | 'scout' | 'support' | 'blueprint' | 'raid' | 'defense' | 'snow' | 'city' | 'absent';
   /** Raporda görsel kartlarla listelenecek eşyalar (keşif ganimeti veya çalınan eşyalar). */
   items?: Partial<Record<ItemId, number>>;
   itemKind?: 'loot' | 'stolen';
@@ -778,10 +798,13 @@ export interface NightLog {
   scoutLoot?: NightLogScoutLoot[];
 }
 
+export type DifficultyMode = 'standard' | 'hardcore';
+
 export interface GameState {
   version: 2;
   seed: number;
   rngState: number;
+  difficulty?: DifficultyMode;
   day: number;
   seasonLength: number;
   winterStart: number;
@@ -844,6 +867,21 @@ export interface GameState {
   panelsClearedToday?: boolean;
   /** Tayın düzeni (yoksa ölçülü). */
   rationPolicy?: RationPolicy;
+  /**
+   * Çevrimiçi: oyuncunun son emir verdiği turdan bu yana geçen tur (sunucu gece çözümünden önce yazar;
+   * 0/yok = oyuncu buradaydı). Bkz. turn/absent.ts.
+   */
+  absentDays?: number;
+  /** Gece savunma duruşu (yoksa olağan). Gün içinde seçilir, değiştirilene kadar sürer. */
+  nightStance?: NightStance;
+  /** Oyuncu yokken sabit döngüyü koruyan isteğe bağlı otomatik idare kuralları (en çok 3). */
+  autoRules?: AutoRuleId[];
+  /** Bugün kapı ziyaretçisine karar verildi mi (gün numarası). */
+  doorVisitorResolvedDay?: number;
+  /** Bugün teselli edilmiş veya teselli vermiş karakter kimlikleri. */
+  consoledToday?: string[];
+  /** Bu gece canlı oda oda keşif oturumundan dönmüş karakterler (otomatik keşfi atlar). */
+  liveScavengedIds?: string[];
   /** Yaklaşan şehir olayları (eski kayıtlarda yok). */
   upcomingEvents?: UpcomingEvent[];
   /**
@@ -900,6 +938,9 @@ export type GameAction =
   | { type: 'setHeaterMode'; mode: HeaterMode }
   /** Otomatik yiyenlerin tayın düzeni. */
   | { type: 'setRationPolicy'; policy: RationPolicy }
+  | { type: 'setNightStance'; stance: NightStance }
+  /** Oyuncu yokken devreye girecek otomatik idare koşulunu açar veya kapatır. */
+  | { type: 'toggleAutoRule'; rule: AutoRuleId; enabled: boolean }
   /** Elektrik şebekesindeki cihazın şalterini açar veya kapatır. */
   | { type: 'setPowerSwitch'; device: PowerSwitchId; enabled: boolean }
   /** Sığınağın stratejik doktrinini seçer veya değiştirir. */
@@ -925,7 +966,11 @@ export type GameAction =
         | 'build_waterFilter'
         | 'build_rainCollector';
       charId?: string;
-    };
+    }
+  /** Üzgün, çökkün veya kırılmış bir arkadaşla konuşup moralini toparlama (This War of Mine teselli eylemi). */
+  | { type: 'consoleCharacter'; helperId: string; targetId: string }
+  /** Sığınak kapısını çalan gündüz ziyaretçisine karar verme. */
+  | { type: 'resolveDoorVisitor'; choiceId: string };
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: string };
 
@@ -978,6 +1023,8 @@ export interface OnlinePlayerShelter {
   doctrineLevel?: DoctrineLevel;
   /** Hakim olduğu mahalle sayısı. */
   controlledDistricts?: number;
+  /** Önceki sezonlardan kazanılmış kalıcı ün unvanları. */
+  titles?: string[];
 }
 
 export interface CityTradeOffer {
@@ -1000,6 +1047,10 @@ export interface RadioMessage {
   text: string;
   timestamp: string;
   isSystem?: boolean;
+  /** Kanal türü: ortak şehir frekansı, ittifak içi gizli hat veya iki sığınak arası özel telsiz. */
+  channel?: RadioChannel;
+  recipientId?: string;
+  recipientName?: string;
 }
 
 export interface RaidLogEntry {
@@ -1046,8 +1097,10 @@ export interface SeasonInfo {
   number: number;
   /** Sezonun son turu; bu tur çözülünce sezon biter. */
   lastTurn: number;
-  /** Bu turdan sonra katılanlar bir sonraki sezonu bekler. */
+  /** Bu tura kadar katılan normal başlar; sonra gelen mülteci olarak girer (bkz. lateJoinUntilTurn). */
   joinUntilTurn: number;
+  /** Bu tura kadar gelen mülteci olarak (tek kişi, yarım erzak) katılır; sonra yeni sezonu bekler. */
+  lateJoinUntilTurn?: number;
 }
 
 export interface SeasonScore {
@@ -1063,6 +1116,10 @@ export interface SeasonScore {
   districtsHeld?: number;
   /** Seçili stratejik doktrin. */
   doctrine?: ShelterDoctrineId;
+  /** Sezona katılım süresinden sonra mülteci olarak girdi. */
+  lateJoin?: boolean;
+  /** Sezonlar arası taşınan kalıcı ün unvanları. */
+  titles?: string[];
 }
 
 export interface SeasonResult {

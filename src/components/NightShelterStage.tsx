@@ -2,7 +2,7 @@
 // kapıdan çıkıp sabaha karşı dönüyor. Baskın gecesi yağmacılar sokaktan gelir, kapıya dayanır;
 // çatışma, molotof ve tuzaklar oynar, sonuç (püskürtme ya da yağma) gösterilir.
 import { assignSleepSpots, isWinter, type Character, type GameState, type NightLog } from '@kusatma/rules';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { SCENE_ILLUSTRATIONS } from '../art';
 import { play } from '../sound';
 import { resolveActorGait } from './LivingActors';
@@ -21,73 +21,105 @@ export const RAID_HOUR_IDX = 4;
 export const DISTANT_HOUR_IDX = 3;
 
 function RaiderFigure({ i, carry }: { i: number; carry: boolean }) {
-  // Karakalem & kehribar kenar ışıklı, kapüşonlu, yüzü sarılı eklemli yağmacı silueti; elinde levye ya da kısa tüfek.
-  const coat = ['#211e1c', '#282420', '#1e2124', '#2a2522'][i % 4]!;
+  // Gerçekçi hacimli gölgeli, kapüşonlu ve yüzü sarılı gece yağmacısı figürü; elinde levye ya da kısa tüfek.
+  const uid = useId().replace(/:/g, '');
+  const coatPalette = [
+    { light: '#35312e', mid: '#252220', dark: '#141210' },
+    { light: '#3d362f', mid: '#2b2621', dark: '#171411' },
+    { light: '#2f3438', mid: '#212529', dark: '#121518' },
+    { light: '#3b322d', mid: '#29221e', dark: '#161210' },
+  ][i % 4]!;
   const armedGun = i % 2 === 1;
+  const coatGradId = `rg-coat-${uid}`;
+  const shadowGradId = `rg-sh-${uid}`;
+
   return (
     <svg className="nsh-raider-svg" viewBox="0 0 50 104" width="44" height="94" aria-hidden="true">
-      <ellipse cx="24" cy="99.5" rx="13.5" ry="3.2" fill="rgba(0,0,0,0.58)" />
+      <defs>
+        <linearGradient id={coatGradId} x1="0.88" y1="0.1" x2="0.12" y2="0.92">
+          <stop offset="0%" stopColor={coatPalette.light} />
+          <stop offset="52%" stopColor={coatPalette.mid} />
+          <stop offset="100%" stopColor={coatPalette.dark} />
+        </linearGradient>
+        <radialGradient id={shadowGradId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="rgba(4, 3, 2, 0.72)" />
+          <stop offset="58%" stopColor="rgba(4, 3, 2, 0.34)" />
+          <stop offset="100%" stopColor="rgba(4, 3, 2, 0)" />
+        </radialGradient>
+      </defs>
+
+      {/* Yumuşak çift katmanlı zemin temas gölgesi */}
+      <ellipse cx="24" cy="99.6" rx="14.5" ry="3.6" fill={`url(#${shadowGradId})`} />
+      <ellipse cx="24" cy="99.4" rx="8.8" ry="1.8" fill="rgba(2, 2, 2, 0.56)" />
+
       <g className="nsh-raider-body" style={{ transformOrigin: '24px 96px', transformBox: 'view-box' }}>
         {/* Yağmalanan erzak çuvalı (kaçarken sırtta) */}
         {carry && (
           <g className="nsh-raider-loot">
             <path
-              d="M3.5 31 Q1 47 9.5 54 Q18.5 56 18.5 41 Q16.5 28 7 28.5 Z"
-              fill="#6e5c42"
-              stroke="#0a0908"
-              strokeWidth="1.05"
+              d="M4.2 31.5 Q1.8 46.5 9.8 53.8 Q18.2 55.2 18.2 41 Q16.2 28.6 7.4 29 Z"
+              fill="#6a5943"
+              stroke="rgba(16, 12, 9, 0.45)"
+              strokeWidth="0.6"
             />
-            <path d="M6 38 Q12 40 17 37 M8 46 Q13 48 17 45" fill="none" stroke="#3c3122" strokeWidth="0.7" />
+            <path d="M6.4 37.8 Q12 39.8 16.8 36.8 M8.2 45.8 Q13 47.6 16.8 44.8" fill="none" stroke="rgba(34, 26, 18, 0.55)" strokeWidth="0.7" />
           </g>
         )}
 
-        {/* Eklemli arka ve ön bacaklar */}
+        {/* Eklemli arka ve ön bacaklar — anatomik incelen pantolon ve botlar */}
         <g className="nsh-raider-leg b" style={{ transformOrigin: '20px 59px', transformBox: 'view-box' }}>
-          <path d="M16.5 58 L14.5 96 L20.5 96 L22.5 58 Z" fill="#121110" stroke="#080706" strokeWidth="0.8" />
-          <path d="M13.8 94.5 H22.4 V98.6 H13.8 Z" fill="#0c0b0a" />
+          <path d="M16.8 58 L15.6 78 L15.2 94.8 L20.1 94.8 L21.2 78 L22.4 58 Z" fill="#171615" stroke="rgba(10, 9, 8, 0.4)" strokeWidth="0.45" />
+          <path d="M14.4 94.2 H21.6 Q22.4 95.8 22.1 98.4 H14.2 Z" fill="#11100f" />
         </g>
         <g className="nsh-raider-leg a" style={{ transformOrigin: '27px 59px', transformBox: 'view-box' }}>
-          <path d="M24 58 L25.5 96 L31.8 96 L30 58 Z" fill="#1a1816" stroke="#080706" strokeWidth="0.8" />
-          <path d="M24.8 94.5 H34.2 Q35 96.4 34.6 98.6 H24.8 Z" fill="#11100f" />
+          <path d="M23.8 58 L24.8 78 L25.5 94.8 L30.8 94.8 L30.8 78 L29.8 58 Z" fill="#211f1d" stroke="rgba(10, 9, 8, 0.4)" strokeWidth="0.45" />
+          <path d="M28.6 60 L29.4 93" stroke="rgba(255, 224, 188, 0.08)" strokeWidth="0.8" />
+          <path d="M25.0 94.2 H33.6 Q34.8 96.0 34.4 98.4 H24.8 Z" fill="#151311" />
         </g>
 
-        {/* Yıpranmış kapüşonlu paltosu ve çapraz kuşağı */}
+        {/* Yıpranmış kapüşonlu palto, kumaş kıvrımları ve çapraz kayış */}
         <path
-          d="M12.5 30.5 Q14 22 24 21.2 Q34 22 35.2 30.5 L36.8 62.5 L11.2 62.5 Z"
-          fill={coat}
-          stroke="#090807"
-          strokeWidth="1.05"
+          d="M13.2 31.2 Q14.6 22.6 24 21.8 Q33.2 22.6 34.6 31.2 L36.0 62.2 Q24 63.4 11.8 62.0 Z"
+          fill={`url(#${coatGradId})`}
+          stroke="rgba(14, 11, 9, 0.44)"
+          strokeWidth="0.55"
           strokeLinejoin="round"
         />
-        <path d="M13.5 33 l3.5 -2.5 M13 40 l4 -2.8 M12.8 48 l4.2 -3" stroke="#0b0a09" strokeWidth="0.55" opacity="0.7" />
-        <path d="M33.6 24.8 Q35.4 33 36.2 61" fill="none" stroke="rgba(222, 152, 86, 0.55)" strokeWidth="0.75" />
-        <line x1="16" y1="27" x2="33" y2="54" stroke="#110f0d" strokeWidth="1.8" />
+        <path d="M14.2 34.5 Q18.5 38 22.5 36.2 M13.8 44 Q19 46.8 24.5 45.2" fill="none" stroke="rgba(10, 8, 7, 0.42)" strokeWidth="0.65" />
+        <path d="M32.8 25.4 Q34.4 34 35.2 60.5" fill="none" stroke="rgba(232, 178, 124, 0.24)" strokeWidth="0.85" />
+        <path d="M16.2 26.8 L32.8 53.5" stroke="#14110f" strokeWidth="1.9" strokeLinecap="round" opacity="0.86" />
+        <path d="M16.8 26.4 L33.2 52.8" stroke="rgba(192, 152, 112, 0.16)" strokeWidth="0.55" />
 
-        {/* Kapüşon, yüz sargısı ve soğuk göz parıltısı */}
+        {/* Kapüşon, yüz sargısı ve doğal göz gölgesi */}
         <path
-          d="M16.2 14.2 Q16 3.6 24.2 3.6 Q31.8 4 32.4 14.4 Q31.8 22.8 24.2 23.6 Q16.8 22.6 16.2 14.2 Z"
-          fill={coat}
-          stroke="#090807"
-          strokeWidth="1.05"
+          d="M16.8 14.4 Q16.6 4.4 24.2 4.2 Q31.4 4.6 31.8 14.4 Q31.2 22.4 24.2 23.2 Q17.2 22.2 16.8 14.4 Z"
+          fill={`url(#${coatGradId})`}
+          stroke="rgba(14, 11, 9, 0.45)"
+          strokeWidth="0.55"
         />
-        <path d="M18.6 14.8 Q24.5 13.8 31.2 15.2 L30.6 22.2 Q24.2 23.4 18.4 21.4 Z" fill="#151311" />
-        <rect x="20.5" y="11.8" width="9.6" height="2.8" rx="1" fill="#090807" />
-        <circle cx="27.8" cy="13.2" r="0.75" fill="#e6b87d" opacity="0.88" />
-        <path d="M28.8 5.4 Q31.8 8.2 32.1 14.2" fill="none" stroke="rgba(222, 152, 86, 0.62)" strokeWidth="0.65" />
+        <path d="M18.8 15.0 Q24.5 14.0 30.8 15.2 L30.2 21.8 Q24.2 23.0 18.6 21.2 Z" fill="#1b1816" />
+        <rect x="20.6" y="11.8" width="9.2" height="2.7" rx="1.1" fill="#0d0b0a" />
+        <circle cx="27.5" cy="13.1" r="0.65" fill="#d9b282" opacity="0.72" />
+        <path d="M28.4 5.8 Q31.2 8.6 31.5 14.2" fill="none" stroke="rgba(232, 178, 124, 0.28)" strokeWidth="0.7" />
 
-        {/* Ön kol ve silah/levye (omuzdan savrulur) */}
-        <g className="nsh-raider-arm" style={{ transformOrigin: '31px 32px', transformBox: 'view-box' }}>
-          <path d="M31 32 L38.5 50.5" stroke={coat} strokeWidth="5.2" strokeLinecap="round" />
-          <circle cx="39" cy="51.5" r="1.9" fill="#181614" />
+        {/* Ön kol (incelen kol kesimi) ve silah/levye */}
+        <g className="nsh-raider-arm" style={{ transformOrigin: '30.5px 32px', transformBox: 'view-box' }}>
+          <path
+            d="M28.4 31.6 Q30.5 29.8 33.2 31.6 L40.2 49.4 Q39.0 51.2 36.8 50.4 L28.4 31.6 Z"
+            fill={`url(#${coatGradId})`}
+            stroke="rgba(14, 11, 9, 0.42)"
+            strokeWidth="0.5"
+          />
+          <circle cx="38.8" cy="51.0" r="1.8" fill="#211d1a" />
           {armedGun ? (
-            <path d="M35 48.5 L48.5 44.5 L49 46.8 L36 51.2 Z" fill="#2c2e30" stroke="#090807" strokeWidth="0.8" />
+            <path d="M35 48.5 L48.2 44.6 L48.7 46.7 L35.8 51.0 Z" fill="#323539" stroke="rgba(12, 10, 9, 0.55)" strokeWidth="0.55" />
           ) : (
             <path
               className="nsh-raider-bar"
-              d="M37.4 42.5 L43.2 71.5 Q43.8 74.2 46.2 72.8"
+              d="M37.4 42.5 L43.0 71.2 Q43.6 73.8 46.0 72.5"
               fill="none"
-              stroke="#5c6066"
-              strokeWidth="2.4"
+              stroke="#686d74"
+              strokeWidth="2.1"
               strokeLinecap="round"
             />
           )}
@@ -231,7 +263,12 @@ export function NightShelterStage({
     <div className={`nsh ${raidOn ? 'is-raid' : ''} ${winter ? 'is-winter' : ''}`} data-beat={beat} aria-hidden="true">
       <div className="nsh-stage">
         {/* Arka plan: bodrum kesiti ve kapının dışındaki sokak */}
-        <div className="nsh-room" style={{ backgroundImage: `url(${SCENE_ILLUSTRATIONS.shelterCutawayBackdrop})` }}>
+        <div
+          className="nsh-room"
+          style={{
+            backgroundImage: `url(${winter ? SCENE_ILLUSTRATIONS.shelterCutawayWinter : SCENE_ILLUSTRATIONS.shelterCutawayBackdrop})`,
+          }}
+        >
           <span className="nsh-room-shade" />
           <span className="nsh-lamp" />
         </div>
@@ -250,7 +287,7 @@ export function NightShelterStage({
             const hurt = showHurt && hurtIds.has(c.id);
             return (
               <div key={c.id} className={`nsh-actor nsh-sleeper awake ${hurt ? 'hurt' : ''}`} style={{ left: `${12 + i * 9}%` }}>
-                <SurvivorActorFigure character={nowOf(c)} pose="guard" gait={resolveActorGait(nowOf(c))} winter={winter} />
+                <SurvivorActorFigure character={nowOf(c)} pose="guard" gait={resolveActorGait(nowOf(c))} winter={winter} indoorCalm />
                 <span className="nsh-name">{firstName(c)}</span>
               </div>
             );
@@ -270,7 +307,13 @@ export function NightShelterStage({
               }}
             >
               <div className="nsh-flip">
-                <SurvivorActorFigure character={hurt ? nowOf(c) : c} pose="guard" gait={hurt ? 'limp' : 'normal'} winter={winter} />
+                <SurvivorActorFigure
+                  character={hurt ? nowOf(c) : c}
+                  pose="guard"
+                  gait={hurt ? 'limp' : 'normal'}
+                  winter={winter}
+                  indoorCalm
+                />
               </div>
               <span className="nsh-name">{firstName(c)}</span>
             </div>

@@ -65,8 +65,10 @@ export function scavengePhase(ctx: TurnContext): void {
     entries.push({ tone: 'neutral', text: `${numbed.join(' ve ')} yarasıyla çıkmadan önce ağrı kesici aldı.` });
   }
 
+  const liveDone = new Set(prevState.liveScavengedIds ?? []);
   for (const c of active()) {
     if (c.orders.night.kind !== 'scavenge' || isBroken(c)) continue;
+    if (liveDone.has(c.id)) continue;
     const task = c.orders.night;
     const locState = locations.find((l) => l.id === task.locationId)!;
     const locDef = LOCATIONS[task.locationId];

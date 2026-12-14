@@ -15,10 +15,11 @@
  */
 import { MASTERY, skillRank } from './mastery';
 import { raiderExtra } from './nightThreat';
+import { difficultyProfile, lateSiegeFactor } from './difficulty';
 import { ARMORS, ITEMS, ITEM_IDS, ITEM_ROLES, RAID, RAID_GRACE_DAYS, RAID_UNSTEALABLE, WEAPONS } from './content';
 import { carryCapacity, combatPower, doctrineBonus, isBroken } from './helpers';
 import type { Rng } from './rng';
-import type { Character, GameState, Inventory, ItemId, RivalShelter, WeaponAllocation, WeaponChoice } from './types';
+import type { Character, DifficultyMode, GameState, Inventory, ItemId, RivalShelter, WeaponAllocation, WeaponChoice } from './types';
 
 export interface RaidFighter {
   id: string;
@@ -616,42 +617,63 @@ export function rivalSquad(r: RivalShelter, day: number): AttackSquad {
   return { name: r.name, fighters, molotov: Math.min(1, r.defense.molotov), breachCharge: r.tier >= 3 ? 1 : 0 };
 }
 
-/** Kimliği belirsiz şehir yağmacıları: sayı ve güç gün ilerledikçe artar. */
-export function npcRaiders(day: number, rng: Rng): AttackSquad {
-  // Gece tehdidi arttıkça yağmacı ekibi büyür (bkz. nightThreat.ts).
-  const size = 2 + raiderExtra(day, rng.next());
-  const armedP = Math.min(0.75, 0.2 + day * 0.015);
+/** Kimliği belirsiz şehir yağmacıları: sayı, teçhizat ve güç gün ilerledikçe ve zorluğa göre sertleşir. */
+export function npcRaiders(day: number, rng: Rng, difficulty: DifficultyMode = 'standard'): AttackSquad {
+  const profile = difficultyProfile(difficulty);
+  const late = lateSiegeFactor(day);
+  // Gece tehdidi arttıkça yağmacı ekibi büyür; son kuşatma haftalarında organize çeteler gelir.
+  const lateBonus = day >= 32 && difficulty === 'hardcore' ? 1 : 0;
+  const size = 2 + raiderExtra(day, rng.next()) + lateBonus;
+  const armedP = Math.min(0.92, 0.22 + day * 0.018 + (difficulty === 'hardcore' ? 0.14 : 0));
   const fighters: RaidFighter[] = [];
   for (let i = 0; i < size; i++) {
-    fighters.push(npcRaider(i, day, rng.next(), rng.chance(armedP), rng.chance(0.5)));
+    fighters.push(npcRaider(i, day, rng.next(), rng.chance(armedP), rng.chance(0.5 + late * 0.25), profile.raiderPowerMult));
   }
-  // Kuşatma uzadıkça yağmacılar da patlayıcı ve molotof bulur.
+  const molotovChance = (day >= 14 ? 0.3 + late * 0.35 : 0) + (difficulty === 'hardcore' ? 0.12 : 0);
+  const breachChance = (day >= 18 ? 0.24 + late * 0.36 : 0) + (difficulty === 'hardcore' ? 0.12 : 0);
   return {
-    name: 'Yağmacılar',
+    name: day >= 30 ? 'Kuşatma Yağma Çetesi' : 'Yağmacılar',
     fighters,
-    molotov: day >= 15 && rng.chance(0.3) ? 1 : 0,
-    breachCharge: day >= 20 && rng.chance(0.25) ? 1 : 0,
+    molotov: day >= 14 && rng.chance(Math.min(0.85, molotovChance)) ? (day >= 34 && difficulty === 'hardcore' ? 2 : 1) : 0,
+    breachCharge: day >= 18 && rng.chance(Math.min(0.8, breachChance)) ? 1 : 0,
   };
 }
 
 /** Bugün kapıya gelebilecek ortalama yağmacı ekibi (önizleme için, rastgelelik yok). */
-export function typicalRaiders(day: number): AttackSquad {
-  const size = 2 + raiderExtra(day, 0.5);
-  const armedP = Math.min(0.75, 0.2 + day * 0.015);
-  const fighters = Array.from({ length: size }, (_, i) => npcRaider(i, day, 0.5, armedP >= 0.5, i % 2 === 0));
-  return { name: 'Yağmacılar', fighters, molotov: 0, breachCharge: 0 };
+export function typicalRaiders(day: number, difficulty: DifficultyMode = 'standard'): AttackSquad {
+  const profile = difficultyProfile(difficulty);
+  const lateBonus = day >= 32 && difficulty === 'hardcore' ? 1 : 0;
+  const size = 2 + raiderExtra(day, 0.5) + lateBonus;
+  const armedP = Math.min(0.92, 0.22 + day * 0.018 + (difficulty === 'hardcore' ? 0.14 : 0));
+  const fighters = Array.from({ length: size }, (_, i) =>
+    npcRaider(i, day, 0.5, armedP >= 0.45, i % 2 === 0, profile.raiderPowerMult),
+  );
+  return {
+    name: day >= 30 ? 'Kuşatma Yağma Çetesi' : 'Yağmacılar',
+    fighters,
+    molotov: day >= 26 ? 1 : 0,
+    breachCharge: day >= 30 ? 1 : 0,
+  };
 }
 
-function npcRaider(i: number, day: number, roll: number, armed: boolean, crowbar: boolean): RaidFighter {
+function npcRaider(
+  i: number,
+  day: number,
+  roll: number,
+  armed: boolean,
+  crowbar: boolean,
+  powerMult = 1,
+): RaidFighter {
+  const late = lateSiegeFactor(day);
   return {
     id: `npc_${i}`,
     name: 'yağmacı',
-    power: 0.7 + roll * 1.0 + day * 0.02 + (armed ? 1.2 : 0.6),
-    breach: RAID.breach.base + (crowbar ? RAID.breach.crowbar : 0.5),
+    power: (0.75 + roll * 1.0 + day * 0.025 + late * 0.7 + (armed ? 1.25 : 0.6)) * powerMult,
+    breach: RAID.breach.base + (crowbar ? RAID.breach.crowbar : 0.5) + late * 0.45,
     noise: armed ? 1 : 0,
     stealth: 0.05,
-    mitigation: 1,
-    carry: 3,
+    mitigation: day >= 32 && armed ? 0.85 : 1,
+    carry: day >= 25 ? 4 : 3,
   };
 }
 

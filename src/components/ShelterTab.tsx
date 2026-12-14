@@ -1,5 +1,7 @@
 import {
   ARCHETYPES,
+  AUTO_RULE_IDS,
+  AUTO_RULE_INFO,
   ITEMS,
   LOCATIONS,
   RECIPES,
@@ -29,6 +31,8 @@ import {
   type DayTask,
   type GameState,
   type ItemId,
+  type MultiplayerCityState,
+  type RationPolicy,
   type Recipe,
 } from '@kusatma/rules';
 import { useState } from 'react';
@@ -40,31 +44,39 @@ import { CrewBoard } from './CrewBoard';
 import { WhyChainBadge } from './ForecastStrip';
 import { KitchenWaterPanel } from './KitchenWaterPanel';
 import { DefensePanel } from './RaidPanels';
-import { ReportView } from './ReportList';
 import { Shelter3DScene } from './Shelter3DScene';
+import { StorageTab } from './StorageTab';
 import { WinterPanel } from './WinterPanel';
 import { Chip } from './ui';
 
-type ShelterDeckTab = 'crew' | 'winter' | 'queue' | 'kitchen' | 'defense' | 'intel';
+type ShelterDeckTab = 'crew' | 'craft' | 'systems';
+type CraftMode = 'queue' | 'gear';
+type SystemMode = 'climate' | 'kitchen' | 'defense';
 type QueueFilter = 'winter' | 'provisions' | 'defense' | 'all';
 
 const UPCOMING_HINTS: Record<CityEvent['kind'], string> = {
   convoy: 'Yardım sandıkları atılacak: o gece oraya keşifçi gönder.',
-  gridSpark: 'Şebeke birkaç saat gelecek: aküler dolar, elektriği şimdiden idare etmen gerekmez.',
-  epidemic: 'Salgın bekleniyor: antibiyotik ve temiz su ayır, keşfi azalt.',
-  waterTaint: 'Kuyular kirlenecek: şimdiden temiz su biriktir, filtreyi çalıştır.',
-  sniperCurfew: 'Bulvarlarda keskin nişancı: o gecelerde keşfi azalt ya da temkinli git.',
-  shelling: 'Topçu ateşi bekleniyor: o gece keşfe çıkma; avludaki düzenekler isabet alabilir.',
+  gridSpark: 'Şebeke birkaç saat gelecek: aküler dolar.',
+  epidemic: 'Salgın bekleniyor: antibiyotik ve temiz su ayır.',
+  waterTaint: 'Kuyular kirlenecek: temiz su biriktir, filtreyi çalıştır.',
+  sniperCurfew: 'Bulvarlarda keskin nişancı: gece keşfinde temkinli git.',
+  shelling: 'Topçu ateşi bekleniyor: o gece keşfe çıkma.',
 };
 
 const DAY_ZONES: { kind: DayTask['kind']; icon: string; label: string }[] = [
-  { kind: 'craft', icon: '⚒', label: 'Atölye / Üretim' },
-  { kind: 'cook', icon: '🍲', label: 'Mutfak & Su Arıtma' },
-  { kind: 'treat', icon: '🩹', label: 'Revir (Tedavi)' },
-  { kind: 'clearPanels', icon: '❄', label: 'Panel Kar Temizliği' },
-  { kind: 'water', icon: '💧', label: 'Çeşmeden Su Taşı' },
-  { kind: 'radio', icon: '📡', label: 'Telsiz Dinleme' },
-  { kind: 'rest', icon: '🛏', label: 'Dinlenme' },
+  { kind: 'craft', icon: '⚒', label: 'Atölye' },
+  { kind: 'cook', icon: '🍲', label: 'Mutfak & Su' },
+  { kind: 'treat', icon: '🩹', label: 'Revir' },
+  { kind: 'clearPanels', icon: '❄', label: 'Kar Temizle' },
+  { kind: 'water', icon: '💧', label: 'Su Taşı' },
+  { kind: 'radio', icon: '📡', label: 'Telsiz' },
+  { kind: 'rest', icon: '🛏', label: 'Dinlen' },
+];
+
+const RATION_OPTIONS: { id: RationPolicy; label: string; hint: string }[] = [
+  { id: 'generous', label: 'Bol', hint: 'Hızlı moral & toparlanma, yüksek erzak tüketimi' },
+  { id: 'measured', label: 'Ölçülü', hint: 'Dengeli standart porsiyon' },
+  { id: 'strict', label: 'Kısıntı', hint: 'Az erzak harcar ama moral düşer, yorgunluk ve bitkinlik artar' },
 ];
 
 const WINTER_RECIPE_IDS = new Set([
@@ -102,27 +114,32 @@ function matchesQueueFilter(r: Recipe, f: QueueFilter): boolean {
 
 function dayZoneBlocker(state: GameState, kind: DayTask['kind']): string | null {
   if (kind === 'cook') return kitchenBlocker(state);
-  if (kind === 'radio' && (state.structures.radio ?? 0) === 0) return 'Önce Telsiz İstasyonu kur.';
+  if (kind === 'radio' && (state.structures.radio ?? 0) === 0) return 'Önce Telsiz kur.';
   if (kind === 'clearPanels' && (state.structures.solarPanel ?? 0) === 0) return 'Önce Güneş Paneli kur.';
   return null;
 }
 
 export function ShelterTab({
   state,
+  cityState,
   dispatch,
-  onOpenWorkshop,
   onOpenMap,
   onOpenRaids,
   onAutoPlan,
+  onInspectItem,
+  onOpenDoorVisitor,
   previous,
 }: {
   state: GameState;
+  cityState?: MultiplayerCityState | null;
   previous?: GameState | null;
   dispatch: Dispatch;
   onAutoPlan?: () => void;
-  onOpenWorkshop: () => void;
+  onOpenWorkshop?: () => void;
   onOpenMap: () => void;
   onOpenRaids?: () => void;
+  onInspectItem?: (item: ItemId) => void;
+  onOpenDoorVisitor?: () => void;
 }) {
   const active = activeCharacters(state);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
@@ -130,10 +147,10 @@ export function ShelterTab({
   const [dropHoverTask, setDropHoverTask] = useState<DayTask['kind'] | null>(null);
   const [openRequest, setOpenRequest] = useState<{ id: string; at: number } | null>(null);
   const [deckTab, setDeckTab] = useState<ShelterDeckTab>('crew');
+  const [craftMode, setCraftMode] = useState<CraftMode>('queue');
+  const [systemMode, setSystemMode] = useState<SystemMode>('climate');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('winter');
 
-  const gone = state.characters.filter((c) => c.status !== 'active');
-  const latest = state.reports[0];
   const newcomer = state.pendingNewcomer;
   const roomFull = active.length >= maxCharacters(state.xp);
   const story = useStory();
@@ -142,19 +159,7 @@ export function ShelterTab({
   const power = dailyPowerBalance(state);
   const chains = computeCausalChains(state);
   const solarCovered = (state.structures.solarPanel ?? 0) > 0 && isSolarSnowCovered(state) && !isSolarClearedToday(state);
-
-  const activeBonds = (state.relationships ?? []).filter((rel) => {
-    const a = state.characters.find((x) => x.id === rel.charA);
-    const b = state.characters.find((x) => x.id === rel.charB);
-    return a?.status === 'active' && b?.status === 'active';
-  });
-  const hungryOrThirstyCount = active.filter((c) => c.hunger >= 50 || c.thirst >= 50).length;
-  const totalFood =
-    count(state.inventory, 'meal') +
-    count(state.inventory, 'canned') +
-    count(state.inventory, 'vegetables') +
-    count(state.inventory, 'rawFood');
-  const totalCleanWater = count(state.inventory, 'cleanWater') + count(state.inventory, 'dirtyWater');
+  const rationPolicy: RationPolicy = state.rationPolicy ?? 'measured';
 
   const heardUpcoming = (state.upcomingEvents ?? []).filter((u) => u.heard && u.startDay > state.day);
   const focusedChar = active.find((c) => c.id === (dragCharId ?? selectedCharId)) ?? active[0] ?? null;
@@ -170,16 +175,21 @@ export function ShelterTab({
     }
   };
 
+  const systemsAlert =
+    state.powerStorage <= 0 || room.band === 'freezing' || room.band === 'veryCold';
+  const systemsWarn =
+    power.net < 0 || room.band === 'cold' || solarCovered || defense.repelSuccessPct < 50;
+
   return (
     <div className="strategy-hud-screen" data-testid="shelter-screen">
       {story.node}
 
-      {/* Kompakt Şehir Olayları Şeridi */}
+      {/* Aktif Şehir Olayları (yalnız varsa tek kompakt şerit) */}
       {(state.cityEvents.length > 0 || heardUpcoming.length > 0) && (
         <div className="city-events-strip compact">
           {heardUpcoming.map((u) => (
             <div key={u.event.id} className={`city-event-pill upcoming kind-${u.event.kind}`}>
-              <span className="event-tag">Telsiz · {u.startDay - state.day <= 1 ? 'yarın' : `${u.startDay - state.day} gün sonra`}</span>
+              <span className="event-tag">Telsiz · {u.startDay - state.day <= 1 ? 'yarın' : `${u.startDay - state.day}g`}</span>
               <strong>{u.event.title}</strong>
               <span className="muted small event-desc">{UPCOMING_HINTS[u.event.kind]}</span>
               {u.event.targetLocation && (
@@ -191,7 +201,7 @@ export function ShelterTab({
           ))}
           {state.cityEvents.map((ev) => (
             <div key={ev.id} className={`city-event-pill kind-${ev.kind}`}>
-              <span className="event-tag">Şehir Olayı · {ev.daysRemaining}g</span>
+              <span className="event-tag">Olay · {ev.daysRemaining}g</span>
               <strong>{ev.title}</strong>
               <span className="muted small event-desc">{ev.description}</span>
               {ev.targetLocation && (
@@ -204,9 +214,10 @@ export function ShelterTab({
         </div>
       )}
 
-      {/* Merkezde 2D El Çizimi Sığınak Kesit Sahnesi */}
+      {/* Merkezde Etkileşimli Sığınak Kesit Sahnesi */}
       <Shelter3DScene
         state={state}
+        cityState={cityState}
         previous={previous}
         dispatch={dispatch}
         selectedCharId={selectedCharId}
@@ -216,14 +227,21 @@ export function ShelterTab({
           setDeckTab('crew');
           setOpenRequest({ id, at: Date.now() });
         }}
-        onOpenWorkshop={() => setDeckTab('queue')}
+        onOpenWorkshop={() => {
+          setDeckTab('craft');
+          setCraftMode('queue');
+        }}
         onOpenMap={onOpenMap}
-        onOpenPower={() => setDeckTab('winter')}
+        onOpenPower={() => {
+          setDeckTab('systems');
+          setSystemMode('climate');
+        }}
+        onOpenDoorVisitor={onOpenDoorVisitor}
       />
 
-      {/* Altta Sekmeli Strateji Komuta Çekmecesi */}
+      {/* 3 ODAKLI SIĞINAK SEKMESİ: Ekip & Tayın | Üretim & Depo | Isı, Su & Savunma */}
       <section className="strategy-command-deck" aria-label="Sığınak komuta paneli">
-        <div className="deck-tabs" role="tablist">
+        <div className="deck-tabs deck-tabs-3" role="tablist">
           <button
             type="button"
             role="tab"
@@ -231,86 +249,41 @@ export function ShelterTab({
             className={`deck-tab ${deckTab === 'crew' ? 'on' : ''}`}
             onClick={() => setDeckTab('crew')}
           >
-            <span>Ekip &amp; İşler</span>
-            <em className="deck-badge">{active.length} kişi</em>
-            {newcomer && <em className="deck-badge alert">Kapıda biri var!</em>}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={deckTab === 'winter'}
-            className={`deck-tab ${deckTab === 'winter' ? 'on' : ''}`}
-            onClick={() => setDeckTab('winter')}
-          >
-            <span>Kış, Isı &amp; Enerji</span>
-            <em
-              className={`deck-badge ${
-                state.powerStorage <= 0 || room.band === 'freezing' || room.band === 'veryCold'
-                  ? 'alert'
-                  : power.net < 0 || room.band === 'cold' || solarCovered
-                    ? 'warn'
-                    : ''
-              }`}
-            >
-              {formatTemp(room.temp)} · ⚡ {state.powerStorage} Ah
+            <span>Ekip &amp; Tayın</span>
+            <em className={`deck-badge ${newcomer ? 'alert' : ''}`}>
+              {newcomer ? 'Kapıda biri var' : `${active.length} kişi`}
             </em>
           </button>
 
           <button
             type="button"
             role="tab"
-            aria-selected={deckTab === 'queue'}
-            className={`deck-tab ${deckTab === 'queue' ? 'on' : ''}`}
-            onClick={() => setDeckTab('queue')}
+            aria-selected={deckTab === 'craft'}
+            className={`deck-tab ${deckTab === 'craft' ? 'on' : ''}`}
+            onClick={() => setDeckTab('craft')}
           >
-            <span>Üretim Kuyruğu</span>
+            <span>Üretim &amp; Depo</span>
             <em className="deck-badge">
-              {state.craftQueue.length > 0 ? `${state.craftQueue.length} iş` : 'Tek kuyruk'}
+              {state.craftQueue.length > 0 ? `${state.craftQueue.length} sırada` : 'Atölye & Ekipman'}
             </em>
           </button>
 
           <button
             type="button"
             role="tab"
-            aria-selected={deckTab === 'kitchen'}
-            className={`deck-tab ${deckTab === 'kitchen' ? 'on' : ''}`}
-            onClick={() => setDeckTab('kitchen')}
+            aria-selected={deckTab === 'systems'}
+            className={`deck-tab ${deckTab === 'systems' ? 'on' : ''}`}
+            onClick={() => setDeckTab('systems')}
           >
-            <span>Mutfak &amp; Su</span>
-            <em className={`deck-badge ${hungryOrThirstyCount > 0 ? 'alert' : ''}`}>
-              {hungryOrThirstyCount > 0
-                ? `${hungryOrThirstyCount} aç/susuz`
-                : `🍲 ${totalFood} · 💧 ${totalCleanWater}`}
+            <span>Isı, Su &amp; Savunma</span>
+            <em className={`deck-badge ${systemsAlert ? 'alert' : systemsWarn ? 'warn' : ''}`}>
+              {formatTemp(room.temp)} · Savunma %{defense.repelSuccessPct}
             </em>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={deckTab === 'defense'}
-            className={`deck-tab ${deckTab === 'defense' ? 'on' : ''}`}
-            onClick={() => setDeckTab('defense')}
-          >
-            <span>Savunma &amp; Uyku</span>
-            <em className={`deck-badge ${defense.repelSuccessPct < 50 ? 'warn' : ''}`}>
-              {defense.guardCount} nöbet · %{defense.repelSuccessPct}
-            </em>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={deckTab === 'intel'}
-            className={`deck-tab ${deckTab === 'intel' ? 'on' : ''}`}
-            onClick={() => setDeckTab('intel')}
-          >
-            <span>Rapor &amp; Bağlar</span>
-            {latest && <em className="deck-badge">{latest.entries.length}</em>}
           </button>
         </div>
 
         <div className="deck-panel">
+          {/* SEKME 1: EKİP & TAYIN */}
           {deckTab === 'crew' && (
             <div className="deck-stack">
               {newcomer && (
@@ -319,15 +292,13 @@ export function ShelterTab({
                     <img src={ARCHETYPE_PORTRAITS[newcomer.archetype]} alt={newcomer.name} />
                   </div>
                   <div className="newcomer-body">
-                    <div className="newcomer-eyebrow">SABAH KARANLIĞINDA KAPI ÇALINDI</div>
+                    <div className="newcomer-eyebrow">KAPI ÇALINDI</div>
                     <h3>
-                      {newcomer.name}, {newcomer.age} yaşında · {ARCHETYPES[newcomer.archetype].name} (
-                      {ARCHETYPES[newcomer.archetype].gender})
+                      {newcomer.name}, {newcomer.age} · {ARCHETYPES[newcomer.archetype].name}
                     </h3>
                     <div className="chips">
-                      <Chip tone="good">Temel Güç: {ARCHETYPES[newcomer.archetype].basePower} / 10</Chip>
-                      <Chip tone="warn">Çanta Kapasitesi: {ARCHETYPES[newcomer.archetype].baseBackpackSlots} Slot</Chip>
-                      <Chip tone="good">{ARCHETYPES[newcomer.archetype].strength}</Chip>
+                      <Chip tone="good">Güç: {ARCHETYPES[newcomer.archetype].basePower}/10</Chip>
+                      <Chip tone="warn">Çanta: {ARCHETYPES[newcomer.archetype].baseBackpackSlots}</Chip>
                       {newcomer.traits.map((t) => (
                         <Chip
                           key={t}
@@ -341,35 +312,42 @@ export function ShelterTab({
                     <blockquote className="backstory">“{CHARACTER_STORIES[newcomer.archetype].hook}”</blockquote>
                     <div className="row">
                       <button type="button" className="small story-open" onClick={() => story.open(newcomer)}>
-                        <span aria-hidden="true">✎</span> Hikâyesini dinle
+                        Hikâyesi
                       </button>
                       <button className="primary" disabled={roomFull} onClick={() => dispatch({ type: 'acceptNewcomer' })}>
-                        Sığınağa kabul et
+                        Kabul et
                       </button>
                       <button onClick={() => dispatch({ type: 'rejectNewcomer' })}>Kapıyı kapat</button>
-                      {roomFull && (
-                        <span className="warning">
-                          Sığınakta boş yer yok ({active.length}/{maxCharacters(state.xp)}).
-                        </span>
-                      )}
                     </div>
                   </div>
                 </section>
               )}
 
-              {/* Sürükle-Bırak Gündüz İş Atama Panosu + 4 Kademeli Durum & Neden? Zinciri */}
-              <section className="card shelter-dnd-board" aria-label="Sürükle bırak gündüz görev panosu">
+              {/* Hızlı Tayın Politikası + Gündüz İş Atama */}
+              <section className="card shelter-dnd-board" aria-label="Gündüz görev ve tayın panosu">
                 <div className="shelter-dnd-head">
-                  <div>
-                    <h4>Gündüz İş Atama (Sürükle-Bırak veya Tıkla)</h4>
-                    <p className="small muted no-margin">
-                      Bir karakter kartını aşağıdaki iş istasyonlarına sürükle ya da seçip istasyona tıkla. Kötü
-                      göstergelerde “Neden?” düğmesiyle zinciri gör.
-                    </p>
+                  <div className="shelter-ration-bar">
+                    <span className="small muted">Tayın:</span>
+                    <div className="segmented">
+                      {RATION_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.hint}
+                          className={rationPolicy === opt.id ? 'active' : ''}
+                          onClick={() => dispatch({ type: 'setRationPolicy', policy: opt.id })}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="small muted">
+                      {RATION_OPTIONS.find((o) => o.id === rationPolicy)?.hint}
+                    </span>
                   </div>
                   {onAutoPlan && (
                     <button type="button" className="small" onClick={onAutoPlan}>
-                      ⚡ Önerilen Planı Uygula
+                      Önerilen Plan
                     </button>
                   )}
                 </div>
@@ -412,17 +390,20 @@ export function ShelterTab({
                           </div>
                           {charChain && <WhyChainBadge chain={charChain} compact />}
                         </div>
-                        <div className="shelter-dnd-tiers">
-                          <span className={`tier-pill tier-${prov.tier}`} title={prov.detail}>
+                        <div className="shelter-dnd-tiers small">
+                          <span className={`tier-text tier-${prov.tier}`} title={prov.detail}>
                             Erzak: {prov.label}
                           </span>
-                          <span className={`tier-pill tier-${hlth.tier}`} title={hlth.detail}>
+                          <span className="tb-sep">·</span>
+                          <span className={`tier-text tier-${hlth.tier}`} title={hlth.detail}>
                             Sağlık: {hlth.label}
                           </span>
-                          <span className={`tier-pill tier-${fatg.tier}`} title={fatg.detail}>
+                          <span className="tb-sep">·</span>
+                          <span className={`tier-text tier-${fatg.tier}`} title={fatg.detail}>
                             Yorg: {fatg.label}
                           </span>
-                          <span className={`tier-pill tier-${morl.tier}`} title={morl.detail}>
+                          <span className="tb-sep">·</span>
+                          <span className={`tier-text tier-${morl.tier}`} title={morl.detail}>
                             Moral: {morl.label}
                           </span>
                         </div>
@@ -488,199 +469,200 @@ export function ShelterTab({
                 onOpenRaids={onOpenRaids}
                 onAutoPlan={onAutoPlan}
               />
+
+              {/* Katlanabilir Otomatik İdare (görsel gürültüyü azaltır) */}
+              <details className="card shelter-auto-details">
+                <summary>
+                  <span>Otomatik İdare Koşulları (Çevrimiçi Yokluk Güvenliği)</span>
+                  <span className="small muted mono">{state.autoRules?.length ?? 0}/3 aktif</span>
+                </summary>
+                <div className="shelter-auto-list">
+                  {AUTO_RULE_IDS.map((ruleId) => {
+                    const info = AUTO_RULE_INFO[ruleId];
+                    const on = (state.autoRules ?? []).includes(ruleId);
+                    return (
+                      <label key={ruleId} className={`shelter-auto-row ${on ? 'is-on' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={(e) =>
+                            dispatch({ type: 'toggleAutoRule', rule: ruleId, enabled: e.target.checked })
+                          }
+                        />
+                        <span>
+                          <strong>{info.name}</strong>
+                          <span className="small muted"> — {info.short}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </details>
             </div>
           )}
 
-          {deckTab === 'winter' && <WinterPanel state={state} dispatch={dispatch} />}
-
-          {deckTab === 'queue' && (
+          {/* SEKME 2: ÜRETİM & DEPO (Eski 4. Ekran Atölye/Ekipman buraya bütünleştirildi) */}
+          {deckTab === 'craft' && (
             <div className="shelter-single-queue">
-              <div className="shelter-queue-head card">
-                <div>
-                  <h4>Tek Üretim Kuyruğu (Yapı · Isı · Erzak · Teçhizat)</h4>
-                  <p className="small muted no-margin">
-                    Tüm üretim, ısıtma ve erzak tarifleri tek kuyrukta birleşir. Her tarifin altında beklenen etki
-                    önizlemesi görünür.
-                  </p>
+              <div className="shelter-subswitch card">
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={craftMode === 'queue' ? 'active' : ''}
+                    onClick={() => setCraftMode('queue')}
+                  >
+                    Üretim Kuyruğu &amp; Yapılar
+                  </button>
+                  <button
+                    type="button"
+                    className={craftMode === 'gear' ? 'active' : ''}
+                    onClick={() => setCraftMode('gear')}
+                  >
+                    Ekipman, Bakım &amp; Yükseltmeler
+                  </button>
                 </div>
-                <div className="shelter-queue-filters">
-                  {(
-                    [
-                      ['winter', 'Kış & Enerji'],
-                      ['provisions', 'Erzak & Su'],
-                      ['defense', 'Savunma & Teçhizat'],
-                      ['all', 'Tümü'],
-                    ] as [QueueFilter, string][]
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`small ${queueFilter === id ? 'primary' : ''}`}
-                      onClick={() => setQueueFilter(id)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                  <button type="button" className="small" onClick={onOpenWorkshop}>
-                    🔧 Ekipman Bakımı &amp; Yükseltmeler →
+
+                {craftMode === 'queue' && (
+                  <div className="shelter-queue-filters">
+                    {(
+                      [
+                        ['winter', 'Kış & Enerji'],
+                        ['provisions', 'Erzak & Su'],
+                        ['defense', 'Savunma & Teçhizat'],
+                        ['all', 'Tümü'],
+                      ] as [QueueFilter, string][]
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`small ${queueFilter === id ? 'primary' : ''}`}
+                        onClick={() => setQueueFilter(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {craftMode === 'queue' ? (
+                <>
+                  {state.craftQueue.length > 0 && (
+                    <div className="card shelter-active-queue">
+                      <div className="shelter-active-queue-head">
+                        <strong>Sıradaki İşler ({state.craftQueue.length})</strong>
+                        <span className="small muted">Gündüz Atölye görevindekiler sırayla işler</span>
+                      </div>
+                      <div className="shelter-active-queue-list">
+                        {state.craftQueue.map((job, idx) => {
+                          const r = RECIPES_BY_ID[job.recipeId];
+                          if (!r) return null;
+                          return (
+                            <div key={`${job.recipeId}-${idx}`} className="shelter-queue-pill">
+                              <span>
+                                {idx + 1}. <strong>{r.name}</strong> ({job.progress}/{r.work})
+                              </span>
+                              <button
+                                type="button"
+                                className="small"
+                                onClick={() => dispatch({ type: 'cancelCraft', index: idx })}
+                              >
+                                İptal
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="shelter-recipes-grid">
+                    {visibleRecipes.map((r) => {
+                      const blocker = craftBlocker(state, r.id);
+                      const impact = previewRecipeImpact(state, r.id);
+                      const img =
+                        r.output.kind === 'structure'
+                          ? STRUCTURE_IMAGES[r.output.structure]
+                          : ITEM_IMAGES[r.output.item];
+                      const inputs = Object.entries(r.inputs) as [ItemId, number][];
+
+                      return (
+                        <article key={r.id} className={`card shelter-recipe-card ${blocker ? 'is-blocked' : ''}`}>
+                          <div className="shelter-recipe-top">
+                            {img && <img src={img} alt={r.name} className="shelter-recipe-img" />}
+                            <div className="shelter-recipe-title">
+                              <strong>{r.name}</strong>
+                              <span className="small muted">
+                                {r.work} iş puanı
+                                {r.requires ? ` · ${STRUCTURES[r.requires].name}` : ''}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className={`small ${blocker ? '' : 'primary'}`}
+                              disabled={!!blocker}
+                              title={blocker ?? `${r.name} tarifini kuyruğa ekle`}
+                              onClick={() => dispatch({ type: 'enqueueCraft', recipeId: r.id })}
+                            >
+                              + Ekle
+                            </button>
+                          </div>
+
+                          <p className="shelter-recipe-impact small">{impact}</p>
+
+                          <div className="shelter-recipe-inputs small">
+                            {inputs.map(([itemId, qty]) => {
+                              const have = count(state.inventory, itemId);
+                              return (
+                                <span key={itemId} className={have < qty ? 'bad-text' : 'muted'}>
+                                  {ITEMS[itemId].name}: {have}/{qty}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <StorageTab state={state} dispatch={dispatch} view="gear" onJumpToMap={onOpenMap} onInspectItem={onInspectItem} />
+              )}
+            </div>
+          )}
+
+          {/* SEKME 3: ISI, SU & SAVUNMA */}
+          {deckTab === 'systems' && (
+            <div className="deck-stack">
+              <div className="shelter-subswitch card">
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={systemMode === 'climate' ? 'active' : ''}
+                    onClick={() => setSystemMode('climate')}
+                  >
+                    Isı, Kar &amp; Enerji ({formatTemp(room.temp)})
+                  </button>
+                  <button
+                    type="button"
+                    className={systemMode === 'kitchen' ? 'active' : ''}
+                    onClick={() => setSystemMode('kitchen')}
+                  >
+                    Mutfak &amp; Su Arıtma
+                  </button>
+                  <button
+                    type="button"
+                    className={systemMode === 'defense' ? 'active' : ''}
+                    onClick={() => setSystemMode('defense')}
+                  >
+                    Savunma &amp; Uyku (%{defense.repelSuccessPct})
                   </button>
                 </div>
               </div>
 
-              {state.craftQueue.length > 0 && (
-                <div className="card shelter-active-queue">
-                  <div className="shelter-active-queue-head">
-                    <strong>Sıradaki İşler ({state.craftQueue.length})</strong>
-                    <span className="small muted">Gündüz Atölye görevindeki ekip üyeleri sırayla işler</span>
-                  </div>
-                  <div className="shelter-active-queue-list">
-                    {state.craftQueue.map((job, idx) => {
-                      const r = RECIPES_BY_ID[job.recipeId];
-                      if (!r) return null;
-                      return (
-                        <div key={`${job.recipeId}-${idx}`} className="shelter-queue-pill">
-                          <span>
-                            {idx + 1}. <strong>{r.name}</strong> ({job.progress}/{r.work})
-                          </span>
-                          <button
-                            type="button"
-                            className="small"
-                            onClick={() => dispatch({ type: 'cancelCraft', index: idx })}
-                            title="Kuyruktan çıkar ve malzemeyi iade et"
-                          >
-                            İptal
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="shelter-recipes-grid">
-                {visibleRecipes.map((r) => {
-                  const blocker = craftBlocker(state, r.id);
-                  const impact = previewRecipeImpact(state, r.id);
-                  const img =
-                    r.output.kind === 'structure'
-                      ? STRUCTURE_IMAGES[r.output.structure]
-                      : ITEM_IMAGES[r.output.item];
-                  const inputs = Object.entries(r.inputs) as [ItemId, number][];
-
-                  return (
-                    <article key={r.id} className={`card shelter-recipe-card ${blocker ? 'is-blocked' : ''}`}>
-                      <div className="shelter-recipe-top">
-                        {img && <img src={img} alt={r.name} className="shelter-recipe-img" />}
-                        <div className="shelter-recipe-title">
-                          <strong>{r.name}</strong>
-                          <span className="small muted">
-                            {r.work} iş puanı
-                            {r.requires ? ` · ${STRUCTURES[r.requires].name} gerekir` : ''}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className={`small ${blocker ? '' : 'primary'}`}
-                          disabled={!!blocker}
-                          title={blocker ?? `${r.name} tarifini kuyruğa ekle`}
-                          onClick={() => dispatch({ type: 'enqueueCraft', recipeId: r.id })}
-                        >
-                          + Kuyruğa Ekle
-                        </button>
-                      </div>
-
-                      <p className="shelter-recipe-impact small">{impact}</p>
-
-                      <div className="shelter-recipe-inputs small">
-                        {inputs.map(([itemId, qty]) => {
-                          const have = count(state.inventory, itemId);
-                          return (
-                            <span key={itemId} className={have < qty ? 'bad-text' : 'muted'}>
-                              {ITEMS[itemId].name}: {have}/{qty}
-                            </span>
-                          );
-                        })}
-                        {blocker && <span className="warn-text">· {blocker}</span>}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {deckTab === 'kitchen' && <KitchenWaterPanel state={state} dispatch={dispatch} />}
-
-          {deckTab === 'defense' && <DefensePanel state={state} dispatch={dispatch} />}
-
-          {deckTab === 'intel' && (
-            <div className="deck-intel-grid">
-              {latest && (
-                <div className="card intel-card">
-                  <div className="intel-card-head">
-                    <h3>{latest.day === 0 ? 'Başlangıç Raporu' : `${latest.day}. Gece Raporu`}</h3>
-                    <span className="muted small">{latest.entries.length} olay</span>
-                  </div>
-                  <ReportView report={latest} compact />
-                </div>
-              )}
-
-              <div className="intel-side-stack">
-                {activeBonds.length > 0 && (
-                  <section className="bonds card">
-                    <h3>Ekip İlişkileri</h3>
-                    <ul>
-                      {activeBonds.map((rel) => {
-                        const charA = state.characters.find((x) => x.id === rel.charA);
-                        const charB = state.characters.find((x) => x.id === rel.charB);
-                        if (!charA || !charB) return null;
-                        const label =
-                          rel.status === 'bonded'
-                            ? 'Güçlü bağ'
-                            : rel.status === 'neutral'
-                              ? 'Dengeli'
-                              : rel.status === 'tense'
-                                ? 'Gergin'
-                                : 'Çatışmalı';
-                        return (
-                          <li key={rel.pairKey} className={`bond ${rel.status}`} title={rel.lastDialogue}>
-                            <span className="bond-faces">
-                              <img src={ARCHETYPE_PORTRAITS[charA.archetype]} alt="" />
-                              <img src={ARCHETYPE_PORTRAITS[charB.archetype]} alt="" />
-                            </span>
-                            <span className="bond-names">
-                              {charA.name.split(' ')[0]} &amp; {charB.name.split(' ')[0]}
-                            </span>
-                            <span className="bond-state">
-                              {label} {rel.affinity >= 0 ? `+${rel.affinity}` : rel.affinity}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                )}
-
-                {gone.length > 0 && (
-                  <section className="card">
-                    <h3>Kaybettiklerimiz</h3>
-                    <div className="memorial-grid">
-                      {gone.map((c) => (
-                        <div key={c.id} className="card memorial-card">
-                          <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                          <div>
-                            <strong>{c.name}</strong>
-                            <div className="muted small">
-                              {ARCHETYPES[c.archetype].name} · {c.status === 'dead' ? 'Hayatını kaybetti' : 'Sığınağı terk etti'} (
-                              {c.endedDay}. gün)
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
+              {systemMode === 'climate' && <WinterPanel state={state} dispatch={dispatch} />}
+              {systemMode === 'kitchen' && <KitchenWaterPanel state={state} dispatch={dispatch} />}
+              {systemMode === 'defense' && <DefensePanel state={state} dispatch={dispatch} />}
             </div>
           )}
         </div>

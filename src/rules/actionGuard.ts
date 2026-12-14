@@ -6,6 +6,8 @@
  */
 import { ARMORS, ITEM_IDS, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, WEAPONS } from './content';
 import type {
+  AutoRuleId,
+  NightStance,
   ArmorChoice,
   DayTask,
   EatChoice,
@@ -38,12 +40,14 @@ const WEAPON_SET = new Set<string>(['none', ...Object.keys(WEAPONS)]);
 const ARMOR_SET = new Set<string>(['none', ...Object.keys(ARMORS)]);
 const TOOL_SET = new Set<ToolChoice>(['none', 'crowbar', 'lockpick', 'flashlight', 'shovel', 'nightScope']);
 const PACK_SET = new Set<PackChoice>(['none', 'tacticalPack']);
-const DAY_KINDS = new Set<DayTask['kind']>(['rest', 'craft', 'cook', 'treat', 'garden', 'radio', 'water']);
+const DAY_KINDS = new Set<DayTask['kind']>(['rest', 'craft', 'cook', 'treat', 'garden', 'radio', 'water', 'clearPanels']);
+const AUTO_RULE_SET = new Set<AutoRuleId>(['lowFoodScavenge', 'lowHealthRest', 'lowFuelHeaterOff']);
 const EAT_SET = new Set<EatChoice>(['auto', 'none', 'meal', 'canned', 'rawFood', 'vegetables']);
 const FACTION_SET = new Set<FactionId>(['trader', 'church', 'gang', 'military']);
 const FACTION_ACTIONS = new Set(['bribe', 'aid', 'intel', 'pass'] as const);
 const HEATER_SET = new Set<HeaterMode>(['off', 'save', 'warm']);
 const RATION_SET = new Set<RationPolicy>(['generous', 'measured', 'strict']);
+const NIGHT_STANCE_SET = new Set<NightStance>(['none', 'watch', 'hide', 'ambush']);
 const POWER_SET = new Set<PowerSwitchId>(['nightLights', 'trapAlarm', 'floodlight', 'airPurifier', 'cooler', 'radio']);
 const DOCTRINE_SET = new Set<ShelterDoctrineId>(['military', 'trade', 'engineering', 'shadow']);
 const PVP_MODE_SET = new Set<PvpNightMode>(['raid', 'scout', 'sabotage', 'support']);
@@ -208,6 +212,16 @@ export function sanitizeAction(input: unknown): GameAction | null {
       const policy = oneOf(a.policy, RATION_SET);
       return policy ? { type: 'setRationPolicy', policy } : null;
     }
+    case 'setNightStance': {
+      const stance = oneOf(a.stance, NIGHT_STANCE_SET);
+      return stance ? { type: 'setNightStance', stance } : null;
+    }
+    case 'toggleAutoRule': {
+      const rule = oneOf(a.rule, AUTO_RULE_SET);
+      return rule && typeof a.enabled === 'boolean' ? { type: 'toggleAutoRule', rule, enabled: a.enabled } : null;
+    }
+    case 'clearSolarPanels':
+      return charId ? { type: 'clearSolarPanels', charId } : { type: 'clearSolarPanels' };
     case 'setPowerSwitch': {
       const device = oneOf(a.device, POWER_SET);
       return device && typeof a.enabled === 'boolean' ? { type: 'setPowerSwitch', device, enabled: a.enabled } : null;
@@ -231,6 +245,17 @@ export function sanitizeAction(input: unknown): GameAction | null {
       const id = ev && str(ev.id, 120);
       // Olayın içeriği sunucuda yeniden kurulur; burada yalnızca kimliği taşınır.
       return choiceId && id ? ({ type: 'resolveNightTactic', event: { id } as never, choiceId } as GameAction) : null;
+    }
+    case 'consoleCharacter': {
+      const helperId = str(a.helperId, 60);
+      const targetId = str(a.targetId, 60);
+      return helperId && targetId && helperId !== targetId
+        ? { type: 'consoleCharacter', helperId, targetId }
+        : null;
+    }
+    case 'resolveDoorVisitor': {
+      const choiceId = str(a.choiceId, 60);
+      return choiceId ? { type: 'resolveDoorVisitor', choiceId } : null;
     }
     default:
       return null;

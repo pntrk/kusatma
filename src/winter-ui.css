@@ -1078,7 +1078,17 @@ body.winter-theme .forecast-strip-main {
 .cinematic-camera-rig {
   position: absolute;
   inset: 0;
+  container-type: size;
   transform-origin: center center;
+}
+
+.cinematic-scene-cover {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100cqw, 179.27cqh);
+  height: max(100cqh, 55.78cqw);
+  transform: translate(-50%, -50%);
 }
 
 .cinematic-camera-rig.move-dollyIn {
@@ -1099,37 +1109,37 @@ body.winter-theme .forecast-strip-main {
 
 @keyframes cinDollyIn {
   from {
-    transform: scale(1.02);
+    transform: scale(1.01);
   }
   to {
-    transform: scale(1.13);
+    transform: scale(1.07);
   }
 }
 
 @keyframes cinPanRight {
   from {
-    transform: scale(1.08) translateX(-2.2%);
+    transform: scale(1.05) translateX(-1.5%);
   }
   to {
-    transform: scale(1.11) translateX(2.2%);
+    transform: scale(1.07) translateX(1.5%);
   }
 }
 
 @keyframes cinWide {
   from {
-    transform: scale(1.12);
+    transform: scale(1.07);
   }
   to {
-    transform: scale(1.02);
+    transform: scale(1.01);
   }
 }
 
 @keyframes cinSlowPush {
   from {
-    transform: scale(1.03) translateY(0.8%);
+    transform: scale(1.01) translateY(0.5%);
   }
   to {
-    transform: scale(1.09) translateY(-1.2%);
+    transform: scale(1.05) translateY(-0.8%);
   }
 }
 
@@ -1138,16 +1148,23 @@ body.winter-theme .forecast-strip-main {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  filter: contrast(1.08) saturate(0.76) brightness(0.62);
+  object-fit: fill;
+  filter: contrast(1.06) saturate(0.78) brightness(0.66);
 }
 
 .cinematic-overlay.grade-coldBlue .cinematic-backdrop-img {
-  filter: contrast(1.1) saturate(0.55) brightness(0.55) hue-rotate(15deg);
+  filter: contrast(1.08) saturate(0.58) brightness(0.58) hue-rotate(14deg);
 }
 
 .cinematic-overlay.grade-memorialMono .cinematic-backdrop-img {
-  filter: grayscale(1) contrast(1.18) brightness(0.45);
+  filter: grayscale(1) contrast(1.16) brightness(0.46);
+}
+
+.cinematic-lighting-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .cinematic-room-glow {
@@ -1157,23 +1174,49 @@ body.winter-theme .forecast-strip-main {
 }
 
 .cinematic-room-glow.is-warm-lit {
-  background: radial-gradient(circle at 72% 65%, rgba(255, 154, 66, 0.28), transparent 58%);
+  background:
+    radial-gradient(ellipse at 45% 74%, rgba(255, 148, 58, 0.24), transparent 44%),
+    radial-gradient(circle at 46% 52%, rgba(242, 192, 118, 0.14), transparent 48%);
+}
+
+.cinematic-room-glow.is-calm-lantern {
+  background:
+    radial-gradient(circle at 38% 54%, rgba(235, 194, 130, 0.14), transparent 34%),
+    radial-gradient(circle at 52% 54%, rgba(235, 194, 130, 0.12), transparent 32%);
 }
 
 .cinematic-room-glow.is-freezing-frost {
-  background: radial-gradient(circle at 24% 25%, rgba(130, 185, 240, 0.25), transparent 62%);
+  background:
+    radial-gradient(circle at 24% 22%, rgba(126, 178, 232, 0.2), transparent 54%),
+    radial-gradient(circle at 44% 56%, rgba(188, 206, 224, 0.08), transparent 36%);
+}
+
+.cinematic-room-glow.is-raid-red {
+  background: radial-gradient(circle at 24% 62%, rgba(220, 68, 48, 0.26), transparent 52%);
+}
+
+.cinematic-door-dawn-shaft {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    rgba(218, 228, 240, 0.22) 8%,
+    rgba(218, 228, 240, 0.09) 26%,
+    transparent 46%
+  );
+  clip-path: polygon(10% 42%, 22% 42%, 44% 86%, 14% 86%);
 }
 
 .cinematic-structure-spotlight {
   position: absolute;
-  top: 18%;
-  right: 10%;
-  width: 190px;
-  height: 140px;
-  border-radius: 10px;
+  top: 16%;
+  right: 9%;
+  width: 184px;
+  height: 132px;
+  border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(217, 148, 86, 0.65);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(217, 148, 86, 0.6);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
   z-index: 3;
 }
 
@@ -1188,109 +1231,101 @@ body.winter-theme .forecast-strip-main {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 34%;
-  background:
-    radial-gradient(ellipse at 50% 25%, rgba(217, 148, 86, 0.12), transparent 62%),
-    linear-gradient(180deg, transparent 0%, rgba(7, 6, 5, 0.82) 56%, rgba(5, 4, 4, 0.96) 100%);
+  height: 22%;
+  background: linear-gradient(180deg, transparent 0%, rgba(7, 6, 5, 0.72) 52%, rgba(5, 4, 4, 0.96) 100%);
   pointer-events: none;
   z-index: 3;
 }
 
-.cinematic-actors-row {
+.cinematic-actors-layer {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 24%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 2.4rem;
+  inset: 0;
+  pointer-events: none;
   z-index: 4;
 }
 
-.cinematic-actor-slot {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.42rem;
-  animation: cinActorFade 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+/* Karakter tabanı doğrudan boyalı zemine (top: 83.6%) ve bot tabanına (92.5%) oturur */
+.cinematic-actor-anchor {
+  position: absolute;
+  transform: translate(-50%, -92.5%);
+  opacity: 1;
 }
 
-.cinematic-actor-slot.is-entering {
-  animation: cinActorWalkIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+.cinematic-actor-anchor.enter-settled {
+  animation: cinActorSettle 380ms cubic-bezier(0.22, 1, 0.36, 1) var(--enter-delay, 0ms) both;
+}
+
+.cinematic-actor-anchor.enter-walk-in {
+  animation: cinActorWalkIn 2.1s cubic-bezier(0.22, 1, 0.36, 1) var(--enter-delay, 0ms) both;
 }
 
 @keyframes cinActorWalkIn {
-  from {
+  0% {
     opacity: 0;
-    transform: translateX(-34px) translateY(6px);
+    transform: translate(calc(-50% - 92px), -92.5%);
   }
-  to {
+  12% {
     opacity: 1;
-    transform: translateX(0) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -92.5%);
   }
 }
 
-@keyframes cinActorFade {
+@keyframes cinActorSettle {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translate(-50%, calc(-92.5% + 4px));
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate(-50%, -92.5%);
   }
 }
 
 .cinematic-actor-figure {
-  transform: scale(1.45);
+  display: block;
+  transform: scale(var(--actor-scale, 1));
   transform-origin: bottom center;
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.78));
 }
 
-.cinematic-breath-plume {
-  position: absolute;
-  top: -12px;
-  left: 56%;
-  width: 26px;
-  height: 16px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(225, 238, 255, 0.42), transparent 72%);
-  animation: cinBreath 2.6s ease-out infinite;
-  pointer-events: none;
+.cinematic-actor-figure.facing-left .actor-svg {
+  transform: scaleX(-1);
 }
 
-@keyframes cinBreath {
-  0% {
-    opacity: 0;
-    transform: translate(0, 4px) scale(0.6);
-  }
-  35% {
-    opacity: 0.7;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(18px, -16px) scale(1.6);
-  }
+/* Mimari kapı/oda ölçeği: sığınak kesiti ile birebir aynı 60×99px * figK */
+.cinematic-actor-figure .actor-svg {
+  display: block;
+  width: calc(60px * var(--cin-figk, 0.92));
+  height: calc(99px * var(--cin-figk, 0.92));
 }
 
+/* İsim etiketi başın üstünde konumlanır; botları zeminden asla yukarı itmez */
 .cinematic-actor-tag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.22rem 0.55rem;
-  border-radius: 999px;
-  background: rgba(14, 13, 12, 0.84);
-  border: 1px solid rgba(217, 148, 86, 0.36);
-  font-size: 0.76rem;
+  gap: 0.32rem;
+  padding: 0.16rem 0.45rem;
+  border-radius: 4px;
+  background: rgba(12, 11, 10, 0.86);
+  border: 1px solid rgba(217, 148, 86, 0.32);
+  font-size: 0.7rem;
+  line-height: 1.25;
+  white-space: nowrap;
   color: #f3ede2;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
 }
 
 .cinematic-actor-tag img {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
   object-fit: cover;
 }
 
@@ -1318,7 +1353,7 @@ body.winter-theme .forecast-strip-main {
 .cinematic-vignette {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at center, transparent 48%, rgba(7, 6, 5, 0.78) 100%);
+  background: radial-gradient(circle at center, transparent 52%, rgba(7, 6, 5, 0.72) 100%);
   pointer-events: none;
   z-index: 6;
 }
@@ -1473,10 +1508,19 @@ body.winter-theme .forecast-strip-main {
   .winter-kpi-strip {
     grid-template-columns: 1fr;
   }
-  .cinematic-actors-row {
-    gap: 1rem;
+  .cinematic-actor-tag {
+    font-size: 0.62rem;
+    padding: 0.12rem 0.35rem;
   }
-  .cinematic-actor-figure {
-    transform: scale(1.05);
+  .cinematic-actor-tag img {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-camera-rig,
+  .cinematic-actor-anchor {
+    animation: none !important;
   }
 }

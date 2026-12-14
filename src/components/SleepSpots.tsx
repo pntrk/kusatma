@@ -27,7 +27,7 @@ function Lying({ c, winter, left, top, blanket }: { c: Character; winter: boolea
   return (
     <div className="nsh-lie" style={{ left, top: top - LIE_BODY_BOTTOM }}>
       <div className="nsh-lie-fig">
-        <SurvivorActorFigure character={c} pose="rest" gait="normal" winter={winter} />
+        <SurvivorActorFigure character={c} pose="rest" gait="normal" winter={winter} indoorCalm />
       </div>
       <svg className="nsh-blanket" viewBox={`0 0 ${LIE_W} ${LIE_H}`} width={LIE_W} height={LIE_H} aria-hidden="true">
         <path
@@ -154,7 +154,7 @@ function Table({ seated, winter }: { seated: Character[]; winter: boolean }) {
       </svg>
       {seated.slice(0, SLEEP.tableSeats).map((c, i) => (
         <div key={c.id} className={`nsh-slump ${i === 1 ? 'right' : ''}`}>
-          <SurvivorActorFigure character={c} pose="rest" gait="normal" winter={winter} />
+          <SurvivorActorFigure character={c} pose="rest" gait="normal" winter={winter} indoorCalm />
         </div>
       ))}
       <svg className="nsh-furn top" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">

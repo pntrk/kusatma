@@ -2,7 +2,21 @@
 // Karakalem/kuşatma havasına uysun diye "dijital bip" yerine kâğıt tıkı, ahşap
 // tok sesi ve alçak çan tınısı kullanılır. Ayar localStorage'da saklanır.
 
-export type SoundCue = 'tick' | 'confirm' | 'toggle' | 'error' | 'night' | 'dawn' | 'open' | 'bang' | 'shots' | 'distant';
+export type SoundCue =
+  | 'tick'
+  | 'confirm'
+  | 'toggle'
+  | 'error'
+  | 'night'
+  | 'dawn'
+  | 'open'
+  | 'bang'
+  | 'shots'
+  | 'distant'
+  | 'knock'
+  | 'step'
+  | 'lockpick'
+  | 'console';
 
 const KEY = 'kusatma/sound';
 const VOLUME_KEY = 'kusatma/sound-volume';
@@ -208,6 +222,29 @@ export function play(cue: SoundCue): void {
     case 'distant':
       // Uzak mahallede çatışma
       for (const d of [0, 0.35, 0.48, 1.1]) noiseBurst(ac, t + d, 0.1, 600, 0.06);
+      break;
+    case 'knock':
+      // Kapı tıklatma: üç kuru ahşap/çelik vuruşu
+      for (let i = 0; i < 3; i++) {
+        noiseBurst(ac, t + i * 0.18, 0.06, 420, 0.22);
+        tone(ac, t + i * 0.18, 118, 0.09, 0.06, 'triangle', 86);
+      }
+      break;
+    case 'step':
+      // Karanlıkta iki hafif ayak sesi
+      noiseBurst(ac, t, 0.045, 520, 0.12);
+      noiseBurst(ac, t + 0.16, 0.045, 480, 0.1);
+      break;
+    case 'lockpick':
+      // Metal kilit çıtırtısı
+      noiseBurst(ac, t, 0.03, 3200, 0.16);
+      tone(ac, t + 0.05, 880, 0.06, 0.03, 'triangle', 1240);
+      noiseBurst(ac, t + 0.12, 0.04, 2600, 0.14);
+      break;
+    case 'console':
+      // Sakin teselli tınısı: sıcak alçak akor
+      tone(ac, t, 261.6, 0.55, 0.045, 'sine');
+      tone(ac, t + 0.08, 329.6, 0.65, 0.04, 'sine');
       break;
   }
 }

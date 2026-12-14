@@ -12,12 +12,18 @@
  * store.ts, ağ isteği yerine `api()` ile buraya konuşur; WebSocket iletileri `subscribe` ile gelir.
  */
 import { World, type NightResult, type PlayerRecord, type WorldData } from '../server/world';
+import type { DifficultyMode } from './rules/types';
 import { Rng } from './rules/rng';
 import { BOT_PERSONAS, planCityBot, type BotPersona } from './sim/cityBot';
 
 const DATA_KEY = 'kusatma/local-city-v1';
 const TOKEN_KEY = 'kusatma/local-token';
 const SPEED_KEY = 'kusatma/local-speed';
+const DIFFICULTY_KEY = 'kusatma/difficulty';
+
+function parseDifficulty(raw: unknown): DifficultyMode {
+  return raw === 'hardcore' ? 'hardcore' : 'standard';
+}
 
 /** Gün uzunluğu seçenekleri (saniye). */
 export const DAY_SPEEDS = [
@@ -289,11 +295,41 @@ export class LocalCity {
     const fail = (error: string, status = 400): LocalApiResult => ({ ok: false, status, error });
     if (path === '/api/health') return { ok: true, data: { ok: true, turn: this.world.data.turn } };
     if (path === '/api/session/join') {
-      const { player, token: t } = this.world.join(b.name);
+      const diff = parseDifficulty(b.difficulty ?? read(DIFFICULTY_KEY));
+      const { player, token: t } = this.world.join(b.name, { difficulty: diff });
       write(TOKEN_KEY, t);
       this.planBots();
       this.emitCity();
       return { ok: true, data: { token: t, me: this.world.me(player), city: this.city() } };
+    }
+    if (path === '/api/account/request-code') {
+      const r = this.world.requestAccountCode(b.email);
+      if (!r.ok) return fail(r.error, r.status ?? 400);
+      return {
+        ok: true,
+        data: {
+          ok: true,
+          email: r.value.email,
+          devCode: r.value.code,
+          ...(r.value.existingShelterName ? { existingShelterName: r.value.existingShelterName } : {}),
+        },
+      };
+    }
+    if (path === '/api/account/verify-code') {
+      const current = this.world.authenticate(token);
+      const r = this.world.verifyAccountCode(b.email, b.code, current);
+      if (!r.ok) return fail(r.error, r.status ?? 400);
+      if (r.value.token) write(TOKEN_KEY, r.value.token);
+      return {
+        ok: true,
+        data: {
+          ok: true,
+          bound: r.value.bound,
+          ...(r.value.token ? { token: r.value.token } : {}),
+          me: this.world.me(r.value.player),
+          city: this.city(),
+        },
+      };
     }
     const p = this.world.authenticate(token);
     if (!p) return fail('Oturum geçersiz.', 401);
@@ -331,10 +367,24 @@ export class LocalCity {
         } else this.emitCity();
         return { ok: true, data: me() };
       }
-      case '/api/game/restart':
-        return reply(this.world.restart(p), me);
+      case '/api/game/restart': {
+        const diff = b.difficulty ? parseDifficulty(b.difficulty) : undefined;
+        if (diff) write(DIFFICULTY_KEY, diff);
+        return reply(this.world.restart(p, diff, b.force === true), me);
+      }
+      case '/api/account/logout-all': {
+        const r = this.world.logoutAllDevices(p);
+        if (!r.ok) return fail(r.error, r.status ?? 400);
+        write(TOKEN_KEY, r.value.token);
+        return { ok: true, data: { token: r.value.token, ...me() } };
+      }
       case '/api/city/radio':
-        return reply(this.world.radio(p, b.text), () => ({ ok: true }));
+        return reply(
+          this.world.radio(p, b.text, { channel: b.channel, recipientId: b.recipientId }),
+          (msg) => ({ ok: true, msg, ...me() }),
+        );
+      case '/api/city/report':
+        return reply(this.world.reportPlayer(p, b.targetPlayerId, b.reason), () => ({ ok: true }));
       case '/api/city/trade/create':
         return reply(this.world.createOffer(p, b), (offer) => ({ offer, ...me() }));
       case '/api/city/trade/cancel':
@@ -368,6 +418,18 @@ export class LocalCity {
           write(SPEED_KEY, String(b.turnSeconds));
         }
         return reply(this.world.configureLobby(b), () => ({ city: this.city(), ...me() }));
+      }
+      case '/api/scavenge/start': {
+        const charId = typeof b.charId === 'string' ? b.charId : undefined;
+        return reply(this.world.startScavenge(p, charId), (v) => ({ view: v.view, ...me() }));
+      }
+      case '/api/scavenge/action': {
+        if (!b.action || typeof b.action !== 'object') return fail('Geçersiz keşif eylemi.', 400);
+        return reply(this.world.scavengeAction(p, b.action as never), (v) => ({
+          view: v.view,
+          extracted: v.extracted,
+          ...me(),
+        }));
       }
       default:
         return fail('Bilinmeyen istek.', 404);

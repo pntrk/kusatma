@@ -211,9 +211,10 @@ export function CityMap3DScene({
           <div className="city-2d-art">
             <img
               className="city-2d-map-img"
-              src={SCENE_ILLUSTRATIONS.cityTacticalMap}
-              alt="Kuşatma altındaki şehir el çizimi haritası"
+              src={winter ? SCENE_ILLUSTRATIONS.cityTacticalMapWinter : SCENE_ILLUSTRATIONS.cityTacticalMap}
+              alt="Kuşatma altındaki şehir haritası"
               draggable={false}
+              referrerPolicy="no-referrer"
             />
 
             {winter && <div className="city-2d-winter-tint" />}

@@ -1,7 +1,9 @@
+import { absentPhase } from './turn/absent';
 import { ARCHETYPES, CLIMATE, DOCTRINES, DOCTRINE_COSTS, DOCTRINE_IDS, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, MARKET, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
 import { clamp, addItem, removeItem, generateTraderStock, createCharacter, syncRelationships, reconcileEquipment } from './internal';
-import type { ActionResult, ArchetypeId, ArmorChoice, Character, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
+import type { ActionResult, ArchetypeId, ArmorChoice, Character, DifficultyMode, DilemmaChoice, FactionId, FactionStanding, GameAction, GameState, Inventory, ItemId, PackChoice, PendingDilemma, ToolChoice, WeaponChoice } from './types';
+import { difficultyProfile, scaleStartingInventory } from './difficulty';
 import { ECHO_SCENES, fillChar, hashString, memoryTone } from './dilemmas';
 import { Rng } from './rng';
 import { meltSnowBlocker, meltSnowCost, routeOpenTo } from './climate';
@@ -28,8 +30,10 @@ import { winterPhase } from './turn/winter';
 import { needsPhase } from './turn/needs';
 import { worldPhase } from './turn/world';
 import { finishPhase } from './turn/finish';
+import { applyDoorVisitorChoice } from './doorVisitors';
 
-export function newGame(seed: number): GameState {
+export function newGame(seed: number, difficulty: DifficultyMode = 'standard'): GameState {
+  const profile = difficultyProfile(difficulty);
   const rng = new Rng(seed);
   const starterArchetypes: ArchetypeId[] = ['mechanic', 'cook', 'doctor', 'journalist', 'veteran'];
   const secondArchetypes: ArchetypeId[] = ['engineer', 'student', 'athlete', 'retiree'];
@@ -55,44 +59,46 @@ export function newGame(seed: number): GameState {
   }));
 
   const initialRelationships = syncRelationships(rng, [starter1, starter2], [], 0);
+  const baseInventory: Inventory = {
+    canned: 3,
+    rawFood: 2,
+    vegetables: 1,
+    cleanWater: 4,
+    wood: 6,
+    scrap: 6,
+    parts: 3,
+    electronics: 2,
+    cloth: 3,
+    seeds: 2,
+    bandage: 2,
+    meds: 1,
+    antibiotics: 1,
+    insulin: 1,
+    battery: 2,
+    knife: 1,
+    crowbar: 1,
+    flashlight: 1,
+  };
 
   const state: GameState = {
     version: 2,
     seed,
     rngState: rng.currentState,
+    difficulty: profile.id,
     day: 1,
     seasonLength: 45,
-    winterStart: 18,
-    winterEnd: 30,
+    winterStart: profile.winterStart,
+    winterEnd: profile.winterEnd,
     xp: 0,
     moralRecord: 0,
     helped: 0,
-    tradeCredit: 10,
+    tradeCredit: difficulty === 'hardcore' ? 6 : 10,
     donatedToday: false,
-    powerStorage: 32,
+    powerStorage: difficulty === 'hardcore' ? 24 : 32,
     maxPowerStorage: 2 * POWER.batteryCapacity,
     bridgeRepaired: false,
     weaponUpgrades: {},
-    inventory: {
-      canned: 3,
-      rawFood: 2,
-      vegetables: 1,
-      cleanWater: 4,
-      wood: 6,
-      scrap: 6,
-      parts: 3,
-      electronics: 2,
-      cloth: 3,
-      seeds: 2,
-      bandage: 2,
-      meds: 1,
-      antibiotics: 1,
-      insulin: 1,
-      battery: 2,
-      knife: 1,
-      crowbar: 1,
-      flashlight: 1,
-    },
+    inventory: scaleStartingInventory(baseInventory, profile.id),
     durability: {
       knife: 100,
       crowbar: 100,
@@ -746,6 +752,29 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       };
     }
 
+    case 'setNightStance': {
+      if (!['none', 'watch', 'hide', 'ambush'].includes(action.stance)) return { ok: false, error: 'Geçersiz gece duruşu.' };
+      return { ok: true, state: { ...state, nightStance: action.stance === 'none' ? undefined : action.stance } };
+    }
+
+    case 'toggleAutoRule': {
+      const valid = ['lowFoodScavenge', 'lowHealthRest', 'lowFuelHeaterOff'];
+      if (!valid.includes(action.rule)) return { ok: false, error: 'Geçersiz otomatik idare koşulu.' };
+      const cur = state.autoRules ?? [];
+      const next = action.enabled
+        ? cur.includes(action.rule)
+          ? cur
+          : [...cur, action.rule].slice(0, 3)
+        : cur.filter((r) => r !== action.rule);
+      return {
+        ok: true,
+        state: {
+          ...state,
+          autoRules: next.length > 0 ? next : undefined,
+        },
+      };
+    }
+
     case 'setRationPolicy': {
       if (!['generous', 'measured', 'strict'].includes(action.policy)) return { ok: false, error: 'Geçersiz tayın düzeni.' };
       return { ok: true, state: { ...state, rationPolicy: action.policy } };
@@ -1270,6 +1299,95 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
         },
       };
     }
+
+    case 'consoleCharacter': {
+      const helper = state.characters.find((c) => c.id === action.helperId && c.status === 'active');
+      const target = state.characters.find((c) => c.id === action.targetId && c.status === 'active');
+      if (!helper || !target) return { ok: false, error: 'Karakter bulunamadı.' };
+      if (helper.id === target.id) return { ok: false, error: 'Bir karakter kendini teselli edemez.' };
+      if (isBroken(helper)) return { ok: false, error: `${helper.name} kendi morali çöktüğü için kimseyi teselli edemez.` };
+      if (target.morale >= 68) return { ok: false, error: `${target.name} şu an teselliye ihtiyaç duymuyor (moral ${target.morale}).` };
+
+      const used = state.consoledToday ?? [];
+      if (used.includes(target.id)) return { ok: false, error: `${target.name} bugün zaten teselli edildi.` };
+      if (used.includes(helper.id)) return { ok: false, error: `${helper.name} bugün zaten bir arkadaşını teselli etti.` };
+
+      const rel = state.relationships.find(
+        (r) => (r.charA === helper.id && r.charB === target.id) || (r.charA === target.id && r.charB === helper.id),
+      );
+      const empatheticBonus = helper.traits.includes('empathetic') || helper.traits.includes('optimist') ? 6 : 0;
+      const bondBonus = rel?.status === 'bonded' ? 5 : 0;
+      const moraleGain = 16 + empatheticBonus + bondBonus;
+      const helperFirst = helper.name.replace(/^Dr\. /, '').split(' ')[0]!;
+      const targetFirst = target.name.replace(/^Dr\. /, '').split(' ')[0]!;
+
+      const characters = state.characters.map((c) => {
+        if (c.id === target.id) {
+          return {
+            ...c,
+            morale: clamp(c.morale + moraleGain),
+            brokenDays: Math.max(0, c.brokenDays - 1),
+            traumaNote: undefined,
+            lastPoseAction: {
+              pose: 'console' as const,
+              label: `${helperFirst} yanıma oturdu, konuşmak iyi geldi…`,
+            },
+          };
+        }
+        if (c.id === helper.id) {
+          return {
+            ...c,
+            fatigue: clamp(c.fatigue + 10),
+            morale: clamp(c.morale + 3),
+            lastPoseAction: {
+              pose: 'console' as const,
+              label: `${targetFirst} yalnız değil, birlikte atlatacağız.`,
+            },
+          };
+        }
+        return c;
+      });
+
+      const relationships = state.relationships.map((r) => {
+        const match =
+          (r.charA === helper.id && r.charB === target.id) ||
+          (r.charA === target.id && r.charB === helper.id);
+        if (!match) return r;
+        const nextAff = clamp(r.affinity + 12, -100, 100);
+        const status: 'bonded' | 'conflicted' | 'tense' | 'neutral' =
+          nextAff >= 35 ? 'bonded' : nextAff <= -35 ? 'conflicted' : nextAff <= -10 ? 'tense' : 'neutral';
+        return {
+          ...r,
+          affinity: nextAff,
+          status,
+          lastDialogue: `${helperFirst}, ${targetFirst}'in yanına oturup uzun uzun dertleşti.`,
+        };
+      });
+
+      const latestReport = state.reports[0];
+      const entry = {
+        tone: 'good' as const,
+        text: `${helper.name}, çökkün haldeki ${target.name} ile konuşup onu teselli etti (Moral +${moraleGain}).`,
+      };
+      const reports = latestReport
+        ? [{ ...latestReport, entries: [...latestReport.entries, entry] }, ...state.reports.slice(1)]
+        : [{ day: state.day, entries: [entry] }];
+
+      return {
+        ok: true,
+        state: {
+          ...state,
+          characters,
+          relationships,
+          consoledToday: [...used, helper.id, target.id],
+          reports,
+        },
+      };
+    }
+
+    case 'resolveDoorVisitor': {
+      return applyDoorVisitorChoice(state, action.choiceId);
+    }
   }
 }
 
@@ -1280,6 +1398,7 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
 export function resolveTurn(prevState: GameState): GameState {
   if (prevState.gameOver) return prevState;
   const ctx = createTurnContext(prevState);
+  absentPhase(ctx);
   powerPhase(ctx);
   dayTasksPhase(ctx);
   craftingPhase(ctx);

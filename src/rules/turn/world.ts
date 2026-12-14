@@ -1,10 +1,11 @@
 import { powerCapacity } from '../helpers';
 import { ITEMS, LOCATIONS, SCARCITY, STRUCTURES } from '../content';
+import { difficultyProfile, isInnerCityLocation } from '../difficulty';
 import { restockChance } from '../loot';
 import { computeAbundance, hasActiveArchetype } from '../helpers';
 import { clamp, generateTraderStock } from '../internal';
 import type { Rng } from '../rng';
-import type { CityEvent, ItemId, LocationId, UpcomingEvent } from '../types';
+import type { CityEvent, DifficultyMode, ItemId, LocationId, UpcomingEvent } from '../types';
 import type { TurnContext } from './context';
 
 /** 7. Bölge yenilenmesi, şehir olayları ve tüccar. */
@@ -13,11 +14,46 @@ export function worldPhase(ctx: TurnContext): void {
   const { activeEvents } = ctx;
   let { powerStorage } = ctx;
 
-  // 7. BÖLGE YENİLENMESİ, DİNAMİK ŞEHİR OLAYLARI VE TÜCCAR
+  // 7. BÖLGE YENİLENMESİ, ŞEHİR TÜKENMESİ, DİNAMİK OLAYLAR VE TÜCCAR
   // Ortak şehirde mekânları ve tüccarı sunucu herkes için bir kez yeniler.
   const shared = Boolean(prevState.sharedCity);
+  const profile = difficultyProfile(prevState);
   for (const loc of locations) {
-    if (!shared) regenLocationStock(loc.id, loc.stock, day, rng, 1);
+    if (!shared) {
+      regenLocationStock(loc.id, loc.stock, day, rng, 1, 1, profile.id);
+      // Kuşatma ilerledikçe şehirdeki diğer aç insanlar yakın iç mahalleleri yağmalayıp boşaltır.
+      if (day >= profile.innerDepleteDay && isInnerCityLocation(loc.id) && rng.chance(profile.innerDepleteChance)) {
+        const curTotal = Object.values(loc.stock).reduce((s, n) => s + (n ?? 0), 0);
+        const drainCount =
+          day >= profile.innerDepleteDay + 8
+            ? Math.max(2, Math.round(curTotal * (profile.id === 'hardcore' ? 0.12 : 0.08)))
+            : Math.max(1, Math.round(curTotal * 0.05));
+        for (let step = 0; step < drainCount; step++) {
+          const allItems = (Object.entries(loc.stock) as [ItemId, number][]).filter(([, q]) => q > 0);
+          const priority = allItems.filter(
+            ([k]) =>
+              ITEMS[k].category === 'food' ||
+              ITEMS[k].category === 'medical' ||
+              k === 'wood' ||
+              k === 'charcoal' ||
+              k === 'cleanWater',
+          );
+          const pool = priority.length > 0 ? priority : allItems;
+          if (pool.length === 0) break;
+          const [pickedId, curQty] = rng.pick(pool);
+          const nextQty = curQty - 1;
+          if (nextQty <= 0) delete loc.stock[pickedId];
+          else loc.stock[pickedId] = nextQty;
+        }
+        const remainingTotal = Object.values(loc.stock).reduce((s, n) => s + (n ?? 0), 0);
+        if (remainingTotal === 0) {
+          entries.push({
+            tone: 'event',
+            text: `${LOCATIONS[loc.id].name} şehirdeki diğer yağmacılar tarafından tamamen boşaltıldı; artık dış mahallelere açılmak şart.`,
+          });
+        }
+      }
+    }
     if (hasActiveArchetype({ ...prevState, characters }, 'journalist')) {
       loc.lastSeenAbundance = computeAbundance(loc.id, loc.stock);
     }
@@ -67,9 +103,13 @@ export function worldPhase(ctx: TurnContext): void {
   ctx.trader = trader;
 }
 
-/** Kuşatma uzadıkça yiyecek ve ilacın yenilenme çarpanı (aranmış evler, kapanan eczaneler). */
-export function siegeRegenMult(day: number): number {
-  return Math.max(SCARCITY.siege.minFoodRegenMult, 1 - SCARCITY.siege.foodRegenDecayPerDay * day);
+/** Kuşatma uzadıkça yiyecek, ilaç ve yakıtın yenilenme çarpanı (aranmış evler, kapanan eczaneler). */
+export function siegeRegenMult(day: number, difficulty: DifficultyMode = 'standard'): number {
+  const profile = difficultyProfile(difficulty);
+  return Math.max(
+    SCARCITY.siege.minFoodRegenMult * (difficulty === 'hardcore' ? 0.5 : 1),
+    1 - SCARCITY.siege.foodRegenDecayPerDay * profile.depletionDecayMult * day,
+  );
 }
 
 /**
@@ -85,18 +125,27 @@ export function regenLocationStock(
   scale: number,
   /** Ortak şehirde raflar kalabalığa göre büyür (SHARED_CITY.shelfPerPlayer). */
   capScale = 1,
+  difficulty: DifficultyMode = 'standard',
 ): void {
   const def = LOCATIONS[id];
-  const siege = siegeRegenMult(day);
+  const profile = difficultyProfile(difficulty);
+  const siege = siegeRegenMult(day, difficulty);
+  const innerMult =
+    isInnerCityLocation(id) && day >= profile.innerDepleteDay + 10
+      ? 0
+      : isInnerCityLocation(id) && day >= profile.innerDepleteDay
+        ? 0.25
+        : 1;
   for (const [k, baseMax] of Object.entries(def.stock) as [ItemId, number][]) {
     const maxQty = Math.round(baseMax * capScale);
     const cur = stock[k] ?? 0;
     if (cur >= maxQty) continue;
     const base = restockChance(k, maxQty);
     const cat = ITEMS[k].category;
-    const expected = (cat === 'food' || cat === 'medical' ? base * siege : base) * scale;
+    const isScarceType = cat === 'food' || cat === 'medical' || k === 'wood' || k === 'charcoal' || k === 'fuel';
+    const expected = (isScarceType ? base * siege : base) * innerMult * scale;
     if (scale === 1) {
-      // Tek oyunculu: eskisi gibi gecede en çok bir birim (RNG sırası korunur).
+      // Tek oyunculu: gecede en çok bir birim.
       if (rng.chance(expected)) stock[k] = cur + 1;
       continue;
     }

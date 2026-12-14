@@ -5,8 +5,11 @@ import {
   activeCharacters,
   applyAction,
   detectStoryChapter,
+  difficultyOf,
+  doorVisitorForDay,
   isWinter,
   type ChapterId,
+  type DifficultyMode,
   type GameState,
   type ItemId,
   type NightTacticEvent,
@@ -14,11 +17,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeAlerts, type Screen } from './alerts';
 import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, STRUCTURE_IMAGES } from './art';
-import { CinematicPlayer, detectCinematicScenes, type CinematicSceneBeat } from './components/CinematicPlayer';
 import { DayClock } from './components/DayClock';
 import { DilemmaModal } from './components/DilemmaModal';
-import { ForecastStrip } from './components/ForecastStrip';
-import { GuideCard, GuideSpotlight, WelcomeModal, useGuide } from './components/Guide';
+import { DoorVisitorModal } from './components/DoorVisitorModal';
+import { GuideCard, GuideSpotlight, NewGameModal, WelcomeModal, useGuide } from './components/Guide';
 import { InventoryMenu } from './components/InventoryMenu';
 import { LobbyModal } from './components/LobbyModal';
 import { MorningTab } from './components/MorningTab';
@@ -26,17 +28,17 @@ import { NightScreen } from './components/NightScreen';
 import { NightSequence } from './components/NightSequence';
 import { Prologue, prologueSeen } from './components/Prologue';
 import { ReportList } from './components/ReportList';
+import { ScavengeExpeditionModal } from './components/ScavengeExpeditionModal';
 import { ShelterTab } from './components/ShelterTab';
 import { ShortcutHelp } from './components/ShortcutHelp';
-import { StorageTab, type WorkshopView } from './components/StorageTab';
 import { ChapterCinema, EndingCinema } from './components/StoryCinema';
 import { TopBar } from './components/TopBar';
 import { TradeTab, type MarketView } from './components/TradeTab';
 import { TurnClock } from './components/TurnClock';
-import { SubTabs } from './components/ui';
 import { flyTo, useLatest, usePresence } from './fx';
 import type { GuideStep, GuideView } from './guide';
 import { pickMood, setMusicMood } from './music';
+import { loadNotificationPrefs, notifyNightOutcome, sendGameNotification } from './notifications';
 import { suggestPlan } from './plan';
 import { installAudioUnlock, installUiSounds, play } from './sound';
 import { SOLO, useGame, type Dispatch } from './store';
@@ -62,11 +64,7 @@ function saveSeenChapters(seed: number, ids: ChapterId[]): void {
   }
 }
 
-const WORKSHOP_VIEWS: { id: WorkshopView; label: string }[] = [
-  { id: 'craft', label: 'Üretim' },
-  { id: 'build', label: 'Yapılar' },
-  { id: 'gear', label: 'Ekipman' },
-];
+
 
 export function App() {
   const {
@@ -89,6 +87,10 @@ export function App() {
     cityState,
     wsConnected,
     sendRadioMessage,
+    reportPlayer,
+    requestAccountCode,
+    verifyAccountCode,
+    logoutAllDevices,
     createCityTradeOffer,
     acceptCityTradeOffer,
     cancelCityTradeOffer,
@@ -107,22 +109,27 @@ export function App() {
     setLocalSpeed,
     setClockHold,
     configureLobby,
+    activeScavenge,
+    startLiveScavenge,
+    sendScavengeAction,
+    closeLiveScavenge,
   } = useGame();
 
-  // 3 ana ekran: 'command' = 1. Sabah, 'shelter' = 2. Sığınak, 'city' = 3. Gece ('workshop' = ekipman çekmecesi/görünümü)
+  // 3 odakli ana ekran: 'command' = 1. Sabah, 'shelter' = 2. Sığınak, 'city' = 3. Gece
   const [screen, setScreen] = useState<Screen>('command');
-  const [workshopView, setWorkshopView] = useState<WorkshopView>('gear');
   const [journalOpen, setJournalOpen] = useState(false);
   const [tradeDrawerView, setTradeDrawerView] = useState<MarketView | null>(null);
   const [lobbyOpen, setLobbyOpen] = useState(false);
+  const [newGameOpen, setNewGameOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [inventoryFocus, setInventoryFocus] = useState<{ item: ItemId; nonce: number } | null>(null);
+  const [scavengeMinimized, setScavengeMinimized] = useState(false);
+  const [doorVisitorOpen, setDoorVisitorOpen] = useState(false);
   const inspectItem = useCallback((item: ItemId) => {
     setInventoryFocus({ item, nonce: Date.now() });
     setInventoryOpen(true);
   }, []);
   const [nightRun, setNightRun] = useState<{ before: GameState; after: GameState } | null>(null);
-  const [cinematicScenes, setCinematicScenes] = useState<CinematicSceneBeat[] | null>(null);
   const [seenChapters, setSeenChapters] = useState<ChapterId[]>(() => loadSeenChapters(state.seed));
   const [activeChapter, setActiveChapter] = useState<ChapterId | null>(null);
   const prevBridgeRef = useRef(state.bridgeRepaired);
@@ -130,10 +137,39 @@ export function App() {
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
 
+  const doorVisitor = useMemo(() => doorVisitorForDay(state), [state]);
+
+  // Canlı çok oyunculu karşılaşma çıktığında küçültülmüş keşif ekranını hemen öne getir
+  useEffect(() => {
+    if (activeScavenge?.activeEncounter) {
+      setScavengeMinimized(false);
+      play('bang');
+    }
+  }, [activeScavenge?.activeEncounter]);
+
+  // Yeni güne geçildiğinde açık kapı ziyaretçi penceresini sıfırla
+  useEffect(() => {
+    if (!doorVisitor) setDoorVisitorOpen(false);
+  }, [doorVisitor]);
+
+  const onStartLiveScavenge = useCallback(
+    async (charId?: string) => {
+      if (activeScavenge) {
+        setScavengeMinimized(false);
+        return;
+      }
+      const ok = await startLiveScavenge(charId);
+      if (ok) {
+        setScavengeMinimized(false);
+        play('open');
+      }
+    },
+    [activeScavenge, startLiveScavenge],
+  );
+
   useEffect(() => {
     setSeenChapters(loadSeenChapters(state.seed));
     setActiveChapter(null);
-    setCinematicScenes(null);
     prevBridgeRef.current = state.bridgeRepaired;
   }, [state.seed]);
 
@@ -207,7 +243,7 @@ export function App() {
 
   const night = usePresence(!!nightRun, 380);
   const shownNight = useLatest(nightRun);
-  const dilemmaOpen = !nightRun && !cinematicScenes && !activeChapter && !!state.pendingDilemma;
+  const dilemmaOpen = !nightRun && !activeChapter && !!state.pendingDilemma;
   const dilemma = usePresence(dilemmaOpen, 260);
   const shownDilemma = useLatest(state.pendingDilemma);
   const journal = usePresence(journalOpen, 240);
@@ -225,38 +261,63 @@ export function App() {
   }, [winter]);
 
   const go = (s: Screen) => {
-    setScreen(s);
+    setScreen(s === 'workshop' ? 'shelter' : s);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const currentView: GuideView | null =
-    screen === 'city' ? 'map' : screen === 'workshop' ? (workshopView as GuideView) : null;
+  const currentView: GuideView | null = screen === 'city' ? 'map' : null;
 
   const mood = pickMood({
-    prologue: prologueOpen || !!activeChapter || !!cinematicScenes,
+    prologue: prologueOpen || !!activeChapter,
     welcome: welcome.mounted,
     night: !!nightRun,
     gameOver: !!state.gameOver,
   });
   useEffect(() => setMusicMood(mood), [mood]);
 
+  const scavengeModalVisible = !!activeScavenge && !scavengeMinimized;
   const modalOpen =
-    !!nightRun || !!cinematicScenes || !!activeChapter || !!state.pendingDilemma || !!state.gameOver || !guide.welcomed || prologueOpen;
-  const guideActive = !guide.hidden && guide.welcomed && !state.gameOver && !activeChapter && !cinematicScenes;
+    !!nightRun ||
+    !!activeChapter ||
+    !!state.pendingDilemma ||
+    !!state.gameOver ||
+    !guide.welcomed ||
+    prologueOpen ||
+    newGameOpen ||
+    scavengeModalVisible ||
+    doorVisitorOpen;
+  const guideActive = !guide.hidden && guide.welcomed && !state.gameOver && !activeChapter;
 
   const showGuideStep = (step: GuideStep) => {
     if (step.view === 'market' || step.view === 'diplomacy') {
       setTradeDrawerView(step.view);
     } else {
-      setScreen(step.screen);
-      if (step.view === 'craft' || step.view === 'build') setWorkshopView(step.view);
+      setScreen(step.screen === 'workshop' ? 'shelter' : step.screen);
     }
     setGuidePulse((n) => n + 1);
   };
 
   useEffect(() => {
-    setClockHold(!!nightRun || !!cinematicScenes || !!activeChapter || prologueOpen || !!state.pendingDilemma || !!state.gameOver);
-  }, [nightRun, cinematicScenes, activeChapter, prologueOpen, state.pendingDilemma, state.gameOver, setClockHold, isLocal]);
+    setClockHold(
+      !!nightRun ||
+        !!activeChapter ||
+        prologueOpen ||
+        !!state.pendingDilemma ||
+        !!state.gameOver ||
+        scavengeModalVisible ||
+        doorVisitorOpen,
+    );
+  }, [
+    nightRun,
+    activeChapter,
+    prologueOpen,
+    state.pendingDilemma,
+    state.gameOver,
+    scavengeModalVisible,
+    doorVisitorOpen,
+    setClockHold,
+    isLocal,
+  ]);
 
   const onEndTurn = () => {
     const run = endTurn();
@@ -266,12 +327,37 @@ export function App() {
     }
   };
 
+  const warnedTurnRef = useRef<number>(0);
+
   useEffect(() => {
     if (!nightResult) return;
+    notifyNightOutcome(nightResult.before, nightResult.after);
     setNightRun(nightResult);
     consumeNightResult();
     go('command');
   }, [nightResult]);
+
+  // Canlı sunucuda turun kapanmasına 1 saatten az kaldıysa ve oyuncu henüz "Hazırım" demediyse uyar.
+  useEffect(() => {
+    if (!online || isLocal || !cityState || turnInfo?.ready || turnInfo?.waiting) return;
+    const check = () => {
+      const leftMs = cityState.nextNightAt - Date.now();
+      if (leftMs > 0 && leftMs <= 3_600_000 && warnedTurnRef.current !== cityState.turn) {
+        const prefs = loadNotificationPrefs();
+        if (prefs.enabled && prefs.turnClosing && document.hidden) {
+          warnedTurnRef.current = cityState.turn;
+          void sendGameNotification(
+            `KUŞATMA · ${cityState.turn}. Tur Kapanıyor`,
+            'Gece çözülmesine 1 saatten az kaldı ve emirlerin henüz kilitlenmedi.',
+            `kusatma-closing-${cityState.turn}`,
+          );
+        }
+      }
+    };
+    check();
+    const id = window.setInterval(check, 60_000);
+    return () => window.clearInterval(id);
+  }, [online, isLocal, cityState, turnInfo?.ready, turnInfo?.waiting]);
 
   const onResolveNightTactic = (event: NightTacticEvent, choiceId: string) => {
     dispatch({ type: 'resolveNightTactic', event, choiceId });
@@ -286,11 +372,6 @@ export function App() {
     const run = nightRun;
     setNightRun(null);
     if (run) {
-      // Önce olaya dayalı 3D/karakalem sonuç sinematiğini başlat (Space / Esc ile geçilebilir)
-      const beats = detectCinematicScenes(run.before, state);
-      if (beats.length > 0) {
-        setCinematicScenes(beats);
-      }
       const ch = detectStoryChapter(run.before, state, seenChapters);
       if (ch) {
         const next = [...seenChapters, ch];
@@ -302,17 +383,22 @@ export function App() {
     go('command');
   };
 
-  const replayMorningCinematic = () => {
-    const beats = detectCinematicScenes(previous, state);
-    if (beats.length > 0) setCinematicScenes(beats);
+  const startFresh = (difficulty: DifficultyMode, inPlace = false) => {
+    setNewGameOpen(false);
+    setActiveChapter(null);
+    restart(difficulty, { inPlace });
+    go('command');
+  };
+
+  const onWelcomeStart = (withGuide: boolean, difficulty: DifficultyMode) => {
+    guide.welcome(withGuide);
+    if (difficulty !== difficultyOf(state) && state.day === 1) {
+      restart(difficulty, { inPlace: true });
+    }
   };
 
   const onRestart = () => {
-    if (isLocal && !state.gameOver && !window.confirm('Şehir ve bütün sığınaklar baştan kurulacak. Emin misin?')) return;
-    setActiveChapter(null);
-    setCinematicScenes(null);
-    restart();
-    go('command');
+    setNewGameOpen(true);
   };
 
   const openPrologue = () => setPrologueOpen(true);
@@ -346,12 +432,13 @@ export function App() {
       return;
     }
     if (e.key === 'Escape') {
-      if (helpOpen) setHelpOpen(false);
+      if (newGameOpen) setNewGameOpen(false);
+      else if (helpOpen) setHelpOpen(false);
       else if (tradeDrawerView) setTradeDrawerView(null);
       else if (journalOpen) setJournalOpen(false);
       return;
     }
-    if (prologueOpen || cinematicScenes) return;
+    if (prologueOpen) return;
     if (e.key === '?') {
       setHelpOpen((v) => !v);
       return;
@@ -399,6 +486,8 @@ export function App() {
         onOpenRadio={() => setTradeDrawerView('online')}
         onOpenJournal={() => setJournalOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
+        onOpenLobby={online ? () => setLobbyOpen(true) : undefined}
+        onOpenNewGame={() => setNewGameOpen(true)}
         showGuideButton={guide.hidden && !!guide.progress.current}
         onShowGuide={guide.show}
         endTurnLabel={endTurnLabel}
@@ -426,9 +515,6 @@ export function App() {
         />
       )}
 
-      {/* 7 Günlük Öngörü Şeridi + Tek Öneri Kartı (3 ekran boyunca sabit stratejik ufuk) */}
-      <ForecastStrip state={state} onNavigate={go} />
-
       {error && (
         <div className="toast" role="alert" onClick={clearError}>
           <span className="toast-icon" aria-hidden="true">!</span>
@@ -445,29 +531,62 @@ export function App() {
         </div>
       )}
 
-      <main className="main-content screen-enter" key={`${screen}-${currentView ?? ''}`}>
+      {/* Canlı Keşif küçültüldüyse ya da Kapıda Ziyaretçi varsa tek satırlık sakin bildirim şeridi */}
+      {(activeScavenge && scavengeMinimized) && (
+        <div className="twom-live-banner is-scavenge" role="status">
+          <span>
+            <strong>Canlı Keşif Sürüyor:</strong> {activeScavenge.locationName} ({activeScavenge.me.charName})
+          </span>
+          <button type="button" className="small primary" onClick={() => setScavengeMinimized(false)}>
+            Keşfe Dön →
+          </button>
+        </div>
+      )}
+
+      {doorVisitor && !doorVisitorOpen && !activeScavenge && (screen === 'command' || screen === 'shelter') && (
+        <div className="twom-live-banner is-door" role="status">
+          <span>
+            <strong>Kapı Çalıyor:</strong> {doorVisitor.visitorName} ({doorVisitor.roleLabel}) sığınak kapısında bekliyor.
+          </span>
+          <button
+            type="button"
+            className="small primary"
+            onClick={() => {
+              play('knock');
+              setDoorVisitorOpen(true);
+            }}
+          >
+            Kapıya Bak →
+          </button>
+        </div>
+      )}
+
+      <main className={`main-content ${screen === 'command' ? '' : 'screen-enter'}`} key={`${screen}-${currentView ?? ''}`}>
         {/* 1. EKRAN: SABAH */}
         {screen === 'command' && (
           <MorningTab
             state={state}
             dispatch={fxDispatch}
             onNavigate={go}
-            onPlayCinematic={replayMorningCinematic}
+            onAutoPlan={onAutoPlan}
+            onEndTurn={onEndTurn}
+            endTurnLabel={endTurnLabel}
+            endTurnDisabled={endTurnDisabled}
           />
         )}
 
         {/* 2. EKRAN: SIĞINAK */}
-        {screen === 'shelter' && (
+        {(screen === 'shelter' || screen === 'workshop') && (
           <ShelterTab
             state={state}
+            cityState={cityState}
             dispatch={fxDispatch}
-            onOpenWorkshop={() => {
-              setWorkshopView('gear');
-              go('workshop');
-            }}
+            onOpenWorkshop={() => go('shelter')}
             onOpenMap={() => go('city')}
             onOpenRaids={() => go('city')}
             onAutoPlan={onAutoPlan}
+            onInspectItem={inspectItem}
+            onOpenDoorVisitor={() => setDoorVisitorOpen(true)}
             previous={previous}
           />
         )}
@@ -482,37 +601,17 @@ export function App() {
             dispatch={fxDispatch}
             dispatchMany={dispatchMany}
             onOpenShelter={() => go('shelter')}
-            onOpenWorkshop={() => {
-              setWorkshopView('gear');
-              go('workshop');
-            }}
+            onOpenWorkshop={() => go('shelter')}
             onOpenMarket={() => setTradeDrawerView('market')}
             onOpenRadio={() => setTradeDrawerView('online')}
             onOpenLobby={online ? () => setLobbyOpen(true) : undefined}
             onProposePact={online ? proposePact : undefined}
+            onStartLiveScavenge={(charId) => void onStartLiveScavenge(charId)}
+            hasActiveScavenge={!!activeScavenge}
             onEndTurn={onEndTurn}
             endTurnLabel={endTurnLabel}
             endTurnDisabled={endTurnDisabled}
           />
-        )}
-
-        {/* Ekipman Bakımı & Yükseltme Detay Görünümü */}
-        {screen === 'workshop' && (
-          <>
-            <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.6rem' }}>
-              <SubTabs value={workshopView} options={WORKSHOP_VIEWS} onChange={setWorkshopView} />
-              <button type="button" className="small" onClick={() => go('shelter')}>
-                ← 2. Sığınak Ekranına Dön
-              </button>
-            </div>
-            <StorageTab
-              state={state}
-              dispatch={fxDispatch}
-              view={workshopView}
-              onJumpToMap={() => go('city')}
-              onInspectItem={inspectItem}
-            />
-          </>
         )}
       </main>
 
@@ -580,6 +679,8 @@ export function App() {
               cityState={cityState}
               wsConnected={wsConnected}
               sendRadioMessage={sendRadioMessage}
+              privateRadio={turnInfo?.privateRadio ?? []}
+              onReportPlayer={online ? reportPlayer : undefined}
               createCityTradeOffer={createCityTradeOffer}
               acceptCityTradeOffer={acceptCityTradeOffer}
               cancelCityTradeOffer={cancelCityTradeOffer}
@@ -649,11 +750,24 @@ export function App() {
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
       {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
-      {cinematicScenes && !nightRun && (
-        <CinematicPlayer scenes={cinematicScenes} onDone={() => setCinematicScenes(null)} />
+      {activeChapter && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
+      {welcome.mounted && (
+        <WelcomeModal
+          initialDifficulty={difficultyOf(state)}
+          onStart={onWelcomeStart}
+          closing={welcome.closing}
+        />
       )}
-      {activeChapter && !cinematicScenes && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
-      {welcome.mounted && <WelcomeModal onStart={guide.welcome} closing={welcome.closing} />}
+
+      {newGameOpen && (
+        <NewGameModal
+          currentDifficulty={difficultyOf(state)}
+          isLocal={isLocal}
+          inProgress={!state.gameOver && state.day > 1}
+          onConfirm={(diff) => startFresh(diff, false)}
+          onClose={() => setNewGameOpen(false)}
+        />
+      )}
 
       {night.mounted && shownNight && (
         <NightSequence
@@ -673,6 +787,33 @@ export function App() {
         />
       )}
 
+      {doorVisitorOpen && doorVisitor && (
+        <DoorVisitorModal
+          visitor={doorVisitor}
+          state={state}
+          onChoose={(choiceId) => {
+            dispatch({ type: 'resolveDoorVisitor', choiceId });
+            setDoorVisitorOpen(false);
+          }}
+          onClose={() => setDoorVisitorOpen(false)}
+        />
+      )}
+
+      {scavengeModalVisible && activeScavenge && (
+        <ScavengeExpeditionModal
+          view={activeScavenge}
+          onAction={async (action) => {
+            const res = await sendScavengeAction(action);
+            if (res.extracted) {
+              closeLiveScavenge();
+              setScavengeMinimized(false);
+            }
+            return res;
+          }}
+          onClose={() => setScavengeMinimized(true)}
+        />
+      )}
+
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
 
       {lobbyOpen && online && (
@@ -684,11 +825,15 @@ export function App() {
           isLocal={isLocal}
           onSaveConfig={(cfg) => void configureLobby(cfg)}
           onRestartMatch={onRestart}
+          accountEmail={turnInfo?.email ?? null}
+          onRequestCode={requestAccountCode}
+          onVerifyCode={verifyAccountCode}
+          onLogoutAll={logoutAllDevices}
           onClose={() => setLobbyOpen(false)}
         />
       )}
 
-      {!nightRun && !cinematicScenes && !activeChapter && state.gameOver && (
+      {!nightRun && !activeChapter && state.gameOver && (
         <EndingCinema state={state} onRestart={onRestart} />
       )}
 

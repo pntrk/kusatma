@@ -16,6 +16,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, SCENE_ILLUSTRATIONS, STRUCTURE_IMAGES } from '../art';
 import { play } from '../sound';
+import { ART_W } from './ShelterProps';
+import type { ActorPose } from './LivingActors';
 import { SurvivorActorFigure } from './SurvivorFigure';
 
 export type CinematicSceneKind =
@@ -36,6 +38,8 @@ export interface CinematicSceneBeat {
   grade: 'coldBlue' | 'warmAmber' | 'raidRed' | 'memorialMono';
   cameraMove: 'dollyIn' | 'panRight' | 'wideEstablishing' | 'slowPush';
   characters: Character[];
+  /** Gece keşfinden veya baskından dönen keşifçiler varsa true; sakin ev içi sabahlarında false. */
+  hasReturningScouts?: boolean;
   lootItems?: Partial<Record<ItemId, number>>;
   structureId?: StructureId;
   raidSuccess?: boolean;
@@ -180,7 +184,8 @@ export function detectCinematicScenes(before: GameState | null, after: GameState
             .map((c) => after.characters.find((x) => x.id === c.id) ?? c)
         : [];
 
-  const featuredChars = returningChars.length > 0 ? returningChars : active.slice(0, 3);
+  const hasReturningScouts = returningChars.length > 0;
+  const featuredChars = hasReturningScouts ? returningChars.slice(0, 3) : active.slice(0, 3);
   const firstLocId =
     scoutLogs[0]?.locationId ??
     (before?.characters.find((c) => c.orders.night.kind === 'scavenge')?.orders.night as { locationId?: keyof typeof LOCATIONS } | undefined)
@@ -192,24 +197,23 @@ export function detectCinematicScenes(before: GameState | null, after: GameState
     id: `morning_${after.day}`,
     kind: 'morningReturn',
     eyebrow: `${after.day}. SABAH · ${formatTemp(outTemp)} DIŞ HAVA · EV ${formatTemp(room.temp)}`,
-    title:
-      returningChars.length > 0
-        ? `${locName} Keşfinden Dönüş`
-        : heaterLit
-          ? 'Sobanın Etrafında Yeni Bir Sabah'
-          : 'Soğuk Bodrumda Sabah',
-    subtitle:
-      returningChars.length > 0
-        ? `${featuredChars.map((c) => c.name).join(' ve ')} şafak sökerken sığınak kapısından içeri girdi.${
-            woundedReturner ? ` ${woundedReturner.name} yaralı ve topallıyor.` : ''
-          }`
-        : `Ekip geceyi sığınakta geçirdi. Bodrum sıcaklığı ${formatTemp(room.temp)}${
-            snowCm > 0 ? `, dışarıda ${snowCm} cm kar örtüsü var.` : '.'
-          }`,
+    title: hasReturningScouts
+      ? `${locName} Keşfinden Dönüş`
+      : heaterLit
+        ? 'Sobanın Etrafında Yeni Bir Sabah'
+        : 'Soğuk Bodrumda Sabah',
+    subtitle: hasReturningScouts
+      ? `${featuredChars.map((c) => c.name).join(' ve ')} şafak sökerken sığınak kapısından içeri girdi.${
+          woundedReturner ? ` ${woundedReturner.name} yaralı ve topallıyor.` : ''
+        }`
+      : `Ekip geceyi sığınakta geçirdi. Bodrum sıcaklığı ${formatTemp(room.temp)}${
+          snowCm > 0 ? `, dışarıda ${snowCm} cm kar örtüsü var.` : '.'
+        }`,
     durationMs: 6500,
     grade: heaterLit && room.temp >= 10 ? 'warmAmber' : 'coldBlue',
-    cameraMove: 'panRight',
+    cameraMove: hasReturningScouts ? 'panRight' : 'slowPush',
     characters: featuredChars,
+    hasReturningScouts,
     lootItems: combinedLoot,
     roomTemp: room.temp,
     outdoorTemp: outTemp,
@@ -228,7 +232,7 @@ export function detectCinematicScenes(before: GameState | null, after: GameState
       durationMs: 8000,
       grade: 'warmAmber',
       cameraMove: 'wideEstablishing',
-      characters: active,
+      characters: active.slice(0, 4),
       roomTemp: room.temp,
       outdoorTemp: outTemp,
       snowCm,
@@ -240,12 +244,39 @@ export function detectCinematicScenes(before: GameState | null, after: GameState
 }
 
 /**
- * Sinematik atmosfer tuvali:
- * - Rüzgârla savrulan kar parçacıkları, kül/duman, hacimsel sis
- * - Soğuk mavi ay ışığı, sobanın titreyen turuncu kehribar ışığı, el feneri hüzmeleri
- * - Karakalem tarama (crosshatch) ve film greni katmanı
+ * Arka plan ortam ışığı (karakterlerin arkasında, z-index: 2):
+ * - Tavan feneri, soba titremesi, keşif dönüşünde kapı eşiğinden sızan şafak ışığı
+ * - Karakterlerin yüzünü ve opaklığını asla bozmaz.
  */
-function CinematicAtmosphereCanvas({ beat }: { beat: CinematicSceneBeat }) {
+function CinematicBackdropLighting({ beat }: { beat: CinematicSceneBeat }) {
+  const isOutdoor = beat.kind === 'winterPhaseChange' || beat.kind === 'seasonEnd';
+  return (
+    <div className="cinematic-lighting-layer" aria-hidden="true">
+      {/* Tavan fenerlerinden ve üst açıklıktan gelen yumuşak ortam ışığı */}
+      <div
+        className={`cinematic-room-glow ${
+          beat.grade === 'raidRed'
+            ? 'is-raid-red'
+            : beat.heaterLit
+              ? 'is-warm-lit'
+              : beat.roomTemp <= 6
+                ? 'is-freezing-frost'
+                : 'is-calm-lantern'
+        }`}
+      />
+      {/* Yalnızca gerçek keşif dönüşünde sol giriş kemerinden sızan şafak huzmesi */}
+      {!isOutdoor && beat.kind === 'morningReturn' && beat.hasReturningScouts && (
+        <div className="cinematic-door-dawn-shaft" />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Ön plan hafif parçacık katmanı (kar taneleri dış mekânda, ince kül/toz iç mekânda).
+ * Karakterlerin üzerine tarama çizgisi veya havada süzülen fener konisi çizmez.
+ */
+function CinematicParticlesCanvas({ beat }: { beat: CinematicSceneBeat }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -255,77 +286,30 @@ function CinematicAtmosphereCanvas({ beat }: { beat: CinematicSceneBeat }) {
     if (!ctx) return;
 
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const particleCount = isMobile ? 45 : 95;
+    const isOutdoor = beat.kind === 'winterPhaseChange' || beat.kind === 'seasonEnd';
+    const isSnowing = isOutdoor && (beat.snowCm > 0 || beat.outdoorTemp <= 0 || beat.kind === 'winterPhaseChange');
+    const particleCount = isSnowing ? (isMobile ? 36 : 64) : isMobile ? 16 : 28;
     const w = (canvas.width = isMobile ? 640 : 960);
     const h = (canvas.height = isMobile ? 360 : 520);
 
     const flakes = Array.from({ length: particleCount }, (_, i) => ({
       x: ((i * 73) % 100) * (w / 100),
       y: ((i * 41) % 100) * (h / 100),
-      r: 1 + (i % 3) * 1.1,
-      vx: beat.snowCm > 0 || beat.outdoorTemp <= 0 ? 0.9 + (i % 4) * 0.45 : 0.25 + (i % 3) * 0.15,
-      vy: beat.snowCm > 0 || beat.outdoorTemp <= 0 ? 1.1 + (i % 3) * 0.55 : -0.35 - (i % 2) * 0.2,
-      alpha: 0.25 + (i % 5) * 0.12,
+      r: isSnowing ? 1 + (i % 3) * 0.95 : 0.8 + (i % 2) * 0.7,
+      vx: isSnowing ? 0.75 + (i % 4) * 0.35 : 0.14 + (i % 3) * 0.08,
+      vy: isSnowing ? 0.95 + (i % 3) * 0.45 : beat.heaterLit ? -0.26 - (i % 2) * 0.14 : 0.12 + (i % 2) * 0.08,
+      alpha: isSnowing ? 0.22 + (i % 4) * 0.1 : 0.14 + (i % 3) * 0.08,
     }));
 
     let frameId = 0;
     let t = 0;
 
     const draw = () => {
-      t += 0.025;
+      t += 0.022;
       ctx.clearRect(0, 0, w, h);
 
-      // 1. Işık hikâyesi: soğuk ay ışığı + soba turuncu titremesi + fener hüzmesi
-      const moonGrad = ctx.createRadialGradient(w * 0.22, h * 0.15, 10, w * 0.22, h * 0.15, w * 0.65);
-      if (beat.grade === 'coldBlue') {
-        moonGrad.addColorStop(0, 'rgba(130, 175, 225, 0.26)');
-        moonGrad.addColorStop(1, 'rgba(12, 18, 28, 0)');
-      } else if (beat.grade === 'raidRed') {
-        const flash = 0.2 + Math.max(0, Math.sin(t * 7)) * 0.18;
-        moonGrad.addColorStop(0, `rgba(225, 75, 55, ${flash})`);
-        moonGrad.addColorStop(1, 'rgba(20, 10, 10, 0)');
-      } else if (beat.grade === 'memorialMono') {
-        moonGrad.addColorStop(0, 'rgba(180, 185, 195, 0.18)');
-        moonGrad.addColorStop(1, 'rgba(10, 12, 16, 0)');
-      } else {
-        moonGrad.addColorStop(0, 'rgba(240, 165, 85, 0.22)');
-        moonGrad.addColorStop(1, 'rgba(18, 14, 10, 0)');
-      }
-      ctx.fillStyle = moonGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      // Soba titreyen turuncu ışık
-      if (beat.heaterLit) {
-        const flicker = 0.24 + Math.sin(t * 5.2) * 0.04 + Math.cos(t * 11.7) * 0.025;
-        const stoveGrad = ctx.createRadialGradient(w * 0.72, h * 0.68, 8, w * 0.72, h * 0.68, w * 0.42);
-        stoveGrad.addColorStop(0, `rgba(255, 145, 55, ${flicker})`);
-        stoveGrad.addColorStop(0.5, `rgba(220, 95, 30, ${flicker * 0.45})`);
-        stoveGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = stoveGrad;
-        ctx.fillRect(0, 0, w, h);
-      }
-
-      // El feneri konik hüzmesi (keşif dönüşü ve baskın sahnelerinde)
-      if (beat.kind === 'morningReturn' || beat.kind === 'raidOutcome') {
-        const sweep = Math.sin(t * 1.4) * 28;
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(w * 0.34, h * 0.56);
-        ctx.lineTo(w * 0.78, h * 0.32 + sweep);
-        ctx.lineTo(w * 0.78, h * 0.72 + sweep);
-        ctx.closePath();
-        const beam = ctx.createLinearGradient(w * 0.34, h * 0.56, w * 0.78, h * 0.52);
-        beam.addColorStop(0, 'rgba(255, 225, 165, 0.24)');
-        beam.addColorStop(1, 'rgba(255, 225, 165, 0)');
-        ctx.fillStyle = beam;
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // 2. Kar parçacıkları veya sıcak kül/kıvılcım
-      const isSnowing = beat.snowCm > 0 || beat.outdoorTemp <= 0 || beat.kind === 'winterPhaseChange';
       for (const f of flakes) {
-        f.x += f.vx + Math.sin(t + f.y * 0.02) * 0.35;
+        f.x += f.vx + Math.sin(t + f.y * 0.02) * (isSnowing ? 0.3 : 0.12);
         f.y += f.vy;
         if (f.x > w) f.x = 0;
         if (f.x < 0) f.x = w;
@@ -336,18 +320,10 @@ function CinematicAtmosphereCanvas({ beat }: { beat: CinematicSceneBeat }) {
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
         ctx.fillStyle = isSnowing
           ? `rgba(225, 238, 255, ${f.alpha})`
-          : `rgba(255, 185, 110, ${f.alpha * 0.75})`;
+          : beat.heaterLit
+            ? `rgba(255, 185, 110, ${f.alpha})`
+            : `rgba(210, 222, 238, ${f.alpha * 0.85})`;
         ctx.fill();
-      }
-
-      // 3. Karakalem tarama (crosshatch) çizgileri — oyunun karakalem kimliğini 3D sinematiğe taşır
-      ctx.strokeStyle = 'rgba(18, 16, 14, 0.16)';
-      ctx.lineWidth = 1;
-      for (let x = -h; x < w; x += 22) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x + h * 0.45, h);
-        ctx.stroke();
       }
 
       frameId = window.requestAnimationFrame(draw);
@@ -360,6 +336,76 @@ function CinematicAtmosphereCanvas({ beat }: { beat: CinematicSceneBeat }) {
   return <canvas ref={canvasRef} className="cinematic-atmo-canvas" aria-hidden="true" />;
 }
 
+interface ActorStageSlot {
+  xPct: number;
+  yPct: number;
+  facingLeft: boolean;
+  scale: number;
+}
+
+/**
+ * Her sahne türü için karakterleri gerçek mimari zemine ve doğru oda kemerine yerleştirir.
+ * shelterCutawayBackdrop (1280×714):
+ * - Orta kemer (mutfak & soba): x ≈ 31%..55%, zemin FLOORS.center = 600/714 = 84.0%
+ * - Sol giriş kemeri (kapı): x ≈ 15%..32%, zemin FLOORS.left = 600/714 = 84.0%
+ */
+function resolveStageSlots(beat: CinematicSceneBeat): ActorStageSlot[] {
+  const n = beat.characters.length;
+  const isOutdoor = beat.kind === 'winterPhaseChange' || beat.kind === 'seasonEnd';
+
+  if (isOutdoor) {
+    const xs = n === 1 ? [50] : n === 2 ? [43, 57] : n === 3 ? [38, 50, 62] : [34, 44.5, 55.5, 66];
+    return xs.slice(0, n).map((x, idx) => ({
+      xPct: x,
+      yPct: 79.5,
+      facingLeft: idx > 0 && idx === n - 1,
+      scale: 0.96,
+    }));
+  }
+
+  if (beat.kind === 'raidOutcome') {
+    // Savunmacılar sol giriş kapısına (x ≈ 16%) dönük, giriş/orta kemer zemininde durur
+    const xs = n === 1 ? [34] : n === 2 ? [29, 39] : [26, 35, 44];
+    return xs.slice(0, n).map((x, idx) => ({
+      xPct: x,
+      yPct: 83.6,
+      facingLeft: true,
+      scale: idx === 0 ? 1.02 : 0.98,
+    }));
+  }
+
+  if (beat.kind === 'morningReturn' && beat.hasReturningScouts) {
+    // Keşiften dönenler sol giriş kemerinden orta odaya doğru yürüyerek girer
+    const xs = n === 1 ? [40] : n === 2 ? [36, 46] : [32, 41, 50];
+    return xs.slice(0, n).map((x, idx) => ({
+      xPct: x,
+      yPct: 83.6,
+      facingLeft: false,
+      scale: idx === 0 ? 1.02 : 0.98,
+    }));
+  }
+
+  if (beat.kind === 'structureBuilt') {
+    // Atölye / kurulum sahnesi: orta-sağ kemerde tezgâh/soba yanında
+    const xs = n === 1 ? [44] : [39, 49];
+    return xs.slice(0, n).map((x, idx) => ({
+      xPct: x,
+      yPct: 83.6,
+      facingLeft: idx === 1,
+      scale: 1,
+    }));
+  }
+
+  // Sakin ev içi sabah veya anma sahnesi: orta kemer zemininde soba ve rafların önünde
+  const xs = n === 1 ? [44] : n === 2 ? [38.5, 49.5] : [35.5, 44.5, 53.5];
+  return xs.slice(0, n).map((x, idx) => ({
+    xPct: x,
+    yPct: 83.6,
+    facingLeft: n === 2 ? idx === 1 : idx === n - 1 && n > 1,
+    scale: idx === 1 ? 0.97 : 1,
+  }));
+}
+
 export function CinematicPlayer({
   scenes,
   onDone,
@@ -369,7 +415,23 @@ export function CinematicPlayer({
 }) {
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
+  const coverRef = useRef<HTMLDivElement | null>(null);
+  const [figK, setFigK] = useState(0.92);
   const beat = scenes[index];
+
+  // Figür ölçeğini çizim katmanının gerçek genişliğine (1280px referans) kilitle
+  useEffect(() => {
+    const el = coverRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const sync = () => {
+      const k = Math.round((el.clientWidth / ART_W) * 1000) / 1000;
+      if (k > 0) setFigK(Math.max(0.62, Math.min(1.12, k)));
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [beat?.id]);
 
   const advance = useCallback(() => {
     play('tick');
@@ -390,7 +452,7 @@ export function CinematicPlayer({
     else play('night');
   }, [beat]);
 
-  // Otomatik ilerleme sayacı (5–10 sn)
+  // Otomatik ilerleme sayacı (5–8 sn)
   useEffect(() => {
     if (!beat) {
       onDone();
@@ -428,12 +490,17 @@ export function CinematicPlayer({
     return (Object.entries(beat.lootItems) as [ItemId, number][]).filter(([, q]) => q > 0).slice(0, 6);
   }, [beat]);
 
+  const stageSlots = useMemo(() => (beat ? resolveStageSlots(beat) : []), [beat]);
+
   if (!beat) return null;
 
-  const bgImage =
-    beat.kind === 'winterPhaseChange' || beat.kind === 'seasonEnd'
-      ? SCENE_ILLUSTRATIONS.cityTacticalMap
-      : SCENE_ILLUSTRATIONS.shelterCutawayBackdrop;
+  const isOutdoor = beat.kind === 'winterPhaseChange' || beat.kind === 'seasonEnd';
+  const bgImage = isOutdoor
+    ? SCENE_ILLUSTRATIONS.cityTacticalMap
+    : SCENE_ILLUSTRATIONS.shelterCutawayBackdrop;
+
+  const isScoutReturn = beat.kind === 'morningReturn' && Boolean(beat.hasReturningScouts);
+  const walkingIn = isScoutReturn && progress < 34;
 
   return (
     <div
@@ -445,83 +512,109 @@ export function CinematicPlayer({
     >
       <div className="cinematic-stage">
         {/* Kamera Dolly/Pan Sahne Katmanı */}
-        <div className={`cinematic-camera-rig move-${beat.cameraMove}`}>
-          <img
-            src={bgImage}
-            alt=""
-            className="cinematic-backdrop-img"
-            referrerPolicy="no-referrer"
-          />
-
-          {/* Soğuk evde buğu / sıcak evde kehribar ışık katmanı */}
+        <div key={beat.id} className={`cinematic-camera-rig move-${beat.cameraMove}`}>
+          {/* Çizim ve karakterler aynı 1280×714 oranlı kapta hizalanır; karakter ayakları zeminden asla kaymaz */}
           <div
-            className={`cinematic-room-glow ${
-              beat.heaterLit ? 'is-warm-lit' : beat.roomTemp <= 4 ? 'is-freezing-frost' : ''
-            }`}
-            aria-hidden="true"
-          />
+            ref={coverRef}
+            className="cinematic-scene-cover"
+            style={{ ['--cin-figk' as string]: figK }}
+          >
+            <img
+              src={bgImage}
+              alt=""
+              className="cinematic-backdrop-img"
+              referrerPolicy="no-referrer"
+            />
 
-          {/* Tamamlanan Yapı Vurgusu */}
-          {beat.structureId && STRUCTURE_IMAGES[beat.structureId] && (
-            <div className="cinematic-structure-spotlight">
-              <img
-                src={STRUCTURE_IMAGES[beat.structureId]}
-                alt={STRUCTURES[beat.structureId].name}
-                referrerPolicy="no-referrer"
-              />
+            {/* Arka plan ortam ışığı (karakterlerin arkasında, opaklığı etkilemez) */}
+            <CinematicBackdropLighting beat={beat} />
+
+            {/* Tamamlanan Yapı Vurgusu */}
+            {beat.structureId && STRUCTURE_IMAGES[beat.structureId] && (
+              <div className="cinematic-structure-spotlight">
+                <img
+                  src={STRUCTURE_IMAGES[beat.structureId]}
+                  alt={STRUCTURES[beat.structureId].name}
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            )}
+
+            {/* Zemin gölge bandı (karakterlerin arkasında) */}
+            <div className="cinematic-floor-shadow-band" aria-hidden="true" />
+
+            {/* Gerçek Mimari Ölçekte, Tam Opak ve Zemine Basan Karakterler */}
+            <div className="cinematic-actors-layer">
+              {beat.characters.map((c, idx) => {
+                const slot = stageSlots[idx] ?? { xPct: 44, yPct: 83.6, facingLeft: false, scale: 1 };
+                const isHurt = c.wound > 0 || c.health < 55;
+                const isCold = beat.outdoorTemp <= 2 || beat.snowCm > 0 || beat.roomTemp <= 6;
+                const calmIndoor = !isOutdoor && !isScoutReturn && beat.kind !== 'raidOutcome';
+
+                let pose: ActorPose;
+                if (beat.kind === 'raidOutcome') {
+                  pose = 'guard';
+                } else if (walkingIn) {
+                  pose = 'walk';
+                } else if (isScoutReturn) {
+                  pose = lootEntries.length > 0 ? 'scavenge' : 'rest';
+                } else if (beat.kind === 'structureBuilt') {
+                  pose = 'craft';
+                } else if (beat.kind === 'characterLost') {
+                  pose = 'rest';
+                } else if (beat.heaterLit) {
+                  pose = idx === 0 ? 'warm' : idx === 1 ? 'chat' : 'rest';
+                } else {
+                  pose = idx === 1 ? 'chat' : 'rest';
+                }
+
+                const gait = isHurt
+                  ? 'limp'
+                  : c.illness > 0 || beat.roomTemp <= 2
+                    ? 'shiver'
+                    : beat.roomTemp <= 6
+                      ? 'slouch'
+                      : 'normal';
+
+                return (
+                  <div
+                    key={`${beat.id}_${c.id}`}
+                    className={`cinematic-actor-anchor ${isScoutReturn ? 'enter-walk-in' : 'enter-settled'} ${
+                      isHurt ? 'is-limping' : ''
+                    }`}
+                    style={{
+                      left: `${slot.xPct}%`,
+                      top: `${slot.yPct}%`,
+                      ['--actor-scale' as string]: slot.scale,
+                      ['--enter-delay' as string]: `${idx * 140}ms`,
+                    }}
+                  >
+                    <div className="cinematic-actor-tag">
+                      <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" referrerPolicy="no-referrer" />
+                      <span>{c.name}</span>
+                      {c.wound > 0 && <em className="cinematic-actor-wound">Yaralı</em>}
+                      {c.illness > 0 && <em className="cinematic-actor-cold">Üşütmüş</em>}
+                    </div>
+                    <div className={`cinematic-actor-figure ${slot.facingLeft ? 'facing-left' : ''}`}>
+                      <SurvivorActorFigure
+                        character={c}
+                        pose={pose}
+                        gait={gait}
+                        winter={isCold}
+                        indoorCalm={calmIndoor}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          )}
-
-          {/* Gerçek Karakterler, Zemin Sahnesi, Yaraları ve Canlı Hareketleri */}
-          <div className="cinematic-floor-shadow-band" aria-hidden="true" />
-          <div className="cinematic-actors-row">
-            {beat.characters.map((c, idx) => {
-              const isHurt = c.wound > 0 || c.health < 55;
-              const isCold = beat.outdoorTemp <= 2 || beat.snowCm > 0;
-              const walkingIn = beat.kind === 'morningReturn' && progress < 38;
-              const pose =
-                beat.kind === 'raidOutcome'
-                  ? 'guard'
-                  : walkingIn
-                    ? 'walk'
-                    : beat.kind === 'morningReturn'
-                      ? 'scavenge'
-                      : beat.kind === 'structureBuilt'
-                        ? 'craft'
-                        : beat.heaterLit
-                          ? 'warm'
-                          : 'rest';
-              const gait = isHurt ? 'limp' : c.illness > 0 || beat.roomTemp <= 2 ? 'shiver' : beat.roomTemp <= 6 ? 'slouch' : 'normal';
-              return (
-                <div
-                  key={c.id}
-                  className={`cinematic-actor-slot ${isHurt ? 'is-limping' : ''} ${walkingIn ? 'is-entering' : ''}`}
-                  style={{ animationDelay: `${idx * 140}ms` }}
-                >
-                  <div className="cinematic-actor-figure">
-                    <SurvivorActorFigure
-                      character={c}
-                      pose={pose}
-                      gait={gait}
-                      winter={isCold}
-                    />
-                  </div>
-                  <div className="cinematic-actor-tag">
-                    <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" referrerPolicy="no-referrer" />
-                    <span>{c.name}</span>
-                    {c.wound > 0 && <em className="cinematic-actor-wound">Yaralı</em>}
-                    {c.illness > 0 && <em className="cinematic-actor-cold">Üşütmüş</em>}
-                  </div>
-                </div>
-              );
-            })}
           </div>
         </div>
 
-        {/* Hacimsel Sis, Kar, Işık Hüzmesi ve Karakalem Shader Tuvali */}
-        <CinematicAtmosphereCanvas beat={beat} />
+        {/* Hafif Kar / Kül Parçacıkları (karakterlerin önüne tarama çizgisi veya yapay fener konisi çizmez) */}
+        <CinematicParticlesCanvas beat={beat} />
 
-        {/* Vinyet, Film Greni ve Sığ Alan Derinliği (DOF) */}
+        {/* Vinyet */}
         <div className="cinematic-vignette" aria-hidden="true" />
 
         {/* Üst Bilgi: Sahne Sırası ve Geç Tuşları */}

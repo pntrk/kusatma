@@ -5,6 +5,7 @@ import type { GameState, Inventory, ItemId, LocationId } from '../src/rules/type
 import { memoryStore } from './persist';
 import { World, allotStock, type PlayerRecord } from './world';
 import { Rng } from '../src/rules/rng';
+import { newGame } from '../src/rules/engine';
 import { resolvePvpNightRaid } from '../src/rules/pvp';
 import { fighterFromCharacter, homeSnapshot, resolveRaid } from '../src/rules/raid';
 import { allocateWeapons, buyPrice, marketMult } from '../src/rules/helpers';
@@ -686,14 +687,66 @@ describe('sezon ve kapalı deneme', () => {
     expect(world.scoreOf(a).score).toBe(s0 + 2 * SEASON_SCORE.moral);
   });
 
-  it('biten oyuncu katılım süresinden sonra yeniden başlarsa yeni sezonu bekler', () => {
+  it('biten oyuncu katılım süresinden sonra yeniden başlarsa mülteci olarak döner', () => {
     const { world } = seasonWorld({ seasonTurns: 50 });
     const a = world.join('A').player;
     world.join('B');
     for (let i = 0; i < 3; i++) world.resolveNight();
     a.state = { ...a.state, gameOver: { reason: 'allDead', score: 0 } };
     expect(world.restart(a).ok).toBe(true);
+    expect(a.waiting).toBe(false);
+    expect(a.lateJoin).toBe(true);
+    expect(a.state.characters).toHaveLength(1);
+  });
+
+  it('sezonun son turlarında yeniden başlayan yeni sezonu bekler', () => {
+    const { world } = seasonWorld({ seasonTurns: 50, lateJoinUntilTurn: 3 });
+    const a = world.join('A').player;
+    world.join('B');
+    for (let i = 0; i < 3; i++) world.resolveNight();
+    a.state = { ...a.state, gameOver: { reason: 'allDead', score: 0 } };
+    expect(world.restart(a).ok).toBe(true);
     expect(a.waiting).toBe(true);
+  });
+
+  it('katılım süresinden sonra gelen mülteci olarak hemen girer: tek kişi, yarım erzak, kalkan, puan işareti', () => {
+    const { world } = seasonWorld({ seasonTurns: 40 });
+    const a = world.join('A').player;
+    for (let i = 0; i < 4; i++) world.resolveNight();
+    expect(world.data.turn).toBe(5);
+    const late = world.join('Mülteci').player;
+    expect(late.waiting).toBeFalsy();
+    expect(late.lateJoin).toBe(true);
+    expect(late.state.characters).toHaveLength(1);
+    expect(late.state.relationships).toHaveLength(0);
+    const fresh = newGame(1);
+    expect(late.state.inventory.canned ?? 0).toBe(Math.floor((fresh.inventory.canned ?? 0) / 2));
+    expect(late.state.inventory.wood ?? 0).toBe(Math.floor((fresh.inventory.wood ?? 0) / 2));
+    // Kuşandığı bıçak ve levye elinden alınmaz.
+    expect(late.state.inventory.knife).toBe(1);
+    expect(late.state.inventory.crowbar).toBe(1);
+    expect(world.shieldTurnsLeft(late)).toBeGreaterThan(0);
+    expect(world.applyActions(late, [{ type: 'setRationPolicy', policy: 'strict' }]).ok).toBe(true);
+    expect(world.scoreboard().find((x) => x.playerId === late.id)?.lateJoin).toBe(true);
+    expect(world.scoreboard().find((x) => x.playerId === a.id)?.lateJoin).toBeUndefined();
+    expect(world.publicCity(() => true).season?.lateJoinUntilTurn).toBe(30);
+    world.endSeason();
+    expect(late.lateJoin).toBe(false);
+    expect(late.state.characters.length).toBeGreaterThan(1);
+  });
+
+  it('olay kaydı: katılım, gece, sezon sonu ve ayar değişikliği', () => {
+    const { world } = seasonWorld({ seasonTurns: 40 });
+    const events: { type: string; turn: number }[] = [];
+    world.onEvent = (e) => events.push(e);
+    const a = world.join('A').player;
+    world.resolveNight();
+    world.configureLobby({ turnSeconds: 120 });
+    world.endSeason();
+    expect(events.map((e) => e.type)).toEqual(['join', 'night', 'config', 'seasonEnd']);
+    const night = events[1] as unknown as { shelters: { id: string; alive: number }[] };
+    expect(night.shelters[0]!.id).toBe(a.id);
+    expect(night.shelters[0]!.alive).toBeGreaterThan(0);
   });
 
   it('davet kodu ve sığınak sınırı', () => {
@@ -892,3 +945,171 @@ describe('stratejik çok oyunculu mekanikler', () => {
 });
 
 
+
+describe('baskın izi', () => {
+  it('kimliği belirsiz baskında izler bir yöne gider', async () => {
+    const { trailHint } = await import('./world');
+    expect(trailHint(0, 2)).toMatch(/ayak izleri \S+ gidiyordu/);
+    expect(trailHint(0, 0)).toMatch(/kayboldu/);
+  });
+
+});
+
+describe('sen yokken (sunucu)', () => {
+  it('emir vermeyen oyuncunun gecesinde yokluk raporu çıkar, emir verende çıkmaz; kayıtta kalmaz', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    world.resolveNight();
+    world.applyActions(a, [{ type: 'setRationPolicy', policy: 'strict' }]);
+    world.resolveNight();
+    const absent = (p: PlayerRecord) => p.state.reports[0]!.entries.find((e) => e.tag === 'absent');
+    expect(absent(a)).toBeUndefined();
+    expect(absent(b)?.text).toMatch(/^Sen yokken \(1 gün\)/);
+    expect(b.state.absentDays).toBeUndefined();
+  });
+});
+
+describe('hesap kurtarma, çoklu hesap koruması, özel telsiz ve unvanlar', () => {
+  it('aynı IP özetini paylaşan oyuncular takas, haraç ve ittifak kaynak aktarımı yapamaz', () => {
+    const { world } = makeWorld();
+    const events: string[] = [];
+    world.onEvent = (e) => events.push(e.type);
+    const a = world.join('Alfa', { ipHash: 'same_net_hash_1234' }).player;
+    const b = world.join('Beta', { ipHash: 'same_net_hash_1234' }).player;
+    const c = world.join('Gama', { ipHash: 'diff_net_hash_9999' }).player;
+
+    a.state.inventory.coffee = 2;
+    b.state.inventory.wood = 4;
+    c.state.inventory.wood = 4;
+    const offer = world.createOffer(a, { offerItem: 'coffee', offerQty: 1, requestItem: 'wood', requestQty: 1 });
+    expect(offer.ok).toBe(true);
+    if (offer.ok) {
+      expect(world.acceptOffer(b, offer.value.id).ok).toBe(false);
+      expect(world.acceptOffer(c, offer.value.id).ok).toBe(true);
+    }
+
+    expect(world.proposePact(a, { kind: 'tribute', targetId: b.id, turns: 4, item: 'wood', qty: 1 }).ok).toBe(false);
+
+    const p = world.proposePact(a, { kind: 'alliance', targetId: b.id });
+    if (p.ok) world.respondPact(b, p.value.id, true);
+    expect(world.shareAllianceResource(b, { targetId: a.id, kind: 'fuel' }).ok).toBe(false);
+    expect(events.filter((t) => t === 'multi_account_blocked')).toHaveLength(3);
+  });
+
+  it('şifresiz e-posta doğrulama kodu sığınağı bağlar, ikinci cihaza taşır ve tüm oturumları kapatabilir', () => {
+    const { world } = makeWorld();
+    const { player: a, token: token1 } = world.join('Alfa');
+
+    const req1 = world.requestAccountCode('Oyuncu@Ornek.com');
+    expect(req1.ok).toBe(true);
+    if (!req1.ok) return;
+    const bindRes = world.verifyAccountCode('oyuncu@ornek.com', req1.value.code, a);
+    expect(bindRes.ok && bindRes.value.bound).toBe(true);
+    expect(a.email).toBe('oyuncu@ornek.com');
+
+    // İkinci cihazdan aynı e-postayla giriş: mevcut cihaz düşmeden ek anahtar üretilir
+    const req2 = world.requestAccountCode('oyuncu@ornek.com');
+    expect(req2.ok && req2.value.existingShelterName).toBe('Alfa');
+    if (!req2.ok) return;
+    const loginRes = world.verifyAccountCode('oyuncu@ornek.com', req2.value.code, null);
+    expect(loginRes.ok && !loginRes.value.bound).toBe(true);
+    if (!loginRes.ok) return;
+    const token2 = loginRes.value.token!;
+    expect(world.authenticate(token1)?.id).toBe(a.id);
+    expect(world.authenticate(token2)?.id).toBe(a.id);
+
+    // Diğer cihazlardan çıkış: eski anahtarların ikisi de düşer, yeni anahtar çalışır
+    const out = world.logoutAllDevices(a);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(world.authenticate(token1)).toBeNull();
+    expect(world.authenticate(token2)).toBeNull();
+    expect(world.authenticate(out.value.token)?.id).toBe(a.id);
+  });
+
+  it('ittifak ve özel telsiz mesajları herkese açık yayına sızmaz, küfürler maskelenir ve bildirim kaydedilir', () => {
+    let now = 1_000_000;
+    const world = new World({ turnSeconds: 600, earlyWhenAllReady: true, now: () => now, seed: () => 5 });
+    const reports: string[] = [];
+    world.onEvent = (e) => {
+      if (e.type === 'player_report') reports.push(String(e.targetId));
+    };
+    const a = world.join('Alfa').player;
+    const b = world.join('Beta').player;
+    const c = world.join('Yabancı').player;
+    for (const p of [a, b, c]) p.state.structures.radio = 1;
+
+    const pact = world.proposePact(a, { kind: 'alliance', targetId: b.id });
+    if (pact.ok) world.respondPact(b, pact.value.id, true);
+
+    now += 15_000;
+    const allyMsg = world.radio(a, 'Gece depoya destek yolluyorum amk', { channel: 'alliance' });
+    expect(allyMsg.ok).toBe(true);
+    if (allyMsg.ok) expect(allyMsg.value.text).toContain('***');
+
+    now += 15_000;
+    const dm = world.radio(c, 'Takas yapalım mı?', { channel: 'direct', recipientId: a.id });
+    expect(dm.ok).toBe(true);
+
+    // Herkese açık telsizde özel veya ittifak mesajı görünmez
+    expect(world.publicCity(() => true).radioMessages.some((m) => m.senderId === a.id || m.senderId === c.id)).toBe(false);
+    // İttifak mesajını Alfa ve Beta görür, Yabancı görmez
+    expect(world.me(b).privateRadio.some((m) => m.channel === 'alliance')).toBe(true);
+    expect(world.me(c).privateRadio.some((m) => m.channel === 'alliance')).toBe(false);
+    // Özel mesajı yalnız gönderen (Yabancı) ve alıcı (Alfa) görür, Beta görmez
+    expect(world.me(a).privateRadio.some((m) => m.channel === 'direct')).toBe(true);
+    expect(world.me(b).privateRadio.some((m) => m.channel === 'direct')).toBe(false);
+
+    expect(world.reportPlayer(a, c.id, 'Rahatsız edici mesaj').ok).toBe(true);
+    expect(reports).toEqual([c.id]);
+  });
+
+  it('sezon sonunda kalıcı unvanlar verilir, sonraki sezonda korunur ve analitik özeti hesaplanır', () => {
+    const { world } = makeWorld();
+    const a = world.join('Alfa').player;
+    const b = world.join('Beta').player;
+    b.raidsLaunchedThisSeason = 2;
+    a.state = { ...a.state, moralRecord: 10, gameOver: { reason: 'ceasefire', score: 100 } };
+
+    const summary = world.analyticsSummary();
+    expect(summary.totalPlayers).toBe(2);
+    expect(summary.humanPlayers).toBe(2);
+
+    const res = world.endSeason();
+    const top = res.ranking.find((r) => r.playerId === a.id)!;
+    expect(top.titles).toContain('Şehir Birincisi');
+    expect(top.titles).toContain('Kıştan Sağ Çıkan');
+    expect(top.titles).toContain('Barışçıl Sığınak');
+    expect(world.publicCity(() => true).shelters.find((s) => s.playerId === a.id)?.titles).toContain('Şehir Birincisi');
+  });
+
+  it('saveNightSnapshot gece öncesi yedek dosyası yazar ve 14 günden eski yedekleri siler', async () => {
+    const { mkdtempSync, utimesSync, writeFileSync, readdirSync, rmSync } = await import('fs');
+    const { tmpdir } = await import('os');
+    const path = await import('path');
+    const { saveNightSnapshot } = await import('./persist');
+
+    const dir = mkdtempSync(path.join(tmpdir(), 'kusatma-snap-'));
+    try {
+      const dataFile = path.join(dir, 'world.json');
+      const backupsDir = path.join(dir, 'backups');
+      const { world } = makeWorld();
+      const now = Date.parse('2026-12-12T12:00:00Z');
+      saveNightSnapshot(dataFile, world.data, 14, now);
+
+      const oldFile = path.join(backupsDir, 'world-s1-t1-2026-11-01.json');
+      writeFileSync(oldFile, '{}');
+      const oldDate = new Date(now - 20 * 86_400_000);
+      utimesSync(oldFile, oldDate, oldDate);
+
+      world.data.turn = 2;
+      saveNightSnapshot(dataFile, world.data, 14, now);
+      const files = readdirSync(backupsDir);
+      expect(files).toContain('world-s1-t2-2026-12-12.json');
+      expect(files).not.toContain('world-s1-t1-2026-11-01.json');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

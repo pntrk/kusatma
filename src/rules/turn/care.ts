@@ -1,4 +1,5 @@
 import { ITEMS, ITEM_ROLES, SCARCITY, SURVIVAL } from '../content';
+import { difficultyProfile } from '../difficulty';
 import { burnHeat, heatStock, waterTainted } from '../scarcity';
 import { count, isBroken } from '../helpers';
 import { clamp, removeItem } from '../internal';
@@ -155,9 +156,17 @@ export function carePhase(ctx: TurnContext): void {
 
       if (c.illness > 0 && count(inv, 'meds') > 0) {
         removeItem(inv, 'meds', 1);
-        c.illness = Math.max(0, c.illness - (doctorPresent || purifierActive ? 2 : 1)) as 0 | 1 | 2;
-        c.health = clamp(c.health + (doctorPresent ? 18 : 12));
-        entries.push({ tone: 'good', text: `${c.name} bitkisel ilaç alarak rahatladı.` });
+        // Ağır hastalıkta bitkisel ilaç tek başına tam iyileştirmez; antibiyotik veya doktor+hava filtresi gerekir.
+        const step = c.illness >= 2 ? (doctorPresent && purifierActive ? 2 : 1) : 1;
+        c.illness = Math.max(0, c.illness - step) as 0 | 1 | 2;
+        c.health = clamp(c.health + (doctorPresent ? 16 : 10));
+        entries.push({
+          tone: 'good',
+          text:
+            c.illness > 0
+              ? `${c.name} bitkisel ilaç aldı; ateşi biraz düştü ama tam iyileşmedi.`
+              : `${c.name} bitkisel ilaç alarak rahatladı.`,
+        });
       }
 
       if ((c.specialCondition === 'trauma' || c.morale < 35) && count(inv, 'painkillers') > 0) {
@@ -181,6 +190,7 @@ export function carePhase(ctx: TurnContext): void {
     // Bakılmayan yara mikrop kapar: bandaj, kit ya da revirde bakım görmeyen yaralı enfeksiyona yakalanabilir.
     if (woundBefore > 0 && c.wound > 0 && !woundDressed && doctorsTreating === 0 && c.specialCondition === 'none') {
       const W = SCARCITY.woundInfection;
+      const infMult = difficultyProfile(ctx.prevState).infectionChanceMult;
       // Bandaj yoksa yara alkolle temizlenir: mikrop kapma olasılığı düşer.
       let cleaned = 1;
       if (count(inv, 'alcohol') > 0) {
@@ -188,7 +198,7 @@ export function carePhase(ctx: TurnContext): void {
         cleaned = ITEM_ROLES.alcoholInfectionMult;
         entries.push({ tone: 'neutral', text: `Bandaj yoktu; ${c.name}'in yarası alkolle temizlendi.` });
       }
-      if (rng.chance((c.wound >= 2 ? W.heavy : W.light) * cleaned)) {
+      if (rng.chance(Math.min(0.85, (c.wound >= 2 ? W.heavy : W.light) * cleaned * infMult))) {
         c.specialCondition = 'infection';
         entries.push({
           tone: 'bad',
