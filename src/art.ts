@@ -15,9 +15,12 @@ const ART = `${import.meta.env.BASE_URL}art/`;
 
 export const CHAPTER_IMAGES = {
   firstRaid: chapterFirstRaidImg,
+  firstStranger: shelterCutawayRealisticImg,
+  firstLoss: endingSilenceImg,
   winterArrives: chapterWinterImg,
   frontlineClose: chapterFrontlineImg,
   bridgeRestored: chapterFrontlineImg,
+  lastWeek: endingHopeImg,
 } as const;
 
 export const ENDING_IMAGES = {

@@ -3,6 +3,7 @@ import {
   ARCHETYPES,
   STORY_CHAPTERS,
   activeCharacters,
+  chapterEyebrow,
   computeBranchingEnding,
   type ChapterId,
   type EndingId,
@@ -21,12 +22,15 @@ const ENDING_MOODS: Record<EndingId, StoryMood> = {
   silence: 'snow',
 };
 
-/** Dönüm noktası bölüm sinematiği (İlk Baskın, Kış Bastırıyor, Cephe Yaklaşıyor, Demir Köprü) */
+/** Dönüm noktası bölüm sinematiği (İlk Baskın, Yabancı, İlk Kayıp, Kış, Cephe, Demir Köprü, Son Hafta) */
 export function ChapterCinema({
   chapterId,
+  seen = [],
   onDone,
 }: {
   chapterId: ChapterId;
+  /** Görülen bölümler; bölüm numarası bu sıraya göre yazılır. */
+  seen?: readonly ChapterId[];
   onDone: () => void;
 }) {
   const [closing, setClosing] = useState(false);
@@ -76,7 +80,7 @@ export function ChapterCinema({
       </div>
 
       <div className="pl-text chapter-text" aria-live="polite">
-        <div className="pl-eyebrow mono">{chapter.eyebrow}</div>
+        <div className="pl-eyebrow mono">{chapterEyebrow(chapterId, seen)}</div>
         <h2 className="pl-title">{chapter.title}</h2>
         {chapter.lines.map((line, i) => (
           <p key={i} className="pl-line" style={{ ['--i' as string]: i }}>

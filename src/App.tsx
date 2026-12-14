@@ -5,6 +5,7 @@ import {
   activeCharacters,
   applyAction,
   detectStoryChapter,
+  isChapterId,
   difficultyOf,
   doorVisitorForDay,
   isWinter,
@@ -49,8 +50,9 @@ function loadSeenChapters(seed: number): ChapterId[] {
   try {
     const raw = localStorage.getItem(CHAPTERS_STORAGE_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as { seed?: number; ids?: ChapterId[] };
-    return parsed.seed === seed && Array.isArray(parsed.ids) ? parsed.ids : [];
+    const parsed = JSON.parse(raw) as { seed?: number; ids?: unknown[] };
+    // Eski sürümlerden kalan ya da artık olmayan bölüm kimlikleri ayıklanır.
+    return parsed.seed === seed && Array.isArray(parsed.ids) ? parsed.ids.filter(isChapterId) : [];
   } catch {
     return [];
   }
@@ -750,7 +752,7 @@ export function App() {
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
       {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
-      {activeChapter && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
+      {activeChapter && <ChapterCinema chapterId={activeChapter} seen={seenChapters} onDone={() => setActiveChapter(null)} />}
       {welcome.mounted && (
         <WelcomeModal
           initialDifficulty={difficultyOf(state)}
