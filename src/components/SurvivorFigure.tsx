@@ -4,7 +4,9 @@
 // Tüm eklem sınıfları ve pivot noktaları (kalça → diz → bilek, omuz → dirsek → el, bel → boyun)
 // yürüyüş, tırmanma, çalışma ve nefes animasyonlarıyla tam uyumludur.
 import { ARCHETYPES, type ArchetypeId, type Character } from '@kusatma/rules';
-import { useId, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, type CSSProperties } from 'react';
+import { engineModule, loadEngine, markEngineFailed, useEngineStatus, useFigureMode } from '../figure3d/settings';
+import type { FigureHandle } from '../figure3d/engine';
 import type { ActorGait, ActorPose } from './LivingActors';
 
 type HairStyle =
@@ -1363,7 +1365,63 @@ export function figureSex(c: Character): 'f' | 'm' {
   return ARCHETYPES[c.archetype].gender === 'Kadın' ? 'f' : 'm';
 }
 
-export function SurvivorActorFigure({
+interface ActorFigureProps {
+  character: Character;
+  pose: ActorPose;
+  gait: ActorGait;
+  winter: boolean;
+  /** Sakin ev içi sahnelerde (dinlenme, sohbet, ısınma) sırt çantası ve dışarı ekipmanını gizler. */
+  indoorCalm?: boolean;
+}
+
+/**
+ * Karakter figürü: varsayılan olarak gerçek zamanlı 3B (eklemli insan modeli, three.js).
+ * 3B motor yüklenene kadar, WebGL yoksa ya da oyuncu 2B'yi seçtiyse eski SVG figür çizilir.
+ */
+export function SurvivorActorFigure(props: ActorFigureProps) {
+  const mode = useFigureMode();
+  const status = useEngineStatus();
+  useEffect(() => {
+    if (mode === '3d') loadEngine();
+  }, [mode]);
+  if (mode === '3d' && status === 'ready') return <SurvivorActorFigure3D {...props} />;
+  return <SurvivorActorFigureSvg {...props} />;
+}
+
+function SurvivorActorFigure3D({ character, pose, gait, winter, indoorCalm = false }: ActorFigureProps) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const handle = useRef<FigureHandle | null>(null);
+  const params = { character, pose, gait, winter, indoorCalm };
+  const latest = useRef(params);
+  latest.current = params;
+  useEffect(() => {
+    const m = engineModule();
+    if (!m || !ref.current) return;
+    handle.current = m.mountFigure(ref.current, latest.current, markEngineFailed);
+    if (!handle.current) markEngineFailed();
+    return () => {
+      handle.current?.dispose();
+      handle.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    handle.current?.update({ character, pose, gait, winter, indoorCalm });
+  }, [character, pose, gait, winter, indoorCalm]);
+  const look = figureLook(character);
+  return (
+    <canvas
+      ref={ref}
+      className={`actor-svg actor-3d pose-${pose} gait-${gait} sex-${look.sex}`}
+      width={62}
+      height={102}
+      aria-hidden="true"
+      data-sex={look.sex}
+      data-look={character.archetype}
+    />
+  );
+}
+
+function SurvivorActorFigureSvg({
   character,
   pose,
   gait,
