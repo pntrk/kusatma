@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MARKET, PACTS, RAID_GRACE_DAYS, SEASON_SCORE, SHARED_CITY } from '../src/rules/content';
+import { LOCATION_IDS, MARKET, PACTS, RAID_GRACE_DAYS, SEASON_SCORE, SHARED_CITY } from '../src/rules/content';
 import { count } from '../src/rules/helpers';
 import type { GameState, Inventory, ItemId, LocationId } from '../src/rules/types';
 import { memoryStore } from './persist';
@@ -1111,5 +1111,87 @@ describe('hesap kurtarma, çoklu hesap koruması, özel telsiz ve unvanlar', () 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('geri alma ile eşya çoğaltma (regresyon)', () => {
+  it('ilan açıp geri almak emanetteki malı depoya geri getirmez; takas sonrası iki taraf da geri alamaz', () => {
+    const { world } = makeWorld();
+    const seller = world.join('Satıcı').player;
+    const buyer = world.join('Alıcı').player;
+    seller.state.inventory.bandage = 3;
+    buyer.state.inventory.wood = 10;
+    const c = seller.state.characters[0]!;
+    world.applyActions(seller, [{ type: 'setDayTask', charId: c.id, task: { kind: 'rest' } }]);
+    const bandage0 = worldItems(world, 'bandage');
+    const r = world.createOffer(seller, { offerItem: 'bandage', offerQty: 2, requestItem: 'wood', requestQty: 4 });
+    expect(r.ok).toBe(true);
+    expect(world.undo(seller).ok).toBe(false);
+    expect(worldItems(world, 'bandage')).toBe(bandage0);
+
+    world.applyActions(buyer, [{ type: 'setDayTask', charId: buyer.state.characters[0]!.id, task: { kind: 'rest' } }]);
+    world.applyActions(seller, [{ type: 'setDayTask', charId: c.id, task: { kind: 'rest' } }]);
+    const wood0 = worldItems(world, 'wood');
+    expect(world.acceptOffer(buyer, r.ok ? r.value.id : '').ok).toBe(true);
+    expect(world.undo(buyer).ok).toBe(false);
+    expect(world.undo(seller).ok).toBe(false);
+    expect(worldItems(world, 'wood')).toBe(wood0);
+    expect(worldItems(world, 'bandage')).toBe(bandage0);
+  });
+
+  it('ittifak paylaşımı ve anlaşma bozma geri alınamaz', () => {
+    const { world } = makeWorld();
+    const a = world.join('Alfa').player;
+    const b = world.join('Beta').player;
+    a.state.inventory.wood = 6;
+    const p = world.proposePact(a, { kind: 'alliance', targetId: b.id });
+    if (p.ok) world.respondPact(b, p.value.id, true);
+    world.applyActions(a, [{ type: 'setDayTask', charId: a.state.characters[0]!.id, task: { kind: 'rest' } }]);
+    const wood0 = worldItems(world, 'wood');
+    expect(world.shareAllianceResource(a, { targetId: b.id, kind: 'fuel' }).ok).toBe(true);
+    expect(world.undo(a).ok).toBe(false);
+    expect(worldItems(world, 'wood')).toBe(wood0);
+
+    const t = world.proposePact(a, { kind: 'truce', targetId: b.id, turns: PACTS.minTurns });
+    if (t.ok) world.respondPact(b, t.value.id, true);
+    world.applyActions(a, [{ type: 'setDayTask', charId: a.state.characters[0]!.id, task: { kind: 'rest' } }]);
+    const truce = world.data.pacts!.find((x) => x.kind === 'truce' && x.status === 'active')!;
+    const moral = a.state.moralRecord;
+    expect(world.breakPact(a, truce.id).ok).toBe(true);
+    expect(world.undo(a).ok).toBe(false);
+    expect(a.state.moralRecord).toBe(moral + PACTS.breakMoral);
+  });
+});
+
+describe('e-posta kodu kaba kuvvet koruması (regresyon)', () => {
+  it('5 yanlış denemeden sonra kod geçersizleşir', () => {
+    const { world } = makeWorld();
+    const a = world.join('Alfa').player;
+    const req = world.requestAccountCode('kurban@ornek.com');
+    expect(req.ok).toBe(true);
+    if (!req.ok) return;
+    const wrong = req.value.code === '999999' ? '999998' : '999999';
+    for (let i = 0; i < 5; i++) expect(world.verifyAccountCode('kurban@ornek.com', wrong, a).ok).toBe(false);
+    expect(world.verifyAccountCode('kurban@ornek.com', req.value.code, a).ok).toBe(false);
+    expect(world.hasAccountEmail('kurban@ornek.com')).toBe(false);
+  });
+});
+
+describe('canlı keşif sonrası gece payı (regresyon)', () => {
+  it('canlı keşfi bitmiş kişi gece raftan yeniden bilet almaz', () => {
+    const { world } = makeWorld();
+    const a = world.join('A').player;
+    const c = a.state.characters[0]!;
+    const loc = LOCATION_IDS[0]!;
+    a.state = {
+      ...a.state,
+      characters: a.state.characters.map((x) =>
+        x.id === c.id ? { ...x, orders: { ...x.orders, night: { kind: 'scavenge', locationId: loc, stance: 'cautious' } as never } } : x,
+      ),
+      liveScavengedIds: [c.id],
+    };
+    const plan = (world as unknown as { nightPlan: (p: PlayerRecord) => { search: Record<string, number>; present: Record<string, number> } }).nightPlan(a);
+    expect(plan.search[loc] ?? 0).toBe(0);
+    expect(plan.present[loc]).toBe(1);
   });
 });

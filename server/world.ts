@@ -212,6 +212,7 @@ const MAP_SLOTS: [number, number][] = [
 ];
 
 const RADIO_COOLDOWN_MS = 10_000;
+const MAX_CODE_ATTEMPTS = 5;
 const MAX_OFFERS_PER_PLAYER = 6;
 const MAX_OFFER_QTY = 20;
 
@@ -266,7 +267,7 @@ export class World {
   /** Gece çözülmeden hemen önce çağrılır (sunucu yedeklemesi için). */
   beforeNight: () => void = () => {};
   /** Geçici tek kullanımlık e-posta doğrulama kodları (bellekte tutulur, 10 dk geçerli). */
-  private readonly accountCodes = new Map<string, { code: string; expiresAt: number }>();
+  private readonly accountCodes = new Map<string, { code: string; expiresAt: number; attempts: number }>();
   /** Aynı gece aynı mekâna giren oyuncuların paylaştığı canlı oda oda keşif oturumları. */
   private readonly scavengeSessions = new Map<string, ScavengeSession>();
   /** Oyuncu kimliği → aktif canlı keşif oturumu anahtarı. */
@@ -589,6 +590,12 @@ export class World {
     return Boolean(!a.bot && !b.bot && a.ipHash && b.ipHash && a.ipHash === b.ipHash);
   }
 
+  /** Bu e-postaya bağlı bir sığınak var mı. */
+  hasAccountEmail(rawEmail: unknown): boolean {
+    const email = normalizeEmail(rawEmail);
+    return Boolean(email && Object.values(this.data.players).some((p) => p.email === email));
+  }
+
   /** Şifresiz hesap bağlama / cihaz taşıma için 6 haneli tek kullanımlık kod üretir. */
   requestAccountCode(rawEmail: unknown): Result<{ email: string; code: string; existingShelterName?: string }> {
     const email = normalizeEmail(rawEmail);
@@ -596,7 +603,7 @@ export class World {
     const existing = Object.values(this.data.players).find((p) => p.email === email);
     const num = 100000 + (parseInt(randomHex(4), 16) % 900000);
     const code = String(num);
-    this.accountCodes.set(email, { code, expiresAt: this.cfg.now() + 10 * 60_000 });
+    this.accountCodes.set(email, { code, expiresAt: this.cfg.now() + 10 * 60_000, attempts: 0 });
     this.emit('account_code_requested', { emailHash: sha256Hex(email).slice(0, 16), hasExisting: Boolean(existing) });
     return ok({ email, code, ...(existing ? { existingShelterName: existing.name } : {}) });
   }
@@ -616,6 +623,10 @@ export class World {
     if (!email || !/^\d{6}$/.test(code)) return fail('E-posta veya 6 haneli doğrulama kodu geçersiz.');
     const pending = this.accountCodes.get(email);
     if (!pending || this.cfg.now() > pending.expiresAt || pending.code !== code) {
+      // Kaba kuvvete karşı: aynı koda en çok 5 yanlış deneme; sonra kod geçersizleşir, yenisi istenir.
+      if (pending && (this.cfg.now() > pending.expiresAt || ++pending.attempts >= MAX_CODE_ATTEMPTS)) {
+        this.accountCodes.delete(email);
+      }
       return fail('Doğrulama kodu hatalı veya süresi dolmuş.', 401);
     }
     this.accountCodes.delete(email);
@@ -794,13 +805,15 @@ export class World {
     const present: Partial<Record<LocationId, number>> = {};
     const districtPts: Partial<Record<DistrictId, number>> = {};
     const searchedDists = new Set<DistrictId>();
+    const liveDone = new Set(p.state.liveScavengedIds ?? []);
     for (const c of activeCharacters(p.state)) {
       const t = c.orders.night;
       if (t.kind !== 'scavenge' || isBroken(c)) continue;
       const mission = t.mission ?? 'search';
       if (mission === 'support') continue;
       present[t.locationId] = (present[t.locationId] ?? 0) + 1;
-      if (mission === 'search' || mission === 'patrol') {
+      // Canlı keşifte binayı zaten aramış kişi gece çözümünde yeniden aramaz (turn/night.ts): raftan pay almaz.
+      if ((mission === 'search' || mission === 'patrol') && !liveDone.has(c.id)) {
         search[t.locationId] = (search[t.locationId] ?? 0) + 1;
       }
       const dist = LOCATIONS[t.locationId].district;
@@ -1107,6 +1120,8 @@ export class World {
     inv[offerItem] = (inv[offerItem] ?? 0) - offerQty;
     if ((inv[offerItem] ?? 0) <= 0) delete inv[offerItem];
     p.state = { ...p.state, inventory: inv };
+    // Emanete giden mal geri alma ile depoya geri dönmesin (ilan da dururken çoğalırdı).
+    p.undo = [];
 
     const offer: CityTradeOffer = {
       id: this.nextId('offer'),
@@ -1168,6 +1183,9 @@ export class World {
     const sInv = { ...seller.state.inventory };
     sInv[offer.requestItem] = (sInv[offer.requestItem] ?? 0) + offer.requestQty;
     seller.state = { ...seller.state, inventory: sInv, xp: seller.state.xp + 3 };
+    // Tamamlanan takas iki tarafta da geri alınamaz (geri alma eşyayı çoğaltırdı).
+    buyer.undo = [];
+    seller.undo = [];
     this.systemRadio(
       'TAKAS TAMAMLANDI',
       `${buyer.name}, ${seller.name} ile takası tamamladı (${offer.offerQty} ${ITEMS[offer.offerItem].name} ⇄ ${offer.requestQty} ${ITEMS[offer.requestItem].name}).`,
@@ -1542,6 +1560,8 @@ export class World {
     if (pact.brokenBy) return fail('Bu anlaşma zaten bozuldu.');
     const freed = pact.kind === 'tribute' && pact.tribute?.receiverId === p.id;
     if (!freed) p.state = { ...p.state, moralRecord: p.state.moralRecord + PACTS.breakMoral };
+    // Sicil cezası geri alma ile silinmesin.
+    p.undo = [];
     if (pact.kind === 'alliance') {
       const i = pact.members.indexOf(p.id);
       pact.members.splice(i, 1);
@@ -1645,6 +1665,9 @@ export class World {
       }
     }
 
+    // Gönderilen mal geri alma ile göndericiye dönmesin (karşı tarafta da kalırdı).
+    p.undo = [];
+    target.undo = [];
     this.systemRadio('İTTİFAK İKMALİ', `${p.name}, müttefiki ${target.name} sığınağına kış desteği gönderdi (${summary}).`);
     this.dirty.add(target.id);
     this.syncAll();
@@ -1782,6 +1805,9 @@ export class World {
     this.data.pacts = [];
     this.data.raidLogs = [];
     this.data.privateRadio = [];
+    // Yönetici sezonu gece dışında kapatırsa açık canlı keşifler yeni sezonun ilk gecesine taşınmasın.
+    this.scavengeSessions.clear();
+    this.activeScavengeByPlayer.clear();
     this.data.city = undefined;
     this.ensureCity();
     this.data.nextNightAt = this.cfg.now() + this.cfg.turnSeconds * 1000;
@@ -2310,6 +2336,8 @@ export class World {
       liveScavengedIds: liveIds,
       reports,
     };
+    // Ganimet ve "bu gece keşfe çıktı" işareti geri alma ile silinmesin (yeniden keşfe çıkılabilirdi).
+    p.undo = [];
     this.syncPlayer(p);
     this.dirty.add(p.id);
   }

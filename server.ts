@@ -177,7 +177,10 @@ async function startServer() {
   app.use('/api', (req, res, next) => {
     if (req.method !== 'POST' || req.path.startsWith('/admin/')) return next();
     const header = req.headers.authorization ?? '';
-    const key = header.startsWith('Bearer ') ? `t:${header.slice(7, 40)}` : `ip:${req.ip ?? 'unknown'}`;
+    // Anahtar başına sınır yalnız geçerli oturuma: uydurma anahtarla her istekte yeni kova açılmasın
+    // (aksi halde doğrulama kodu sınırsız denenebilirdi).
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const key = token && world.authenticate(token) ? `t:${token.slice(0, 33)}` : `ip:${req.ip ?? 'unknown'}`;
     if (rateLimited(key)) {
       res.status(429).json({ error: 'Çok hızlı istek gönderiyorsun; biraz bekleyip tekrar dene.' });
       return;
@@ -236,13 +239,20 @@ async function startServer() {
       return;
     }
     joinLog.set(ip, [...recent, Date.now()]);
-    const { player, token } = world.join(req.body?.name, { ipHash: ipHashOf(req) });
+    const difficulty = req.body?.difficulty === 'hardcore' ? 'hardcore' : 'standard';
+    const { player, token } = world.join(req.body?.name, { ipHash: ipHashOf(req), difficulty });
     res.json({ token, me: world.me(player), city: world.publicCity(isOnline) });
     broadcastCity();
   });
 
   // Şifresiz e-posta ile sığınak bağlama / başka cihaza taşıma
   app.post('/api/account/request-code', async (req, res) => {
+    // E-posta servisi yokken kod yanıtta döner; bağlı bir sığınağın kodunu böyle vermek, e-postayı
+    // bilen herkese o sığınağı devralma yolu olurdu. Cihaz taşıma e-posta servisi ister.
+    if (!AUTH_WEBHOOK_URL && world.hasAccountEmail(req.body?.email)) {
+      res.status(503).json({ error: 'E-posta servisi bağlı değil; sığınak başka cihaza taşınamıyor.' });
+      return;
+    }
     const r = world.requestAccountCode(req.body?.email);
     if (!r.ok) {
       res.status(r.status ?? 400).json({ error: r.error });
