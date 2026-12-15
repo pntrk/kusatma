@@ -9,6 +9,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { ArchetypeId } from '@kusatma/rules';
 import type { ActorGait, ActorPose } from '../components/LivingActors';
 import type { ClimbKind } from '../scene/walkers';
+import type { PropMode, PropSet } from './props';
 
 export type ClipSkeleton = 'female' | 'male';
 export type AvatarLod = 'low' | 'mid';
@@ -85,6 +86,8 @@ export function clipForPose(
     case 'guard':
       return { name: 'idle_look_around', speed: 0.9 };
     case 'craft':
+      // Çekiç vuruşu kodla işlenir (applyWork): durgun bekleyiş üstüne kol kalkar, dikey iner
+      return { name: 'idle_breathe', speed: 0.7 };
     case 'cook':
     case 'treat':
     case 'garden':
@@ -312,6 +315,26 @@ function scaleClip(clip: THREE.AnimationClip, scale: number): THREE.AnimationCli
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
+/**
+ * Yumrukta kavranan sapın eksenleri (saf, test edilir). f: ön kol yönü (dirsekten bileğe), side: figürün
+ * sağ-sol ekseni, fwd: baktığı yön, wrist: bileğin öne kırılması. Sap (Z) ön kola dik ve başparmak
+ * yönünde başlar, bilek kırıldıkça ön kol doğrultusuna döner; Y (çekiç başı) sapa dik, yukarı yanda.
+ */
+export function fistAxes(
+  f: THREE.Vector3,
+  side: THREE.Vector3,
+  fwd: THREE.Vector3,
+  wrist: number,
+): { X: THREE.Vector3; Y: THREE.Vector3; Z: THREE.Vector3 } {
+  const u = f.clone().cross(side);
+  if (u.lengthSq() < 1e-4) u.copy(fwd);
+  u.normalize();
+  const Z = u.multiplyScalar(Math.cos(wrist)).addScaledVector(f, Math.sin(wrist)).normalize();
+  const Y = Z.clone().cross(side).normalize();
+  const X = Y.clone().cross(Z).normalize();
+  return { X, Y, Z };
+}
+
 const TMP_QA = new THREE.Quaternion();
 const TMP_QB = new THREE.Quaternion();
 const TMP_QC = new THREE.Quaternion();
@@ -320,6 +343,16 @@ const TMP_VA = new THREE.Vector3();
 const TMP_VB = new THREE.Vector3();
 const TMP_VC = new THREE.Vector3();
 const TMP_VD = new THREE.Vector3();
+const TMP_VF = new THREE.Vector3();
+const TMP_VG = new THREE.Vector3();
+const TMP_VH = new THREE.Vector3();
+const TMP_VI = new THREE.Vector3();
+const TMP_VJ = new THREE.Vector3();
+const TMP_VK = new THREE.Vector3();
+const TMP_QE = new THREE.Quaternion();
+const TMP_QF = new THREE.Quaternion();
+const TMP_QG = new THREE.Quaternion();
+const TMP_M = new THREE.Matrix4();
 
 const HOLD_R = [Math.PI / 2, 0, Math.PI / 2];
 const HOLD_L = [Math.PI / 2, 0, -Math.PI / 2];
@@ -413,6 +446,131 @@ export class AvatarInstance {
     const a = th.getWorldPosition(TMP_VA);
     const b = ca.getWorldPosition(TMP_VB);
     return b.sub(a).normalize().dot(fwd);
+  }
+
+  /**
+   * İş hareketleri (kayıtta olmayanlar). craft: sağ kol çekici omuz hizasına kaldırır, hızla dikey
+   * indirir (~1 vuruş/sn); sol el iş parçasını tutar, gövde tezgâha eğilir, baş vurulan yere bakar.
+   * Çekicin bilekteki açısı da vuruşa göre değişir (kalkarken geri, vururken öne).
+   */
+  applyWork(pose: ActorPose, t: number): void {
+    this.wrist = null;
+    if (pose !== 'craft') return;
+    this.root.updateMatrixWorld(true);
+    const rq = this.root.getWorldQuaternion(TMP_QD);
+    const side = TMP_VC.set(1, 0, 0).applyQuaternion(rq).normalize();
+    const u = t * 1.0 - Math.floor(t * 1.0);
+    const ease = (x: number) => {
+      const c = Math.max(0, Math.min(1, x));
+      return c * c * (3 - 2 * c);
+    };
+    // Yavaş kaldır (0,62 sn), hızlı indir (0,1 sn), örste kısa bekle
+    const raise = u < 0.62 ? ease(u / 0.62) : 1 - ease((u - 0.62) / 0.1);
+    this.turn('Bip01_Spine', side, 0.2);
+    this.turn('Bip01_Head', side, 0.38);
+    // Vuruş anında el bel hizasında (tezgâh ~90 cm), çekiç sapı yatay, baş dik
+    this.turn('Bip01_R_UpperArm', side, -(0.15 + 1.1 * raise));
+    this.turn('Bip01_R_Forearm', side, -(0.85 + 0.95 * raise));
+    this.turn('Bip01_L_UpperArm', side, -0.3);
+    this.turn('Bip01_L_Forearm', side, -0.95);
+    this.wrist = 1.0 - 1.6 * raise;
+  }
+
+  /** Bu karede çekicin bilek açısı (applyWork verir). */
+  private wrist: number | null = null;
+
+  private holdBase(g: THREE.Group, er: number[], off: number): void {
+    g.rotation.set(er[0]!, er[1]!, er[2]!);
+    g.position.set(off, 0, 0);
+    g.scale.setScalar(1);
+  }
+
+  /**
+   * Eşyaları dünyada gerçekçi tutar (el kemiğinin kayıttaki dönüşünden bağımsız):
+   * bardak ve şişe dik (ağza gelince eğilir), sap yumrukta ön kola dik, süpürge yere basar.
+   */
+  orientProps(props: PropSet | null, t: number): void {
+    const hands: [THREE.Group, THREE.Object3D | null, PropMode, 'R' | 'L'][] = props
+      ? [
+          [this.propR, this.handR, props.rightMode, 'R'],
+          [this.propL, this.handL, props.leftMode, 'L'],
+        ]
+      : [];
+    const g = globalThis as { __propR?: number[]; __propL?: number[]; __propOff?: number };
+    if (!props) return;
+    this.root.updateMatrixWorld(true);
+    const rq = this.root.getWorldQuaternion(TMP_QD);
+    const yawQ = TMP_QE.copy(rq);
+    const side = TMP_VC.set(1, 0, 0).applyQuaternion(rq).normalize();
+    const fwd = TMP_VD.set(0, 0, 1).applyQuaternion(rq).normalize();
+    for (const [grp, hand, mode, s] of hands) {
+      if (!hand) continue;
+      if (mode.kind === 'hand') {
+        this.holdBase(grp, s === 'R' ? (g.__propR ?? HOLD_R) : (g.__propL ?? HOLD_L), g.__propOff ?? 0.075);
+        continue;
+      }
+      const fore = this.bone(`Bip01_${s}_Forearm`);
+      const H = hand.getWorldPosition(TMP_VA);
+      const F = fore ? fore.getWorldPosition(TMP_VB) : TMP_VB.copy(H).add(TMP_VF.set(0, 0.25, 0));
+      const f = TMP_VF.copy(H).sub(F).normalize();
+      // Avuç ortası: bilekten ~7 cm parmaklara doğru
+      const P = TMP_VG.copy(H).addScaledVector(f, 0.07);
+      const Q = TMP_QF;
+      let len = 0;
+      if (mode.kind === 'upright') {
+        Q.copy(yawQ);
+        // Sağ el figürün -X yanında: dışa doğru kaydır
+        if (mode.out) P.addScaledVector(side, s === 'R' ? -mode.out : mode.out);
+        let tilt = 0;
+        if (mode.tilt === 'mouth') {
+          const head = this.bone('Bip01_Head');
+          if (head) {
+            const hy = head.getWorldPosition(TMP_VH).y;
+            const k = THREE.MathUtils.smoothstep(P.y, hy - 0.34, hy - 0.1);
+            tilt = -1.35 * k;
+          }
+        } else if (mode.tilt === 'pour') {
+          const w = Math.max(0, Math.sin(t * 0.9));
+          tilt = 0.6 * w * w;
+        }
+        if (tilt) Q.premultiply(TMP_QG.setFromAxisAngle(side, tilt));
+      } else if (mode.kind === 'fist') {
+        const { X, Y, Z } = fistAxes(f, side, fwd, this.wrist ?? mode.wrist);
+        Q.setFromRotationMatrix(TMP_M.makeBasis(X, Y, Z));
+      } else {
+        // Süpürge: elden figürün ~60 cm önündeki yere
+        const root = this.root.getWorldPosition(TMP_VH);
+        const G = root.addScaledVector(fwd, 0.62).addScaledVector(side, s === 'R' ? 0.08 : -0.08);
+        G.y = 0.035;
+        const d = G.sub(P);
+        len = d.length();
+        const Z = d.normalize();
+        const Y = TMP_VI.copy(Z).cross(side).normalize();
+        const X = TMP_VJ.copy(Y).cross(Z).normalize();
+        Q.setFromRotationMatrix(TMP_M.makeBasis(X, Y, Z));
+      }
+      // Dünya konum/yönünü elin yerel uzayına çevir
+      hand.updateWorldMatrix(true, false);
+      const hq = hand.getWorldQuaternion(TMP_QB);
+      const hs = hand.getWorldScale(TMP_VK);
+      grp.position.copy(hand.worldToLocal(P.clone()));
+      grp.quaternion.copy(hq.invert().multiply(Q));
+      grp.scale.set(1 / (hs.x || 1), 1 / (hs.y || 1), 1 / (hs.z || 1));
+      if (mode.kind === 'broom') {
+        const item = s === 'R' ? props.right : props.left;
+        const handle = item?.getObjectByName('broomHandle');
+        const headObj = item?.getObjectByName('broomHead');
+        if (handle) {
+          handle.scale.set(1, 1, len + 0.28);
+          handle.position.set(0, 0, (len - 0.28) / 2);
+        }
+        if (headObj) {
+          headObj.position.set(0, 0, len);
+          // Fırça yere yatay: dünyada yalnız figürün yönü
+          headObj.quaternion.copy(TMP_QC.copy(Q).invert().multiply(yawQ));
+        }
+      }
+    }
   }
 
   /**

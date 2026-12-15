@@ -657,6 +657,8 @@ class FigureEngine {
         av.update(motion === 'off' ? 0 : dt);
         av.root.rotation.y = e.joints.yaw;
         av.applyClimb(climb, t + e.seed);
+        av.applyWork(pose, t + e.seed);
+        av.orientProps(e.props, t + e.seed);
         const cane = e.propKey.endsWith('|1') ? e.props?.right : null;
         if (cane?.parent) {
           // Baston dünyada dik durur ve ucu yere değer (el hangi açıda olursa olsun)
