@@ -13,6 +13,10 @@ function loop(now: number) {
   for (const t of ticks) t(now);
   raf = ticks.size ? requestAnimationFrame(loop) : 0;
 }
+/** Tüm harita figürleri tek kare döngüsünü paylaşır. */
+export function subscribeFrame(t: Tick): () => void {
+  return subscribe(t);
+}
 function subscribe(t: Tick): () => void {
   ticks.add(t);
   if (!raf && typeof requestAnimationFrame !== 'undefined') raf = requestAnimationFrame(loop);

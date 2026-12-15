@@ -4,6 +4,7 @@
 //  - Sol omuz Z eksi: kol dışa açılır; sağ omuz Z artı: kol dışa açılır.
 //  - Omurga X artı: gövde öne eğilir. Baş X artı: aşağı bakar. Y: sağa/sola döner.
 import type { ActorGait, ActorPose } from '../components/LivingActors';
+import type { ClimbKind } from '../scene/walkers';
 
 export type V3 = [number, number, number];
 
@@ -185,6 +186,25 @@ export interface PoseInput {
   cane?: boolean;
   /** Vitrin (büyük karakter kartı): yürüme ve dinlenme yerine doğal ayakta bekleyiş. */
   studio?: boolean;
+  /** Kat geçişi: el merdiveninde yüz basamağa (sırtı kameraya), merdivende iniş yönüne dönük. */
+  climb?: ClimbKind | null;
+}
+
+/**
+ * Kat geçişinde figürün yönü. Merdiven çizimde kameraya doğru, hafif sağa iner:
+ * inerken yüzü bize ve biraz sağa, çıkarken sırtı bize ve biraz sola. El merdiveninde yüzü duvara.
+ */
+export function climbYaw(kind: ClimbKind): number {
+  switch (kind) {
+    case 'ladderUp':
+    case 'ladderDown':
+      // Tam arkadan değil, hafif yandan: dizin kalkışı ve kolların sırası okunur
+      return Math.PI - 0.3;
+    case 'stairsDown':
+      return 0.38;
+    case 'stairsUp':
+      return -Math.PI + 0.38;
+  }
 }
 
 /**
@@ -245,6 +265,16 @@ export function computePose(inp: PoseInput): Joints {
       j.shR = [-1.05 - 0.15 * s, 0, 0.1];
       j.elR = -0.35;
       j.yaw = side * 1.38;
+      if (inp.climb === 'ladderUp' || inp.climb === 'ladderDown') {
+        // El merdiveni: iki kol yukarıda basamaklarda, çapraz sırayla
+        j.shL = [-2.5 - 0.3 * s, 0, -0.12];
+        j.shR = [-2.5 + 0.3 * s, 0, 0.12];
+        j.elL = -0.6 + 0.3 * s;
+        j.elR = -0.6 - 0.3 * s;
+        j.spine = [0.1, 0, 0];
+        j.head = [-0.3, 0, 0];
+      }
+      if (inp.climb) j.yaw = climbYaw(inp.climb);
       break;
     }
     case 'craft': {

@@ -8,6 +8,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { ArchetypeId } from '@kusatma/rules';
 import type { ActorGait, ActorPose } from '../components/LivingActors';
+import type { ClimbKind } from '../scene/walkers';
 
 export type ClipSkeleton = 'female' | 'male';
 export type AvatarLod = 'low' | 'mid';
@@ -56,14 +57,23 @@ export interface ClipChoice {
  * Bir pozun hangi gerçek hareket kaydıyla oynatılacağı (saf, test edilir).
  * Dinlenme ve nöbette bekleyiş türleri zamanla değişir; böylece figür canlı kalır.
  */
-export function clipForPose(pose: ActorPose, gait: ActorGait, t: number, seed: number): ClipChoice {
+export function clipForPose(
+  pose: ActorPose,
+  gait: ActorGait,
+  t: number,
+  seed: number,
+  climb: ClimbKind | null = null,
+): ClipChoice {
   const slow = gait === 'limp' || gait === 'slouch' ? 0.82 : 1;
   const phase = Math.floor((t + seed * 7) / 13);
   switch (pose) {
     case 'walk':
       return gait === 'normal' ? { name: 'walk', speed: 1 } : { name: 'stroll', speed: slow };
     case 'climb':
-      return { name: 'walk', speed: 0.85 };
+      // El merdiveni: kayıtlı tırmanma yok; durgun bekleyişin üstüne el-ayak sırası kodla işlenir (applyClimb).
+      // Merdiven: basamakta yürüyüş kaydı biraz yavaş, dizler ayrıca kaldırılır.
+      if (climb === 'ladderUp' || climb === 'ladderDown') return { name: 'idle_breathe', speed: 0.5 };
+      return { name: gait === 'normal' ? 'walk' : 'stroll', speed: 0.78 * slow };
     case 'chat':
       return { name: phase % 3 === 2 ? 'listen' : 'talk', speed: 1 };
     case 'eat':
@@ -134,8 +144,55 @@ function measureHip(root: THREE.Object3D): number {
   return p.y - q.y;
 }
 
+/**
+ * Kuşatma altında yaşayan insanın giysisi: renkler soluk ve tozlu, paçalar ve ayakkabılar çamurlu,
+ * dizlerde ve dirseklerde lekeler. Doku değişmez; gölgelendiriciye dünya yüksekliğine bağlı kir eklenir
+ * (ayak 0 m, baş ~1,75 m). strength: sahnede 1, vitrinde daha az.
+ */
+export function wearShader(shader: { vertexShader: string; fragmentShader: string }, strength: number, part: 'body' | 'head'): void {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWearPos;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvWearPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  const k = strength.toFixed(3);
+  const body = part === 'body' ? '1.0' : '0.0';
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+varying vec3 vWearPos;
+float wearHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float wearNoise(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  float a = mix(mix(wearHash(i), wearHash(i + vec3(1,0,0)), f.x), mix(wearHash(i + vec3(0,1,0)), wearHash(i + vec3(1,1,0)), f.x), f.y);
+  float b = mix(mix(wearHash(i + vec3(0,0,1)), wearHash(i + vec3(1,0,1)), f.x), mix(wearHash(i + vec3(0,1,1)), wearHash(i + vec3(1,1,1)), f.x), f.y);
+  return mix(a, b, f.z);
+}`,
+    )
+    .replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+{
+  float k = ${k};
+  float isBody = ${body};
+  vec3 c = diffuseColor.rgb;
+  float luma = dot(c, vec3(0.299, 0.587, 0.114));
+  // Soluk, yıkanmamış kumaş: doygunluk düşer, renk sıcak toza kayar
+  c = mix(vec3(luma), c, 1.0 - 0.34 * k);
+  c *= mix(vec3(1.0), vec3(0.95, 0.91, 0.84), k);
+  float n = wearNoise(vWearPos * 9.0) * 0.6 + wearNoise(vWearPos * 23.0) * 0.4;
+  // Paçada ve ayakkabıda çamur (yerden ~45 cm), dizde leke
+  float mud = (1.0 - smoothstep(0.02, 0.48, vWearPos.y)) * (0.55 + 0.45 * n);
+  float knee = exp(-pow((vWearPos.y - 0.5) / 0.07, 2.0)) * smoothstep(0.55, 0.8, n) * 0.6;
+  float dust = 0.1 + 0.16 * smoothstep(0.45, 0.85, n);
+  float dirt = clamp((mud * 0.75 + knee) * isBody + dust, 0.0, 0.8) * k;
+  c = mix(c, c * vec3(0.52, 0.44, 0.35) + vec3(0.035, 0.028, 0.02), dirt);
+  diffuseColor.rgb = c;
+}`,
+    );
+}
+
 /** Saç, kirpik ve gözlük gibi yarı saydam kartlar: arkadakini kesmesin, gövdeden sonra çizilsin. */
-function prepareMaterials(root: THREE.Object3D): void {
+function prepareMaterials(root: THREE.Object3D, wear = 1): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
@@ -151,7 +208,13 @@ function prepareMaterials(root: THREE.Object3D): void {
         m.castShadow = false;
       }
       // Kaynak dokular parlaklık haritasından üretildi: deri ve kumaş fazla parlamasın
-      if ('roughness' in sm) sm.roughness = Math.max(sm.roughness, 0.62);
+      if ('roughness' in sm) sm.roughness = Math.max(sm.roughness, 0.7);
+      if (!sm.transparent && wear > 0 && sm.map) {
+        const part = /_head$/i.test(sm.name) ? 'head' : 'body';
+        const strength = part === 'head' ? wear * 0.45 : wear;
+        sm.onBeforeCompile = (shader) => wearShader(shader, strength, part);
+        sm.customProgramCacheKey = () => `wear-${part}-${strength.toFixed(2)}`;
+      }
       if (sm.map) sm.map.anisotropy = 4;
       sm.needsUpdate = true;
     }
@@ -166,7 +229,8 @@ export function loadAvatarSource(def: AvatarDef, lod: AvatarLod): Promise<Avatar
     p = gltfLoader()
       .loadAsync(url)
       .then((gltf) => {
-        prepareMaterials(gltf.scene);
+        const k = (globalThis as { __wear?: number }).__wear ?? 1;
+        prepareMaterials(gltf.scene, (lod === 'low' ? 1 : 0.6) * k);
         return { scene: gltf.scene, hipHeight: measureHip(gltf.scene) };
       })
       .catch(() => null);
@@ -248,6 +312,15 @@ function scaleClip(clip: THREE.AnimationClip, scale: number): THREE.AnimationCli
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
+const TMP_QA = new THREE.Quaternion();
+const TMP_QB = new THREE.Quaternion();
+const TMP_QC = new THREE.Quaternion();
+const TMP_QD = new THREE.Quaternion();
+const TMP_VA = new THREE.Vector3();
+const TMP_VB = new THREE.Vector3();
+const TMP_VC = new THREE.Vector3();
+const TMP_VD = new THREE.Vector3();
+
 const HOLD_R = [Math.PI / 2, 0, Math.PI / 2];
 const HOLD_L = [Math.PI / 2, 0, -Math.PI / 2];
 
@@ -313,6 +386,89 @@ export class AvatarInstance {
 
   update(dt: number): void {
     this.mixer.update(dt);
+  }
+
+  private bones: Record<string, THREE.Object3D | null> | null = null;
+  private bone(name: string): THREE.Object3D | null {
+    this.bones ??= {};
+    if (!(name in this.bones)) this.bones[name] = findByName(this.model, name);
+    return this.bones[name]!;
+  }
+
+  /** Kemiği dünya ekseni etrafında döndürür (karıştırıcının bu karede verdiği duruşun üstüne). */
+  private turn(name: string, axis: THREE.Vector3, angle: number): void {
+    const b = this.bone(name);
+    if (!b?.parent || Math.abs(angle) < 1e-4) return;
+    const qw = b.getWorldQuaternion(TMP_QA);
+    const qp = b.parent.getWorldQuaternion(TMP_QB);
+    TMP_QC.setFromAxisAngle(axis, angle).multiply(qw);
+    b.quaternion.copy(qp.invert().multiply(TMP_QC));
+  }
+
+  /** Bacak öne mi (+) arkada mı (−): uyluktan baldıra yönün figürün baktığı yöne izdüşümü. */
+  private legForward(side: 'L' | 'R', fwd: THREE.Vector3): number {
+    const th = this.bone(`Bip01_${side}_Thigh`);
+    const ca = this.bone(`Bip01_${side}_Calf`);
+    if (!th || !ca) return 0;
+    const a = th.getWorldPosition(TMP_VA);
+    const b = ca.getWorldPosition(TMP_VB);
+    return b.sub(a).normalize().dot(fwd);
+  }
+
+  /**
+   * Kat geçişi hareketi (saf kemik dönüşleri, her karede kayıt duruşunun üstüne):
+   * - El merdiveni: yüzü basamaklara dönük; sol kol sağ bacakla, sağ kol sol bacakla birlikte uzanır
+   *   (gerçek tırmanıştaki çapraz sıra), eller basamağı kavrar, baş yukarı bakar, gövde hafif öne.
+   * - Merdiven: çıkarken öndeki diz yüksek kalkar ve gövde öne eğilir; inerken arkadaki destek
+   *   dizi bükülür, gövde dik kalır.
+   */
+  applyClimb(kind: ClimbKind | null, t: number): void {
+    this.model.position.y = 0;
+    if (!kind) return;
+    this.root.updateMatrixWorld(true);
+    const rq = this.root.getWorldQuaternion(TMP_QD);
+    const side = TMP_VC.set(1, 0, 0).applyQuaternion(rq).normalize();
+    const fwd = TMP_VD.set(0, 0, 1).applyQuaternion(rq).normalize();
+    if (kind === 'ladderUp' || kind === 'ladderDown') {
+      const dir = kind === 'ladderUp' ? 1 : -1;
+      // Bir tam döngü (iki el, iki ayak) ~1,9 sn; iniş biraz daha yavaş
+      const p = (t * dir) / (kind === 'ladderUp' ? 1.9 : 2.2);
+      this.turn('Bip01_Spine', side, 0.1);
+      this.turn('Bip01_Head', side, -0.32);
+      for (const s of ['L', 'R'] as const) {
+        const ph = Math.PI * 2 * (p + (s === 'L' ? 0 : 0.5));
+        const leg = 0.5 + 0.5 * Math.sin(ph);
+        // Çapraz: karşı kol bacakla aynı anda yukarı uzanır
+        const arm = 0.5 + 0.5 * Math.sin(ph + Math.PI);
+        this.turn(`Bip01_${s}_UpperArm`, side, -(2.3 + 0.55 * arm));
+        this.turn(`Bip01_${s}_Forearm`, side, -(0.95 - 0.6 * arm));
+        this.turn(`Bip01_${s}_Hand`, side, 0.35);
+        this.turn(`Bip01_${s}_Thigh`, side, -(0.35 + 1.05 * leg));
+        this.turn(`Bip01_${s}_Calf`, side, 0.45 + 1.35 * leg);
+        this.turn(`Bip01_${s}_Foot`, side, -0.25 * leg);
+      }
+      // Her basamakta gövde bir kalkar bir oturur
+      this.model.position.y = 0.035 * Math.sin(Math.PI * 4 * p);
+      return;
+    }
+    const upStairs = kind === 'stairsUp';
+    this.turn('Bip01_Spine', side, upStairs ? 0.16 : -0.03);
+    this.turn('Bip01_Head', side, upStairs ? -0.06 : 0.22);
+    for (const s of ['L', 'R'] as const) {
+      const f = this.legForward(s, fwd);
+      if (upStairs) {
+        const lift = THREE.MathUtils.clamp(f * 3.2, 0, 1);
+        this.turn(`Bip01_${s}_Thigh`, side, -0.62 * lift);
+        this.turn(`Bip01_${s}_Calf`, side, 0.85 * lift);
+        this.turn(`Bip01_${s}_Foot`, side, -0.2 * lift);
+      } else {
+        const back = THREE.MathUtils.clamp(-f * 3.2, 0, 1);
+        const lead = THREE.MathUtils.clamp(f * 3.2, 0, 1);
+        this.turn(`Bip01_${s}_Thigh`, side, -0.22 * back);
+        this.turn(`Bip01_${s}_Calf`, side, 0.62 * back);
+        this.turn(`Bip01_${s}_Foot`, side, 0.18 * lead);
+      }
+    }
   }
 
   dispose(): void {
