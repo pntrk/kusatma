@@ -20,7 +20,7 @@ import { pickLoot } from '../loot';
 import { exposureChance, formatTemp, outdoorTemp, roomClimate, snowTrailDelta } from '../climate';
 import { assignSleepSpots, sleepRecovery, type SleepSpot } from '../sleep';
 import { factionName, neighbors, planRoute, revealDistrict, territoryRiskFactor } from '../territory';
-import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, doctrineBonus, hasActiveArchetype, isBroken } from '../helpers';
+import { allocateWeapons, ammoOf, armorMitigationOf, carryCapacity, combatPower, computeAbundance, count, doctrineBonus, hasActiveArchetype, isBridgeAccessible, isBroken } from '../helpers';
 import { clamp, addItem, removeItem } from '../internal';
 import { DILEMMA_TEMPLATES, fillChar } from '../dilemmas';
 import {
@@ -91,6 +91,17 @@ export function scavengePhase(ctx: TurnContext): void {
     const offensive = offensiveAgainst({ offensives: ctx.offensives, day }, districtId);
     let mission: NightMission = missionOf(task);
     if (mission === 'support' && !offensive) mission = 'scout';
+    // Köprü erişimi emir verilirken denetlenir ama emir günlerce kalır: kürek/levye satıldıysa ya da
+    // geçiş izni düştüyse karşı yakaya geçilemez.
+    if (mission !== 'scout' && !isBridgeAccessible({ ...prevState, inventory: inv }, task.locationId)) {
+      c.fatigue = clamp(c.fatigue + 6);
+      entries.push({
+        tone: 'neutral',
+        text: `${c.name}, Yıkık Köprü'ye kadar gitti ama karşıya geçecek araç ya da izin olmadığı için ${locDef.name} yoluna çıkamadan döndü.`,
+        tag: 'road',
+      });
+      continue;
+    }
     const stance = mission === 'scout' ? 'cautious' : task.stance;
     const partners = partnersAt(characters, c, task.locationId).filter((p) => !isBroken(p));
 

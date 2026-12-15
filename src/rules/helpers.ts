@@ -200,7 +200,7 @@ export function isDeviceOnline(
     case 'cooler':
       return (state.structures.cooler ?? 0) > 0 && state.powerStorage >= POWER.costs.cooler;
     case 'radio':
-      return (state.structures.radio ?? 0) > 0 && state.powerStorage >= 4;
+      return (state.structures.radio ?? 0) > 0 && state.powerStorage >= POWER.costs.radio;
   }
 }
 

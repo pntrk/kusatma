@@ -315,6 +315,7 @@ export function resolvePvpNightRaid(
       res.defenderEntries.push({
         tone: 'bad',
         tag: 'defense',
+        attack: true,
         text: `Gece ${res.seen ? attackerName : 'kimliği belirsiz sabotajcılar'} sığınağa sızdı: ${detail}!`,
       });
     } else {
@@ -334,6 +335,7 @@ export function resolvePvpNightRaid(
       res.defenderEntries.push({
         tone: 'good',
         tag: 'defense',
+        attack: true,
         text: `Nöbetçiler gece ${res.seen ? `${attackerName} sığınağından gelen` : 'yaklaşan'} sabotajcıları zamanında fark edip püskürttü.`,
       });
     }
@@ -472,6 +474,7 @@ export function resolvePvpNightRaid(
   res.defenderEntries.push({
     tone: outcome.success ? 'bad' : 'good',
     tag: 'defense',
+    attack: true,
     text: outcome.success
       ? `${whoD} gece sığınağına baskın yaptı ve savunmayı aştı.${lootLine ? ` Depodan çalınanlar: ${lootLine}.` : ' Depodan bir şey alamadan kaçtılar.'}${dHurt}${res.ambushed ? ' Kapıdaki pusu onları yaralı gönderdi.' : ''}`
       : `${whoD} gece sığınağına baskın yaptı ama ${outcome.breached ? 'evdekiler onları püskürttü' : 'kapıyı aşamadı'}.${dHurt}${res.ambushed ? ' Kapıdaki pusu onları yaralı gönderdi.' : ''}`,

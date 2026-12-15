@@ -118,7 +118,7 @@ export function detectStoryChapter(
     const latest = after.reports[0];
     const homeRaided =
       Boolean(after.nightLog?.homeRaid) ||
-      Boolean(latest && latest.day === before.day && latest.entries.some((e) => e.tag === 'defense'));
+      Boolean(latest && latest.day === before.day && latest.entries.some((e) => e.attack));
     if (homeRaided) return 'firstRaid';
   }
 

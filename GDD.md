@@ -63,18 +63,17 @@ Oyuncu, kuşatma altındaki bir şehirde bir sığınağı ve oradaki küçük b
 
 ### Oyuncu giriş yapmazsa ✅
 
-Karakterler kendi başlarına idare eder:
-- Dünkü gündüz görevlerine devam ederler.
-- Yemek varsa yerler.
-- Biri nöbet tutar.
-- Keşfe ve baskına çıkılmaz.
+Sığınak, oyuncunun kurduğu sabit döngüyle dönmeye devam eder (`src/rules/turn/absent.ts`):
+- Kalıcı gündüz ve gece emirleri sürer (keşif ve baskın emirleri dahil); tayın ve ilaç kuralı uygulanır.
+- Güvenlik ağı yoktur. Lidersiz ekipte herkes biraz kendi bildiğini yapar: yaralı dinlenir, açlıkta biri erzak aramaya çıkar, uykusuz biri nöbete kalkar. Bu sapmalar karakterin özelliğinden gelir ve yokluk uzadıkça artar.
+- Emir değişiklikleri yalnız o gece içindir; oyuncu döndüğünde kurduğu döngü bozulmamış olur.
 
 ## 5. Karakterler
 
 ### Temel kurallar ✅
 
 - Karakter = arketip + rastgele özellikler + rastgele geçmiş.
-- Oyuncu 1 karakterle başlar. Seviye atladıkça yeni karakter slotu açılır, en fazla 5-10 karakter.
+- Oyuncu 2 karakterle başlar. Ekip sınırı seviyeyle açılır (1 + seviye), en fazla 3 kişi (`CREW_MAX`).
 - XP eylemlerden gelir: keşif, üretim, ticaret ve savunma.
 - Ölüm kalıcıdır. Tüm karakterlerini kaybetmeyen oyuncu oyunda kalır.
 

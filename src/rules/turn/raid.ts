@@ -342,7 +342,7 @@ function stanceUpkeep(ctx: TurnContext, npcRaided: boolean): void {
   const mods = nightStanceMods(prevState);
   if (mods.homeFatigue > 0) for (const c of home) c.fatigue = clamp(c.fatigue + mods.homeFatigue);
   if (st === 'ambush') {
-    const pvpHit = (prevState.sharedCity?.pvpEntries ?? []).some((e) => e.tag === 'defense');
+    const pvpHit = (prevState.sharedCity?.pvpEntries ?? []).some((e) => e.attack);
     if (!npcRaided && !pvpHit) {
       for (const c of home) {
         c.fatigue = clamp(c.fatigue + NIGHT_STANCE.ambush.idleFatigue);

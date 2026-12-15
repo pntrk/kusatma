@@ -1,4 +1,4 @@
-import { DISTRICTS, DISTRICT_IDS, DOCTRINES, GARDEN, ITEMS, KITCHEN, RECIPES_BY_ID, SLEEP, STRUCTURES, SURVIVAL } from '../content';
+import { DISTRICTS, DISTRICT_IDS, DOCTRINES, GARDEN, ITEMS, KITCHEN, POWER, RECIPES_BY_ID, SLEEP, STRUCTURES, SURVIVAL } from '../content';
 import { weatherOn } from '../scarcity';
 import { computeAbundance, isBroken, isWeak, nightStanceMods } from '../helpers';
 import { clamp, addItem } from '../internal';
@@ -137,7 +137,7 @@ export function dayTasksPhase(ctx: TurnContext): void {
   const radioOnline =
     (structures.radio ?? 0) > 0 &&
     (ctx.prevState.powerSwitches?.radio ?? true) &&
-    powerStorage >= 4;
+    powerStorage >= POWER.costs.radio;
   ctx.radioListened = radioOperators > 0 && radioOnline;
   if (radioOperators > 0 && radioOnline) {
     for (const loc of locations) {

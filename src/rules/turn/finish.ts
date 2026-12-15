@@ -13,6 +13,13 @@ export function finishPhase(ctx: TurnContext): GameState {
   const { xp, moralRecord, helped, powerStorage, craftQueue, relationships, nextEvents, nextDay, trader, memories } = ctx;
   let { triggeredDilemma } = ctx;
 
+  // Gece bir ikilemle karşılaşan kişi aynı turda öldüyse ya da sığınağı terk ettiyse o sahne onunla gider:
+  // ölü birinin adına karar verilmez.
+  if (triggeredDilemma) {
+    const name = triggeredDilemma.charName;
+    if (!active().some((c) => c.name === name)) triggeredDilemma = null;
+  }
+
   // GERİ DÖNEN SONUÇLAR ve KAPIDAKİ SAHNELER
   // Gece başka bir ikilem çıkmadıysa: vadesi gelen bir geçmiş karar kapıya döner;
   // o da yoksa küçük bir ihtimalle sığınağın kapısında yeni bir sahne yaşanır.
@@ -23,21 +30,30 @@ export function finishPhase(ctx: TurnContext): GameState {
     const scene = due?.echoScene ? ECHO_SCENES[due.echoScene] : undefined;
     if (due && scene) {
       due.returnedDay = nextDay;
+      // Kararı veren artık aramızda değilse geçmiş kapıya yine döner; karşılayan, sığınakta kalan biri olur.
+      const crew = active();
+      const host =
+        crew.find((c) => c.name === due.charName) ?? crew.find((c) => c.orders.night.kind === 'guard') ?? crew[0]!;
       triggeredDilemma = {
         id: `echo_${due.id}`,
         day: nextDay,
-        charName: due.charName,
+        charName: host.name,
         locationId: 'home',
         templateId: due.echoScene,
         title: scene.title,
-        description: fillChar(scene.description, due.charName),
+        description: fillChar(scene.description, host.name),
         choices: scene.choices,
         recall: due.text,
       } satisfies PendingDilemma;
     } else if (day >= 3 && rng.chance(difficultyProfile(prevState).dilemmaDoorChance + (day >= 18 ? 0.06 : 0))) {
       const seen = prevState.seenDilemmas ?? [];
+      const crewNow = active();
       const doors = DILEMMA_TEMPLATES.filter(
-        (d) => d.locationId === 'home' && (d.minDay ?? 0) <= nextDay && !seen.includes(d.id),
+        (d) =>
+          d.locationId === 'home' &&
+          (d.minDay ?? 0) <= nextDay &&
+          !seen.includes(d.id) &&
+          (!d.archetype || crewNow.some((c) => c.archetype === d.archetype)),
       );
       if (doors.length > 0) {
         // Kış ve geç kuşatmada yüksek gün eşikli kritik ikilemlere öncelik ver
@@ -45,7 +61,10 @@ export function finishPhase(ctx: TurnContext): GameState {
         const pool = lateDoors.length > 0 && rng.chance(0.75) ? lateDoors : doors;
         const t = rng.pick(pool);
         const crew = active();
-        const witness = crew.find((c) => c.orders.night.kind === 'guard') ?? rng.pick(crew);
+        const witness =
+          (t.archetype ? crew.find((c) => c.archetype === t.archetype) : undefined) ??
+          crew.find((c) => c.orders.night.kind === 'guard') ??
+          rng.pick(crew);
         triggeredDilemma = {
           id: `door_${nextDay}_${t.id}`,
           day: nextDay,

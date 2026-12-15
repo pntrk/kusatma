@@ -557,6 +557,8 @@ export interface ReportEntry {
   /** Raporda görsel kartlarla listelenecek eşyalar (keşif ganimeti veya çalınan eşyalar). */
   items?: Partial<Record<ItemId, number>>;
   itemKind?: 'loot' | 'stolen';
+  /** Sığınağa gerçek bir saldırı (baskın ya da sabotaj) yapıldı; gözcü, müttefik nöbeti ve boş pusu değil. */
+  attack?: boolean;
 }
 
 export interface TurnReport {
@@ -625,6 +627,11 @@ export interface DilemmaTemplate {
   choices: DilemmaChoice[];
   /** Bu günden önce çıkmaz. */
   minDay?: number;
+  /**
+   * Kişisel sahne: yalnızca bu arketipten biri ekipteyken sığınağın kapısında çıkar ve onun
+   * geçmişine dokunur ({char} o kişidir).
+   */
+  archetype?: ArchetypeId;
 }
 
 export interface PendingDilemma {

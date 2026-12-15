@@ -449,7 +449,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
     locationId: 'school',
     title: 'Laboratuvardaki Firari',
     description:
-      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Tüfeği yerde duruyor.',
+      'Kimya laboratuvarında, kolunda Garnizon bandı olan genç bir asker saklanıyor. Titreyerek “Cepheye geri dönmem, beni görmedin” diyor. Belindeki tabanca yere düşmüş.',
     choices: [
       {
         id: 'sakla',
@@ -475,11 +475,128 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
       },
       {
         id: 'tufegini_al',
-        label: 'Tüfeğini al, git',
+        label: 'Tabancasını al, git',
         summary: 'Asker itiraz etmedi; belki de kurtulduğuna sevindi.',
         moralDelta: -1,
         moraleDelta: -1,
         rewardItems: { pistol: 1, ammo: 2 },
+      },
+    ],
+  },
+  // ---------------------------------------------------------- Kişisel sahneler (ekipteki birinin geçmişi kapıya gelir)
+  {
+    id: 'kisisel_anahtar',
+    locationId: 'home',
+    archetype: 'mechanic',
+    minDay: 12,
+    title: 'Listedeki Çocuk',
+    description:
+      'Kızılay bandı takmış bir kurye kapıda soluklanıyor. Elinde güneydeki kampa tahliye edilen çocukların listesi var. {char} listeyi titreyen parmaklarla tarıyor; bir satırda oğlunun adı, yanında teyzesinin soyadı. Kurye kampa dönmeden önce bir mektup götürebileceğini söylüyor, ama yolun bedelini de soruyor.',
+    choices: [
+      {
+        id: 'mektubu_gonder',
+        label: 'Erzak ver, mektubu götürsün',
+        summary: '{char} bütün gece yazdı, sabah zarfı kuryenin göğüs cebine kendi eliyle koydu. Sonra uzun zamandır ilk kez sobanın başında şarkı mırıldandı.',
+        moralDelta: 1,
+        moraleDelta: 10,
+        costItems: { canned: 2, cleanWater: 1 },
+        memory: '{char}, güney kampındaki oğluna kuryeyle bir mektup gönderdi.',
+      },
+      {
+        id: 'adini_bil',
+        label: 'Bedeli yok; yalnızca adını bilmek yeter',
+        summary: 'Kurye listeyi katladı. “Yaşıyor,” dedi, “bu kadarını bedava söylerim.” {char} kapıyı kapattıktan sonra kimseyle konuşmadan anahtar takımını sildi durdu.',
+        moralDelta: 0,
+        moraleDelta: 5,
+      },
+    ],
+  },
+  {
+    id: 'kisisel_frekans',
+    locationId: 'home',
+    archetype: 'journalist',
+    minDay: 16,
+    title: 'Karşı Yakadan Bir Şarkı',
+    description:
+      'Gece yarısı telsiz kendi kendine cızırdadı. Karşı yakadaki yurdun korsan yayınında biri, {char}’ın yıllarca sabah kuşağında çaldığı şarkıyı istiyor. Sesi Ece’ye benziyor. Cevap vermek için aküden uzun bir yayın gerekir.',
+    choices: [
+      {
+        id: 'yayina_cik',
+        label: 'Yayına çık, şarkıyı çal (pil harcar)',
+        summary: '{char} mikrofona eğildi, şarkının ilk notası bodrumu doldurdu. Karşıdan tek bir kelime geldi: “Abla.” Sonra yayın kesildi.',
+        moralDelta: 1,
+        moraleDelta: 12,
+        costItems: { battery: 1 },
+        memory: '{char}, telsizden karşı yakadaki kız kardeşine o eski şarkıyı çaldı.',
+      },
+      {
+        id: 'sessiz_dinle',
+        label: 'Telsizi kıs, yalnızca dinle',
+        summary: '{char} kulaklığı taktı ve yayın bitene kadar kıpırdamadı. Defterine tek bir satır yazdı: “Bugün sesini duydum.”',
+        moralDelta: 0,
+        moraleDelta: 3,
+      },
+    ],
+  },
+  {
+    id: 'kisisel_kopru',
+    locationId: 'home',
+    archetype: 'veteran',
+    minDay: 10,
+    title: 'Köprüden Gelen Kadın',
+    description:
+      'Kapıdaki kadının bir kolu sargılı. Kuşatmanın ilk gecesi köprüden geçmeye çalışan ailelerdenmiş; patlamada kocasını kaybetmiş. {char}’ı tanımıyor. Yalnızca ilaç istiyor. {char} kapı aralığında taş gibi duruyor.',
+    choices: [
+      {
+        id: 'itiraf_et_ilac',
+        label: 'İlacı ver, gerçeği anlat',
+        summary: 'Kadın ilacı aldı, dinledi, uzun süre sustu. Giderken “Emri veren sen değildin,” dedi. {char} o gece ilk kez nöbet tutmadan uyudu.',
+        moralDelta: 2,
+        moraleDelta: 8,
+        costItems: { painkillers: 1, bandage: 1 },
+        memory: '{char}, köprü gecesi kocasını kaybeden kadına ilaç verip gerçeği anlattı.',
+      },
+      {
+        id: 'sadece_ilac',
+        label: 'Konuşmadan ilacı ver',
+        summary: 'Kadın teşekkür edip uzaklaştı. {char} sabaha kadar köprü ayağına bakan pencereden ayrılmadı.',
+        moralDelta: 1,
+        moraleDelta: -2,
+        costItems: { painkillers: 1 },
+      },
+      {
+        id: 'kapiyi_kapa',
+        label: 'Kapıyı kapat',
+        summary: '{char} kapıyı kapattı ve sürgüyü iki kez kontrol etti. Kimse ne olduğunu sormaya cesaret edemedi.',
+        moralDelta: -1,
+        moraleDelta: -6,
+      },
+    ],
+  },
+  {
+    id: 'kisisel_veresiye',
+    locationId: 'home',
+    archetype: 'merchant',
+    minDay: 14,
+    title: 'Borcunu Ödemeye Gelen',
+    description:
+      'Kapıda ıslak bir palto, elinde bir torba. Adam {char}’ın veresiye defterindeki eski bir isim: “Dükkândan çivi almıştım, hiç ödeyemedim. Kızımı o çivilerle çaktığım barakada büyüttüm.” Torbada iki kutu konserve var; adamın kendisi bir deri bir kemik.',
+    choices: [
+      {
+        id: 'borcu_sil',
+        label: 'Borcunu sil, torbayı geri ver',
+        summary: '{char} defteri açtı, adamın satırının üstünü kalın bir çizgiyle çizdi. “Hesap kapandı,” dedi. Adam ağlayarak gitti; {char} defteri ilk kez gülümseyerek kapattı.',
+        moralDelta: 2,
+        moraleDelta: 6,
+        memory: '{char}, borcunu ödemeye gelen eski müşterisinin hesabını sildi.',
+      },
+      {
+        id: 'borcu_al',
+        label: 'Borç borçtur, torbayı al',
+        summary: '{char} torbayı aldı, satırın yanına “ödendi” yazdı. Ekip o akşam konserveyi sessizce yedi.',
+        moralDelta: -1,
+        moraleDelta: -2,
+        rewardItems: { canned: 2 },
       },
     ],
   },
@@ -917,7 +1034,7 @@ export const DILEMMA_TEMPLATES: DilemmaTemplate[] = [
         moraleDelta: -8,
         factionId: 'gang',
         factionDelta: 12,
-        takeItems: { canned: 3, wood: 3 },
+        costItems: { canned: 3, wood: 3 },
         memory: '{char}, silahlı çetenin kuşatma sonu haracını ödemek zorunda kaldı.',
       },
       {
@@ -1015,7 +1132,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         moraleDelta: -2,
         factionId: 'church',
         factionDelta: 8,
-        takeItems: { antibiotics: 2, painkillers: 1 },
+        costItems: { antibiotics: 2, painkillers: 1 },
       },
       {
         id: 'direnmek',
@@ -1114,7 +1231,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         moraleDelta: 2,
         factionId: 'trader',
         factionDelta: 8,
-        takeItems: { canned: 2, seeds: 1 },
+        costItems: { canned: 2, seeds: 1 },
       },
       {
         id: 'reddet_lider',
@@ -1342,7 +1459,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         moraleDelta: -4,
         factionId: 'church',
         factionDelta: 5,
-        takeItems: { canned: 2 },
+        costItems: { canned: 2 },
       },
       {
         id: 'inkar_kadin',
@@ -1409,7 +1526,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         moraleDelta: -2,
         factionId: 'church',
         factionDelta: 6,
-        takeItems: { wood: 3 },
+        costItems: { wood: 3 },
       },
       {
         id: 'sus_okul',
@@ -1608,7 +1725,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         moraleDelta: -4,
         factionId: 'church',
         factionDelta: 6,
-        takeItems: { antibiotics: 1, painkillers: 1 },
+        costItems: { antibiotics: 1, painkillers: 1 },
       },
       {
         id: 'hicbir_sey',
@@ -1673,7 +1790,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         moraleDelta: -6,
         factionId: 'gang',
         factionDelta: 6,
-        takeItems: { canned: 5 },
+        costItems: { canned: 5 },
       },
       {
         id: 'artik_yeter',
@@ -1721,7 +1838,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         summary: 'Adam şaşırdı. {char} hiçbir şey açıklamadı.',
         moralDelta: 2,
         moraleDelta: 2,
-        takeItems: { canned: 2 },
+        costItems: { canned: 2 },
       },
       {
         id: 'yok_de',
@@ -1767,7 +1884,7 @@ export const ECHO_SCENES: Record<string, Omit<DilemmaTemplate, 'id' | 'locationI
         summary: 'Geç de olsa bir paket gönderdin; ekipteki ağırlık bir nebze hafifledi.',
         moralDelta: 1,
         moraleDelta: -2,
-        takeItems: { meds: 1, wood: 2 },
+        costItems: { meds: 1, wood: 2 },
       },
     ],
   },
@@ -1864,10 +1981,34 @@ export function memoryTone(moralDelta: number): 'kind' | 'cruel' | 'neutral' {
   return moralDelta > 0 ? 'kind' : moralDelta < 0 ? 'cruel' : 'neutral';
 }
 
-/** Metindeki {char} yerine ilk adı koyar. */
+/** Addaki son ünlü (ünlü uyumu için); ünlü yoksa kalın 'a' sayılır. */
+function lastVowel(word: string): string {
+  const m = word.toLocaleLowerCase('tr').match(/[aeıioöuü](?=[^aeıioöuü]*$)/);
+  return m ? m[0] : 'a';
+}
+
+/**
+ * Özel ada Türkçe hâl eki getirir: ilgi (ın), belirtme (ı), yönelme (a).
+ * Ünlü uyumu ve kaynaştırma harfleriyle: Elif’in, Sevgi’nin, Tuna’yı, Mert’e, Hasan’a.
+ */
+export function nameWithCase(name: string, kind: 'ın' | 'ı' | 'a'): string {
+  const v = lastVowel(name);
+  const endsVowel = /[aeıioöuü]$/i.test(name);
+  if (kind === 'a') return `${name}’${endsVowel ? 'y' : ''}${'aıou'.includes(v) ? 'a' : 'e'}`;
+  const narrow = v === 'a' || v === 'ı' ? 'ı' : v === 'e' || v === 'i' ? 'i' : v === 'o' || v === 'u' ? 'u' : 'ü';
+  if (kind === 'ı') return `${name}’${endsVowel ? 'y' : ''}${narrow}`;
+  return `${name}’${endsVowel ? 'n' : ''}${narrow}n`;
+}
+
+/**
+ * Metindeki {char} yerine ilk adı koyar ("Dr." unvanı atlanır). Şablondaki {char}’ın / {char}’ı / {char}’a
+ * ekleri addaki ünlü uyumuna göre yeniden çekilir.
+ */
 export function fillChar(text: string, charName: string): string {
-  const first = charName.split(' ')[0] ?? charName;
-  return text.replaceAll('{char}', first);
+  const first = charName.replace(/^Dr\.\s*/, '').split(' ')[0] || charName;
+  return text
+    .replace(/\{char\}['’](ın|ı|a)(?![a-zçğıöşü])/g, (_m, k: 'ın' | 'ı' | 'a') => nameWithCase(first, k))
+    .replaceAll('{char}', first);
 }
 
 /** Basit ve deterministik bir karma: aynı gün aynı karar hep aynı sonucu verir. */

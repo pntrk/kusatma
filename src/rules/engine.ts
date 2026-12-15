@@ -565,6 +565,10 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
           reputation: clamp(faction.reputation + 14, -100, 100),
         };
       } else if (action.actionKind === 'pass') {
+        // Köprü kontrol noktasını yalnızca Garnizon ve çete tutar; başkasından geçiş belgesi alınmaz.
+        if (action.factionId !== 'military' && action.factionId !== 'gang') {
+          return { ok: false, error: 'Köprü geçiş belgesini yalnızca Garnizon ya da çete verebilir.' };
+        }
         if (state.bridgeRepaired) {
           return { ok: false, error: 'Köprüden zaten geçilebiliyor; belgeye gerek yok.' };
         }

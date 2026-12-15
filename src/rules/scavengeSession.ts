@@ -796,6 +796,31 @@ export function resolveEncounter(session: ScavengeSession, enc: ScavengeEncounte
     return;
   }
 
+  // 4b) Biri barış elini uzatırken öteki zaten geri çekiliyorsa ya da zayıf bir tehdit paylaşmaya
+  //     hazır olanı korkutamıyorsa silah patlamaz: kimse kimseye ateş etmeye niyetli değil.
+  const peacefulRetreat = (fleer: ScavengeActor, sharer: ScavengeActor) => {
+    fleer.roomId = retreatRoomFor(session, fleer, room);
+    enc.resolved = true;
+    enc.winnerId = null;
+    enc.summary = `${sharer.charName} (${sharer.playerName}) ellerini kaldırdı ama ${fleer.charName} (${fleer.playerName}) beklemeden gölgelere çekildi; ${room.name} kansız kaldı.`;
+    addLog(fleer, now, 'neutral', enc.summary);
+    addLog(sharer, now, 'neutral', enc.summary);
+  };
+  if (ta === 'retreat' && tb === 'share') return peacefulRetreat(a, b);
+  if (tb === 'retreat' && ta === 'share') return peacefulRetreat(b, a);
+  const failedHoldup = (bluffer: ScavengeActor, sharer: ScavengeActor) => {
+    bluffer.roomId = retreatRoomFor(session, bluffer, room);
+    bluffer.moralDelta -= 1;
+    sharer.moraleDelta -= 2;
+    enc.resolved = true;
+    enc.winnerId = null;
+    enc.summary = `${bluffer.charName} (${bluffer.playerName}) silah doğrulttu ama ${sharer.charName} (${sharer.playerName}) geri adım atmadı; tehdit boşa çıktı, ${bluffer.charName} söylenerek çekildi.`;
+    addLog(bluffer, now, 'neutral', enc.summary);
+    addLog(sharer, now, 'good', enc.summary);
+  };
+  if (ta === 'holdup' && tb === 'share') return failedHoldup(a, b);
+  if (tb === 'holdup' && ta === 'share') return failedHoldup(b, a);
+
   // 5) Gerçek Çatışma / Pusu (Saldır veya İhanet Pususu)
   const aBetrayed = ta === 'attack' && tb === 'share';
   const bBetrayed = tb === 'attack' && ta === 'share';
@@ -1122,8 +1147,8 @@ export function applyScavengeAction(
 
       // Sivilin yaşadığı odadan eşya çalmak ahlaki vicdan azabı yaratır
       if (currentRoom.npc && currentRoom.npc.kind === 'civilian' && !currentRoom.npc.defeated) {
-        actor.moralDelta = Math.max(-4, actor.moralDelta - 1);
-        actor.moraleDelta = Math.max(-14, actor.moraleDelta - 3);
+        actor.moralDelta = Math.min(actor.moralDelta, Math.max(-4, actor.moralDelta - 1));
+        actor.moraleDelta = Math.min(actor.moraleDelta, Math.max(-14, actor.moraleDelta - 3));
       }
       return { ok: true };
     }
@@ -1196,10 +1221,10 @@ export function applyScavengeAction(
         npc.defeated = true;
         actor.killsOrAmbush = true;
         if (!npc.hostile) {
-          actor.moralDelta = Math.max(-5, actor.moralDelta - 3);
-          actor.moraleDelta = Math.max(-20, actor.moraleDelta - 14);
+          actor.moralDelta = Math.min(actor.moralDelta, Math.max(-5, actor.moralDelta - 3));
+          actor.moraleDelta = Math.min(actor.moraleDelta, Math.max(-20, actor.moraleDelta - 14));
         } else {
-          actor.moraleDelta = Math.max(-14, actor.moraleDelta - 2);
+          actor.moraleDelta = Math.min(actor.moraleDelta, Math.max(-14, actor.moraleDelta - 2));
         }
         addLog(
           actor,
