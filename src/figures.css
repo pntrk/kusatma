@@ -237,9 +237,23 @@ canvas.actor-3d {
 /* Sığınak kesitinde 3B figür: boya süzgeci (#prop-paint) kenarları tırtıklı ve kirli gösteriyordu;
    yalnız hafif sepya ile çizimin sıcak paletine oturtulur. */
 .shelter-2d-cover .shelter-2d-actor-btn canvas.actor-3d {
-  filter: sepia(0.16) saturate(1.04) contrast(1.06) brightness(1.1);
+  filter: sepia(0.1) saturate(1.02) contrast(1.04) brightness(1.06);
+}
+/* Gerçek insan modeli çerçevenin üstünde baş payı bırakır: tuval %18 büyük çizilir ki insan, kesitteki
+   kapı (~118 çizim pikseli = 2.1 m) ile aynı ölçekte ~99 piksel boyda olsun (ayak hizası değişmez). */
+.shelter-2d-cover .shelter-2d-actor-btn canvas.actor-3d {
+  width: calc(60px * var(--figk, 0.96) * 1.18);
+  height: calc(99px * var(--figk, 0.96) * 1.18);
+}
+.shelter-2d-cover .shelter-2d-actor-wrap.zone-water canvas.actor-3d {
+  width: calc(53px * var(--figk, 0.96) * 1.18);
+  height: calc(87px * var(--figk, 0.96) * 1.18);
+}
+.shelter-2d-cover .shelter-2d-actor-wrap.zone-surface canvas.actor-3d {
+  width: calc(55px * var(--figk, 0.96) * 1.18);
+  height: calc(91px * var(--figk, 0.96) * 1.18);
 }
 .shelter-2d-cover .shelter-2d-actor-wrap:hover canvas.actor-3d,
 .shelter-2d-cover .shelter-2d-actor-wrap.selected canvas.actor-3d {
-  filter: sepia(0.16) saturate(1.04) contrast(1.06) brightness(1.18) drop-shadow(0 0 4px rgba(240, 162, 88, 0.55));
+  filter: sepia(0.1) saturate(1.02) contrast(1.04) brightness(1.14) drop-shadow(0 0 4px rgba(240, 162, 88, 0.55));
 }
