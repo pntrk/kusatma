@@ -1,7 +1,10 @@
 // 3B figür çizim motoru: tek paylaşılan WebGL bağlamı, her figür kendi 2B tuvaline kopyalanır.
 // Böylece figürler DOM'daki yerlerini, katman (z-index) sıralarını, tıklama alanlarını ve
 // oda ışığı süzgeçlerini korur; telefonda tek GPU bağlamı ve düşük kare hızı yeter.
+// Sığınakta her figür, kesitteki en yakın lambadan (ya da sobadan) ışık alır ve zemine gerçek
+// gölge düşürür; vitrin (stüdyo) kipinde karakter büyük, döndürülebilir ve üç nokta ışıklıdır.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Character } from '@kusatma/rules';
 import type { ActorGait, ActorPose } from '../components/LivingActors';
 import { FIGURE_LOOKS } from '../components/SurvivorFigure';
@@ -9,6 +12,7 @@ import { buildRig, type Rig } from './rig';
 import { buildProps, type PropSet } from './props';
 import { blendJoints, computePose, groundDrop, type Joints, type V3 } from './pose';
 import { getMotion } from '../scene/motion';
+import { dominantShelterLight, type LampLight } from './lighting';
 
 export interface FigureParams {
   character: Character;
@@ -24,6 +28,7 @@ interface Entry {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   params: FigureParams;
+  studio: boolean;
   rigKey: string;
   rig: Rig | null;
   props: PropSet | null;
@@ -33,20 +38,26 @@ interface Entry {
   visible: boolean;
   facingLeft: boolean;
   lit: LitMode;
+  lamp: LampLight | null;
   w: number;
   h: number;
   lastProbe: number;
   dirty: boolean;
+  /** Vitrin: kullanıcının sürükleyerek verdiği dönüş ve son dokunuş zamanı. */
+  spin: number;
+  lastTouch: number;
 }
 
-/** Çizim alanı: SVG figürüyle aynı en-boy (68×112); ayak tabanı yüksekliğin 103/112'sinde. */
-const ASPECT = 68 / 112;
-const FOOT_FRAC = 103 / 112;
-const VIEW_H = 2.06; // m: 1.75 m'lik insan çizimin ~%85'ini kaplar
+/** Sahne figürü: SVG ile aynı en-boy (68×112); ayak tabanı yüksekliğin 103/112'sinde. */
+const SCENE_ASPECT = 68 / 112;
+export const SCENE_FOOT = 103 / 112;
+const SCENE_VIEW_H = 2.06; // m: 1.75 m'lik insan çizimin ~%85'ini kaplar
+const STUDIO_FOOT = 0.94;
+const STUDIO_VIEW_H = 1.98;
 const FOV = 16;
-// Geliştirme için büyük önizleme: window.__figMaxW (varsayılan 200 piksel genişlik)
-const MAX_W = ((globalThis as { __figMaxW?: number }).__figMaxW ?? 200) | 0;
-const MAX_H = Math.round(MAX_W / ASPECT);
+// Geliştirme için büyük önizleme: window.__figMaxW
+const SCENE_MAX_W = ((globalThis as { __figMaxW?: number }).__figMaxW ?? 260) | 0;
+const STUDIO_MAX_W = 720;
 
 function hashSeed(id: string): number {
   let h = 2166136261;
@@ -108,19 +119,22 @@ function applyJoints(r: Rig, j: Joints) {
 class FigureEngine {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
-  camera: THREE.PerspectiveCamera;
+  camera = new THREE.PerspectiveCamera(FOV, SCENE_ASPECT, 0.5, 30);
   hemi: THREE.HemisphereLight;
   key: THREE.DirectionalLight;
   fill: THREE.PointLight;
   rim: THREE.DirectionalLight;
+  ground: THREE.Mesh;
   entries = new Set<Entry>();
   io: IntersectionObserver | null;
   raf = 0;
-  last = 0;
   lastFrame = 0;
   lost = false;
   onLost: (() => void) | null = null;
   phone: boolean;
+  envTex: THREE.Texture | null = null;
+  rw = 0;
+  rh = 0;
 
   constructor() {
     const canvas = document.createElement('canvas');
@@ -133,37 +147,67 @@ class FigureEngine {
       preserveDrawingBuffer: false,
     });
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(MAX_W, MAX_H, false);
+    this.ensureSize(SCENE_MAX_W, Math.round(SCENE_MAX_W / SCENE_ASPECT));
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
       this.onLost?.();
     });
 
-    const dist = VIEW_H / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    this.camera = new THREE.PerspectiveCamera(FOV, ASPECT, 0.5, 30);
-    const centerY = VIEW_H * (0.5 - (1 - FOOT_FRAC));
-    // Hafif yukarıdan bakış: kesit çizimindeki göz hizası
-    const tilt = THREE.MathUtils.degToRad(5);
-    this.camera.position.set(0, centerY + Math.sin(tilt) * dist, Math.cos(tilt) * dist);
-    this.camera.lookAt(0, centerY, 0);
+    this.phone =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 760);
 
     this.hemi = new THREE.HemisphereLight(0xd8c6a8, 0x2a2119, 1.1);
     this.key = new THREE.DirectionalLight(0xffd8a6, 2.4);
     this.key.position.set(-2.2, 3.2, 2.6);
+    this.key.target.position.set(0, 0.9, 0);
+    this.key.castShadow = true;
+    const sh = this.key.shadow;
+    sh.mapSize.set(this.phone ? 512 : 1024, this.phone ? 512 : 1024);
+    const sc = sh.camera as THREE.OrthographicCamera;
+    sc.left = -1.3;
+    sc.right = 1.3;
+    sc.top = 1.3;
+    sc.bottom = -1.3;
+    sc.near = 0.5;
+    sc.far = 14;
+    sh.bias = -0.0008;
+    sh.normalBias = 0.02;
+    sh.radius = this.phone ? 2 : 3;
     this.fill = new THREE.PointLight(0xff9a4a, 0, 6, 1.4);
     this.fill.position.set(1.6, 0.9, 1.2);
     this.rim = new THREE.DirectionalLight(0xbfd3ff, 0.7);
     this.rim.position.set(2.5, 2.2, -2.5);
-    this.scene.add(this.hemi, this.key, this.fill, this.rim);
-
-    this.phone =
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 760);
+    // Yalnız gölgeyi gösteren görünmez zemin
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity: 0.42 }));
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.hemi, this.key, this.key.target, this.fill, this.rim, this.ground);
+    // Görüntü tabanlı ortam ışığı (oda yansıması): kumaş, ten ve deri malzemeleri gerçek yüzey gibi
+    // yumuşak dolgu ve kenar parlaması alır. Bir kez üretilir (birkaç ms).
+    try {
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      const room = new RoomEnvironment();
+      this.envTex = pm.fromScene(room, 0.04).texture;
+      room.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry.dispose();
+          (m.material as THREE.Material).dispose();
+        }
+      });
+      pm.dispose();
+      this.scene.environment = this.envTex;
+    } catch {
+      this.envTex = null;
+    }
 
     this.io =
       typeof IntersectionObserver !== 'undefined'
@@ -175,63 +219,125 @@ class FigureEngine {
         : null;
   }
 
+  ensureSize(w: number, h: number) {
+    if (w <= this.rw && h <= this.rh) return;
+    this.rw = Math.max(this.rw, w);
+    this.rh = Math.max(this.rh, h);
+    this.renderer.setSize(this.rw, this.rh, false);
+  }
+
+  setCamera(aspect: number, viewH: number, footFrac: number, tiltDeg: number) {
+    const cam = this.camera;
+    const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const centerY = viewH * (0.5 - (1 - footFrac));
+    const tilt = THREE.MathUtils.degToRad(tiltDeg);
+    cam.aspect = aspect;
+    cam.position.set(0, centerY + Math.sin(tilt) * dist, Math.cos(tilt) * dist);
+    cam.lookAt(0, centerY, 0);
+    cam.updateProjectionMatrix();
+  }
+
   setLight(mode: LitMode) {
     const { hemi, key, fill, rim } = this;
+    key.position.set(-2.2, 3.2, 2.6);
+    rim.position.set(2.5, 2.2, -2.5);
+    let env = 0.14;
     switch (mode) {
       case 'warm':
+        env = 0.14;
         hemi.color.set(0xe0c09a);
         hemi.groundColor.set(0x3a2617);
-        hemi.intensity = 1.05;
+        hemi.intensity = 0.8;
         key.color.set(0xffc58a);
-        key.intensity = 2.3;
+        key.intensity = 2.5;
         fill.intensity = 2.2;
-        rim.intensity = 0.45;
+        rim.color.set(0xffc9a0);
+        rim.intensity = 0.6;
         break;
       case 'fire':
+        env = 0.06;
         hemi.color.set(0x6d5444);
         hemi.groundColor.set(0x1a120d);
-        hemi.intensity = 0.55;
+        hemi.intensity = 0.45;
         key.color.set(0xff9c55);
-        key.intensity = 1.5;
+        key.intensity = 1.6;
         fill.intensity = 3.4;
-        rim.intensity = 0.25;
+        rim.color.set(0xff9c55);
+        rim.intensity = 0.4;
         break;
       case 'cold':
+        env = 0.18;
         hemi.color.set(0xb8c4d0);
         hemi.groundColor.set(0x23252a);
-        hemi.intensity = 1.15;
+        hemi.intensity = 0.85;
         key.color.set(0xe8eef6);
-        key.intensity = 2.0;
+        key.intensity = 2.2;
         fill.intensity = 0;
-        rim.intensity = 0.8;
+        rim.color.set(0xbfd3ff);
+        rim.intensity = 0.85;
         break;
       case 'dark':
+        env = 0.07;
         hemi.color.set(0x66708a);
         hemi.groundColor.set(0x16161a);
-        hemi.intensity = 0.95;
+        hemi.intensity = 0.85;
         key.color.set(0xc4cee4);
         key.intensity = 1.5;
         fill.intensity = 0;
+        rim.color.set(0xbfd3ff);
         rim.intensity = 0.9;
         break;
       default:
+        env = 0.14;
         hemi.color.set(0xcfbfa4);
         hemi.groundColor.set(0x211912);
-        hemi.intensity = 0.8;
+        hemi.intensity = 0.62;
         key.color.set(0xffd6a0);
         key.intensity = 3.0;
         fill.intensity = 0.5;
+        rim.color.set(0xd8c8ff);
         rim.intensity = 0.7;
     }
+    this.scene.environmentIntensity = env;
   }
 
-  add(canvas: HTMLCanvasElement, params: FigureParams): Entry | null {
+  /** Kesitteki lambaya göre anahtar ışık: yön, renk ve güç. Gölge kadraj içinde kalsın diye yön sınırlanır. */
+  applyLamp(l: LampLight) {
+    const { key, rim } = this;
+    const up = Math.max(0.8, l.dy);
+    const side = THREE.MathUtils.clamp(l.dx, -2.4, 2.4);
+    key.position.set(side, up + 0.9, 2.1);
+    key.intensity *= THREE.MathUtils.clamp(0.55 + l.power * 0.9, 0.6, 1.5);
+    if (l.fire) key.color.set(0xff9248);
+    // Lambanın karşı yanından sıcak kenar ışığı: figür arka plandan ayrılır
+    rim.position.set(-side * 0.8 || 2, 2.4, -2.4);
+  }
+
+  setStudioLight() {
+    const { hemi, key, fill, rim } = this;
+    this.scene.environmentIntensity = 0.22;
+    hemi.color.set(0xd6cab8);
+    hemi.groundColor.set(0x241c15);
+    hemi.intensity = 0.5;
+    key.color.set(0xffe2bc);
+    key.intensity = 3.6;
+    key.position.set(-1.8, 3.6, 2.8);
+    fill.color.set(0x9fb6d8);
+    fill.intensity = 1.2;
+    fill.position.set(2.2, 1.2, 2.0);
+    rim.color.set(0xc9dcff);
+    rim.intensity = 2.2;
+    rim.position.set(1.8, 2.6, -2.6);
+  }
+
+  add(canvas: HTMLCanvasElement, params: FigureParams, studio: boolean): Entry | null {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     const e: Entry = {
       canvas,
       ctx,
       params,
+      studio,
       rigKey: '',
       rig: null,
       props: null,
@@ -241,10 +347,13 @@ class FigureEngine {
       visible: true,
       facingLeft: false,
       lit: 'ambient',
+      lamp: null,
       w: 0,
       h: 0,
       lastProbe: -1e9,
       dirty: true,
+      spin: 0,
+      lastTouch: -1e9,
     };
     this.entries.add(e);
     this.io?.observe(canvas);
@@ -277,35 +386,51 @@ class FigureEngine {
     this.raf = 0;
   }
 
-  /** DOM'dan yön, ışık ve görünen boyut okunur (yarım saniyede bir). */
+  /** DOM'dan yön, oda ışığı, kesitteki konum ve görünen boyut okunur (yarım saniyede bir). */
   probe(e: Entry, now: number) {
     if (now - e.lastProbe < 500 && !e.dirty) return;
     e.lastProbe = now;
     const c = e.canvas;
-    e.facingLeft = !!c.closest('.facing-left');
-    const litEl = c.closest('[class*="lit-"]');
-    const cls = litEl?.className ?? '';
-    const nightish = !!c.closest('.nsh-stage, .night-shelter-stage, .is-night');
-    e.lit = /lit-fire-night/.test(cls)
-      ? 'fire'
-      : /lit-dark/.test(cls) || nightish
-        ? 'dark'
-        : /lit-warm/.test(cls)
-          ? 'warm'
-          : /lit-cold/.test(cls)
-            ? 'cold'
-            : 'ambient';
     const rect = c.getBoundingClientRect();
+    if (!e.studio) {
+      e.facingLeft = !!c.closest('.facing-left');
+      const litEl = c.closest('[class*="lit-"]');
+      const cls = litEl?.className ?? '';
+      const nightish = !!c.closest('.nsh-stage, .night-mode');
+      e.lit = /lit-fire-night/.test(cls)
+        ? 'fire'
+        : /lit-dark/.test(cls) || nightish
+          ? 'dark'
+          : /lit-warm/.test(cls)
+            ? 'warm'
+            : /lit-cold/.test(cls)
+              ? 'cold'
+              : 'ambient';
+      const cover = c.closest('.shelter-2d-cover');
+      e.lamp = null;
+      if (cover && e.lit !== 'cold') {
+        const cr = cover.getBoundingClientRect();
+        if (cr.width > 0 && cr.height > 0) {
+          e.lamp = dominantShelterLight(
+            (rect.left + rect.width / 2 - cr.left) / cr.width,
+            (rect.top + rect.height * SCENE_FOOT - cr.top) / cr.height,
+            { blackout: !!c.closest('.power-blackout'), fireLit: e.lit === 'warm' || e.lit === 'fire' },
+          );
+        }
+      }
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, this.phone ? 2 : 2.5);
+    const maxW = e.studio ? STUDIO_MAX_W : SCENE_MAX_W;
     let w = Math.round(rect.width * dpr);
     let h = Math.round(rect.height * dpr);
-    if (w > MAX_W) {
-      h = Math.round((h * MAX_W) / w);
-      w = MAX_W;
+    if (w > maxW) {
+      h = Math.round((h * maxW) / w);
+      w = maxW;
     }
-    if (h > MAX_H) {
-      w = Math.round((w * MAX_H) / h);
-      h = MAX_H;
+    const maxH = Math.round(maxW * 1.8);
+    if (h > maxH) {
+      w = Math.round((w * maxH) / h);
+      h = maxH;
     }
     w = Math.max(16, w);
     h = Math.max(26, h);
@@ -337,6 +462,9 @@ class FigureEngine {
       wound: c.wound,
       ill: c.illness > 0,
     });
+    e.rig.group.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+    });
     e.rigKey = key;
     e.propKey = '';
     e.rig.group.visible = false;
@@ -356,6 +484,11 @@ class FigureEngine {
     rig.propR.clear();
     rig.propL.clear();
     e.props = buildProps(e.params.pose, longGun, cane);
+    for (const p of [e.props.right, e.props.left]) {
+      p?.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+      });
+    }
     if (e.props.right) rig.propR.add(e.props.right);
     if (e.props.left) rig.propL.add(e.props.left);
     if (rig.backGun) rig.backGun.visible = !(e.params.pose === 'guard' && longGun);
@@ -365,9 +498,8 @@ class FigureEngine {
   frame(now: number) {
     if (this.lost) return;
     const motion = getMotion();
-    const hidden = typeof document !== 'undefined' && document.hidden;
-    if (hidden) return;
-    // Telefonda ve azaltılmış harekette 30 kare yeter; hareket kapalıysa yalnız değişince çiz.
+    if (typeof document !== 'undefined' && document.hidden) return;
+    // Telefonda ve azaltılmış harekette 30 kare yeter; hareket kapalıysa seyrek çiz.
     const minGap = motion === 'off' ? 250 : this.phone || motion === 'reduced' ? 1000 / 30 - 2 : 0;
     if (now - this.lastFrame < minGap) return;
     const dt = Math.min(0.1, (now - (this.lastFrame || now)) / 1000);
@@ -376,11 +508,14 @@ class FigureEngine {
     const k = motion === 'off' ? 1 : 1 - Math.exp(-dt * 7);
 
     const r = this.renderer;
-    const H = MAX_H;
-    r.setScissorTest(true);
     for (const e of this.entries) {
       if (!e.visible || !e.canvas.isConnected) continue;
       this.probe(e, now);
+      this.ensureSize(e.w, e.h);
+    }
+    r.setScissorTest(true);
+    for (const e of this.entries) {
+      if (!e.visible || !e.canvas.isConnected || e.w === 0) continue;
       const rig = this.ensureRig(e);
       this.ensureProps(e, rig);
       const c = e.params.character;
@@ -393,13 +528,32 @@ class FigureEngine {
         longGun: isLongGun(c),
         old: !!FIGURE_LOOKS[c.archetype].old,
         cane: e.propKey.endsWith('|1'),
+        studio: e.studio,
       });
+      if (e.studio) {
+        // Vitrin: kullanıcı dokunmadıkça önden 3/4 açıyla yavaşça sağa sola salınır; sürüklenince serbest döner
+        const idle = now - e.lastTouch > 6000;
+        if (idle) e.spin *= 1 - Math.min(1, dt * 0.6);
+        const sway = motion === 'off' ? 0 : Math.sin(now / 1000 * 0.32 + e.seed) * 0.55;
+        target.yaw = 0.3 + e.spin + (idle ? sway : 0);
+      }
       e.joints = e.joints ? blendJoints(e.joints, target, k) : target;
+      if (e.studio) e.joints.yaw = target.yaw;
       applyJoints(rig, e.joints);
       rig.group.visible = true;
-      this.setLight(e.lit);
-      // Sobadan gelen sıcak dolgu ışığı figürün bakmadığı yanda kalsın
-      this.fill.position.x = e.facingLeft ? -1.6 : 1.6;
+
+      if (e.studio) {
+        this.setCamera(e.w / e.h, STUDIO_VIEW_H, STUDIO_FOOT, 8);
+        this.setStudioLight();
+        (this.ground.material as THREE.ShadowMaterial).opacity = 0.5;
+      } else {
+        this.setCamera(SCENE_ASPECT, SCENE_VIEW_H, SCENE_FOOT, 5);
+        this.setLight(e.lit);
+        this.fill.color.set(0xff9a4a);
+        this.fill.position.set(e.facingLeft ? -1.6 : 1.6, 0.9, 1.2);
+        if (e.lamp) this.applyLamp(e.lamp);
+        (this.ground.material as THREE.ShadowMaterial).opacity = e.lit === 'dark' ? 0.28 : 0.4;
+      }
 
       const w = e.w;
       const h = e.h;
@@ -411,20 +565,22 @@ class FigureEngine {
 
       const g = e.ctx;
       g.clearRect(0, 0, w, h);
-      // Zemin temas gölgesi
-      const fy = h * FOOT_FRAC;
-      const grad = g.createRadialGradient(w / 2, fy, 0, w / 2, fy, w * 0.3);
-      grad.addColorStop(0, 'rgba(4,3,2,0.62)');
-      grad.addColorStop(0.55, 'rgba(4,3,2,0.28)');
-      grad.addColorStop(1, 'rgba(4,3,2,0)');
-      g.save();
-      g.translate(w / 2, fy);
-      g.scale(1, 0.22);
-      g.translate(-w / 2, -fy);
-      g.fillStyle = grad;
-      g.fillRect(0, fy - w * 0.3, w, w * 0.6);
-      g.restore();
-      g.drawImage(r.domElement, 0, H - h, w, h, 0, 0, w, h);
+      if (!e.studio) {
+        // Ayak altında yumuşak temas gölgesi (ortam kapanması)
+        const fy = h * SCENE_FOOT;
+        const grad = g.createRadialGradient(w / 2, fy, 0, w / 2, fy, w * 0.26);
+        grad.addColorStop(0, 'rgba(4,3,2,0.5)');
+        grad.addColorStop(0.6, 'rgba(4,3,2,0.18)');
+        grad.addColorStop(1, 'rgba(4,3,2,0)');
+        g.save();
+        g.translate(w / 2, fy);
+        g.scale(1, 0.2);
+        g.translate(-w / 2, -fy);
+        g.fillStyle = grad;
+        g.fillRect(0, fy - w * 0.3, w, w * 0.6);
+        g.restore();
+      }
+      g.drawImage(r.domElement, 0, this.rh - h, w, h, 0, 0, w, h);
     }
     r.setScissorTest(false);
   }
@@ -451,18 +607,29 @@ export function figureEngine(onLost: () => void): FigureEngine | null {
 
 export interface FigureHandle {
   update: (p: FigureParams) => void;
+  /** Vitrin: sürükleme ile döndür (radyan). */
+  rotate: (delta: number) => void;
   dispose: () => void;
 }
 
-export function mountFigure(canvas: HTMLCanvasElement, params: FigureParams, onLost: () => void): FigureHandle | null {
+export function mountFigure(
+  canvas: HTMLCanvasElement,
+  params: FigureParams,
+  onLost: () => void,
+  opts: { studio?: boolean } = {},
+): FigureHandle | null {
   const eng = figureEngine(onLost);
   if (!eng) return null;
-  const e = eng.add(canvas, params);
+  const e = eng.add(canvas, params, !!opts.studio);
   if (!e) return null;
   return {
     update: (p) => {
       e.params = p;
       e.dirty = true;
+    },
+    rotate: (delta) => {
+      e.spin += delta;
+      e.lastTouch = performance.now();
     },
     dispose: () => eng.remove(e),
   };

@@ -183,6 +183,27 @@ export interface PoseInput {
   old: boolean;
   /** Baston: dinlenirken ve konuşurken sağ el bastona dayanır. */
   cane?: boolean;
+  /** Vitrin (büyük karakter kartı): yürüme ve dinlenme yerine doğal ayakta bekleyiş. */
+  studio?: boolean;
+}
+
+/**
+ * Doğal ayakta bekleyiş: ağırlık bir bacaktan ötekine geçer, kollar gevşek ve hafif bükük,
+ * nefesle omuzlar kalkar, baş ara sıra etrafa bakar. Kollar gövdeden biraz açık (kalın montta
+ * kol gövdeye gömülmez).
+ */
+function standIdle(j: Joints, t: number, seed: number, look: number) {
+  contrapposto(j, t, seed, 1.4);
+  const br = Math.sin(TAU * 0.27 * t + seed);
+  const sh = 0.025 * br;
+  j.shL = [0.02 + sh, 0.18, -0.13 - 0.015 * br];
+  j.elL = -0.2 - 0.04 * Math.max(0, br);
+  j.wrL = [0.05, 0, 0.1];
+  j.shR = [0.035 + sh, -0.18, 0.13 + 0.015 * br];
+  j.elR = -0.24 - 0.04 * Math.max(0, br);
+  j.wrR = [0.05, 0, -0.1];
+  j.chest = [-0.015 * br, 0, 0];
+  j.head = [0.04 + 0.03 * Math.sin(t * 0.21 + seed), look * 1.2, 0.03 * drift(t * 0.3, seed + 3)];
 }
 
 /** Bir pozun bu andaki hedef eklem açıları. */
@@ -196,7 +217,11 @@ export function computePose(inp: PoseInput): Joints {
   const look = drift(t, seed) * 0.08 + glance(t, seed) * 0.45;
   j.yaw = side * 0.62;
 
-  switch (pose) {
+  const studioIdle = !!inp.studio && (pose === 'rest' || pose === 'walk' || pose === 'climb' || pose === 'chat');
+  switch (studioIdle ? 'idle' : pose) {
+    case 'idle':
+      standIdle(j, t, seed, look);
+      break;
     case 'walk': {
       const slow = gait === 'slouch' ? 0.78 : gait === 'limp' ? 0.82 : 1;
       const p = frac(t * 0.92 * slow + seed * 0.1);
@@ -320,14 +345,14 @@ export function computePose(inp: PoseInput): Joints {
     }
     case 'rest': {
       contrapposto(j, t, seed, 1.2);
-      // Kollar kavuşmuş, omuzlar düşük
+      // Kollar kavuşmuş (ön kollar üst üste, eller karşı kolun dirseğinde), omuzlar düşük
       j.spine = [0.07, 0, j.spine[2]];
-      j.shL = [-0.32, 1.15, 0.12];
-      j.elL = -1.45;
-      j.wrL = [0, 0, 0.2];
-      j.shR = [-0.36, -1.15, -0.12];
-      j.elR = -1.38;
-      j.wrR = [0, 0, -0.2];
+      j.shL = [-0.42, 1.38, 0.1];
+      j.elL = -1.62;
+      j.wrL = [0.25, 0, 0.35];
+      j.shR = [-0.3, -1.4, -0.1];
+      j.elR = -1.58;
+      j.wrR = [0.25, 0, -0.35];
       j.head = [0.1 + look * 0.15, look * 1.1, 0.04];
       j.yaw = side * 0.45;
       break;

@@ -34,6 +34,7 @@ import './online.css';
 import './command.css';
 import './winter-ui.css';
 import './twom.css';
+import './showcase.css';
 import './mobile.css';
 
 createRoot(document.getElementById('root')!).render(

@@ -39,6 +39,7 @@ import {
   type ActorPose,
 } from './LivingActors';
 import { useWalkers, type WalkTarget } from './useWalkers';
+import { SurvivorShowcase } from './SurvivorFigure';
 import { PASSAGES, levelOf, routeBetween, segmentMs, type Pt } from '../scene/walkers';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
@@ -1318,6 +1319,7 @@ export function Shelter3DScene({
           </div>
         </div>
         </ScenePan>
+        <div className="scene-film-grain" aria-hidden="true" />
 
         <Drawer open={!!inspectedStructure} onClose={closeSlot} label={shownSlot ? STRUCTURES[shownSlot].name : 'Yuva'}>
           {shownSlot && (
@@ -1402,13 +1404,29 @@ export function Shelter3DScene({
                   </div>
                 </div>
               ) : selectedChar ? (
-                <div className="dock-illustrated-row">
-                  <img
-                    className="dock-illustration-thumb portrait"
-                    src={ARCHETYPE_PORTRAITS[selectedChar.archetype]}
-                    alt={selectedChar.name}
-                  />
-                  <div>
+                <div className="dock-character">
+                  {(() => {
+                    const rp = resolveActorPose(selectedChar, false, false, state);
+                    const showPose: ActorPose = rp === 'walk' || rp === 'climb' ? 'rest' : rp;
+                    return (
+                      <SurvivorShowcase
+                        key={selectedChar.id}
+                        className="dock-showcase"
+                        character={selectedChar}
+                        pose={showPose}
+                        gait={resolveActorGait(selectedChar)}
+                        winter={winter}
+                        fallback={
+                          <img
+                            className="dock-showcase-portrait"
+                            src={ARCHETYPE_PORTRAITS[selectedChar.archetype]}
+                            alt={selectedChar.name}
+                          />
+                        }
+                      />
+                    );
+                  })()}
+                  <div className="dock-character-info">
                     {(() => {
                       const sInfo = backpackSlotBreakdown(selectedChar, state);
                       const pInfo = characterPowerBreakdown(
@@ -1417,17 +1435,45 @@ export function Shelter3DScene({
                         count(state.inventory, 'ammo') > 0,
                         state,
                       );
+                      const bars: { label: string; value: number; tone: 'good' | 'warn' | 'bad' }[] = [
+                        { label: 'Sağlık', value: selectedChar.health, tone: 'good' },
+                        { label: 'Tokluk', value: 100 - selectedChar.hunger, tone: 'good' },
+                        { label: 'Su', value: 100 - selectedChar.thirst, tone: 'good' },
+                        { label: 'Dinçlik', value: 100 - selectedChar.fatigue, tone: 'good' },
+                        { label: 'Moral', value: selectedChar.morale, tone: 'good' },
+                      ].map((b) => ({
+                        ...b,
+                        value: Math.max(0, Math.min(100, Math.round(b.value))),
+                        tone: b.value >= 60 ? 'good' : b.value >= 35 ? 'warn' : 'bad',
+                      }));
                       return (
                         <>
                           <div className="dock-inspector-head">
-                            <strong>{selectedChar.name}</strong>
+                            <img
+                              className="dock-mini-portrait"
+                              src={ARCHETYPE_PORTRAITS[selectedChar.archetype]}
+                              alt=""
+                              aria-hidden="true"
+                            />
+                            <strong className="dock-char-name">{selectedChar.name}</strong>
                             <span className="archetype-tag">{ARCHETYPES[selectedChar.archetype].name}</span>
                             <span className="chip good">
-                              Güç: {pInfo.equippedPower10} ({pInfo.basePower10}/10)
+                              Güç {pInfo.equippedPower10} <span className="muted">/ {pInfo.basePower10}</span>
                             </span>
-                            <span className="chip warn">Çanta: {sInfo.totalSlots} Slot</span>
+                            <span className="chip warn">Çanta {sInfo.totalSlots} yer</span>
                           </div>
-                          <p className="small muted no-margin">
+                          <div className="dock-vitals" role="list" aria-label="Durum">
+                            {bars.map((b) => (
+                              <div key={b.label} className={`dock-vital tone-${b.tone}`} role="listitem">
+                                <span className="dock-vital-label">{b.label}</span>
+                                <span className="dock-vital-track" aria-hidden="true">
+                                  <i style={{ width: `${b.value}%` }} />
+                                </span>
+                                <span className="dock-vital-num">{b.value}</span>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="small muted no-margin dock-char-tasks">
                             Gündüz: <strong>{DAY_TASK_LABELS[selectedChar.orders.day.kind]}</strong> · Gece:{' '}
                             <strong>{NIGHT_TASK_LABELS[selectedChar.orders.night.kind]}</strong> · Uzmanlık:{' '}
                             <span>{ARCHETYPES[selectedChar.archetype].scavengeSpecialty}</span>

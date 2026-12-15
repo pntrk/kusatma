@@ -4,7 +4,7 @@
 // Tüm eklem sınıfları ve pivot noktaları (kalça → diz → bilek, omuz → dirsek → el, bel → boyun)
 // yürüyüş, tırmanma, çalışma ve nefes animasyonlarıyla tam uyumludur.
 import { ARCHETYPES, type ArchetypeId, type Character } from '@kusatma/rules';
-import { useEffect, useId, useRef, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { engineModule, loadEngine, markEngineFailed, useEngineStatus, useFigureMode } from '../figure3d/settings';
 import type { FigureHandle } from '../figure3d/engine';
 import type { ActorGait, ActorPose } from './LivingActors';
@@ -1386,6 +1386,82 @@ export function SurvivorActorFigure(props: ActorFigureProps) {
   }, [mode]);
   if (mode === '3d' && status === 'ready') return <SurvivorActorFigure3D {...props} />;
   return <SurvivorActorFigureSvg {...props} />;
+}
+
+/**
+ * Karakter vitrini: seçili karakter stüdyo ışığında, büyük ve sürükleyerek döndürülebilir 3B model.
+ * 3B kapalıysa ya da yüklenemezse `fallback` (ör. portre) gösterilir.
+ */
+export function SurvivorShowcase({
+  character,
+  pose,
+  gait,
+  winter,
+  fallback,
+  className = '',
+}: {
+  character: Character;
+  pose: ActorPose;
+  gait: ActorGait;
+  winter: boolean;
+  fallback?: ReactNode;
+  className?: string;
+}) {
+  const mode = useFigureMode();
+  const status = useEngineStatus();
+  const ref = useRef<HTMLCanvasElement>(null);
+  const handle = useRef<FigureHandle | null>(null);
+  const drag = useRef<{ x: number; id: number } | null>(null);
+  const params = { character, pose, gait, winter, indoorCalm: false };
+  const latest = useRef(params);
+  latest.current = params;
+  useEffect(() => {
+    if (mode === '3d') loadEngine();
+  }, [mode]);
+  const ready = mode === '3d' && status === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    const m = engineModule();
+    if (!m || !ref.current) return;
+    handle.current = m.mountFigure(ref.current, latest.current, markEngineFailed, { studio: true });
+    return () => {
+      handle.current?.dispose();
+      handle.current = null;
+    };
+  }, [ready]);
+  useEffect(() => {
+    handle.current?.update({ character, pose, gait, winter, indoorCalm: false });
+  }, [character, pose, gait, winter]);
+  if (!ready) return <div className={`figure-showcase is-fallback ${className}`}>{fallback}</div>;
+  return (
+    <div className={`figure-showcase ${className}`}>
+      <canvas
+        ref={ref}
+        className="figure-showcase-canvas"
+        aria-label={`${character.name}: 3B görünüm, sürükleyerek döndür`}
+        role="img"
+        onPointerDown={(e) => {
+          drag.current = { x: e.clientX, id: e.pointerId };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d || d.id !== e.pointerId) return;
+          handle.current?.rotate((e.clientX - d.x) * 0.013);
+          d.x = e.clientX;
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+      />
+      <span className="figure-showcase-hint" aria-hidden="true">
+        ⟲ sürükle
+      </span>
+    </div>
+  );
 }
 
 function SurvivorActorFigure3D({ character, pose, gait, winter, indoorCalm = false }: ActorFigureProps) {

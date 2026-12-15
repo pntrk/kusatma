@@ -100,6 +100,103 @@ function fabricTexture(): THREE.Texture | null {
   return t;
 }
 
+/**
+ * Kumaş kabartısı: dökümlü giysinin dikey kıvrımları + hafif çapraz buruşukluk.
+ * Lathe (dönel) yüzeylerde u çevre, v boy yönüdür: kıvrımlar u'ya göre değişir, böylece
+ * kumaş yerçekimiyle aşağı doğru dökülür (yatay "kat kat" bantlar oluşmaz).
+ */
+let fabricNormal: THREE.Texture | null = null;
+function fabricNormalMap(): THREE.Texture | null {
+  if (fabricNormal) return fabricNormal;
+  if (typeof document === 'undefined') return null;
+  const s = 128;
+  const cv = document.createElement('canvas');
+  cv.width = s;
+  cv.height = s;
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  const hgt = new Float32Array(s * s);
+  const TAU = Math.PI * 2;
+  let seed = 4242;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const grain = Float32Array.from({ length: s * s }, () => rnd() - 0.5);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const u = x / s;
+      const v = y / s;
+      // Dikey döküm kıvrımları (yavaşça kıvrılarak aşağı iner)
+      const drape =
+        Math.sin(TAU * (u * 5 + 0.18 * Math.sin(TAU * v))) * 0.55 +
+        Math.sin(TAU * (u * 9 - v) + 1.7) * 0.3 +
+        Math.sin(TAU * (u * 14 + v * 2) + 0.6) * 0.12;
+      // Eklem ve bel çevresindeki ince çapraz buruşukluk
+      const crease = Math.sin(TAU * (u * 3 + v * 4) + 2.2) * 0.1 + Math.sin(TAU * (u * -4 + v * 6) + 0.9) * 0.06;
+      hgt[y * s + x] = Math.sign(drape) * Math.pow(Math.abs(drape), 1.35) + crease + grain[y * s + x]! * 0.05;
+    }
+  }
+  const img = g.createImageData(s, s);
+  const at = (x: number, y: number) => hgt[((y + s) % s) * s + ((x + s) % s)]!;
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * 2.2;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * 2.2;
+      const n = new THREE.Vector3(-dx, -dy, 1).normalize();
+      const i = (y * s + x) * 4;
+      img.data[i] = Math.round((n.x * 0.5 + 0.5) * 255);
+      img.data[i + 1] = Math.round((n.y * 0.5 + 0.5) * 255);
+      img.data[i + 2] = Math.round((n.z * 0.5 + 0.5) * 255);
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 1);
+  fabricNormal = t;
+  return t;
+}
+
+/** Saç telleri: boyuna ince oluklar (ışık saçın akış yönünde kırılır). */
+let hairNormal: THREE.Texture | null = null;
+function hairNormalMap(): THREE.Texture | null {
+  if (hairNormal) return hairNormal;
+  if (typeof document === 'undefined') return null;
+  const w = 128;
+  const h = 32;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d');
+  if (!g) return null;
+  const img = g.createImageData(w, h);
+  let seed = 99;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const col = Array.from({ length: w }, () => rnd());
+  for (let x = 0; x < w; x++) {
+    const dx = (col[(x + 1) % w]! - col[(x + w - 1) % w]!) * 1.6;
+    const n = new THREE.Vector3(-dx, 0, 1).normalize();
+    for (let y = 0; y < h; y++) {
+      const i = (y * w + x) * 4;
+      img.data[i] = Math.round((n.x * 0.5 + 0.5) * 255);
+      img.data[i + 1] = 128;
+      img.data[i + 2] = Math.round((n.z * 0.5 + 0.5) * 255);
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 1);
+  hairNormal = t;
+  return t;
+}
+
 /** Kesit profilinden (uzunluk boyunca yarıçap) organik uzuv. -Y yönüne uzanır, uçları yuvarlak. */
 function limbGeo(len: number, radii: number[], depth = 1, seg = 14): THREE.BufferGeometry {
   const pts: THREE.Vector2[] = [];
@@ -131,6 +228,11 @@ function trunkGeo(h: number, radii: number[], depth: number, seg = 20, phiStart 
   const g = new THREE.LatheGeometry(pts, seg, phiStart, phiLen);
   g.scale(1, 1, depth);
   g.computeVertexNormals();
+  if (phiLen < Math.PI * 2) {
+    // Kısmi kabukta doku ölçeği tam çevreyle aynı kalsın (kıvrımlar sıkışmasın)
+    const uv = g.attributes.uv!;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (phiLen / (Math.PI * 2)));
+  }
   return g;
 }
 
@@ -149,6 +251,101 @@ function headDeform(v: THREE.Vector3, f: boolean): void {
   v.set(x, y, z);
 }
 
+/** Yuvarlak burunlu ayakkabı/bot gövdesi: tabanı düz, burnu hafif kalkık, üstü buruna doğru alçalır. */
+function shoeGeo(len: number, w: number, h: number): THREE.BufferGeometry {
+  const g = new THREE.CapsuleGeometry(w / 2, Math.max(0.001, len - w), 6, 16);
+  g.rotateX(Math.PI / 2);
+  const p = g.attributes.position!;
+  const flat = -h * 0.36;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i);
+    let y = p.getY(i) * (h / w);
+    const z = p.getZ(i);
+    const t = z / (len / 2); // -1 topuk … +1 burun
+    if (y > 0) y *= 1 - Math.max(0, t) * 0.5;
+    if (y < flat) y = flat + (y - flat) * 0.08;
+    if (t > 0.62) y += (t - 0.62) * h * 0.22;
+    x *= 1 - Math.max(0, -t - 0.25) * 0.22;
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Ayak izi biçiminde kalın taban (topuk dar, tabanın önü geniş). Üst yüzü y = h, alt yüzü y = 0. */
+function soleGeo(len: number, w: number, h: number): THREE.BufferGeometry {
+  const sh = new THREE.Shape();
+  const N = 24;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const zz = Math.cos(a) * (len / 2);
+    const tt = zz / (len / 2);
+    const half = (w / 2) * (tt > 0 ? 1 - Math.pow(tt, 6) * 0.1 : 0.84 + 0.16 * (1 + tt));
+    const xx = Math.sin(a) * half;
+    if (i === 0) sh.moveTo(xx, zz);
+    else sh.lineTo(xx, zz);
+  }
+  const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 4 });
+  g.rotateX(Math.PI / 2);
+  g.translate(0, h, 0);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Tek parça, deri ağırlıklı (skinned) kabuk: uyluk-baldır, üst kol-ön kol ve bel-göğüs eklem yerlerinde
+ * kırılmadan yumuşakça bükülür (parçalı mankenin eklem halkaları kaybolur).
+ * profile: [yarıçap, y] noktaları; joints: kemikler arası sınırların y değerleri (profil sırasıyla).
+ */
+function skinnedLathe(
+  profile: [number, number][],
+  joints: number[],
+  blend: number,
+  depth: number,
+  offset: THREE.Vector3,
+  seg = 18,
+): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(0, profile[0]![1]),
+    ...profile.map(([r, y]) => new THREE.Vector2(r, y)),
+    new THREE.Vector2(0, profile[profile.length - 1]![1]),
+  ];
+  const g = new THREE.LatheGeometry(pts, seg);
+  g.scale(1, 1, depth);
+  g.computeVertexNormals();
+  const y0 = profile[0]![1];
+  const dir = Math.sign(profile[profile.length - 1]![1] - y0) || 1;
+  const sj = joints.map((jy) => (jy - y0) * dir);
+  const pos = g.attributes.position!;
+  const idx = new Uint16Array(pos.count * 4);
+  const wts = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const sv = (pos.getY(i) - y0) * dir;
+    let bone = sj.filter((j) => j < sv).length;
+    let w = 1;
+    let other = bone;
+    for (let k = 0; k < sj.length; k++) {
+      const d = (sv - sj[k]!) / blend;
+      if (Math.abs(d) < 1) {
+        const tt = d * 0.5 + 0.5;
+        const sm = tt * tt * (3 - 2 * tt);
+        bone = k;
+        other = k + 1;
+        w = 1 - sm;
+        break;
+      }
+    }
+    idx[i * 4] = bone;
+    idx[i * 4 + 1] = other;
+    wts[i * 4] = w;
+    wts[i * 4 + 1] = 1 - w;
+  }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wts, 4));
+  g.translate(offset.x, offset.y, offset.z);
+  return g;
+}
+
 /** Her düğümün doğrudan mesh çocuklarını malzemeye göre birleştirir; kalan geometrileri döndürür. */
 function mergeStatic(root: THREE.Object3D): THREE.BufferGeometry[] {
   const nodes: THREE.Object3D[] = [];
@@ -158,7 +355,7 @@ function mergeStatic(root: THREE.Object3D): THREE.BufferGeometry[] {
     const byMat = new Map<THREE.Material, THREE.Mesh[]>();
     for (const c of n.children) {
       const m = c as THREE.Mesh;
-      if (!m.isMesh || m.children.length > 0 || Array.isArray(m.material)) continue;
+      if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.children.length > 0 || Array.isArray(m.material)) continue;
       const list = byMat.get(m.material) ?? [];
       list.push(m);
       byMat.set(m.material, list);
@@ -198,9 +395,43 @@ export function buildRig(opts: RigOptions): Rig {
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const tex = fabricTexture();
+  const nrm = fabricNormalMap();
 
+  const white = new THREE.Color(1, 1, 1);
+  /**
+   * Kumaş: fiziksel malzeme + "sheen" (kadife/yün tüyünün sıyırma açısındaki parlaması) ve döküm kıvrımları.
+   * Diğerleri (deri, metal, plastik) standart PBR.
+   */
   const mat = (color: THREE.ColorRepresentation, rough = 0.92, fabric = true): THREE.MeshStandardMaterial => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, map: fabric ? tex : null });
+    const m = fabric
+      ? new THREE.MeshPhysicalMaterial({
+          color,
+          roughness: rough,
+          metalness: 0,
+          map: tex,
+          normalMap: nrm,
+          sheen: 0.35,
+          sheenRoughness: 0.8,
+          sheenColor: new THREE.Color(color).lerp(white, 0.12),
+          specularIntensity: 0.22,
+        })
+      : new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
+    if (fabric && nrm) m.normalScale.set(0.42, 0.42);
+    mats.push(m);
+    return m;
+  };
+  /** Ten: hafif kırmızımsı sheen, ışığın derinin altından saçılmasını (SSS) taklit eder. */
+  const skinMat = (color: THREE.ColorRepresentation, vertexColors = false): THREE.MeshPhysicalMaterial => {
+    const m = new THREE.MeshPhysicalMaterial({
+      color,
+      roughness: 0.58,
+      metalness: 0,
+      vertexColors,
+      sheen: 0.22,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color('#b8583f'),
+      specularIntensity: 0.4,
+    });
     mats.push(m);
     return m;
   };
@@ -216,24 +447,40 @@ export function buildRig(opts: RigOptions): Rig {
     parent.add(o);
     return o;
   };
+  const bone = (parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Bone => {
+    const o = new THREE.Bone();
+    o.position.set(x, y, z);
+    parent.add(o);
+    return o;
+  };
+  const skins: { mesh: THREE.SkinnedMesh; bones: THREE.Bone[] }[] = [];
+  const skinMesh = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, bones: THREE.Bone[]) => {
+    geos.push(g);
+    const me = new THREE.SkinnedMesh(g, m);
+    me.frustumCulled = false;
+    parent.add(me);
+    skins.push({ mesh: me, bones });
+    return me;
+  };
 
   // ---- Malzemeler: loş sığınakta solgunlaşmış ten, mat yün/kanvas/kot ----
   const warmCoat = opts.winter && (look.top === 'labcoat' || look.top === 'cardigan' || look.top === 'hoodie');
   const topHex = warmCoat ? '#45403a' : look.topColor;
   const skinHex = opts.ill ? `#${new THREE.Color(look.skin).lerp(new THREE.Color('#b9b6a2'), 0.3).getHexString()}` : look.skin;
-  const skinM = mat(skinHex, 0.62, false);
-  const faceM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, vertexColors: true });
-  mats.push(faceM);
-  const skinDark = mat(shade(skinHex, -0.18), 0.7, false);
+  const skinM = skinMat(skinHex);
+  const faceM = skinMat(0xffffff, true);
+  const skinDark = skinMat(shade(skinHex, -0.18));
   const topM = mat(topHex, look.top === 'puffer' ? 0.6 : 0.93);
   topM.side = THREE.DoubleSide;
   const topDark = mat(shade(topHex, -0.32), 0.95);
-  const pocketM = mat(shade(topHex, -0.14), 0.95);
+  const pocketM = mat(shade(topHex, -0.06), 0.95);
   const underM = mat(look.under);
   const pantsM = mat(look.pants, 0.95);
-  const shoeM = mat(look.shoes, 0.5, false);
+  const shoeM = mat(look.shoes, 0.72, false);
   const soleM = mat('#16120f', 0.8, false);
-  const hairM = mat(look.hair, 0.78, false);
+  const hairM = mat(look.hair, 0.7, false);
+  hairM.normalMap = hairNormalMap();
+  hairM.normalScale.set(0.9, 0.9);
   hairM.side = THREE.DoubleSide;
   const eyeM = mat('#120e0c', 0.25, false);
   const browM = mat(shade(look.hair, look.hair === '#cbc5bb' ? -0.3 : -0.12), 0.9, false);
@@ -254,7 +501,7 @@ export function buildRig(opts: RigOptions): Rig {
   const foreArm = 0.146 * H;
   const bulky = look.top === 'puffer' || look.top === 'parka' || opts.winter;
 
-  const hips = node(yaw, 0, hipY, 0);
+  const hips = bone(yaw, 0, hipY, 0);
   const pelvisR = (f ? 0.172 : 0.162) * bw;
   const waist0 = (f ? 0.135 : 0.15) * bw * (look.top === 'puffer' || look.top === 'parka' || opts.winter ? 1.08 : 1);
   mesh(trunkGeo(0.115 * H, [pelvisR * 0.86, pelvisR, pelvisR * 0.97, waist0 * 0.9], 0.7), pantsM, hips).position.y = -0.07 * H;
@@ -263,11 +510,39 @@ export function buildRig(opts: RigOptions): Rig {
   const tR = (f ? 0.083 : 0.085) * sb;
   const kR = 0.056 * sb;
   const makeLeg = (side: 1 | -1, wounded: boolean): Limb => {
-    const root = node(hips, side * hipHalf, 0, 0);
-    mesh(limbGeo(thighLen, [tR, tR * 0.97, tR * 0.9, tR * 0.8, kR * 1.05, kR], 0.96), pantsM, root);
-    const mid = node(root, 0, -thighLen, 0);
+    const root = bone(hips, side * hipHalf, 0, 0);
+    const mid = bone(root, 0, -thighLen, 0);
+    // Uyluk + baldır tek parça pantolon paçası: dizde yumuşak bükülür
+    const T = thighLen;
+    const S = shinLen;
+    skinMesh(
+      skinnedLathe(
+        [
+          [tR, 0.02],
+          [tR, 0],
+          [tR * 0.96, -0.22 * T],
+          [tR * 0.89, -0.45 * T],
+          [tR * 0.8, -0.68 * T],
+          [kR * 1.06, -0.88 * T],
+          [kR * 1.02, -T + 0.03],
+          [kR * 1.0, -T],
+          [kR * 1.0, -T - 0.03],
+          [kR * 1.05, -T - 0.18 * S],
+          [kR * 1.07, -T - 0.34 * S],
+          [kR * 0.97, -T - 0.55 * S],
+          [kR * 0.84, -T - 0.78 * S],
+          [kR * 0.77, -T - S],
+        ],
+        [-T],
+        0.075,
+        0.97,
+        new THREE.Vector3(side * hipHalf, 0, 0),
+      ),
+      pantsM,
+      hips,
+      [root, mid],
+    );
     const bootTop = opts.winter || look.top === 'fieldJacket' || look.top === 'workJacket' ? 0.4 : 0.22;
-    mesh(limbGeo(shinLen, [kR, kR * 1.06, kR * 1.08, kR * 0.95, kR * 0.82, kR * 0.76], 0.98), pantsM, mid);
     const bR = kR * 0.86;
     const cuff = mesh(limbGeo(shinLen * bootTop, [bR, bR * 0.98, bR * 0.97], 1.04, 12), shoeM, mid);
     cuff.position.y = -shinLen * (1 - bootTop);
@@ -275,51 +550,65 @@ export function buildRig(opts: RigOptions): Rig {
       const band = mesh(new THREE.CylinderGeometry(kR * 1.12, kR * 1.12, 0.06, 12), mat('#c6bba8', 0.95, false), mid);
       band.position.y = -shinLen * 0.32;
     }
-    const end = node(mid, 0, -shinLen, 0);
-    const footLen = 0.152 * H;
-    const fw = bR * 1.75;
-    const fb = new THREE.BoxGeometry(fw, 0.058 * H, footLen, 3, 3, 6);
-    const pos = fb.attributes.position!;
-    for (let i = 0; i < pos.count; i++) {
-      const z = pos.getZ(i);
-      const y = pos.getY(i);
-      const x = pos.getX(i);
-      const t = z / (footLen / 2);
-      const top = y > 0;
-      if (t > 0.05 && top) pos.setY(i, y - (t - 0.05) * 0.03 * H);
-      if (t < -0.5 && top) pos.setY(i, y + 0.006);
-      const round = 1 - Math.max(0, Math.abs(t) - 0.55) * 0.9;
-      pos.setX(i, x * round);
-    }
-    fb.computeVertexNormals();
-    const foot = mesh(fb, shoeM, end);
-    foot.position.set(0, -ankleY + 0.029 * H + 0.003, footLen * 0.27);
-    const sole = mesh(new THREE.BoxGeometry(fw * 1.04, 0.014 * H, footLen * 1.02), soleM, end);
-    sole.position.set(0, -ankleY + 0.007 * H, footLen * 0.27);
+    const end = bone(mid, 0, -shinLen, 0);
+    const footLen = 0.146 * H;
+    const fw = bR * 1.62;
+    const soleH = 0.012 * H;
+    const shoeH = 0.056 * H;
+    const foot = mesh(shoeGeo(footLen, fw, shoeH), shoeM, end);
+    foot.position.set(0, -ankleY + soleH + shoeH * 0.36, footLen * 0.27);
+    const sole = mesh(soleGeo(footLen * 1.01, fw * 1.02, soleH), soleM, end);
+    sole.position.set(0, -ankleY, footLen * 0.27);
     return { root, mid, end };
   };
   const legLeft = makeLeg(-1, false);
   const legRight = makeLeg(1, opts.wound > 0);
 
   // ---- Gövde ----
-  const spine = node(hips, 0, 0.05 * H, 0);
-  const waist = (f ? 0.135 : 0.15) * bw * (bulky ? 1.08 : 1);
+  const spine = bone(hips, 0, 0.05 * H, 0);
+  const waist = (f ? 0.135 : 0.158) * bw * (bulky ? 1.08 : 1);
   const chestR = (f ? 0.168 : 0.19) * bw * (bulky ? 1.06 : 1);
   const torsoH = 0.25 * H;
   const torsoDepth = f ? 0.7 : 0.68;
-  mesh(trunkGeo(0.14 * H, [pelvisR * 0.95, waist * 1.02, waist, waist * 1.02], 0.7), opts.armor ? topDark : topM, spine).position.y =
-    -0.03 * H;
-  const chest = node(spine, 0, 0.11 * H, 0);
-  const breath = node(chest);
+  const chest = bone(spine, 0, 0.11 * H, 0);
+  const breath = bone(chest);
   const torsoProfile = f
     ? [waist * 1.0, chestR * 0.93, chestR * 1.0, chestR * 0.99, chestR * 0.9, chestR * 0.62, 0.07]
     : [waist * 1.02, chestR * 0.95, chestR * 1.0, chestR * 1.02, chestR * 0.96, chestR * 0.66, 0.075];
-  mesh(trunkGeo(torsoH * 0.64, torsoProfile, torsoDepth, 22), topM, breath).position.y = -0.015 * H;
+  {
+    // Bel + göğüs tek parça giysi: kalça, omurga ve göğüs kemiklerine ağırlıklı, belde kırılmadan eğilir
+    const chestY = 0.16 * H;
+    const t0 = chestY - 0.015 * H;
+    const th = torsoH * 0.64;
+    const prof: [number, number][] = [
+      [pelvisR * 0.95, 0.02 * H],
+      [waist * 1.02, 0.055 * H],
+      [waist, 0.09 * H],
+      [waist * 1.01, 0.12 * H],
+      ...torsoProfile.map((r, i): [number, number] => [r, t0 + (i / (torsoProfile.length - 1)) * th]),
+    ];
+    skinMesh(
+      skinnedLathe(prof, [0.05 * H + 0.015, chestY], 0.05, torsoDepth, new THREE.Vector3(0, 0, 0), 24),
+      topM,
+      hips,
+      [hips as THREE.Bone, spine, breath],
+    );
+  }
   const shR0 = (f ? 0.056 : 0.064) * sb * (bulky ? 1.12 : 1);
-  const bar = new THREE.CapsuleGeometry(shR0, shoulderHalf * 2 - shR0 * 0.6, 6, 14);
-  bar.rotateZ(Math.PI / 2);
-  bar.scale(1, 0.9, 1.15);
-  mesh(bar, topM, breath).position.set(0, torsoH * 0.5, -0.004);
+  {
+    // Omuzlar boyun dibinden omuz eklemine doğru eğimli iner (trapez kası + giysi omuz dikişi)
+    const neckBase = new THREE.Vector3(0, torsoH * 0.565, -0.006);
+    for (const sx of [-1, 1]) {
+      const tip = new THREE.Vector3(sx * shoulderHalf * 0.92, torsoH * 0.5, -0.004);
+      const from = neckBase.clone().lerp(tip, 0.12);
+      const len = from.distanceTo(tip);
+      const cg = new THREE.CapsuleGeometry(shR0, len, 6, 14);
+      cg.scale(0.8, 1, 1.22);
+      const sh = mesh(cg, topM, breath);
+      sh.position.copy(from).add(tip).multiplyScalar(0.5);
+      sh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tip.clone().sub(from).normalize());
+    }
+  }
   const front = (y: number) => chestR * torsoDepth * (y < 0.4 ? 1 : 0.9);
 
   if (look.open) {
@@ -337,7 +626,8 @@ export function buildRig(opts: RigOptions): Rig {
       ring.rotation.x = Math.PI / 2;
       ring.position.y = torsoH * (0.02 + i * 0.12);
     }
-  } else if (look.top !== 'labcoat') {
+  } else if (look.top === 'fieldJacket' || look.top === 'workJacket') {
+    // Göğüs cebi kapakları (kumaşla aynı tonda, yalnız hafif kabartı)
     for (const sx of [-1, 1]) {
       const pocket = mesh(new THREE.BoxGeometry(0.055, 0.045, 0.004), pocketM, breath);
       pocket.position.set(sx * chestR * 0.42, torsoH * 0.33, front(0.33) * 0.93);
@@ -347,10 +637,14 @@ export function buildRig(opts: RigOptions): Rig {
   if (opts.armor) {
     mesh(trunkGeo(torsoH * 0.52, [waist * 1.12, chestR * 1.06, chestR * 1.08, chestR * 0.95], torsoDepth * 1.05), mat('#2d2e2a', 0.8), breath);
   }
-  const neckR = (f ? 0.042 : 0.05) * sb;
-  const collar = mesh(new THREE.TorusGeometry(neckR + 0.012, 0.017, 8, 20), look.top === 'hoodie' ? topM : topDark, breath);
-  collar.rotation.x = Math.PI / 2 - 0.25;
-  collar.position.set(0, torsoH * 0.6, 0.006);
+  const neckR = (f ? 0.046 : 0.054) * sb;
+  {
+    // Dik yaka: boynu saran, yukarı doğru daralan kısa kumaş bant (simit yerine gerçek yaka)
+    const cg = trunkGeo(0.034, [neckR + 0.024, neckR + 0.017, neckR + 0.011], 0.95, 20, 0, Math.PI * 2, false);
+    const collar = mesh(cg, look.top === 'hoodie' ? topM : topDark, breath);
+    collar.position.set(0, torsoH * 0.575, 0.004);
+    collar.rotation.x = -0.12;
+  }
   if (look.top === 'hoodie' || look.top === 'parka') {
     const hood = new THREE.SphereGeometry(0.1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
     hood.scale(1.05, 0.6, 0.8);
@@ -378,7 +672,7 @@ export function buildRig(opts: RigOptions): Rig {
       [0, Math.PI],
     ] as const).map(([ps, pl]) => {
       const pivot = node(hips, 0, 0, 0);
-      const g = trunkGeo(h, [bottom, (bottom + top) / 2, top], 0.74, 12, ps, pl, false);
+      const g = trunkGeo(h, [bottom, (bottom + top) / 2, top, waist0 * 1.06], 0.74, 12, ps, pl, false);
       g.translate(0, -hemDrop - 0.03 * H, 0);
       mesh(g, topM, pivot);
       return pivot;
@@ -387,13 +681,34 @@ export function buildRig(opts: RigOptions): Rig {
     skirtR = made[1]!;
   }
   if (look.extras.includes('apron')) {
-    const am = mat('#8d8676', 0.95);
+    // Önlük: vücudu saran, öne dökülen kumaş (iki yarı uylukları izler) + göğüslük ve bel bağı
+    const am = mat('#7f776a', 0.96);
     am.side = THREE.DoubleSide;
-    const apron = mesh(new THREE.PlaneGeometry(0.24 * bw, 0.32 * H), am, hips);
-    apron.position.set(0, -0.11 * H, pelvisR * 0.75 + 0.03);
-    apron.rotation.x = 0.05;
-    const bib = mesh(new THREE.PlaneGeometry(0.17 * bw, 0.13 * H), am, breath);
-    bib.position.set(0, torsoH * 0.25, front(0.25) + 0.004);
+    if (!skirtL || !skirtR) {
+      skirtL = node(hips);
+      skirtR = node(hips);
+    }
+    const apronTop = 0.035 * H;
+    const apronLen = 0.31 * H;
+    const arc = 0.86;
+    for (const [pivot, ps] of [
+      [skirtL, Math.PI * 2 - arc],
+      [skirtR, 0],
+    ] as const) {
+      const g = trunkGeo(apronLen, [pelvisR * 1.21, pelvisR * 1.18, pelvisR * 1.14, pelvisR * 1.1], 0.8, 8, ps, arc, false);
+      g.translate(0, apronTop - apronLen, 0);
+      mesh(g, am, pivot);
+    }
+    const bibG = trunkGeo(0.13 * H, [waist * 1.13, chestR * 1.07, chestR * 1.09], torsoDepth * 1.06, 10, -0.5, 1.0, false);
+    bibG.translate(0, -0.035 * H, 0);
+    mesh(bibG, am, breath);
+    // Bel bağı: önlüğün üst kenarı boyunca, yanlara doğru
+    const tieG = new THREE.TorusGeometry(1, 0.045, 4, 24, 2.3);
+    tieG.rotateZ(Math.PI / 2 - 1.15);
+    const tie = mesh(tieG, mat(shade('#7f776a', -0.2), 0.95), hips);
+    tie.scale.set(pelvisR * 1.1, pelvisR * 1.1 * 0.8, 0.2);
+    tie.rotation.x = Math.PI / 2;
+    tie.position.y = apronTop - 0.006;
   }
   if (look.extras.includes('pressBadge')) {
     const badge = mesh(new THREE.BoxGeometry(0.045, 0.055, 0.004), mat('#d4cbb8', 0.6, false), breath);
@@ -460,20 +775,25 @@ export function buildRig(opts: RigOptions): Rig {
 
   // ---- Boyun ve baş ----
   const neck = node(chest, 0, torsoH * 0.585, 0.004);
-  mesh(limbGeo(0.075 * H, [neckR, neckR * 0.97, neckR * 1.04], 0.98).translate(0, 0.075 * H, 0), skinM, neck);
+  mesh(limbGeo(0.066 * H, [neckR, neckR * 0.96, neckR * 1.08], 0.98).translate(0, 0.066 * H, 0), skinM, neck);
   if (look.extras.includes('scarf') || look.extras.includes('plaidScarf') || opts.winter) {
     const scarfColor = look.extras.includes('plaidScarf') ? '#6b3e32' : look.extras.includes('scarf') ? '#5b5249' : '#4f4840';
     const sm = mat(scarfColor, 1);
-    const sc = mesh(new THREE.TorusGeometry(neckR + 0.02, 0.028, 8, 20), sm, neck);
-    sc.rotation.x = Math.PI / 2 - 0.15;
-    sc.position.y = 0.02 * H;
-    sc.scale.set(1, 1.3, 1.05);
+    // Boyna iki tur sarılmış atkı: dolgun ama yassı, alt turu öne sarkar
+    const wrap = trunkGeo(0.05, [neckR + 0.03, neckR + 0.036, neckR + 0.032, neckR + 0.022], 1, 20, 0, Math.PI * 2, true);
+    const sc = mesh(wrap, sm, neck);
+    sc.position.y = -0.004;
+    sc.rotation.x = -0.1;
+    const loop = mesh(new THREE.TorusGeometry(neckR + 0.03, 0.016, 8, 22), sm, neck);
+    loop.rotation.x = Math.PI / 2 - 0.4;
+    loop.position.set(0, 0.004, 0.012);
+    loop.scale.set(1.05, 1.1, 1);
     const tail = mesh(new THREE.BoxGeometry(0.055, 0.17, 0.018), sm, neck);
     tail.position.set(0.035, -0.05, neckR + 0.04);
     tail.rotation.set(0.15, 0, 0.12);
   }
 
-  const head = node(neck, 0, 0.042 * H, 0.012);
+  const head = node(neck, 0, 0.034 * H, 0.012);
   const headH = 0.128 * H;
   const headW = (f ? 0.073 : 0.079) * Math.min(1.05, Math.max(0.95, bw));
   const headD = headW * 1.24;
@@ -550,14 +870,23 @@ export function buildRig(opts: RigOptions): Rig {
     n.position.copy(tip).add(bridge).multiplyScalar(0.5);
     n.position.z -= 0.008;
     n.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bridge.clone().sub(tip).normalize().multiplyScalar(-1));
-    const nostril = mesh(new THREE.SphereGeometry(0.015, 10, 8), skinM, head);
-    nostril.scale.set(1.25, 0.75, 0.9);
-    nostril.position.copy(surf(0, -0.26, 0.004));
+    const nostril = mesh(new THREE.SphereGeometry(0.0115, 10, 8), skinM, head);
+    nostril.scale.set(1.3, 0.7, 0.8);
+    nostril.position.copy(surf(0, -0.25, -0.001));
   }
+  const scleraM = mat('#cfc6ba', 0.3, false);
+  const lidM = mat(shade(skinHex, -0.22), 0.7, false);
   for (const sx of [-1, 1]) {
-    const e = mesh(new THREE.SphereGeometry(0.0085, 10, 8), eyeM, head);
-    e.scale.set(1.4, 0.7, 0.6);
-    e.position.copy(surf(sx * 0.36, 0.05, -0.002));
+    // Göz akı, koyu iris ve üst göz kapağı gölgesi
+    const sc = mesh(new THREE.SphereGeometry(0.0105, 12, 8), scleraM, head);
+    sc.scale.set(1.25, 0.62, 0.5);
+    sc.position.copy(surf(sx * 0.36, 0.05, -0.004));
+    const e = mesh(new THREE.SphereGeometry(0.0058, 10, 8), eyeM, head);
+    e.scale.set(1, 1, 0.5);
+    e.position.copy(surf(sx * 0.35, 0.05, 0.0005));
+    const lid = mesh(new THREE.SphereGeometry(0.0118, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), lidM, head);
+    lid.scale.set(1.25, 0.7, 0.62);
+    lid.position.copy(surf(sx * 0.36, 0.06, -0.003));
     const brow = mesh(new THREE.CapsuleGeometry(0.0045, 0.026, 3, 6).rotateZ(Math.PI / 2), browM, head);
     brow.position.copy(surf(sx * 0.37, 0.2, 0.003));
     brow.rotation.z = sx * -0.15;
@@ -588,20 +917,37 @@ export function buildRig(opts: RigOptions): Rig {
   }
 
   // ---- Saç ----
-  // Saç kabuğu baş merkezinde döner (ense tarafına doğru iner)
-  const hair = (grow: number, thetaLen: number, tilt = -0.25, phiStart = 0, phiLen = Math.PI * 2, thetaStart = 0) => {
-    const g = shell(grow, thetaStart, thetaLen, phiStart, phiLen);
-    const m = mesh(g, hairM, head);
-    m.position.y = headCenterY;
-    m.rotation.x = tilt;
-    return m;
+  /**
+   * Saç kabuğu: kafatasını saran, saç çizgisi (alın, şakak, ense) yüksekliği yöne göre değişen kabuk.
+   * Saç çizgisinin altındaki köşeler kafatasının içine çekilir; kenar yumuşak incelir (gerçek saç çizgisi).
+   * front/side/back: normalleştirilmiş baş koordinatında saçın bittiği yükseklik (göz ~0.05, kaş ~0.2).
+   */
+  const hairShell = (grow: number, front: number, side: number, back: number, crown = 2, m: THREE.Material = hairM) => {
+    const g = new THREE.SphereGeometry(1, 36, 26);
+    const p = g.attributes.position!;
+    const ss = (e0: number, e1: number, x: number) => {
+      const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    for (let i = 0; i < p.count; i++) {
+      v.set(p.getX(i), p.getY(i), p.getZ(i));
+      const a = Math.abs(Math.atan2(v.x, v.z)) / Math.PI; // 0 ön, 0.5 yan, 1 ense
+      const level = a < 0.5 ? front + (side - front) * ss(0.1, 0.5, a) : side + (back - side) * ss(0.5, 0.92, a);
+      const cover = ss(level - 0.05, level + 0.05, v.y) * (1 - ss(crown - 0.05, crown + 0.05, v.y));
+      // Tepede biraz daha hacim; saç çizgisinde kafatasına iner
+      const r = THREE.MathUtils.lerp(0.97, grow + Math.max(0, v.y) * 0.03, cover);
+      headDeform(v, f);
+      p.setXYZ(i, v.x * hS.x * r, headCenterY + v.y * hS.y * r, v.z * hS.z * r);
+    }
+    g.computeVertexNormals();
+    return mesh(g, m, head);
   };
   const backOf = (y: number) => new THREE.Vector3(0, headCenterY + y * hS.y, -headD * 1.05);
   switch (look.hairStyle) {
     case 'bunLow':
     case 'bunGrey':
     case 'tiedBack': {
-      hair(1.05, Math.PI * 0.5);
+      hairShell(1.05, 0.4, 0.05, -0.55);
       if (look.hairStyle !== 'tiedBack') {
         const bun = mesh(new THREE.SphereGeometry(0.036, 14, 12), hairM, head);
         bun.position.copy(backOf(look.hairStyle === 'bunLow' ? -0.25 : 0.35));
@@ -613,20 +959,19 @@ export function buildRig(opts: RigOptions): Rig {
       break;
     }
     case 'wavyShoulder': {
-      hair(1.08, Math.PI * 0.56, -0.2);
+      hairShell(1.08, 0.34, -0.35, -0.75);
       const back = mesh(trunkGeo(0.17, [0.07, 0.088, 0.092, 0.08], 0.72, 18, Math.PI * 0.55, Math.PI * 0.9, false), hairM, head);
-      back.rotation.y = Math.PI;
       back.position.set(0, headCenterY - 0.17, -0.01);
       break;
     }
     case 'bobMessy':
-      hair(1.1, Math.PI * 0.62, -0.32);
+      hairShell(1.1, 0.27, -0.42, -0.62);
       break;
     case 'whiteReceding':
-      hair(1.05, Math.PI * 0.4, -0.1, Math.PI * 0.8, Math.PI * 1.4, Math.PI * 0.2);
+      hairShell(1.05, 0.95, -0.02, -0.5, 0.68);
       break;
     case 'flatcap': {
-      hair(1.04, Math.PI * 0.45, -0.15);
+      hairShell(1.04, 0.5, 0.0, -0.45);
       const capM = mat('#3d3833', 0.95);
       const cap = mesh(new THREE.CylinderGeometry(headW * 1.16, headW * 1.12, 0.04, 22), capM, head);
       cap.scale.z = headD / headW;
@@ -639,17 +984,16 @@ export function buildRig(opts: RigOptions): Rig {
       break;
     }
     case 'crew':
-      hair(1.03, Math.PI * 0.4, -0.3);
+      hairShell(1.03, 0.5, 0.12, -0.35);
       break;
     case 'short':
     default:
-      hair(1.05, Math.PI * 0.46, -0.3);
+      hairShell(1.05, 0.42, 0.02, -0.45);
   }
   if (opts.winter && look.hairStyle !== 'flatcap' && !look.extras.includes('headlamp')) {
     const bm = mat(look.sex === 'f' ? '#5a4a44' : '#3e423f', 1);
     bm.side = THREE.DoubleSide;
-    const be = hair(1.14, Math.PI * 0.42, -0.2);
-    be.material = bm;
+    hairShell(1.14, 0.42, 0.16, -0.12, 2, bm);
     const rim = mesh(new THREE.TorusGeometry(1, 0.1, 8, 28), bm, head);
     rim.scale.set(headW * 1.12, headD * 1.12, headH * 0.12);
     rim.rotation.x = Math.PI / 2 - 0.2;
@@ -675,23 +1019,53 @@ export function buildRig(opts: RigOptions): Rig {
   const aE = 0.044 * aK;
   const aW = 0.034 * aK;
   const makeArm = (side: 1 | -1): { limb: Limb; hand: THREE.Object3D } => {
-    const root = node(breath, side * shoulderHalf, torsoH * 0.5, -0.004);
+    const root = bone(breath, side * shoulderHalf, torsoH * 0.5, -0.004);
     mesh(new THREE.SphereGeometry(a0 * 1.02, 14, 10), topM, root);
-    mesh(limbGeo(upperArm, [a0, a0 * 0.98, a0 * 0.93, a0 * 0.86, aE * 1.02, aE], 0.94), topM, root);
-    const mid = node(root, 0, -upperArm, 0);
-    mesh(limbGeo(foreArm, [aE, aE * 1.02, aE * 0.95, aE * 0.86, aW * 1.04, aW], 0.88), topM, mid);
+    const mid = bone(root, 0, -upperArm, 0);
+    // Kol yeni tek parça: dirsekte yumuşak bükülür
+    const U = upperArm;
+    const F = foreArm;
+    skinMesh(
+      skinnedLathe(
+        [
+          [a0, 0.01],
+          [a0, 0],
+          [a0 * 0.97, -0.25 * U],
+          [a0 * 0.92, -0.5 * U],
+          [a0 * 0.86, -0.75 * U],
+          [aE * 1.02, -U + 0.025],
+          [aE, -U],
+          [aE * 0.99, -U - 0.025],
+          [aE * 0.97, -U - 0.25 * F],
+          [aE * 0.9, -U - 0.5 * F],
+          [aW * 1.1, -U - 0.78 * F],
+          [aW, -U - F],
+        ],
+        [-U],
+        0.05,
+        0.92,
+        new THREE.Vector3(side * shoulderHalf, torsoH * 0.5, -0.004),
+        16,
+      ),
+      topM,
+      breath,
+      [root, mid],
+    );
     const cuff = mesh(new THREE.CylinderGeometry(aW * 1.02, aW * 1.06, 0.018, 12), topDark, mid);
     cuff.position.y = -foreArm + 0.008;
-    const end = node(mid, 0, -foreArm, 0);
+    const end = bone(mid, 0, -foreArm, 0);
     const hand = node(end, 0, 0, 0);
     const palm = new THREE.SphereGeometry(1, 12, 10);
     palm.scale(0.021 * (f ? 0.9 : 1), 0.042, 0.03);
     mesh(palm, gloveM, hand).position.y = -0.042;
-    const fingers = new THREE.CapsuleGeometry(0.016 * (f ? 0.9 : 1), 0.02, 4, 8);
-    fingers.scale(1, 1, 0.75);
-    const fg = mesh(fingers, gloveM, hand);
-    fg.position.set(0, -0.074, 0.008);
-    fg.rotation.x = 0.35;
+    // Dört parmak: hafif kıvrık, uzunlukları doğal sırada (orta parmak en uzun)
+    const fs = f ? 0.9 : 1;
+    [0.9, 1, 0.95, 0.78].forEach((len, i) => {
+      const fz = (i - 1.5) * 0.0105 * fs;
+      const fg = mesh(new THREE.CapsuleGeometry(0.0062 * fs, 0.03 * len * fs, 3, 6), gloveM, hand);
+      fg.position.set(0, -0.082 - 0.004 * len, fz + 0.004);
+      fg.rotation.x = 0.42;
+    });
     const thumb = mesh(new THREE.CapsuleGeometry(0.0075, 0.024, 3, 6), gloveM, hand);
     thumb.position.set(side * -0.004, -0.038, 0.026);
     thumb.rotation.x = 0.8;
@@ -718,10 +1092,14 @@ export function buildRig(opts: RigOptions): Rig {
     }
   }
 
+  // Deri ağırlıklı kabuklar dinlenme duruşunda iskelete bağlanır
+  group.updateMatrixWorld(true);
+  for (const sk of skins) sk.mesh.bind(new THREE.Skeleton(sk.bones));
+
   // Aynı eklemdeki aynı malzemeli parçalar tek çizim çağrısında birleşir (telefon için ~60 → ~30).
   const merged = mergeStatic(group);
   geos.length = 0;
-  geos.push(...merged);
+  geos.push(...merged, ...skins.map((sk) => sk.mesh.geometry));
 
   return {
     group,
