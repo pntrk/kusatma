@@ -24,6 +24,13 @@ const BULBS: Omit<LightSpec, 'power'>[] = [
   { x: 848, y: 443, radius: 60, color: BULB, flicker: 0.3 },
 ];
 
+/** 3B figür ışığı için kesitteki ışık kaynakları (çizim pikseli). Gaz lambaları elektrik kesintisinde de yanar. */
+export const SHELTER_FIGURE_LIGHTS = {
+  lanterns: LANTERNS.map(({ x, y, radius }) => ({ x, y, radius })),
+  bulbs: BULBS.map(({ x, y, radius }) => ({ x, y, radius })),
+  fire: { x: 546, y: 512, radius: 115 },
+} as const;
+
 export interface ShelterSceneInput {
   weather: Weather;
   winter: boolean;
