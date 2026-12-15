@@ -13,6 +13,7 @@ import { buildProps, type PropSet } from './props';
 import { blendJoints, computePose, groundDrop, type Joints, type V3 } from './pose';
 import { getMotion } from '../scene/motion';
 import { dominantShelterLight, type LampLight } from './lighting';
+import { AVATAR_OF, clipForPose, createAvatar, type AvatarInstance } from './avatars';
 
 export interface FigureParams {
   character: Character;
@@ -46,6 +47,12 @@ interface Entry {
   /** Vitrin: kullanıcının sürükleyerek verdiği dönüş ve son dokunuş zamanı. */
   spin: number;
   lastTouch: number;
+  /** Gerçek insan modeli (Rocketbox): yüklenene dek boş, yüklenemezse kodla kurulan model. */
+  avatar: AvatarInstance | null;
+  avatarKey: string;
+  avatarState: 'none' | 'loading' | 'ready' | 'failed';
+  avatarSince: number;
+  removed: boolean;
 }
 
 /** Sahne figürü: SVG ile aynı en-boy (68×112); ayak tabanı yüksekliğin 103/112'sinde. */
@@ -88,6 +95,7 @@ function rigKeyOf(p: FigureParams): string {
 }
 
 const set3 = (o: THREE.Object3D, v: V3) => o.rotation.set(v[0], v[1], v[2]);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 function applyJoints(r: Rig, j: Joints) {
   r.yaw.rotation.y = j.yaw;
@@ -133,6 +141,9 @@ class FigureEngine {
   onLost: (() => void) | null = null;
   phone: boolean;
   envTex: THREE.Texture | null = null;
+  tmpQ = new THREE.Quaternion();
+  tmpQ2 = new THREE.Quaternion();
+  tmpV = new THREE.Vector3();
   rw = 0;
   rh = 0;
 
@@ -354,6 +365,11 @@ class FigureEngine {
       dirty: true,
       spin: 0,
       lastTouch: -1e9,
+      avatar: null,
+      avatarKey: '',
+      avatarState: 'none',
+      avatarSince: 0,
+      removed: false,
     };
     this.entries.add(e);
     this.io?.observe(canvas);
@@ -362,6 +378,11 @@ class FigureEngine {
   }
 
   remove(e: Entry) {
+    e.removed = true;
+    if (e.avatar) {
+      e.avatar.dispose();
+      e.avatar = null;
+    }
     this.entries.delete(e);
     this.io?.unobserve(e.canvas);
     if (e.rig) {
@@ -443,6 +464,55 @@ class FigureEngine {
     e.dirty = false;
   }
 
+  /**
+   * Gerçek insan modeli: arketipin avatarı (sahnede düşük, masaüstü vitrinde orta ayrıntı) arka planda
+   * yüklenir. Yüklenirken figür kısa süre boş kalır (çizgi film görünümü yanıp sönmesin); 6 sn içinde
+   * gelmezse ya da yüklenemezse kodla kurulan model çizilir.
+   */
+  ensureAvatar(e: Entry, now: number): AvatarInstance | 'wait' | null {
+    const arch = e.params.character.archetype;
+    if (!AVATAR_OF[arch]) return null;
+    const lod = e.studio && !this.phone ? 'mid' : 'low';
+    const key = `${arch}|${lod}`;
+    if (e.avatarKey !== key) {
+      e.avatar?.dispose();
+      e.avatar = null;
+      e.avatarKey = key;
+      e.avatarState = 'loading';
+      e.avatarSince = now;
+      void createAvatar(arch, lod).then((inst) => {
+        if (e.removed || e.avatarKey !== key) {
+          inst?.dispose();
+          return;
+        }
+        if (!inst) {
+          e.avatarState = 'failed';
+          return;
+        }
+        inst.root.visible = false;
+        this.scene.add(inst.root);
+        e.avatar = inst;
+        e.avatarState = 'ready';
+        e.dirty = true;
+      });
+    }
+    if (e.avatarState === 'ready' && e.avatar) {
+      if (e.rig) {
+        // Kodla kurulan geçici model artık gerekmez
+        this.scene.remove(e.rig.group);
+        e.rig.dispose();
+        e.rig = null;
+        e.props?.dispose();
+        e.props = null;
+        e.rigKey = '';
+        e.propKey = '';
+      }
+      return e.avatar;
+    }
+    if (e.avatarState === 'loading' && now - e.avatarSince < 6000) return 'wait';
+    return null;
+  }
+
   ensureRig(e: Entry) {
     const key = rigKeyOf(e.params);
     if (e.rig && e.rigKey === key) return e.rig;
@@ -495,6 +565,29 @@ class FigureEngine {
     e.propKey = key;
   }
 
+  /** Gerçek modelin ellerindeki eşyalar (kodla kurulan modelle aynı eşya seti). */
+  ensureAvatarProps(e: Entry, av: AvatarInstance) {
+    const c = e.params.character;
+    const look = FIGURE_LOOKS[c.archetype];
+    const longGun = isLongGun(c);
+    const hold = !['walk', 'climb', 'chat', 'rest'].includes(e.params.pose);
+    const cane = look.extras.includes('cane') && !hold && e.params.pose !== 'climb';
+    const key = `${e.params.pose}|${longGun ? 1 : 0}|${cane ? 1 : 0}`;
+    if (key === e.propKey) return;
+    e.props?.dispose();
+    av.propR.clear();
+    av.propL.clear();
+    e.props = buildProps(e.params.pose, longGun, cane);
+    for (const p of [e.props.right, e.props.left]) {
+      p?.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+      });
+    }
+    if (e.props.right) av.propR.add(e.props.right);
+    if (e.props.left) av.propL.add(e.props.left);
+    e.propKey = key;
+  }
+
   frame(now: number) {
     if (this.lost) return;
     const motion = getMotion();
@@ -516,8 +609,14 @@ class FigureEngine {
     r.setScissorTest(true);
     for (const e of this.entries) {
       if (!e.visible || !e.canvas.isConnected || e.w === 0) continue;
-      const rig = this.ensureRig(e);
-      this.ensureProps(e, rig);
+      const av = this.ensureAvatar(e, now);
+      if (av === 'wait') {
+        e.ctx.clearRect(0, 0, e.w, e.h);
+        continue;
+      }
+      const rig = av ? null : this.ensureRig(e);
+      if (rig) this.ensureProps(e, rig);
+      else if (av) this.ensureAvatarProps(e, av);
       const c = e.params.character;
       const target = computePose({
         pose: e.params.pose,
@@ -539,8 +638,29 @@ class FigureEngine {
       }
       e.joints = e.joints ? blendJoints(e.joints, target, k) : target;
       if (e.studio) e.joints.yaw = target.yaw;
-      applyJoints(rig, e.joints);
-      rig.group.visible = true;
+      let shown: THREE.Object3D;
+      if (av) {
+        // Gerçek hareket kaydı: poza uygun klip, yumuşak geçiş; hareket kapalıysa ilk karede durur
+        const choice = clipForPose(e.params.pose, e.params.gait, t, e.seed);
+        av.play(choice, motion === 'off' ? 0 : 0.45, e.seed * 3.1);
+        av.update(motion === 'off' ? 0 : dt);
+        av.root.rotation.y = e.joints.yaw;
+        const cane = e.propKey.endsWith('|1') ? e.props?.right : null;
+        if (cane?.parent) {
+          // Baston dünyada dik durur ve ucu yere değer (el hangi açıda olursa olsun)
+          av.root.updateMatrixWorld(true);
+          const pq = cane.parent.getWorldQuaternion(this.tmpQ);
+          cane.quaternion.copy(pq.invert()).multiply(this.tmpQ2.setFromAxisAngle(Y_AXIS, e.joints.yaw));
+          const hy = cane.parent.getWorldPosition(this.tmpV).y;
+          cane.scale.setScalar(1);
+          cane.scale.y = THREE.MathUtils.clamp(hy / 0.88, 0.5, 1.2);
+        }
+        shown = av.root;
+      } else {
+        applyJoints(rig!, e.joints);
+        shown = rig!.group;
+      }
+      shown.visible = true;
 
       if (e.studio) {
         this.setCamera(e.w / e.h, STUDIO_VIEW_H, STUDIO_FOOT, 8);
@@ -561,7 +681,7 @@ class FigureEngine {
       r.setScissor(0, 0, w, h);
       r.clear();
       r.render(this.scene, this.camera);
-      rig.group.visible = false;
+      shown.visible = false;
 
       const g = e.ctx;
       g.clearRect(0, 0, w, h);
