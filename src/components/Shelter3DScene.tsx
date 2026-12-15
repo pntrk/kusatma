@@ -40,10 +40,10 @@ import {
 } from './LivingActors';
 import { useWalkers, type WalkTarget } from './useWalkers';
 import { SurvivorShowcase } from './SurvivorFigure';
-import { PASSAGES, levelOf, routeBetween, segmentMs, type Pt } from '../scene/walkers';
+import { LADDER_X, PASSAGES, climbKindOf, levelOf, routeBetween, segmentMs, type ClimbKind, type Pt } from '../scene/walkers';
 import type { Dispatch } from '../store';
 import { SlotPanel } from './SlotPanel';
-import { ART_H, ART_W, FLOORS, PROP_SLOTS, PropArt, PropCover, PropDecor, artPct, slotStyle } from './ShelterProps';
+import { ART_H, ART_W, FLOORS, PROP_SLOTS, PropArt, PropCover, PropDecor, ShelterLadder, artPct, slotStyle } from './ShelterProps';
 import {
   ARCHETYPE_PORTRAITS,
   HUB_IMAGES,
@@ -574,6 +574,7 @@ export function Shelter3DScene({
     facingLeft: boolean;
     moving: boolean;
     climbing: boolean;
+    climb: ClimbKind | null;
     running: boolean;
   } | null>(null);
   const [shelterClickFx, setShelterClickFx] = useState<{ x: number; y: number; at: number } | null>(null);
@@ -756,35 +757,37 @@ export function Shelter3DScene({
         let vx = 0;
         let vy = 0;
         let climbing = false;
+        let climb: ClimbKind | null = null;
 
-        if (left || right || up || down) {
+        if (up || down) {
+          // Yukarı/aşağı: yakındaki merdivene ya da el merdiveninin kapağına yürüyüp geçidi kullanır
+          const lvl = levelOf(m.y);
+          const P = PASSAGES;
+          const near = (x: number) => Math.abs(m.x - x) <= 70;
+          let goal: Pt | null = null;
+          if (up && lvl === 'ground' && near(P.ladderFoot.x)) goal = { x: P.ladderTop.x - 46, y: FLOOR_LEVEL_Y.water };
+          else if (up && lvl === 'water' && near(P.stairFoot.x)) goal = { x: P.stairTop.x - 44, y: FLOOR_LEVEL_Y.surface };
+          else if (down && lvl === 'surface' && near(P.stairTop.x)) goal = { x: P.stairFoot.x + 40, y: FLOOR_LEVEL_Y.water };
+          else if (down && lvl === 'water' && near(P.ladderTop.x)) goal = { x: P.ladderFoot.x - 50, y: FLOOR_LEVEL_Y.ground };
+          const last = m.route.at(-1);
+          if (goal && !(last && Math.abs(last.y - goal.y) < 2)) m.route = routeBetween({ x: m.x, y: m.y }, goal);
+        }
+        if (left || right) {
           m.route = [];
           const lvl = levelOf(m.y);
-          if ((up || down) && Math.abs(m.x - PASSAGES.ladderFoot.x) <= 58) {
-            if (up && (lvl === 'ground' || lvl === 'water')) {
-              const targetX = lvl === 'ground' ? PASSAGES.ladderTop.x : PASSAGES.stairTop.x;
-              m.x += (targetX - m.x) * Math.min(1, dt * 6);
-              vy = -96;
-              climbing = true;
-            } else if (down && (lvl === 'surface' || lvl === 'water')) {
-              const targetX = lvl === 'surface' ? PASSAGES.stairFoot.x : PASSAGES.ladderFoot.x;
-              m.x += (targetX - m.x) * Math.min(1, dt * 6);
-              vy = 96;
-              climbing = true;
-            }
-          }
-          if (!climbing) {
-            const snapY = FLOOR_LEVEL_Y[lvl];
-            if (Math.abs(m.y - snapY) > 2) {
-              m.y += Math.sign(snapY - m.y) * Math.min(Math.abs(snapY - m.y), 96 * dt);
-              climbing = true;
-            } else {
-              m.y = snapY;
-              const dir = (right ? 1 : 0) - (left ? 1 : 0);
-              if (dir !== 0) {
-                vx = dir * (run ? 215 : 126);
-                m.facingLeft = dir < 0;
-              }
+          const snapY = FLOOR_LEVEL_Y[lvl];
+          if (Math.abs(m.y - snapY) > 2) {
+            // Geçidin ortasında bırakıldı: en yakın kata in/çık
+            const dyS = snapY - m.y;
+            m.y += Math.sign(dyS) * Math.min(Math.abs(dyS), 60 * dt);
+            climbing = true;
+            climb = climbKindOf({ x: m.x, y: m.y - dyS }, { x: m.x, y: snapY });
+          } else {
+            m.y = snapY;
+            const dir = (right ? 1 : 0) - (left ? 1 : 0);
+            if (dir !== 0) {
+              vx = dir * (run ? 215 : 126);
+              m.facingLeft = dir < 0;
             }
           }
         } else if (m.route.length > 0) {
@@ -792,14 +795,16 @@ export function Shelter3DScene({
           const dx = target.x - m.x;
           const dy = target.y - m.y;
           const d = Math.hypot(dx, dy);
-          if (d < 5) {
+          if (d < 4) {
             m.x = target.x;
             m.y = target.y;
             m.route.shift();
             if (m.route.length === 0) m.run = false;
           } else {
-            climbing = Math.abs(dy) > Math.abs(dx);
-            const spd = climbing ? 92 : m.run ? 215 : 126;
+            climb = climbKindOf({ x: m.x, y: m.y }, target);
+            climbing = !!climb;
+            // Gerçekçi hız: el merdiveninde yavaş ve dikkatli, merdivende basamak basamak
+            const spd = climb?.startsWith('ladder') ? 46 : climb ? 78 : m.run ? 215 : 126;
             vx = (dx / d) * spd;
             vy = (dy / d) * spd;
             if (Math.abs(dx) > 1) m.facingLeft = dx < 0;
@@ -826,6 +831,7 @@ export function Shelter3DScene({
           facingLeft: m.facingLeft,
           moving: Math.abs(vx) > 2 || Math.abs(vy) > 2,
           climbing,
+          climb,
           running: run && (Math.abs(vx) > 2 || Math.abs(vy) > 2),
         });
       }
@@ -1000,6 +1006,7 @@ export function Shelter3DScene({
             />
           )}
           <PropDecor built={(id) => state.structures[id] ?? 0} />
+          <ShelterLadder x={LADDER_X} />
           {ZONE_TAGS.map((z) => (
             <div key={z.label} className="shelter-2d-zone-tag" style={{ left: `${(z.x / ART_W) * 100}%`, top: `${(z.y / ART_H) * 100}%` }}>
               {z.label}
@@ -1162,12 +1169,14 @@ export function Shelter3DScene({
                   ? 'walk'
                   : resolveActorPose(c, false, false, state)
               : walking
-                ? walker?.climbing
+                ? walker?.climb
                   ? 'climb'
                   : 'walk'
                 : errand
                   ? errand.pose
                   : resolveActorPose(c, false, isChatting, state);
+            const climbKind: ClimbKind | null =
+              pose === 'climb' ? ((isManual ? manualActor!.climb : walker?.climb) ?? 'ladderUp') : null;
             const isSel = c.id === selectedCharId && !inspectedStructure;
             const ringOpen = quickRingCharId === c.id;
             const isHovered = hoveredCharId === c.id;
@@ -1271,6 +1280,7 @@ export function Shelter3DScene({
                 <button
                   type="button"
                   className={`shelter-2d-actor-btn ${facingLeft ? 'facing-left' : ''} gait-${gait} pose-${pose}`}
+                  data-climb={climbKind ?? undefined}
                   onClick={(e) => {
                     e.stopPropagation();
                     setInspectedStructure(null);

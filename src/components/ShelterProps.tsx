@@ -683,3 +683,58 @@ export function PropDecor({ built }: { built: (id: StructureId) => number }) {
     </svg>
   );
 }
+
+/**
+ * Su odasından yatakhaneye inen el merdiveni ve döşemedeki kapak (ön planda, eşyaların önünde,
+ * figürlerin arkasında). Yer: walkers.ts LADDER_X. Kapak kapağı açık, duvara dayalı; merdiven
+ * döşeme üstünde tutunmak için iki karış yükselir. Basamak aralığı ~30 cm (17 px).
+ */
+export function ShelterLadder({ x }: { x: number }) {
+  const top = 404;
+  const floorUp = FLOORS.water - 1;
+  const slabBottom = 452;
+  const foot = 594;
+  const l = x - 9;
+  const r = x + 9;
+  const rungs: number[] = [];
+  for (let y = foot - 12; y > top + 6; y -= 17) rungs.push(y);
+  return (
+    <svg className="shelter-ladder" viewBox={`0 0 ${ART_W} ${ART_H}`} preserveAspectRatio="none" aria-hidden="true">
+      <g filter="url(#prop-paint)">
+        {/* Döşemedeki kapak deliği (perspektifte) ve kesitte döşemenin içinden geçen boşluk */}
+        <path d={`M${x - 17} ${floorUp + 1} L${x + 17} ${floorUp + 1} L${x + 13} ${floorUp - 5} L${x - 13} ${floorUp - 5} Z`} fill="#070504" />
+        <rect x={x - 15} y={floorUp + 1} width={30} height={slabBottom - floorUp} fill="#0a0806" />
+        <path d={`M${x - 15} ${floorUp + 1} V${slabBottom + 1} M${x + 15} ${floorUp + 1} V${slabBottom + 1}`} stroke="#3c3833" strokeWidth="1.4" />
+        {/* Açık kapak: arka kenarından menteşeli, dik açılıp duvara yaslanmış tahta (üç tahta, iki demir lama) */}
+        <path d={`M${x - 15} ${floorUp - 5} L${x + 15} ${floorUp - 5} L${x + 16} ${floorUp - 31} L${x - 14} ${floorUp - 31} Z`} fill="#6a5640" stroke={INK} strokeWidth="1.1" />
+        <path d={`M${x - 5} ${floorUp - 6} L${x - 4.5} ${floorUp - 30} M${x + 5} ${floorUp - 6} L${x + 5.5} ${floorUp - 30}`} stroke="#3b2f22" strokeWidth="1.1" />
+        <path d={`M${x - 14} ${floorUp - 30} L${x + 15} ${floorUp - 30}`} stroke="#8c7456" strokeWidth="0.8" />
+        <path d={`M${x - 14} ${floorUp - 11} H${x + 15} M${x - 13.5} ${floorUp - 25} H${x + 15.5}`} stroke="#2e2b27" strokeWidth="2" />
+        <circle cx={x - 10} cy={floorUp - 11} r={0.9} fill="#8a8680" />
+        <circle cx={x + 10} cy={floorUp - 25} r={0.9} fill="#8a8680" />
+        {/* Ayak dibinde gölge */}
+        <ellipse cx={x + 1} cy={foot - 1} rx={17} ry={3} fill="rgba(0,0,0,0.5)" />
+        {/* Basamaklar: önce mürekkep kontur, sonra ahşap, üst kenarda ışık */}
+        {rungs.map((y) => (
+          <g key={y}>
+            <path d={`M${l} ${y} H${r}`} stroke={INK} strokeWidth="3.6" />
+            <path d={`M${l} ${y} H${r}`} stroke="#5b4934" strokeWidth="2.2" />
+            <path d={`M${l + 1} ${y - 0.8} H${r - 1}`} stroke="#8a7254" strokeWidth="0.7" opacity="0.7" />
+          </g>
+        ))}
+        {/* Dikmeler */}
+        {[l, r].map((rx, i) => (
+          <g key={rx}>
+            <path d={`M${rx} ${top} V${foot}`} stroke={INK} strokeWidth="4.6" strokeLinecap="round" />
+            <path d={`M${rx} ${top} V${foot}`} stroke={i === 0 ? '#5e4b35' : '#4a3b2a'} strokeWidth="3" strokeLinecap="round" />
+            <path d={`M${rx - 0.9} ${top + 2} V${foot - 2}`} stroke="#8f7656" strokeWidth="0.7" opacity={i === 0 ? 0.7 : 0.3} />
+            {/* Yıpranma: koyu lekeler */}
+            <path d={`M${rx} ${top + 60} v9 M${rx} ${top + 128} v6`} stroke="#2a2118" strokeWidth="2" opacity="0.55" />
+          </g>
+        ))}
+        {/* Kesitte döşeme kenarı merdivenin önünden geçer (beton kirişin alt çizgisi) */}
+        <path d={`M${x - 16} ${slabBottom} H${x + 16}`} stroke="#1a1714" strokeWidth="2" />
+      </g>
+    </svg>
+  );
+}

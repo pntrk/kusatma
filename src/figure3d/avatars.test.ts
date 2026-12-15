@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { ARCHETYPES } from '@kusatma/rules';
-import { AVATAR_OF, clipForPose } from './avatars';
+import { AVATAR_OF, clipForPose, wearShader } from './avatars';
+import { ShaderLib } from 'three';
+import { climbYaw } from './pose';
 import { FIGURE_LOOKS } from '../components/SurvivorFigure';
 import type { ActorGait, ActorPose } from '../components/LivingActors';
 
@@ -43,5 +45,26 @@ describe('gerçek insan modelleri (Rocketbox)', () => {
     // Dinlenirken bekleyiş türü zamanla değişir
     const idles = new Set([0, 13, 26, 39].map((t) => clipForPose('rest', 'normal', t, 0).name));
     expect(idles.size).toBeGreaterThan(1);
+  });
+
+  it('kat geçişi: el merdiveninde durgun kayıt üstüne tırmanış, merdivende yavaş yürüyüş, yön', () => {
+    for (const k of ['ladderUp', 'ladderDown'] as const) {
+      const c = clipForPose('climb', 'normal', 0, 1, k);
+      expect(KNOWN.has(c.name)).toBe(true);
+      expect(c.name.startsWith('idle')).toBe(true);
+      expect(Math.abs(climbYaw(k))).toBeGreaterThan(2.5); // sırtı kameraya, yüzü basamaklara
+    }
+    expect(clipForPose('climb', 'normal', 0, 1, 'stairsUp').name).toBe('walk');
+    expect(clipForPose('climb', 'normal', 0, 1, 'stairsDown').speed).toBeLessThan(1);
+    expect(Math.abs(climbYaw('stairsDown'))).toBeLessThan(0.6); // inerken yüzü bize
+    expect(Math.abs(climbYaw('stairsUp'))).toBeGreaterThan(2.5);
+  });
+
+  it('giysi yıpranması gölgelendiriciye eklenir (çamur, toz, soluk renk)', () => {
+    const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
+    wearShader(shader, 1, 'body');
+    expect(shader.vertexShader).toContain('vWearPos = (modelMatrix');
+    expect(shader.fragmentShader).toContain('float mud');
+    expect(shader.fragmentShader).toContain('diffuseColor.rgb = c;');
   });
 });

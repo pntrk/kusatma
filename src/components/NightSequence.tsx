@@ -24,12 +24,15 @@ import {
 } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
-import { LOCATION_2D_COORDS, SHELTER_2D_COORD, edgePath, scoutPath, sx, sy } from '../mapGeometry';
+import { LOCATION_2D_COORDS, SHELTER_2D_COORD, edgePoints, scoutPath, sx, sy } from '../mapGeometry';
 import { cityInput, nightCitySpec, patrolEdges } from '../scene/cityScene';
 import { getMotion } from '../scene/motion';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { controllerColor } from '../territoryUi';
-import { MapPatrol, MapPerson, ScoutBadge } from './StreetActors';
+import { MapPatrol, Mover } from './StreetActors';
+import { NightScout, useNightClock } from './NightScouts';
+import { planNightTrip } from '../scene/nightTrip';
+import { MAP_SCALE } from '../streets';
 import { EntryTag } from './MissionPicker';
 import { DISTANT_HOUR_IDX, NightShelterStage, RAID_HOUR_IDX } from './NightShelterStage';
 import { ThreatBadge } from './NightThreat';
@@ -43,6 +46,8 @@ const sum = (inv: Inventory, ids: readonly string[]) => ids.reduce((s, id) => s 
 
 const HOURS = [22, 23, 0, 1, 2, 3, 4, 5, 6];
 const HOUR_MS = 460;
+/** Dışarıda yağmacı varken saat daha ağır akar: köşede durup kolaçan etmesi, eğilerek yaklaşması görülsün. */
+const SCOUT_HOUR_MS = 700;
 /** Gece sahnesinin temel süresi (1x hızda, son saatten sonraki bekleme dahil). */
 const NIGHT_MS = (HOURS.length - 1) * HOUR_MS + 650;
 
@@ -59,20 +64,52 @@ function NightMap({
   highlightLoc,
   cue,
   log,
+  hourIdx,
+  stepMs,
+  running,
 }: {
   before: GameState;
   after: GameState;
   highlightLoc: LocationId | 'home' | null;
   cue: NightTacticChoice['visualCue'] | null;
   log: NightLog | null;
+  /** Gecenin saati (0 = 22:00) ve bu saatin süresi: figürler gece saatiyle birlikte yürür. */
+  hourIdx: number;
+  stepMs: number;
+  running: boolean;
 }) {
   const spec = useMemo(() => nightCitySpec(cityInput(before, null)), [before]);
-  const scouts = before.characters.filter((c) => c.status === 'active' && c.orders.night.kind === 'scavenge');
+  const scouts = useMemo(
+    () => before.characters.filter((c) => c.status === 'active' && c.orders.night.kind === 'scavenge'),
+    [before],
+  );
   const patrols = useMemo(() => patrolEdges(before, ROUTES), [before]);
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  useEffect(() => {
-    svgRef.current?.setCurrentTime?.(0);
-  }, []);
+  const clock = useNightClock(hourIdx, stepMs, running);
+  // Her yağmacının gece planı: yolu, köşe durakları, dönüş yürüyüşü (yaralı, yüklü, kaçan)
+  const trips = useMemo(
+    () =>
+      scouts.map((c, i) => {
+        const n = c.orders.night;
+        if (n.kind !== 'scavenge') return null;
+        const enc = log?.encounters.find((e) => e.charId === c.id);
+        const now = after.characters.find((x) => x.id === c.id);
+        const hurt = !now || now.status !== 'active' || now.health < c.health - 4;
+        const loot = log?.scoutLoot?.find((r) => r.charId === c.id);
+        const loaded = !!loot && Object.values(loot.items).some((q) => (q ?? 0) > 0);
+        const { pts, end } = scoutPath(before, n.locationId);
+        return {
+          c,
+          enc,
+          hurt,
+          end,
+          stroke: MISSION_STROKE[missionOf(n)],
+          plan: planNightTrip(pts, { index: i, hurt, escaped: enc?.kind === 'escaped', loaded }),
+        };
+      }),
+    [scouts, before, after, log],
+  );
+  // Yağmacılar hedefe varınca (01:00) olanlar haritada görünür
+  const arrived = hourIdx >= 3;
 
   const highlightCoord =
     highlightLoc === 'home'
@@ -92,7 +129,7 @@ function NightMap({
         />
         <div className="ns-map-tint" />
         <SceneCanvas spec={spec} />
-        <svg ref={svgRef} className="ns-map-svg" viewBox="0 0 1000 560" preserveAspectRatio="none">
+        <svg className="ns-map-svg" viewBox="0 0 1000 560" preserveAspectRatio="none">
           <defs>
             <clipPath id="nsFaceClip">
               <circle r="12" cx="0" cy="0" />
@@ -114,26 +151,22 @@ function NightMap({
           )}
           {/* Gece sokaklarında fenerleriyle devriye gezen fraksiyon askerleri */}
           {patrols.map((edge, i) => {
-            const d = edgePath(edge, edge.a);
             const color = controllerColor(before.districts[edge.a].controller);
             return (
               <g key={`ns_patrol_${edge.a}_${edge.b}`} className="city-patrol">
-                <g>
+                <Mover
+                  pts={edgePoints(edge, edge.a)}
+                  speed={MAP_SCALE.walkSpeed * 2.6}
+                  dwell={1.6}
+                  phase={(i * 0.37) % 1}
+                >
                   <MapPatrol color={color} lamp />
-                  <animateMotion
-                    dur={`${NIGHT_MS * 3 + i * 800}ms`}
-                    repeatCount="indefinite"
-                    path={d}
-                    keyPoints="0;1;0"
-                    keyTimes="0;0.5;1"
-                    calcMode="linear"
-                  />
-                </g>
+                </Mover>
               </g>
             );
           })}
           {/* Öbür sığınaklarda baskın: uzak mahallede ateş ve namlu ışıkları */}
-          {(log?.rivalRaids ?? []).map((r) => {
+          {hourIdx >= DISTANT_HOUR_IDX && (log?.rivalRaids ?? []).map((r) => {
             const rival = before.rivals?.find((x) => x.id === r.targetId);
             const a = rival ? DISTRICT_ANCHORS[rival.district] : null;
             if (!a) return null;
@@ -142,7 +175,6 @@ function NightMap({
                 key={`rw_${r.targetId}`}
                 className={`ns-rival-raid ${r.success ? 'lost' : 'held'}`}
                 transform={`translate(${sx(a)} ${sy(a) - 14})`}
-                style={{ animationDelay: `${DISTANT_HOUR_IDX * HOUR_MS}ms` }}
               >
                 <circle className="ns-rr-glow" r="22" />
                 <circle className="ns-rr-flash f1" cx="-8" cy="-4" r="3" />
@@ -152,72 +184,41 @@ function NightMap({
             );
           })}
           {/* Eve baskın: sığınağın işareti kırmızı yanıp söner */}
-          {log?.homeRaid && (
+          {log?.homeRaid && hourIdx >= RAID_HOUR_IDX && (
             <g
               className={`ns-home-raid ${log.homeRaid.success ? 'lost' : 'held'}`}
               transform={`translate(${sx(SHELTER_2D_COORD)} ${sy(SHELTER_2D_COORD)})`}
-              style={{ animationDelay: `${RAID_HOUR_IDX * HOUR_MS}ms` }}
             >
               <circle r="26" />
               <circle className="delay" r="18" />
             </g>
           )}
-          {scouts.map((c, i) => {
-            const n = c.orders.night;
-            if (n.kind !== 'scavenge') return null;
-            const enc = log?.encounters.find((e) => e.charId === c.id);
-            const { d, end } = scoutPath(before, n.locationId);
-            const stroke = MISSION_STROKE[missionOf(n)];
-            const now = after.characters.find((x) => x.id === c.id);
-            const hurt = !now || now.status !== 'active' || now.health < c.health - 4;
-            const lag = i * 0.04;
+          {trips.map((t) => {
+            if (!t) return null;
+            const { c, enc, end, stroke, hurt, plan } = t;
             return (
               <g key={c.id}>
-                <path className="ns-route" d={d} stroke={stroke} style={{ animationDelay: `${i * 120}ms` }} />
                 <circle className="ns-target" cx={sx(end)} cy={sy(end)} r="7" fill={stroke} />
-                {enc && (enc.kind === 'won' || enc.kind === 'lost' || enc.kind === 'ambushed') && (
-                  <g
-                    className={`ns-clash ${enc.kind}`}
-                    transform={`translate(${sx(end)} ${sy(end)})`}
-                    style={{ animationDelay: `${Math.round(NIGHT_MS * (0.36 + lag))}ms` }}
-                  >
+                {arrived && enc && (enc.kind === 'won' || enc.kind === 'lost' || enc.kind === 'ambushed') && (
+                  <g className={`ns-clash ${enc.kind}`} transform={`translate(${sx(end)} ${sy(end)})`}>
                     <circle className="f1" cx="-9" cy="-6" r="3.4" />
                     <circle className="f2" cx="8" cy="-2" r="3" />
                     <circle className="f3" cx="-2" cy="7" r="2.6" />
                   </g>
                 )}
-                {enc && enc.kind === 'escaped' && (
-                  <circle
-                    className="ns-escape"
-                    cx={sx(end)}
-                    cy={sy(end)}
-                    r="9"
-                    style={{ animationDelay: `${Math.round(NIGHT_MS * (0.4 + lag))}ms` }}
-                  />
+                {arrived && enc && enc.kind === 'escaped' && (
+                  <circle className="ns-escape" cx={sx(end)} cy={sy(end)} r="9" style={{ animationDelay: '200ms' }} />
                 )}
-                {hurt && (
-                  <circle
-                    className="ns-hit"
-                    cx={sx(end)}
-                    cy={sy(end)}
-                    r="10"
-                    style={{ animationDelay: `${Math.round(NIGHT_MS * (0.42 + lag))}ms` }}
-                  />
+                {arrived && hurt && (
+                  <circle className="ns-hit" cx={sx(end)} cy={sy(end)} r="10" style={{ animationDelay: '320ms' }} />
                 )}
-                <g className="ns-map-walker">
-                  <g className="ns-walker-body">
-                    <MapPerson kind="scout" coat="#4a4038" lamp />
-                    <ScoutBadge href={ARCHETYPE_PORTRAITS[c.archetype]} stroke={stroke} clipId="walkerBadgeClip" />
-                  </g>
-                  <animateMotion
-                    dur={`${NIGHT_MS}ms`}
-                    fill="freeze"
-                    path={d}
-                    keyPoints="0;1;1;0"
-                    keyTimes={`0;${(0.4 + lag).toFixed(2)};${(0.58 + lag).toFixed(2)};1`}
-                    calcMode="linear"
-                  />
-                </g>
+                <NightScout
+                  plan={plan}
+                  stroke={stroke}
+                  portrait={ARCHETYPE_PORTRAITS[c.archetype]}
+                  clipId="walkerBadgeClip"
+                  clock={clock}
+                />
               </g>
             );
           })}
@@ -270,25 +271,27 @@ function NightScene({
   const currentHour = HOURS[hourIdx]!;
   const tacticActive = !!tactic && !tacticResolved && currentHour === tactic.triggerHour;
 
+  // Baskın saatlerinde ve yağmacıların dönüşünde gece yavaşlar: kapıdaki çatışma ve eve dönüş görülsün.
+  const hold =
+    raidNight && hourIdx === RAID_HOUR_IDX
+      ? RAID_HOLD * 2
+      : raidNight && hourIdx === RAID_HOUR_IDX - 1
+        ? RAID_HOLD
+        : scouts.length > 0 && hourIdx === HOURS.length - 2
+          ? 1.7
+          : 1;
+  const stepMs = Math.round(((scouts.length > 0 ? SCOUT_HOUR_MS : HOUR_MS) * hold) / speed);
+  const clockRunning = !paused && !tacticActive;
+
   useEffect(() => {
     if (paused || tacticActive) return;
-    // Baskın saatlerinde ve keşifçilerin dönüşünde gece yavaşlar: kapıdaki çatışma ve eve dönüş görülsün.
-    const hold =
-      raidNight && hourIdx === RAID_HOUR_IDX
-        ? RAID_HOLD * 2
-        : raidNight && hourIdx === RAID_HOUR_IDX - 1
-          ? RAID_HOLD
-          : scouts.length > 0 && hourIdx === HOURS.length - 2
-            ? 2.4
-            : 1;
-    const stepMs = Math.round((HOUR_MS * hold) / speed);
     if (hourIdx >= HOURS.length - 1) {
       const t = setTimeout(onDone, Math.round((scouts.length > 0 ? 1100 : 650) / speed));
       return () => clearTimeout(t);
     }
     const t = setTimeout(() => setHourIdx((i) => i + 1), stepMs);
     return () => clearTimeout(t);
-  }, [hourIdx, onDone, paused, speed, tacticActive, raidNight, scouts.length]);
+  }, [hourIdx, onDone, paused, speed, tacticActive, stepMs, scouts.length]);
 
   const handleChoose = (choice: NightTacticChoice) => {
     onPickTactic(choice);
@@ -342,6 +345,9 @@ function NightScene({
             highlightLoc={tacticActive && tactic ? tactic.locationId : null}
             cue={cue}
             log={log}
+            hourIdx={hourIdx}
+            stepMs={stepMs}
+            running={clockRunning}
           />
 
           {scouts.length > 0 ? (

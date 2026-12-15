@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PASSAGES, advance, idleWalker, levelOf, retarget, routeBetween, segmentMs } from './walkers';
+import { LADDER_X, PASSAGES, advance, climbKindOf, idleWalker, levelOf, retarget, routeBetween, segmentMs } from './walkers';
 
 describe('yürüyen figürler', () => {
   it('aynı katta doğrudan yürür', () => {
@@ -53,5 +53,37 @@ describe('yürüyen figürler', () => {
     w = advance(w, false);
     expect(w.walking).toBe(false);
     expect(w.climbing).toBe(false);
+  });
+
+  it('merdiven çizimdeki basamakları izler, el merdiveni kapaktan dik iner', () => {
+    const down = routeBetween({ x: 190, y: 248 }, { x: 560, y: 596 });
+    expect(down.slice(0, 3)).toEqual([PASSAGES.stairTop, PASSAGES.stairMid, PASSAGES.stairFoot]);
+    expect(climbKindOf(PASSAGES.stairTop, PASSAGES.stairMid)).toBe('stairsDown');
+    expect(climbKindOf(PASSAGES.stairFoot, PASSAGES.stairMid)).toBe('stairsUp');
+    expect(climbKindOf(PASSAGES.ladderTop, PASSAGES.ladderFoot)).toBe('ladderDown');
+    expect(climbKindOf(PASSAGES.ladderFoot, PASSAGES.ladderTop)).toBe('ladderUp');
+    expect(PASSAGES.ladderTop.x).toBe(LADDER_X);
+    expect(PASSAGES.ladderFoot.x).toBe(LADDER_X);
+    // Düz yürüyüş kat geçişi değildir
+    expect(climbKindOf({ x: 300, y: 592 }, { x: 600, y: 592 })).toBeNull();
+    expect(climbKindOf(PASSAGES.stairFoot, { x: 900, y: 423 })).toBeNull();
+  });
+
+  it('el merdiveni merdivenden, merdiven düz yoldan yavaş', () => {
+    const ladder = segmentMs(PASSAGES.ladderTop, PASSAGES.ladderFoot) / Math.hypot(0, 169);
+    const stair = segmentMs(PASSAGES.stairMid, PASSAGES.stairFoot) / Math.hypot(28, 77);
+    const flat = segmentMs({ x: 0, y: 592 }, { x: 300, y: 592 }) / 300;
+    expect(ladder).toBeGreaterThan(stair);
+    expect(stair).toBeGreaterThan(flat);
+  });
+
+  it('yürüyüşçü geçidin türünü taşır', () => {
+    let w = idleWalker({ x: 900, y: 423 }, false);
+    w = retarget(w, { x: 600, y: 592 }, false);
+    expect(w.climb).toBeNull();
+    w = advance(w, false);
+    expect(w.climb).toBe('ladderDown');
+    w = advance(w, false);
+    expect(w.climb).toBeNull();
   });
 });

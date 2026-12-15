@@ -14,6 +14,7 @@ import { blendJoints, computePose, groundDrop, type Joints, type V3 } from './po
 import { getMotion } from '../scene/motion';
 import { dominantShelterLight, type LampLight } from './lighting';
 import { AVATAR_OF, clipForPose, createAvatar, type AvatarInstance } from './avatars';
+import type { ClimbKind } from '../scene/walkers';
 
 export interface FigureParams {
   character: Character;
@@ -440,7 +441,8 @@ class FigureEngine {
         }
       }
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, this.phone ? 2 : 2.5);
+    // Masaüstünde 1x ekranda da 1,5 kat çözünürlükte çizilir (küçük figürde yüz ve el seçilsin)
+    const dpr = this.phone ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(Math.max(1.5, window.devicePixelRatio || 1), 2.5);
     const maxW = e.studio ? STUDIO_MAX_W : SCENE_MAX_W;
     let w = Math.round(rect.width * dpr);
     let h = Math.round(rect.height * dpr);
@@ -618,8 +620,17 @@ class FigureEngine {
       if (rig) this.ensureProps(e, rig);
       else if (av) this.ensureAvatarProps(e, av);
       const c = e.params.character;
+      // Kat geçişi türü sahnedeki düğmenin data-climb özniteliğinden (test için __forceClimb ile zorlanabilir)
+      const forced = (globalThis as { __forceClimb?: ClimbKind }).__forceClimb;
+      const pose = forced && !e.studio ? 'climb' : e.params.pose;
+      const climb: ClimbKind | null =
+        pose !== 'climb' || e.studio
+          ? null
+          : (forced ?? ((e.canvas.closest('[data-climb]') as HTMLElement | null)?.dataset.climb as ClimbKind | undefined) ?? null);
+      const onLadder = climb === 'ladderUp' || climb === 'ladderDown';
       const target = computePose({
-        pose: e.params.pose,
+        pose,
+        climb,
         gait: e.params.gait,
         facingLeft: e.facingLeft,
         t: t + e.seed,
@@ -641,10 +652,11 @@ class FigureEngine {
       let shown: THREE.Object3D;
       if (av) {
         // Gerçek hareket kaydı: poza uygun klip, yumuşak geçiş; hareket kapalıysa ilk karede durur
-        const choice = clipForPose(e.params.pose, e.params.gait, t, e.seed);
+        const choice = clipForPose(pose, e.params.gait, t, e.seed, climb);
         av.play(choice, motion === 'off' ? 0 : 0.45, e.seed * 3.1);
         av.update(motion === 'off' ? 0 : dt);
         av.root.rotation.y = e.joints.yaw;
+        av.applyClimb(climb, t + e.seed);
         const cane = e.propKey.endsWith('|1') ? e.props?.right : null;
         if (cane?.parent) {
           // Baston dünyada dik durur ve ucu yere değer (el hangi açıda olursa olsun)
@@ -672,7 +684,8 @@ class FigureEngine {
         this.fill.color.set(0xff9a4a);
         this.fill.position.set(e.facingLeft ? -1.6 : 1.6, 0.9, 1.2);
         if (e.lamp) this.applyLamp(e.lamp);
-        (this.ground.material as THREE.ShadowMaterial).opacity = e.lit === 'dark' ? 0.28 : 0.4;
+        // El merdiveninde ayak zemine basmaz: yer gölgesi yok
+        (this.ground.material as THREE.ShadowMaterial).opacity = onLadder ? 0 : e.lit === 'dark' ? 0.28 : 0.4;
       }
 
       const w = e.w;
@@ -685,7 +698,7 @@ class FigureEngine {
 
       const g = e.ctx;
       g.clearRect(0, 0, w, h);
-      if (!e.studio) {
+      if (!e.studio && !onLadder) {
         // Ayak altında yumuşak temas gölgesi (ortam kapanması)
         const fy = h * SCENE_FOOT;
         const grad = g.createRadialGradient(w / 2, fy, 0, w / 2, fy, w * 0.26);
