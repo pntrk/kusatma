@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { ARCHETYPES } from '@kusatma/rules';
-import { AVATAR_OF, clipForPose, wearShader } from './avatars';
+import { AVATAR_OF, clipForPose, fistAxes, wearShader } from './avatars';
+import { Vector3 } from 'three';
+import { buildProps } from './props';
 import { ShaderLib } from 'three';
 import { climbYaw } from './pose';
 import { FIGURE_LOOKS } from '../components/SurvivorFigure';
@@ -40,7 +42,8 @@ describe('gerçek insan modelleri (Rocketbox)', () => {
     }
     expect(clipForPose('walk', 'normal', 0, 0).name).toBe('walk');
     expect(clipForPose('walk', 'limp', 0, 0).name).toBe('stroll');
-    expect(clipForPose('craft', 'normal', 0, 0).name).toBe('work_table');
+    expect(clipForPose('craft', 'normal', 0, 0).name).toBe('idle_breathe'); // çekiç vuruşu kodla
+    expect(clipForPose('cook', 'normal', 0, 0).name).toBe('work_table');
     expect(clipForPose('drink', 'normal', 0, 0).name).toBe('drink');
     // Dinlenirken bekleyiş türü zamanla değişir
     const idles = new Set([0, 13, 26, 39].map((t) => clipForPose('rest', 'normal', t, 0).name));
@@ -66,5 +69,44 @@ describe('gerçek insan modelleri (Rocketbox)', () => {
     expect(shader.vertexShader).toContain('vWearPos = (modelMatrix');
     expect(shader.fragmentShader).toContain('float mud');
     expect(shader.fragmentShader).toContain('diffuseColor.rgb = c;');
+  });
+
+  it('eşyalar fiziğe uygun tutulur: kap dik, sap yumrukta ön kola dik, süpürge yere basar', () => {
+    const mode = (p: Parameters<typeof buildProps>[0], gun = false) => {
+      const set = buildProps(p, gun, false);
+      const r = { right: set.rightMode.kind, left: set.leftMode.kind, rm: set.rightMode, lm: set.leftMode };
+      set.dispose();
+      return r;
+    };
+    // Sıvı dolu kaplar dik durur (içerken ağza doğru eğilir)
+    expect(mode('drink').rm).toEqual({ kind: 'upright', tilt: 'mouth' });
+    expect(mode('warm').rm).toEqual({ kind: 'upright', tilt: 'mouth' });
+    expect(mode('eat').left).toBe('upright');
+    expect(mode('water').right).toBe('upright');
+    expect(mode('garden').right).toBe('upright');
+    expect(mode('treat').left).toBe('upright');
+    // Aletler yumrukta
+    for (const p of ['craft', 'cook', 'scavenge', 'radio'] as const) expect(mode(p).right).toBe('fist');
+    expect(mode('guard', true).right).toBe('fist');
+    expect(mode('clearPanels').right).toBe('broom');
+    // Tencere elde taşınmaz (ocakta durur)
+    expect(mode('cook').left).toBe('hand');
+    expect(buildProps('cook', false, false).left).toBeNull();
+  });
+
+  it('çekiç: kol sarkarken sap öne, vuruşta sap yatay ve baş dik (vuruş yüzü aşağı)', () => {
+    const side = new Vector3(1, 0, 0);
+    const fwd = new Vector3(0, 0, 1);
+    const hang = fistAxes(new Vector3(0, -1, 0), side, fwd, 0);
+    expect(hang.Z.z).toBeCloseTo(1, 5);
+    expect(hang.Y.y).toBeCloseTo(1, 5);
+    // Vuruş: ön kol öne-aşağı, bilek öne kırık
+    const hit = fistAxes(new Vector3(0, -0.5, 0.866), side, fwd, 1.0);
+    expect(Math.abs(hit.Z.y)).toBeLessThan(0.15); // sap ~yatay
+    expect(hit.Z.z).toBeGreaterThan(0.95);
+    expect(hit.Y.y).toBeGreaterThan(0.95); // çekiç başı dik
+    // Kaldırırken bilek geri: sap omuzun gerisine
+    const up = fistAxes(new Vector3(0, 0.95, 0.3).normalize(), side, fwd, -0.6);
+    expect(up.Z.z).toBeLessThan(0);
   });
 });
