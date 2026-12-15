@@ -1,4 +1,4 @@
-import type { ArchetypeId, ItemId, LocationId, StructureId } from '@kusatma/rules';
+import type { ArchetypeId, ChapterId, ItemId, LocationId, StructureId } from '@kusatma/rules';
 import chapterFirstRaidImg from './assets/images/chapter-first-raid.jpg';
 import chapterWinterImg from './assets/images/chapter-winter-arrives.jpg';
 import chapterFrontlineImg from './assets/images/chapter-frontline-close.jpg';
@@ -13,12 +13,14 @@ import cityMapWinterImg from './assets/images/city_map_winter_1797093655969.jpg'
 /** Görsellerin kök yolu; statik (göreli) derlemelerde de doğru çalışır. */
 const ART = `${import.meta.env.BASE_URL}art/`;
 
-export const CHAPTER_IMAGES = {
+export const CHAPTER_IMAGES: Record<ChapterId, string> = {
   firstRaid: chapterFirstRaidImg,
+  firstLoss: endingSilenceImg,
   winterArrives: chapterWinterImg,
   frontlineClose: chapterFrontlineImg,
   bridgeRestored: chapterFrontlineImg,
-} as const;
+  lastWeek: shelterCutawayRealisticImg,
+};
 
 export const ENDING_IMAGES = {
   hope: endingHopeImg,
