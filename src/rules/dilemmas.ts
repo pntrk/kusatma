@@ -1864,10 +1864,42 @@ export function memoryTone(moralDelta: number): 'kind' | 'cruel' | 'neutral' {
   return moralDelta > 0 ? 'kind' : moralDelta < 0 ? 'cruel' : 'neutral';
 }
 
-/** Metindeki {char} yerine ilk adı koyar. */
+/** Karakterin hitap edilen ilk adı ("Dr. Elif Karaca" → "Elif"). */
+export function firstNameOf(name: string): string {
+  return name.replace(/^Dr\.\s+/, '').split(' ')[0] || name;
+}
+
+const TR_VOWELS = 'aeıioöuü';
+
+/**
+ * Özel ada Türkçe ünlü uyumuna uygun ek getirir (kesme işaretiyle):
+ * ilgi (Mert'in, Tuna'nın), belirtme (Mert'i, Tuna'yı), yönelme (Mert'e, Tuna'ya).
+ */
+export function trNameSuffix(name: string, kind: 'gen' | 'acc' | 'dat', apostrophe = "'"): string {
+  const lower = name.toLocaleLowerCase('tr');
+  const vowels = [...lower].filter((ch) => TR_VOWELS.includes(ch));
+  const last = vowels[vowels.length - 1] ?? 'e';
+  const endsWithVowel = TR_VOWELS.includes(lower[lower.length - 1] ?? '');
+  if (kind === 'dat') {
+    const a = 'aıou'.includes(last) ? 'a' : 'e';
+    return `${name}${apostrophe}${endsWithVowel ? 'y' : ''}${a}`;
+  }
+  const i = 'aı'.includes(last) ? 'ı' : 'ei'.includes(last) ? 'i' : 'ou'.includes(last) ? 'u' : 'ü';
+  if (kind === 'gen') return `${name}${apostrophe}${endsWithVowel ? 'n' : ''}${i}n`;
+  return `${name}${apostrophe}${endsWithVowel ? 'y' : ''}${i}`;
+}
+
+/**
+ * Metindeki {char} yerine ilk adı koyar. Şablonlarda yazılan ekler
+ * ({char}’ın, {char}’ı, {char}’a) adın ünlü uyumuna göre düzeltilir.
+ */
 export function fillChar(text: string, charName: string): string {
-  const first = charName.split(' ')[0] ?? charName;
-  return text.replaceAll('{char}', first);
+  const first = firstNameOf(charName);
+  return text
+    .replace(/\{char\}([’'])(ın|in|un|ün|nın|nin)(?![a-zçğıöşü])/g, (_m, ap: string) => trNameSuffix(first, 'gen', ap))
+    .replace(/\{char\}([’'])(ı|i|u|ü|yı|yi)(?![a-zçğıöşü])/g, (_m, ap: string) => trNameSuffix(first, 'acc', ap))
+    .replace(/\{char\}([’'])(a|e|ya|ye)(?![a-zçğıöşü])/g, (_m, ap: string) => trNameSuffix(first, 'dat', ap))
+    .replaceAll('{char}', first);
 }
 
 /** Basit ve deterministik bir karma: aynı gün aynı karar hep aynı sonucu verir. */

@@ -13,6 +13,7 @@ import {
   type DayTask,
   type GameState,
   type ItemId,
+  firstNameOf,
 } from '@kusatma/rules';
 import { play } from '../sound';
 import type { Dispatch } from '../store';
@@ -332,7 +333,7 @@ export function QuickActionRing({
                 title={`${helper.name} yanına oturup konuşsun (Moral +16, travmayı hafifletir)`}
               >
                 <span>🤝</span>
-                <em>{helper.name.split(' ')[0]} Teselli Etsin</em>
+                <em>{firstNameOf(helper.name)} Teselli Etsin</em>
               </button>
             ))}
             {sadFriendsToConsole.map((target) => (
@@ -347,7 +348,7 @@ export function QuickActionRing({
                 title={`${character.name}, ${target.name} ile konuşsun (Moral +16)`}
               >
                 <span>💬</span>
-                <em>{target.name.split(' ')[0]} ile Konuş</em>
+                <em>{firstNameOf(target.name)} ile Konuş</em>
               </button>
             ))}
             {hasCoffee && (

@@ -750,7 +750,9 @@ export function App() {
         <GuideSpotlight step={guide.progress.current} screen={screen} view={currentView} pulse={guidePulse} />
       )}
       {prologueOpen && <Prologue state={state} onDone={() => setPrologueOpen(false)} />}
-      {activeChapter && <ChapterCinema chapterId={activeChapter} onDone={() => setActiveChapter(null)} />}
+      {activeChapter && (
+        <ChapterCinema chapterId={activeChapter} state={state} seen={seenChapters} onDone={() => setActiveChapter(null)} />
+      )}
       {welcome.mounted && (
         <WelcomeModal
           initialDifficulty={difficultyOf(state)}

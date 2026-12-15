@@ -189,6 +189,20 @@ Kaynaklar sezon boyunca tükenir ve yavaş yenilenir. Yani başta zengin olan b�
 
 Kış, salgın, ateşkes söylentisi, keskin nişancı ve şebekenin kısa süreliğine gelmesi.
 
+### Hikâye bölümleri ve sonlar (`src/rules/narrative.ts`)
+
+Senaryo yazılı değildir ama sezonun dönüm noktaları kısa sinematiklerle işaretlenir. Bölüm I önsözdür; diğer bölümler oyuncunun yaşadığı sıraya göre numaralanır:
+
+- **İlk Baskın:** sığınağa ilk gece baskını (bizim rakibe yaptığımız baskın sayılmaz).
+- **İlk Kayıp:** ekipten biri ilk kez ölür ya da sığınağı terk eder; metin o kişinin adını anar.
+- **Kış Bastırıyor**, **Cephe Yaklaşıyor**, **Demir Köprü** (numarasız dönüm noktası), **Çözülme** ve **Ateşkes Arifesi** (son dört gün).
+
+Gece başına bir bölüm gösterilir. Yalnızca o geceye ait olaylar (baskın) önce gelir; kalıcı durumlar gösterilene kadar tetiklenmeye devam eder, böylece çakışan dönüm noktaları kaybolmaz.
+
+Beş son vardır: **Umut** (vicdan ≥ 2 ve yardım), **Son Nöbetçi** (tek kurtulan, en az iki kayıp), **Demir Yumruk** (vicdan ≤ −2), **Küller** ve **Sessizlik** (herkes öldü). Son metni oyuna göre zenginleşir: duvardaki kayıpların adları, onarılan köprü, düşen Eski Mahalle, yardım edilen insan sayısı. Hayatta kalanın bağ kurduğu biri öldüyse ya da gittiyse epilogu bunu anar.
+
+Geçmiş kararların geri dönen sahnelerinde kararı veren artık sığınakta değilse sahne kapıdaki nöbetçiye ya da ekipten birine açılır; sonuçla kalanlar yüzleşir.
+
 ## 12. Teknoloji ✅
 
 - **İstemci:** React web uygulaması, mobilde Capacitor ile paketlenir.

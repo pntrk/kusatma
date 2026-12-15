@@ -26,6 +26,7 @@ import {
   type SkillId,
   isWeak,
   raidTargetName,
+  firstNameOf,
 } from '@kusatma/rules';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -507,13 +508,13 @@ export function CrewBoard({
                   .map((c) => {
                     const n = c.orders.night;
                     if (n.kind === 'scavenge') {
-                      return `${c.name.split(' ')[0]} → ${LOCATIONS[n.locationId].name}${
+                      return `${firstNameOf(c.name)} → ${LOCATIONS[n.locationId].name}${
                         missionOf(n) !== 'search' ? ` (${MISSION_LABELS[missionOf(n)]})` : ''
                       }`;
                     }
                     if (n.kind === 'raidPlayer') {
                       const target = raidTargetName(state, n.targetPlayerId) ?? 'bir sığınak';
-                      return `${c.name.split(' ')[0]} → ${target} (${n.mode === 'scout' ? 'gözetleme' : 'baskın'})`;
+                      return `${firstNameOf(c.name)} → ${target} (${n.mode === 'scout' ? 'gözetleme' : 'baskın'})`;
                     }
                     return '';
                   })

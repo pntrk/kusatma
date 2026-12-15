@@ -21,6 +21,7 @@ import {
   type NightTacticEvent,
   type NightLog,
   raidTargetName,
+  firstNameOf,
 } from '@kusatma/rules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, SCENE_ILLUSTRATIONS } from '../art';
@@ -237,7 +238,7 @@ function nightLogOf(before: GameState, after: GameState): NightLog | null {
 /** Baskın saatlerinde gece yavaşlar: kapıdaki çatışma görülebilsin. */
 const RAID_HOLD = 3.2;
 
-const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0];
+const firstName = (c: Character) => firstNameOf(c.name);
 
 function NightScene({
   before,

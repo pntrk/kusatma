@@ -1,4 +1,5 @@
-import { hashString } from './dilemmas';
+import { outdoorTemp } from './climate';
+import { POWER } from './content';
 import { hasActiveArchetype, isDeviceOnline } from './helpers';
 import { weatherOn, type Weather } from './scarcity';
 import type { GameState, ItemId } from './types';
@@ -6,10 +7,16 @@ import type { GameState, ItemId } from './types';
 /**
  * Kış × Isı × Enerji Stratejik Omurgası (season.ts)
  *
- * Şehir tohumu her sezon rastgele bir kış profili seçer:
- * - Evre süreleri ±%30 kayar (kış erken gelebilir, çözülme gecikebilir).
- * - Sertlik 3 kademeden biridir: ılıman (-5°C taban), normal (-15°C), sert (-22°C, uzun derin kış).
- * - Soğuk dalgaları ve kar fırtınaları 2–4 gün süren rastgele olaylardır.
+ * Bu dosya arayüzün kış takvimini (evre adları, tahmin şeridi, öneriler) üretir.
+ * Kışın gerçeği kurallardadır: `winterStart`/`winterEnd` (zorluk profili) ve
+ * `climate.ts` içindeki tohumlu sıcaklıklar. Evreler bu sınırlara bağlanır ki
+ * ekranda "Erken Kış" yazdığı gün kurallarda da kış başlamış olsun:
+ * - Sonbahar: 1 .. winterStart−1
+ * - Erken Kış: winterStart .. winterStart+2 (climate.ts derin kış zirvesinden önceki günler)
+ * - Derin Kış: winterStart+3 .. winterEnd
+ * - Çözülme: winterEnd+1 .. sezon sonu
+ * - Sertlik, kışın gerçek gece sıcaklıklarının ortalamasından okunur.
+ * - Tipi ve soğuk dalgaları, tohumun gerçek hava durumundan (art arda karlı / ayazlı geceler) çıkarılır.
  * - Oyuncu normalde 3 günlük tahmini görür; çalışan telsiz veya gazeteci tahmini 7 güne uzatır.
  */
 
@@ -93,76 +100,90 @@ export interface WinterWaveEvent {
 export interface WinterProfile {
   severity: WinterSeverity;
   severityLabel: string;
+  /** Kışın en soğuk gecesi (°C, kuralların gerçek sıcaklığı). */
   baseFloorTemp: number;
-  /** Sonbaharın son günü (varsayılan ~12, ±%30 kayar). */
+  /** Sonbaharın son günü (kurallardaki kış başlangıcının bir gün öncesi). */
   autumnEnd: number;
-  /** Erken kışın son günü (varsayılan ~25, ±%30 kayar). */
+  /** Erken kışın son günü. */
   earlyWinterEnd: number;
-  /** Derin kışın son günü (varsayılan ~42, ±%30 kayar). */
+  /** Derin kışın son günü (kurallardaki kış bitişi). */
   deepWinterEnd: number;
-  /** Sezon içi 2-4 günlük soğuk dalgaları ve kar fırtınaları. */
+  /** Kış içindeki 2-4 günlük tipi ve soğuk dalgaları (gerçek hava durumundan). */
   waves: WinterWaveEvent[];
 }
 
-type SeedState = Pick<GameState, 'seed' | 'winterStart' | 'winterEnd' | 'seasonLength'>;
+type SeedState = Pick<GameState, 'seed' | 'winterStart' | 'winterEnd' | 'seasonLength'> & Partial<Pick<GameState, 'difficulty'>>;
 
-const unit = (seed: number, salt: string): number => (hashString(`${seed}:${salt}`) % 10000) / 10000;
+const profileCache = new Map<string, WinterProfile>();
 
 /**
- * Şehir tohumundan sezonun kış profilini deterministik olarak üretir.
+ * Kuralların kış sınırlarından ve tohumlu hava/sıcaklıktan kış profilini deterministik olarak üretir.
  * Çok oyunculuda tüm şehir aynı tohumu paylaştığı için kış profili herkes için ortaktır.
  */
 export function getWinterProfile(state: SeedState): WinterProfile {
-  const s = state.seed;
-  const sevRoll = unit(s, 'winter-severity');
-  const severity: WinterSeverity = sevRoll < 0.28 ? 'mild' : sevRoll < 0.72 ? 'normal' : 'harsh';
-  const severityLabel =
-    severity === 'mild' ? 'Ilıman Kış (−5°C taban)' : severity === 'normal' ? 'Normal Kış (−15°C taban)' : 'Sert Kış (−22°C taban)';
-  const baseFloorTemp = severity === 'mild' ? -5 : severity === 'normal' ? -15 : -22;
+  const key = `${state.seed}:${state.winterStart}:${state.winterEnd}:${state.seasonLength}:${state.difficulty ?? 'standard'}`;
+  const cached = profileCache.get(key);
+  if (cached) return cached;
 
-  // ±%30 kayma: Sonbahar (1..12 ± 3), Erken Kış (13..25 ± 4), Derin Kış (26..42 ± 5)
-  const shift1 = Math.round((unit(s, 'phase-shift-1') * 2 - 1) * 3); // -3..+3
-  const shift2 = Math.round((unit(s, 'phase-shift-2') * 2 - 1) * 4); // -4..+4
-  const shift3 = Math.round((unit(s, 'phase-shift-3') * 2 - 1) * 4) + (severity === 'harsh' ? 3 : severity === 'mild' ? -2 : 0);
+  const winterStart = Math.max(2, state.winterStart);
+  const winterEnd = Math.max(winterStart + 3, state.winterEnd);
+  const autumnEnd = winterStart - 1;
+  const earlyWinterEnd = Math.min(winterEnd - 1, winterStart + 2);
+  const deepWinterEnd = winterEnd;
 
-  const autumnEnd = Math.max(8, Math.min(15, 12 + shift1));
-  const earlyWinterEnd = Math.max(autumnEnd + 6, Math.min(28, 24 + shift2));
-  const deepWinterEnd = Math.max(earlyWinterEnd + 8, Math.min((state.seasonLength || 45) - 3, 38 + shift3));
+  const climateState = { seed: state.seed, winterStart, winterEnd, difficulty: state.difficulty };
+  let sum = 0;
+  let floor = Infinity;
+  for (let d = winterStart; d <= winterEnd; d++) {
+    const t = outdoorTemp(climateState, d);
+    sum += t;
+    floor = Math.min(floor, t);
+  }
+  const mean = sum / (winterEnd - winterStart + 1);
+  const severity: WinterSeverity = mean > -12.5 ? 'mild' : mean > -14.5 ? 'normal' : 'harsh';
+  const severityName = severity === 'mild' ? 'Ilıman Kış' : severity === 'normal' ? 'Normal Kış' : 'Sert Kış';
+  const severityLabel = `${severityName} (en soğuk gece ${floor}°C)`;
 
-  // 2-4 gün süren rastgele soğuk dalgaları ve kar fırtınaları
+  // Dalgalar: kış içinde art arda en az 3 karlı (tipi) ya da ayazlı (soğuk dalgası) gece.
+  // Kurallar bu geceleri zaten soğuk/karlı çözer; profil yalnızca onlara ad verir.
   const waves: WinterWaveEvent[] = [];
-  let cursor = autumnEnd + 2;
-  let waveIdx = 1;
-  while (cursor < deepWinterEnd - 2) {
-    const gap = 3 + Math.floor(unit(s, `wave-gap-${waveIdx}`) * 5);
-    const startDay = cursor + gap;
-    if (startDay >= deepWinterEnd - 1) break;
-    const duration = 2 + Math.floor(unit(s, `wave-dur-${waveIdx}`) * 3); // 2..4 gün
-    const endDay = Math.min(deepWinterEnd, startDay + duration - 1);
-    const isBlizzard = unit(s, `wave-kind-${waveIdx}`) < 0.52;
-    waves.push({
-      id: `wave_${waveIdx}`,
-      kind: isBlizzard ? 'blizzard' : 'coldSnap',
-      title: isBlizzard ? 'Tipi ve Kar Fırtınası' : 'Sibirya Soğuk Dalgası',
-      startDay,
-      endDay,
-      tempDelta: isBlizzard ? -4 : severity === 'harsh' ? -7 : -5,
-      solarMult: isBlizzard ? 0.4 : 0.85,
-      riskMult: isBlizzard ? 1.25 : 1.15,
-    });
-    cursor = endDay + 2;
-    waveIdx++;
+  let d = winterStart;
+  while (d <= winterEnd) {
+    const w = weatherOn(state, d);
+    if (w !== 'snow' && w !== 'frost') {
+      d++;
+      continue;
+    }
+    let end = d;
+    while (end + 1 <= winterEnd && end - d + 1 < 4 && weatherOn(state, end + 1) === w) end++;
+    if (end - d + 1 >= 3) {
+      const isBlizzard = w === 'snow';
+      waves.push({
+        id: `wave_${waves.length + 1}`,
+        kind: isBlizzard ? 'blizzard' : 'coldSnap',
+        title: isBlizzard ? 'Tipi ve Kar Fırtınası' : 'Sibirya Soğuk Dalgası',
+        startDay: d,
+        endDay: end,
+        tempDelta: 0,
+        solarMult: isBlizzard ? 0.4 : 0.85,
+        riskMult: isBlizzard ? 1.25 : 1.15,
+      });
+    }
+    d = end + 1;
   }
 
-  return {
+  const profile: WinterProfile = {
     severity,
     severityLabel,
-    baseFloorTemp,
+    baseFloorTemp: floor === Infinity ? 0 : floor,
     autumnEnd,
     earlyWinterEnd,
     deepWinterEnd,
     waves,
   };
+  if (profileCache.size > 64) profileCache.clear();
+  profileCache.set(key, profile);
+  return profile;
 }
 
 /** Verilen günde hangi sezon evresinde olunduğunu döndürür. */
@@ -181,14 +202,12 @@ export function activeWinterWave(state: SeedState, day: number): WinterWaveEvent
 }
 
 /**
- * Güneş panellerinin karla kaplı olup olmadığını ve temizlenince ne kadar verim kazanacağını hesaplar.
- * Derin kışta (veya karlı günde) panellerin üstü kar tutar (%25 taban verim).
- * Gündüz bir karakter panel temizlerse (`clearPanels` veya `panelsClearedToday`) verim %50'ye (yarıya kadar) geri çıkar.
+ * Güneş panellerinin karla kaplı olup olmadığı. Kurallar (`helpers.solarFactor`) paneli
+ * o günün havasına göre çalıştırır: karlı günde verim %20'dir ve bir karakter paneli
+ * temizlerse %50'ye çıkar. Arayüz aynı kuralı gösterir.
  */
-export function isSolarSnowCovered(state: Pick<GameState, 'seed' | 'day' | 'winterStart' | 'winterEnd' | 'seasonLength'>): boolean {
-  const phase = getSeasonPhase(state, state.day);
-  const w = weatherOn(state, state.day);
-  return phase.id === 'deepWinter' || w === 'snow';
+export function isSolarSnowCovered(state: Pick<GameState, 'seed' | 'day' | 'winterStart' | 'winterEnd'>): boolean {
+  return weatherOn(state, state.day) === 'snow';
 }
 
 export function isSolarClearedToday(state: Pick<GameState, 'panelsClearedToday' | 'characters'>): boolean {
@@ -196,20 +215,14 @@ export function isSolarClearedToday(state: Pick<GameState, 'panelsClearedToday' 
   return (state.characters ?? []).some((c) => c.status === 'active' && c.orders.day.kind === 'clearPanels');
 }
 
-/** Sezon evresi ve panel kar durumuna göre güneş paneli verim çarpanı (0..1). */
+/** Güneş paneli verim çarpanı (0..1); kurallardaki `solarFactor` ile aynı hesap, ileri günler için de. */
 export function seasonSolarYield(
-  state: Pick<GameState, 'seed' | 'day' | 'winterStart' | 'winterEnd' | 'seasonLength' | 'panelsClearedToday' | 'characters'>,
+  state: Pick<GameState, 'seed' | 'day' | 'winterStart' | 'winterEnd' | 'panelsClearedToday' | 'characters'>,
   day = state.day,
 ): number {
-  const phase = getSeasonPhase(state, day);
-  const wave = activeWinterWave(state, day);
-  let base = phase.solarYield;
-  if (day === state.day && isSolarSnowCovered(state) && isSolarClearedToday(state)) {
-    // Gündüz bir karakter kar temizlerse güneş verimi yarıya (%50) kadar geri gelir
-    base = Math.max(base, 0.5);
-  }
-  if (wave) base *= wave.solarMult;
-  return Math.max(0.15, Math.min(1, Math.round(base * 100) / 100));
+  const base = POWER.solarWeather[weatherOn(state, day)] ?? 1;
+  if (day === state.day && base < 0.5 && isSolarClearedToday(state)) return 0.5;
+  return base;
 }
 
 /**

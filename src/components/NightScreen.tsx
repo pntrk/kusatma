@@ -16,6 +16,7 @@ import {
   type LocationId,
   type MultiplayerCityState,
   type Stance,
+  firstNameOf,
 } from '@kusatma/rules';
 import { useMemo, useState } from 'react';
 import { ARCHETYPE_PORTRAITS } from '../art';
@@ -142,7 +143,7 @@ export function NightScreen({
               >
                 {hasActiveScavenge
                   ? 'Canlı Keşfe Devam Et →'
-                  : `Binaya Gir · ${liveReadyScout!.name.split(' ')[0]} →`}
+                  : `Binaya Gir · ${firstNameOf(liveReadyScout!.name)} →`}
               </button>
             )}
             <div className="night-summary-counts small muted mono">

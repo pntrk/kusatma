@@ -31,18 +31,24 @@ describe('kış fazları, profil ve güneş paneli kar temizliği', () => {
     const p1a = getWinterProfile(s1);
     const p1b = getWinterProfile(s1);
     expect(p1a).toEqual(p1b);
-    expect(p1a.autumnEnd).toBeGreaterThanOrEqual(8);
-    expect(p1a.autumnEnd).toBeLessThanOrEqual(15);
+    // Evreler kuralların kışına bağlıdır: "Erken Kış" yazan gün kurallarda da kıştır.
+    expect(p1a.autumnEnd).toBe(s1.winterStart - 1);
+    expect(p1a.deepWinterEnd).toBe(s1.winterEnd);
     expect(p1a.earlyWinterEnd).toBeGreaterThan(p1a.autumnEnd);
     expect(p1a.deepWinterEnd).toBeGreaterThan(p1a.earlyWinterEnd);
 
     const severities = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
-      const prof = getWinterProfile(newGame(seed));
-      severities.add(prof.severity);
-      for (const w of prof.waves) {
-        expect(w.endDay - w.startDay + 1).toBeGreaterThanOrEqual(2);
-        expect(w.endDay - w.startDay + 1).toBeLessThanOrEqual(4);
+      for (const diff of ['standard', 'hardcore'] as const) {
+        const g = newGame(seed, diff);
+        const prof = getWinterProfile(g);
+        severities.add(prof.severity);
+        for (const w of prof.waves) {
+          expect(w.endDay - w.startDay + 1).toBeGreaterThanOrEqual(3);
+          expect(w.endDay - w.startDay + 1).toBeLessThanOrEqual(4);
+          expect(w.startDay).toBeGreaterThanOrEqual(g.winterStart);
+          expect(w.endDay).toBeLessThanOrEqual(g.winterEnd);
+        }
       }
     }
     expect(severities.has('mild')).toBe(true);
@@ -99,9 +105,9 @@ describe('kış fazları, profil ve güneş paneli kar temizliği', () => {
   it('derin kışta panel kar temizliği verimi %25 tabanından %50 düzeyine çıkarır ve tur bitince sıfırlanır', () => {
     const base = newGame(55);
     const prof = getWinterProfile(base);
-    // Dalga olmayan bir derin kış günü seçelim
-    let deepDay = prof.earlyWinterEnd + 1;
-    while (deepDay < prof.deepWinterEnd && activeWinterWave(base, deepDay)) deepDay++;
+    // Panellerin kar tuttuğu (karlı) bir kış günü seçelim
+    let deepDay = prof.autumnEnd + 1;
+    while (deepDay < prof.deepWinterEnd && !isSolarSnowCovered({ ...base, day: deepDay })) deepDay++;
 
     const deepState = {
       ...base,

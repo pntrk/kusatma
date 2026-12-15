@@ -35,6 +35,7 @@ import {
 } from '../nightMissions';
 import type { Abundance, ItemId, NightEncounterKind, NightMission, PendingDilemma, WeaponChoice } from '../types';
 import type { TurnContext } from './context';
+import { firstNameOf } from '../dilemmas';
 
 /** 4a. Gece görevleri: arama, gözetleme, cepheye destek; ikilemler, çatışmalar, yol olayları ve iz. */
 export function scavengePhase(ctx: TurnContext): void {
@@ -623,7 +624,7 @@ export function sleepPhase(ctx: TurnContext): void {
       const r = sleepRecovery(c, spot, coldRoom);
       c.fatigue = clamp(c.fatigue - r.fatigue);
       c.health = clamp(c.health + r.health);
-      if (spot === 'table' || spot === 'floor') (rough[spot] ??= []).push(c.name.replace(/^Dr\. /, '').split(' ')[0]!);
+      if (spot === 'table' || spot === 'floor') (rough[spot] ??= []).push(firstNameOf(c.name));
     }
   }
   const parts: string[] = [];

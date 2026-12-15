@@ -1,7 +1,7 @@
 // Gece sahnesinde sığınağın kesiti: uyuyanlar yatakta, çekyatta, masa başında ya da yerde, nöbetçi fenerle volta atıyor, keşifçiler
 // kapıdan çıkıp sabaha karşı dönüyor. Baskın gecesi yağmacılar sokaktan gelir, kapıya dayanır;
 // çatışma, molotof ve tuzaklar oynar, sonuç (püskürtme ya da yağma) gösterilir.
-import { assignSleepSpots, isWinter, type Character, type GameState, type NightLog } from '@kusatma/rules';
+import { assignSleepSpots, isWinter, type Character, type GameState, type NightLog, firstNameOf } from '@kusatma/rules';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { SCENE_ILLUSTRATIONS } from '../art';
 import { play } from '../sound';
@@ -13,7 +13,7 @@ import { SurvivorActorFigure } from './SurvivorFigure';
 type RaidBeat = 'none' | 'approach' | 'door' | 'clash' | 'inside' | 'leave' | 'done';
 
 const DOOR_X = 76;
-const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0];
+const firstName = (c: Character) => firstNameOf(c.name);
 
 /** Baskının olduğu saat dizini (HOURS içinde 02:00). */
 export const RAID_HOUR_IDX = 4;

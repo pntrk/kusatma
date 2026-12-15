@@ -16,6 +16,7 @@ import {
   type MultiplayerCityState,
   type RadioChannel,
   type RadioMessage,
+  firstNameOf,
 } from '@kusatma/rules';
 import { useState } from 'react';
 import type { Dispatch } from '../store';
@@ -455,7 +456,7 @@ export function TradeTab({
                       Bu gece:{' '}
                       {goers.map((c) => (
                         <span key={c.id} className="raid-goer">
-                          {c.name.split(' ')[0]} ({c.orders.night.kind === 'raidPlayer' && c.orders.night.mode === 'scout' ? 'gözetleme' : 'baskın'}){' '}
+                          {firstNameOf(c.name)} ({c.orders.night.kind === 'raidPlayer' && c.orders.night.mode === 'scout' ? 'gözetleme' : 'baskın'}){' '}
                           <button
                             type="button"
                             className="raid-recall"

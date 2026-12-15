@@ -16,8 +16,9 @@ import { nightThreat } from '../nightThreat';
 import { clamp, removeItem } from '../internal';
 import type { Character, ItemId } from '../types';
 import type { TurnContext } from './context';
+import { firstNameOf } from '../dilemmas';
 
-const first = (c: Character) => c.name.split(' ')[0]!;
+const first = (c: Character) => firstNameOf(c.name);
 
 export function absentPhase(ctx: TurnContext): void {
   const days = ctx.prevState.absentDays ?? 0;

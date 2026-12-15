@@ -23,14 +23,19 @@ export function finishPhase(ctx: TurnContext): GameState {
     const scene = due?.echoScene ? ECHO_SCENES[due.echoScene] : undefined;
     if (due && scene) {
       due.returnedDay = nextDay;
+      // Kararı veren artık sığınakta değilse (öldü ya da gitti) sonuçla kalanlar yüzleşir:
+      // sahne onun adına değil, kapıdaki nöbetçiye ya da ekipten birine açılır (RNG tüketmez).
+      const crew = active();
+      const actor =
+        crew.find((c) => c.name === due.charName) ?? crew.find((c) => c.orders.night.kind === 'guard') ?? crew[0]!;
       triggeredDilemma = {
         id: `echo_${due.id}`,
         day: nextDay,
-        charName: due.charName,
+        charName: actor.name,
         locationId: 'home',
         templateId: due.echoScene,
         title: scene.title,
-        description: fillChar(scene.description, due.charName),
+        description: fillChar(scene.description, actor.name),
         choices: scene.choices,
         recall: due.text,
       } satisfies PendingDilemma;

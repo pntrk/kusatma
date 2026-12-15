@@ -1,7 +1,7 @@
 // Gece sahnesinde uyku yerleri: yatak (üçüncü ve dördüncü yatak ranzanın üst katı), çekyat,
 // örtülü mutfak masası ve yerde karton/battaniye. Uyuyan karakter eşyanın üstüne yatar;
 // masa başındaki başını masaya koyup oturduğu yerde uyuklar. Kimse havada uyumaz.
-import { assignSleepSpots, SLEEP, type Character, type GameState, type SleepSpot } from '@kusatma/rules';
+import { assignSleepSpots, SLEEP, type Character, type GameState, type SleepSpot, firstNameOf } from '@kusatma/rules';
 import type { ReactNode } from 'react';
 import { SurvivorActorFigure } from './SurvivorFigure';
 
@@ -12,7 +12,7 @@ const LIE_H = 51;
 /** Yatan gövdenin alt çizgisi (kutunun tepesinden). */
 const LIE_BODY_BOTTOM = 35;
 
-const firstName = (c: Character) => c.name.replace(/^Dr\. /, '').split(' ')[0];
+const firstName = (c: Character) => firstNameOf(c.name);
 
 /** Eşyanın sahnedeki yeri (yüzde, sahnenin solundan). */
 const SPOT_X = {

@@ -22,6 +22,7 @@ import {
   type GameState,
   type MultiplayerCityState,
   type StructureId,
+  firstNameOf,
 } from '@kusatma/rules';
 import { play } from '../sound';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -639,7 +640,7 @@ export function Shelter3DScene({
       const ty = w ? w.at.y : (pl.yPct / 100) * ART_H;
       if (Math.hypot(tx - x, ty - y) <= 78) {
         return {
-          label: `${pl.c.name.split(' ')[0]} ile Konuş (Teselli)`,
+          label: `${firstNameOf(pl.c.name)} ile Konuş (Teselli)`,
           run: () => {
             play('console');
             dispatchRef.current({ type: 'consoleCharacter', helperId: selectedChar.id, targetId: pl.c.id });
@@ -1101,7 +1102,7 @@ export function Shelter3DScene({
                     aria-label={`${def.name} (${countBuilt}/${def.max})`}
                     title={
                       quickTask && selectedChar
-                        ? `${def.name} — Çift tıkla: ${selectedChar.name.split(' ')[0]} → ${quickTask.label}`
+                        ? `${def.name} — Çift tıkla: ${firstNameOf(selectedChar.name)} → ${quickTask.label}`
                         : `${def.name} (${countBuilt}/${def.max})`
                     }
                   >
@@ -1207,7 +1208,7 @@ export function Shelter3DScene({
               count(state.inventory, 'ammo') > 0,
               state,
             );
-            const firstName = c.name.replace(/^Dr\. /, '').split(' ')[0]!;
+            const firstName = firstNameOf(c.name);
             const nightShort =
               c.orders.night.kind === 'guard'
                 ? 'Nöbet'
@@ -1385,7 +1386,7 @@ export function Shelter3DScene({
                               }
                             }}
                           >
-                            {selectedChar.name.split(' ')[0]} · {qt.label}
+                            {firstNameOf(selectedChar.name)} · {qt.label}
                           </button>
                         );
                       })()}

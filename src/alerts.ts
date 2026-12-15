@@ -28,6 +28,7 @@ import {
   gearReadiness,
   nightThreat,
   assignSleepSpots,
+  firstNameOf,
 } from '@kusatma/rules';
 
 export type Screen = 'command' | 'shelter' | 'city' | 'workshop';
@@ -172,7 +173,7 @@ export function computeAlerts(state: GameState): Alert[] {
       alerts.push({
         id: 'night-gear',
         tone: 'warn',
-        text: `Gece ${threat.name.toLocaleLowerCase('tr')}: ${underGeared.map((c) => c.name.split(' ')[0]).join(', ')} önerilen silah ya da zırh olmadan çıkıyor.`,
+        text: `Gece ${threat.name.toLocaleLowerCase('tr')}: ${underGeared.map((c) => firstNameOf(c.name)).join(', ')} önerilen silah ya da zırh olmadan çıkıyor.`,
         screen: 'city',
       });
     }
@@ -183,7 +184,7 @@ export function computeAlerts(state: GameState): Alert[] {
     alerts.push({
       id: 'health',
       tone: 'bad',
-      text: `${dying.map((c) => c.name.split(' ')[0]).join(', ')} ölümün eşiğinde.`,
+      text: `${dying.map((c) => firstNameOf(c.name)).join(', ')} ölümün eşiğinde.`,
       screen: 'shelter',
     });
   }
@@ -196,7 +197,7 @@ export function computeAlerts(state: GameState): Alert[] {
     alerts.push({
       id: 'beds',
       tone: frail ? 'warn' : 'info',
-      text: `Yatak yetmiyor: ${onFloor.map((c) => c.name.replace(/^Dr\. /, '').split(' ')[0]).join(', ')} bu gece yerde yatacak.`,
+      text: `Yatak yetmiyor: ${onFloor.map((c) => firstNameOf(c.name)).join(', ')} bu gece yerde yatacak.`,
       screen: 'workshop',
     });
   }

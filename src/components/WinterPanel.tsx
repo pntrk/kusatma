@@ -72,7 +72,7 @@ const signed = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(Math.round(n * 
  * ClimatePanel ve PowerPanel'i tek stratejik omurgada birleştirir:
  * - Bu geceki ev/dış sıcaklık, kış evresi, 3/7 gün yakıt ufku
  * - Soba modu (Kapalı / İdareli / Sıcak) ve anlık etki önizlemesi
- * - Güneş paneli kar temizleme (%25 → %50 verim) ve kapı önü kar eritme
+ * - Güneş paneli kar temizleme (%20 → %50 verim) ve kapı önü kar eritme
  * - Elektrik üretimi (güneş/jeneratör/dinamo), akü durumu ve 4 ana hat şalterleri
  */
 export function WinterPanel({
@@ -278,7 +278,7 @@ export function WinterPanel({
                   <span className="small muted">
                     {snowCovered
                       ? snowCleared
-                        ? `Bugün kar temizlendi: panel verimi %25 → %${sFactorPct} (yarı verim kurtarıldı)`
+                        ? `Bugün kar temizlendi: panel verimi %20 → %${sFactorPct} (yarı verim kurtarıldı)`
                         : `Kar ve buz panelleri kapladı: verim %${sFactorPct} seviyesine düştü!`
                       : `Paneller açık · Bugünkü verim %${sFactorPct}`}
                   </span>
@@ -296,7 +296,7 @@ export function WinterPanel({
                     }
                     title="Bir karakteri bugün çatıdaki panellerin karını kürümeye gönderir (o kişi bugün atölyede üretim yapamaz, panel verimi %50'ye çıkar)"
                   >
-                    ❄ Panellerin Karını Temizle (%25 → %50)
+                    ❄ Panellerin Karını Temizle (%20 → %50)
                   </button>
                 )}
                 {snowCleared && <span className="chip good">Kar Temizlendi (%50 Verim)</span>}

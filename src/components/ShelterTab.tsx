@@ -34,6 +34,7 @@ import {
   type MultiplayerCityState,
   type RationPolicy,
   type Recipe,
+  firstNameOf,
 } from '@kusatma/rules';
 import { useState } from 'react';
 import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, STRUCTURE_IMAGES } from '../art';
@@ -448,7 +449,7 @@ export function ShelterTab({
                           </strong>
                           {assigned.length > 0 && (
                             <span className="shelter-dnd-assigned">
-                              {assigned.map((a) => a.name.split(' ')[0]).join(', ')}
+                              {assigned.map((a) => firstNameOf(a.name)).join(', ')}
                             </span>
                           )}
                         </div>

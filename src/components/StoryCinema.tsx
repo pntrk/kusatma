@@ -1,8 +1,8 @@
 // Hikâye Bölüm Sinematikleri ve 4 Dallanan Oyun Sonu Ekranı
 import {
   ARCHETYPES,
-  STORY_CHAPTERS,
   activeCharacters,
+  chapterView,
   computeBranchingEnding,
   type ChapterId,
   type EndingId,
@@ -18,20 +18,27 @@ const ENDING_MOODS: Record<EndingId, StoryMood> = {
   hope: 'rain',
   ironFist: 'fire',
   ashes: 'ash',
+  lastWatch: 'snow',
   silence: 'snow',
 };
 
-/** Dönüm noktası bölüm sinematiği (İlk Baskın, Kış Bastırıyor, Cephe Yaklaşıyor, Demir Köprü) */
+/** Dönüm noktası bölüm sinematiği (İlk Baskın, İlk Kayıp, Kış, Cephe, Demir Köprü, Çözülme, Ateşkes Arifesi) */
 export function ChapterCinema({
   chapterId,
+  state,
+  seen,
   onDone,
 }: {
   chapterId: ChapterId;
+  state: GameState;
+  seen: readonly ChapterId[];
   onDone: () => void;
 }) {
   const [closing, setClosing] = useState(false);
   const shakeRef = useRef<HTMLDivElement | null>(null);
-  const chapter = STORY_CHAPTERS[chapterId];
+  // Satırlar bölüm açıldığı andaki duruma göre bir kez doldurulur.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const chapter = useMemo(() => chapterView(chapterId, state, seen), [chapterId]);
   const spec = useMemo(() => storySceneSpec(chapter.mood), [chapter.mood]);
 
   const finish = () => {
@@ -97,7 +104,7 @@ export function ChapterCinema({
   );
 }
 
-/** 4 Dallanan Son ve Kişiselleştirilmiş Karakter Epilogları */
+/** 5 Dallanan Son ve Kişiselleştirilmiş Karakter Epilogları */
 export function EndingCinema({
   state,
   onRestart,

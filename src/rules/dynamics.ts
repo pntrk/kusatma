@@ -278,7 +278,7 @@ export function computeCausalChains(state: GameState): CausalChainItem[] {
     chains.push({
       id: 'solar_snow',
       tone: state.powerStorage <= 12 || pBal.net < 0 ? 'bad' : 'warn',
-      headline: 'Kar örtüsü güneş panellerini kapattı (%25 verim)',
+      headline: 'Kar örtüsü güneş panellerini kapattı (%20 verim)',
       chain: [
         `Güneş üretimi +${pBal.solar} Ah/gün seviyesine düştü`,
         'Panellerin üstü karla kaplı',
@@ -568,7 +568,7 @@ export function previewDayTaskImpact(state: GameState, c: Character, task: DayTa
     case 'clearPanels': {
       const covered = isSolarSnowCovered(state);
       return covered
-        ? 'Panellerdeki karı temizler: güneş verimi %25 → %50’ye çıkar, bu karakter bugün atölyede üretim yapamaz.'
+        ? 'Panellerdeki karı temizler: güneş verimi %20 → %50’ye çıkar, bu karakter bugün atölyede üretim yapamaz.'
         : 'Çatıdaki panellerin bakımını yapar ve olası kar birikimini temizler (bugün üretim yapamaz).';
     }
     case 'craft':
@@ -650,7 +650,7 @@ export function computeSingleSuggestion(state: GameState): { id: string; text: s
   if ((state.structures.solarPanel ?? 0) > 0 && isSolarSnowCovered(state) && !isSolarClearedToday(state)) {
     return {
       id: 'suggest_clear_panels',
-      text: 'Kar örtüsü güneş panellerini kapattı (%25 verim). Bir karakteri bugün panel temizliğine atarsan verim yarıya kadar geri gelir.',
+      text: 'Kar örtüsü güneş panellerini kapattı (%20 verim). Bir karakteri bugün panel temizliğine atarsan verim yarıya kadar geri gelir.',
       actionLabel: 'Panel Temizliğine Ata',
       screen: 'shelter',
     };

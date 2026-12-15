@@ -31,6 +31,7 @@ import { needsPhase } from './turn/needs';
 import { worldPhase } from './turn/world';
 import { finishPhase } from './turn/finish';
 import { applyDoorVisitorChoice } from './doorVisitors';
+import { firstNameOf } from './dilemmas';
 
 export function newGame(seed: number, difficulty: DifficultyMode = 'standard'): GameState {
   const profile = difficultyProfile(difficulty);
@@ -1318,8 +1319,8 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
       const empatheticBonus = helper.traits.includes('empathetic') || helper.traits.includes('optimist') ? 6 : 0;
       const bondBonus = rel?.status === 'bonded' ? 5 : 0;
       const moraleGain = 16 + empatheticBonus + bondBonus;
-      const helperFirst = helper.name.replace(/^Dr\. /, '').split(' ')[0]!;
-      const targetFirst = target.name.replace(/^Dr\. /, '').split(' ')[0]!;
+      const helperFirst = firstNameOf(helper.name);
+      const targetFirst = firstNameOf(target.name);
 
       const characters = state.characters.map((c) => {
         if (c.id === target.id) {

@@ -6,6 +6,7 @@ import {
   type DayTask,
   type GameState,
   type StructureId,
+  firstNameOf,
 } from '@kusatma/rules';
 import { structureSlotInfo } from '../plan';
 import type { Dispatch } from '../store';
@@ -197,7 +198,7 @@ export function SlotPanel({
                   }
                 >
                   <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" draggable={false} />
-                  <span>{c.name.split(' ')[0]}</span>
+                  <span>{firstNameOf(c.name)}</span>
                 </button>
               );
             })}
