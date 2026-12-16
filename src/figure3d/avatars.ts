@@ -22,9 +22,11 @@ export interface AvatarDef {
 
 /** Arketip → gerçek kişi modeli (cinsiyet portre ve kurallarla aynı). */
 export const AVATAR_OF: Record<ArchetypeId, AvatarDef> = {
-  doctor: { file: 'Medical_Female_02', skeleton: 'female' },
+  // Savaşta pratik giysi: ambulans tulumu (eskiden beyaz önlük ve ince ayakkabı)
+  doctor: { file: 'Medical_Female_03', skeleton: 'female' },
   mechanic: { file: 'Delivery_Male_01', skeleton: 'male' },
-  cook: { file: 'Female_Adult_11', skeleton: 'female' },
+  // Deri ceket, kot ve bot (eskiden elbise ve topuklu çizme)
+  cook: { file: 'Female_Adult_07', skeleton: 'female' },
   veteran: { file: 'Male_Adult_05', skeleton: 'male' },
   engineer: { file: 'Female_Adult_14', skeleton: 'female' },
   merchant: { file: 'Male_Adult_03', skeleton: 'male' },

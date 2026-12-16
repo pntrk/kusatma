@@ -28,3 +28,7 @@ Kaynak makale:
 
 Kuşatma, Microsoft ile bağlantılı değildir ve Microsoft tarafından
 desteklenmez.
+
+Aşçı ve doktor modelleri savaş ortamına uygun giysili olanlarla değiştirildi ve aynı hatla
+(`pipeline/build.mjs`, Blender 5.3.1) dönüştürüldü: `Female_Adult_07` (deri ceket, kot, bot) ve
+`Medical_Female_03` (ambulans tulumu). Eski `Female_Adult_11` (elbise) ve `Medical_Female_02` kaldırıldı.

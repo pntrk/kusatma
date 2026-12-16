@@ -229,6 +229,11 @@
 canvas.actor-3d {
   display: block;
   image-rendering: auto;
+  /* Motor çözünürlüğü tuvalin ekrandaki boyutundan okur. CSS boyutu yoksa tuvalin kendi
+     çözünürlüğü boyutu olur ve her ölçümde büyür (gece sahnesinde "dev figür") ya da erir.
+     Sahneler kendi boyutunu daha özel seçiciyle verir; bu yalnızca güvenli varsayılan. */
+  width: 62px;
+  height: 102px;
 }
 /* Yön modelin içinde (model döner): CSS aynalaması ışığı ters çevireceği için uygulanmaz */
 .facing-left canvas.actor-3d {
