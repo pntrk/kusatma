@@ -53,7 +53,7 @@ export function TurnClock({
       </span>
       <span>
         Gece {clock(city.nextNightAt)}'de çöker ({left(remaining)})
-        {city.earlyWhenAllReady ? ' · herkes hazırsa daha erken' : ''}
+        {city.earlyWhenAllReady ? ' · bağlı herkes hazırsa hemen' : ''}
       </span>
       <span className="mono">
         Hazır: {readyCount}/{live.length}

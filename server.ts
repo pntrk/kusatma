@@ -110,6 +110,7 @@ const sockets = new Map<string, Set<WebSocket>>();
 let wss: WebSocketServer;
 
 const isOnline = (id: string) => (sockets.get(id)?.size ?? 0) > 0;
+world.isOnline = isOnline;
 
 function send(ws: WebSocket, msg: unknown) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));

@@ -35,6 +35,7 @@ import { ChapterCinema, EndingCinema } from './components/StoryCinema';
 import { TopBar } from './components/TopBar';
 import { TradeTab, type MarketView } from './components/TradeTab';
 import { TurnClock } from './components/TurnClock';
+import { TurnSteps } from './components/TurnSteps';
 import { flyTo, useLatest, usePresence } from './fx';
 import type { GuideStep, GuideView } from './guide';
 import { pickMood, setMusicMood } from './music';
@@ -137,6 +138,8 @@ export function App() {
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  /** Tur akışından Sığınak'ın belli bir sekmesini açma isteği. */
+  const [shelterFocus, setShelterFocus] = useState<{ tab: 'crew' | 'craft'; at: number } | null>(null);
   /** Gece başlamadan önce plan kontrolündeki uyarılar (onay penceresi). */
   const [planConfirm, setPlanConfirm] = useState<PlanCheck[] | null>(null);
 
@@ -511,6 +514,16 @@ export function App() {
         endTurnDisabled={endTurnDisabled}
       />
 
+      <TurnSteps
+        state={state}
+        screen={screen}
+        onGo={(step) => {
+          if (step.id === 'craft') setShelterFocus({ tab: 'craft', at: Date.now() });
+          if (step.id === 'plan') setShelterFocus({ tab: 'crew', at: Date.now() });
+          go(step.screen);
+        }}
+      />
+
       {online && isLocal && (
         <DayClock
           city={cityState}
@@ -595,6 +608,7 @@ export function App() {
         {/* 2. EKRAN: SIĞINAK */}
         {(screen === 'shelter' || screen === 'workshop') && (
           <ShelterTab
+            focusTab={shelterFocus}
             state={state}
             cityState={cityState}
             dispatch={fxDispatch}

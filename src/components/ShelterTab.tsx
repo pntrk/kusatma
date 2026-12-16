@@ -20,7 +20,7 @@ import {
   type MultiplayerCityState,
   type Recipe,
 } from '@kusatma/rules';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ARCHETYPE_PORTRAITS } from '../art';
 import type { Dispatch } from '../store';
 import { CHARACTER_STORIES } from '../stories';
@@ -93,7 +93,10 @@ export function ShelterTab({
   onInspectItem,
   onOpenDoorVisitor,
   previous,
+  focusTab,
 }: {
+  /** Tur akışından gelen sekme açma isteği. */
+  focusTab?: { tab: 'crew' | 'craft'; at: number } | null;
   state: GameState;
   cityState?: MultiplayerCityState | null;
   previous?: GameState | null;
@@ -108,7 +111,15 @@ export function ShelterTab({
   const active = activeCharacters(state);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
   const [openRequest, setOpenRequest] = useState<{ id: string; at: number } | null>(null);
-  const [deckTab, setDeckTab] = useState<ShelterDeckTab>('crew');
+  const [deckTab, setDeckTab] = useState<ShelterDeckTab>(focusTab?.tab ?? 'crew');
+  useEffect(() => {
+    if (!focusTab) return;
+    setDeckTab(focusTab.tab);
+    // Sahnenin altındaki komuta paneline kaydır
+    requestAnimationFrame(() =>
+      document.querySelector('.strategy-command-deck')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
+  }, [focusTab]);
   const [craftMode, setCraftMode] = useState<CraftMode>('queue');
   const [systemMode, setSystemMode] = useState<SystemMode>('climate');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('winter');

@@ -387,3 +387,79 @@
   align-items: center;
   gap: 0.35rem;
 }
+
+/* Tur akışı şeridi (TurnSteps.tsx) */
+.turn-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  max-width: 1220px;
+  margin: 0.5rem auto 0.4rem;
+  padding: 0 14px;
+}
+.turn-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+}
+.turn-step:hover {
+  border-color: var(--line-strong);
+}
+.turn-step.is-here {
+  border-color: rgba(62, 231, 255, 0.45);
+}
+.turn-step-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 0.8rem;
+}
+.turn-step.tone-done .turn-step-icon {
+  background: rgba(126, 161, 107, 0.2);
+  color: #a7d38e;
+}
+.turn-step.tone-warn {
+  border-color: rgba(255, 179, 71, 0.6);
+  box-shadow: 0 0 12px rgba(255, 179, 71, 0.18);
+}
+.turn-step.tone-warn .turn-step-icon {
+  background: rgba(255, 179, 71, 0.2);
+}
+.turn-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.turn-step-text strong {
+  font-size: 0.82rem;
+  color: var(--text-bright);
+}
+.turn-step-text em {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turn-step.tone-warn .turn-step-text em {
+  color: #f0c56a;
+}
+@media (max-width: 760px) {
+  .turn-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 10px;
+  }
+}

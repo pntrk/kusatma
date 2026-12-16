@@ -129,6 +129,23 @@ describe('ortak saat', () => {
     expect(world.data.turn).toBe(3);
   });
 
+  it('bağlı olmayan oyuncu erken çözümü bekletmez; bağlı ama hazır olmayan bekletir', () => {
+    const { world } = makeWorld(600);
+    const a = world.join('A').player;
+    const b = world.join('B').player;
+    const online = new Set([a.id, b.id]);
+    world.isOnline = (id) => online.has(id);
+    // İkisi de bağlı: A hazır, B değil → bekler
+    expect(world.setReady(a, true).ok && world.data.turn).toBe(1);
+    // B oyunu kapattı → A beklemez
+    online.delete(b.id);
+    expect(world.tick()?.size).toBe(2);
+    expect(world.data.turn).toBe(2);
+    // Kimse bağlı değilken erken çözülmez (yalnız sayaç)
+    online.delete(a.id);
+    expect(world.tick()).toBeNull();
+  });
+
   it('karar bekleyen oyuncu hazır olamaz', () => {
     const { world } = makeWorld();
     const p = world.join('A').player;

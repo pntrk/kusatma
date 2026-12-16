@@ -776,11 +776,27 @@ export class World {
     return !p.waiting && !p.state.gameOver;
   }
 
-  /** Vakti geldiyse (ya da herkes hazırsa) geceyi çözer; çözüldüyse sonuçları döner. */
+  /**
+   * Oyuncunun şu an bağlı olup olmadığı (sunucu soketlerden verir). Verilmezse herkes bağlı sayılır.
+   * Bağlı olmayan insanlar erken çözümü bekletmez: oyunu kapatıp gidenler için tur sayacı var.
+   */
+  isOnline?: (playerId: string) => boolean;
+
+  /** Erken çözüm için "hazır" demesi beklenenler: bağlı insanlar ve botlar. */
+  private awaitedPlayers(live: PlayerRecord[]): PlayerRecord[] {
+    return live.filter((p) => p.bot || !this.isOnline || this.isOnline(p.id));
+  }
+
+  /** Vakti geldiyse (ya da bağlı herkes hazırsa) geceyi çözer; çözüldüyse sonuçları döner. */
   tick(): Map<string, NightResult> | null {
     const live = this.livePlayers();
     const timeUp = this.cfg.now() >= this.data.nextNightAt;
-    const allReady = this.cfg.earlyWhenAllReady && live.length > 0 && live.every((p) => p.ready);
+    const awaited = this.awaitedPlayers(live);
+    // En az bir bağlı insan hazır olmalı: yalnız botlar kalınca gece kendi kendine akmasın
+    const allReady =
+      this.cfg.earlyWhenAllReady &&
+      awaited.some((p) => !p.bot && p.ready) &&
+      awaited.every((p) => p.ready);
     if (!timeUp && !allReady) return null;
     return this.resolveNight();
   }
