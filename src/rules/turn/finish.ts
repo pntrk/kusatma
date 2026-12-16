@@ -1,3 +1,4 @@
+import { GOALS, recordGoals } from '../goals';
 import { powerCapacity } from '../helpers';
 import { maxCharacters } from '../helpers';
 import { difficultyProfile } from '../difficulty';
@@ -137,6 +138,19 @@ export function finishPhase(ctx: TurnContext): GameState {
     reports: [{ day, entries }, ...prevState.reports],
     gameOver: null,
   };
+
+  // Sezon hedefleri: bu gecenin sonunda sağlanan ve son günü geçmemiş olanlar kaydedilir
+  const goalsDone = recordGoals(nextState, day);
+  if (goalsDone) nextState.goalsDone = goalsDone;
+  for (const g of GOALS) {
+    const was = prevState.goalsDone?.[g.id] != null;
+    const now = goalsDone?.[g.id] != null;
+    if (!was && now) {
+      entries.push({ tone: 'good', text: `Sezon hedefi tamamlandı: ${g.title} (+${g.reward} puan).` });
+    } else if (!now && day === g.deadline(nextState)) {
+      entries.push({ tone: 'bad', text: `Sezon hedefi kaçırıldı: ${g.title}. Son gün bugündü.` });
+    }
+  }
 
   if (survivors.length === 0) {
     nextState.gameOver = {

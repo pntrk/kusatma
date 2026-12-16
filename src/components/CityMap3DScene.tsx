@@ -1,5 +1,6 @@
 import {
   ABUNDANCE_LABELS,
+  BRIDGE_COST,
   DISTRICTS,
   DISTRICT_IDS,
   LOCATIONS,
@@ -191,7 +192,7 @@ export function CityMap3DScene({
               type="button"
               className="small primary"
               onClick={onRepairBridge}
-              title="4 Odun + 4 Hurda + 2 Mekanik Parça ile Yıkık Köprü'yü kalıcı olarak onar"
+              title={`${BRIDGE_COST.wood} Odun + ${BRIDGE_COST.scrap} Hurda Metal ile Yıkık Köprü'yü kalıcı olarak onar`}
             >
               Köprüyü onar
             </button>
@@ -468,7 +469,7 @@ export function CityMap3DScene({
             title={
               state.bridgeRepaired
                 ? 'Demir köprü onarıldı, doğu yakasına geçiş açık'
-                : 'Yıkık köprü: onarmak için tıkla (4 odun, 4 hurda, 2 parça). Kürek+levye ya da fraksiyon izniyle de geçilir.'
+                : `Yıkık köprü: onarmak için tıkla (${BRIDGE_COST.wood} odun, ${BRIDGE_COST.scrap} hurda). Kürek+levye ya da fraksiyon izniyle de geçilir.`
             }
           >
             <span className="bridge-icon">🌉</span>

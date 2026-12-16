@@ -1,4 +1,5 @@
 // Kurallar motorunun iç yardımcıları. Dışa açık API değildir (index.ts bunları dışa aktarmaz).
+import { goalScore } from './goals';
 import { ARCHETYPES, ITEMS, SCARCITY } from './content';
 import { activeCharacters, levelForXp } from './helpers';
 import type { ArchetypeId, Character, CharacterRelationship, GameState, Inventory, ItemId, Newcomer, TraitId } from './types';
@@ -229,7 +230,7 @@ export function computeSeasonScore(state: GameState): number {
   const active = activeCharacters(state);
   const lvl = levelForXp(state.xp);
   const factionBonus = Object.values(state.factions ?? {}).reduce((s, f) => s + Math.max(0, f.reputation), 0);
-  return active.length * 100 + state.moralRecord * 15 + state.helped * 20 + lvl * 10 + factionBonus;
+  return active.length * 100 + state.moralRecord * 15 + state.helped * 20 + lvl * 10 + factionBonus + goalScore(state);
 }
 
 const EQUIP_SLOTS = ['weapon', 'armor', 'tool', 'pack'] as const;

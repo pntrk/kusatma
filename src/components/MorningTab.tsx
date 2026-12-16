@@ -26,6 +26,7 @@ import type { Dispatch } from '../store';
 import { CHARACTER_STORIES } from '../stories';
 import { useStory } from './CharacterStory';
 import { WhyChainBadge } from './ForecastStrip';
+import { GoalsCard } from './GoalsCard';
 import { ReportView } from './ReportList';
 import { Chip } from './ui';
 
@@ -200,6 +201,8 @@ export function MorningTab({
           </div>
         </section>
       )}
+
+      {!state.gameOver && <GoalsCard state={state} dispatch={dispatch} onNavigate={onNavigate} />}
 
       <div className="morning-grid">
         {/* SOL SÜTUN: DİKKAT & NEDEN-SONUÇ KARTLARI */}

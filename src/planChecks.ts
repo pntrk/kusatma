@@ -6,12 +6,14 @@ import {
   RAID_GRACE_DAYS,
   activeCharacters,
   count,
+  goalViews,
   isBroken,
   simulateNightDefense,
   strategicResourceRates,
   type Character,
   type GameState,
 } from '@kusatma/rules';
+import { goalNextStep } from './goalsUi';
 
 export interface PlanCheck {
   id: string;
@@ -106,6 +108,17 @@ export function planChecks(state: GameState): PlanCheck[] {
     out.push({ id: 'no-healer', tone: 'warn', text: `${names(hurt)} bakım bekliyor; revirde kimse yok.` });
   } else if (hurt.length === 0 && healers.length > 0) {
     out.push({ id: 'idle-healer', tone: 'info', text: `${names(healers)} revirde ama yaralı ya da hasta yok.` });
+  }
+
+  // Sezon hedefleri: son güne az kalmışsa planın bunu karşılayıp karşılamadığına bak
+  for (const v of goalViews(state)) {
+    if (v.status !== 'active' || v.daysLeft > 2 || v.goal.met(state)) continue;
+    const step = goalNextStep(state, v.goal.id);
+    out.push({
+      id: `goal-${v.goal.id}`,
+      tone: 'warn',
+      text: `"${v.goal.title}" hedefine ${v.daysLeft <= 0 ? 'bu gece son' : `${v.daysLeft} gün`}${step ? `: ${step.text}` : '.'}`,
+    });
   }
 
   return out.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'warn' ? -1 : 1));

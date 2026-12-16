@@ -956,7 +956,6 @@ export function CommandTab({
   const def = useMemo(() => defenseBreakdown(state), [state]);
   const spots = useMemo(() => assignSleepSpots(state.characters, state.structures), [state.characters, state.structures]);
   const crafters = crew.filter((c) => c.orders.day.kind === 'craft' && !isBroken(c)).length;
-  const cooks = crew.filter((c) => c.orders.day.kind === 'cook' && !isBroken(c)).length;
   const raiders = crew.filter((c) => c.orders.night.kind === 'raidPlayer');
   const totalAtk = raiders.reduce((n, c) => n + attackScore(state, c), 0);
 
@@ -1130,15 +1129,6 @@ export function CommandTab({
         </button>
       </section>
 
-      <section className="cmd-kitchen" aria-label="Mutfak">
-        <h2 className="cmd-h">Mutfak</h2>
-        <p className="small">
-          {cooks > 0 ? `${cooks} kişi mutfakta: ` : 'Mutfakta kimse yok. '}
-          Ham yiyecek {count(state.inventory, 'rawFood')}, sebze {count(state.inventory, 'vegetables')}, kirli su{' '}
-          {count(state.inventory, 'dirtyWater')} · hazır yemek {count(state.inventory, 'meal')}, içme suyu {count(state.inventory, 'cleanWater')}.
-          {(state.structures.stove ?? 0) === 0 ? ' Ocak yok: aşçı açık ateşte pişirir (fazladan odun yakar). Atölyede ocak kurarsan yahni de pişer.' : ''}
-        </p>
-      </section>
     </div>
   );
 }

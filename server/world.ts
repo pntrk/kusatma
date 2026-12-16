@@ -30,6 +30,7 @@ import {
   SHARED_CITY,
 } from '../src/rules/content';
 import { applyAction, newGame } from '../src/rules/engine';
+import { goalScore } from '../src/rules/goals';
 import { sanitizeAction } from '../src/rules/actionGuard';
 import { activeCharacters, allocateWeapons, count, doctrineBonus, equippedCount, isBroken, normalizeGameState } from '../src/rules/helpers';
 import { generateTraderStock } from '../src/rules/internal';
@@ -1717,7 +1718,8 @@ export class World {
       (outcome === 'ceasefire' ? SEASON_SCORE.ceasefire : 0) +
       s.day * SEASON_SCORE.day +
       s.moralRecord * SEASON_SCORE.moral +
-      districtsHeld * SEASON_SCORE.district;
+      districtsHeld * SEASON_SCORE.district +
+      goalScore(s);
     const titles = this.data.hallOfFame?.[p.id];
     return {
       playerId: p.id,

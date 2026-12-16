@@ -1,3 +1,4 @@
+import { BRIDGE_COST } from './goals';
 import { absentPhase } from './turn/absent';
 import { ARCHETYPES, CLIMATE, DOCTRINES, DOCTRINE_COSTS, DOCTRINE_IDS, INITIAL_FACTIONS, ITEMS, LOCATIONS, MANUAL_POWER_ITEMS, MARKET, PERSONAL_USES, POWER, SALVAGE, LOCATION_IDS, RECIPES_BY_ID, STRUCTURES, SURVIVAL, TERRITORY } from './content';
 import { activeCharacters, buyPrice, computeAbundance, count, craftBlocker, hasActiveArchetype, isBridgeAccessible, isBroken, isLocationKnown, maxCharacters, powerCapacity, salvageBlocker, sellPrice } from './helpers';
@@ -417,12 +418,15 @@ function applyActionInner(state: GameState, action: GameAction): ActionResult {
 
     case 'clearBridge': {
       if (state.bridgeRepaired) return { ok: false, error: 'Yıkık Köprü geçidi zaten açıldı.' };
-      if (count(state.inventory, 'wood') < 3 || count(state.inventory, 'scrap') < 3) {
-        return { ok: false, error: 'Köprü iskelesini onarmak için 3 Odun ve 3 Hurda Metal gerekli.' };
+      if (count(state.inventory, 'wood') < BRIDGE_COST.wood || count(state.inventory, 'scrap') < BRIDGE_COST.scrap) {
+        return {
+          ok: false,
+          error: `Köprü iskelesini onarmak için ${BRIDGE_COST.wood} Odun ve ${BRIDGE_COST.scrap} Hurda Metal gerekli.`,
+        };
       }
       const inv: Inventory = { ...state.inventory };
-      removeItem(inv, 'wood', 3);
-      removeItem(inv, 'scrap', 3);
+      removeItem(inv, 'wood', BRIDGE_COST.wood);
+      removeItem(inv, 'scrap', BRIDGE_COST.scrap);
       return {
         ok: true,
         state: {

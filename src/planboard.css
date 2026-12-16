@@ -248,3 +248,142 @@
   border-color: var(--line-strong);
   background: transparent;
 }
+
+/* Sezon hedefleri kartı (GoalsCard.tsx) */
+.goals-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+.goals-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.goals-head h3 {
+  margin: 0;
+}
+.goals-head p {
+  margin: 0.15rem 0 0;
+}
+.goals-score {
+  color: var(--accent-2);
+  white-space: nowrap;
+}
+.goals-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.55rem;
+}
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+.goal.is-urgent {
+  border-color: var(--warn);
+}
+.goal.is-done {
+  opacity: 0.75;
+  border-color: rgba(126, 161, 107, 0.5);
+}
+.goal.is-failed {
+  opacity: 0.55;
+}
+.goal-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.goal-top strong {
+  color: var(--text-bright);
+}
+.goal-mark {
+  font-size: 0.85rem;
+}
+.goal.is-done .goal-mark {
+  color: var(--good);
+}
+.goal.is-failed .goal-mark {
+  color: var(--bad);
+}
+.goal-reward {
+  font-size: 0.72rem;
+  color: var(--accent-2);
+}
+.goal-when {
+  margin-left: auto;
+  color: var(--muted);
+}
+.goal.is-urgent .goal-when {
+  color: var(--warn);
+}
+.goal-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.goal-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent-2);
+}
+.goal-why {
+  margin: 0;
+}
+.goal-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--line-strong);
+}
+.goal-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+}
+.goal-need {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+}
+.goal-need em {
+  font-style: normal;
+  color: var(--muted);
+}
+.goal-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+.goals-contention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.9rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(205, 163, 73, 0.5);
+  background: rgba(205, 163, 73, 0.08);
+}
+.goals-contention strong {
+  color: #f0c56a;
+  width: 100%;
+}
+.goals-contention-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}

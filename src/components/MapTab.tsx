@@ -592,7 +592,7 @@ export function MapTab({
             className={`deck-tab ${cityDeckTab === 'targets' ? 'on' : ''}`}
             onClick={() => setCityDeckTab('targets')}
           >
-            <span>Bölgeler &amp; Hızlı Hedefler</span>
+            <span>Bölgeler</span>
             <em className="deck-badge">
               {DISTRICT_IDS.length - hiddenDistricts.length}/{DISTRICT_IDS.length} mahalle
             </em>
@@ -617,44 +617,6 @@ export function MapTab({
         <div className="deck-panel">
           {cityDeckTab === 'targets' && (
             <div className="deck-stack">
-              {/* Kompakt Hızlı Mekân Seçici Şerit (Harita üzerindeki pinlerle senkronize) */}
-              <div className="quick-location-strip" role="list" aria-label="Bilinen keşif noktaları">
-                {state.locations.map((loc) => {
-                  const def = LOCATIONS[loc.id];
-                  const fog = state.districts[def.district].fog;
-                  if (fog === 'hidden') return null;
-                  const going = active.filter((c) => c.orders.night.kind === 'scavenge' && c.orders.night.locationId === loc.id);
-                  const bridgeOk = isBridgeAccessible(state, loc.id);
-                  const riskTone = !bridgeOk ? 'bad' : def.risk < 0.2 ? 'good' : def.risk < 0.4 ? 'warn' : 'bad';
-                  return (
-                    <button
-                      key={loc.id}
-                      type="button"
-                      role="listitem"
-                      className={`qls-pill ${selectedId === loc.id ? 'selected' : ''}`}
-                      onClick={() => openLocation(loc.id)}
-                      title={`${def.name} — Keşif emri ve simülasyon çekmecesini aç`}
-                    >
-                      <img className="qls-thumb" src={LOCATION_IMAGES[loc.id]} alt="" />
-                      <span className="qls-info">
-                        <strong>{def.name}</strong>
-                        <small className={`${riskTone}-text`}>
-                          {!bridgeOk ? '🔒 Köprü ötesi' : fog === 'rumored' ? '? Keşfedilmedi' : `Risk: ${riskLabel(def.risk)}`}
-                          {loc.lastSeenAbundance && fog === 'scouted' ? ` · ${ABUNDANCE_LABELS[loc.lastSeenAbundance]}` : ''}
-                        </small>
-                      </span>
-                      {going.length > 0 && (
-                        <span className="qls-scouts">
-                          {going.map((c) => (
-                            <img key={c.id} src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} title={c.name} />
-                          ))}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
               <div className="territory-strip">
                 {DISTRICT_IDS.filter((id) => state.districts[id].fog !== 'hidden').map((id) => {
                   const d = state.districts[id];

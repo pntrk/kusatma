@@ -807,6 +807,8 @@ export interface GameState {
   difficulty?: DifficultyMode;
   day: number;
   seasonLength: number;
+  /** Sezon hedeflerinin tamamlandığı günler (src/rules/goals.ts). Eski kayıtlarda yok. */
+  goalsDone?: Partial<Record<import('./goals').GoalId, number>>;
   winterStart: number;
   winterEnd: number;
   xp: number;

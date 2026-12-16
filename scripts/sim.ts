@@ -1,6 +1,6 @@
 // Denge simülasyonu: bot birçok sezon oynar ve özet istatistikleri yazar.
 // Kullanım: npm run sim -- [sezon sayısı=200] [başlangıç tohumu=1] [--json]
-import { SKILL_IDS, skillRank, DISTRICT_IDS, HOME_DISTRICT, activeCharacters, closedRoads, newGame, resolveTurn, roomClimate, type Character, type GameState } from '../src/rules';
+import { GOALS, SKILL_IDS, skillRank, DISTRICT_IDS, HOME_DISTRICT, activeCharacters, closedRoads, newGame, resolveTurn, roomClimate, type Character, type GameState } from '../src/rules';
 import { planDay } from '../src/sim/bot';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -177,6 +177,7 @@ function playOne(seed: number): SeasonResult {
     nightFights,
     nightHurts,
     lateHurts,
+    goals: Object.keys(s.goalsDone ?? {}),
     outcome: s.gameOver?.reason ?? 'allDead',
     lastDay: s.day - 1,
     score: s.gameOver?.score ?? 0,
@@ -271,6 +272,7 @@ const summary = {
   avgOutRaids: Number(avg((r) => r.outRaids)),
   avgOutRaidWins: Number(avg((r) => r.outRaidWins)),
   avgDefenseBuilt: Number(avg((r) => r.defenseBuilt)),
+  goalRates: Object.fromEntries(GOALS.map((g) => [g.id, Number((results.filter((r) => r.goals.includes(g.id)).length / results.length).toFixed(2))])),
 };
 
 if (asJson) {
@@ -310,6 +312,7 @@ if (asJson) {
   console.log(`Sığınaklar arası baskın    : ${avg((r) => r.rivalWars)} sezon başına`);
   console.log(`Gece karşılaşması / yaralı: ${avg((r) => r.nightFights)} / ${avg((r) => r.nightHurts)} sezon başına (tehdit 4+: ${avg((r) => r.lateHurts)})`);
   console.log(`Savunma yapısı (kapı+zula+barikat): ${summary.avgDefenseBuilt} sezon sonunda`);
+  console.log(`Sezon hedefleri tamamlama: ${GOALS.map((g) => `${g.title} %${Math.round((summary.goalRates[g.id] ?? 0) * 100)}`).join(' · ')}`);
   console.log('\nÖlüm nedenleri (tahmini):');
   for (const [cause, n] of [...causeCounts].sort((a, b) => b[1] - a[1])) {
     console.log(`  ${cause.padEnd(10)} ${String(n).padStart(4)}  (%${((100 * n) / Math.max(1, totalDeaths)).toFixed(0)})`);
