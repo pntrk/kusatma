@@ -94,10 +94,11 @@ const AMBIENT_WALKERS: {
 
 function onlineShelterTo2D(mapX: number, mapZ: number, index: number): { xPct: number; yPct: number } {
   const presets = [
+    // Mekân pinlerinden uzak boş noktalar (eskiden ikisi Fırın ve Karakol'un üstüne düşüyordu)
     { xPct: 15, yPct: 22 },
-    { xPct: 34, yPct: 83 },
-    { xPct: 76, yPct: 29 },
-    { xPct: 90, yPct: 56 },
+    { xPct: 62, yPct: 90 },
+    { xPct: 70, yPct: 10 },
+    { xPct: 68, yPct: 64 },
   ];
   if (index < presets.length) return presets[index]!;
   const xPct = Math.max(10, Math.min(90, 50 + mapX * 2.1));

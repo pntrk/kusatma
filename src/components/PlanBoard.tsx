@@ -88,6 +88,8 @@ export function PlanBoard({
   const [selected, setSelected] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  /** Kimse seçili değilken dokunulan görev: kutuda "Kim yapsın?" seçicisi açılır. */
+  const [pickZone, setPickZone] = useState<string | null>(null);
   const focus = crew.find((c) => c.id === (dragId ?? selected)) ?? null;
 
   const defense = simulateNightDefense(state);
@@ -149,13 +151,52 @@ export function PlanBoard({
       setHover(null);
       setDragId(null);
     },
-    onClick: () => {
-      if (selected && !blocked) {
+    onClick: (e: { stopPropagation: () => void }) => {
+      e.stopPropagation();
+      if (blocked) return;
+      if (selected) {
         assign(selected, drop);
         setSelected(null);
+        setPickZone(null);
+      } else {
+        setPickZone((z) => (z === key ? null : key));
       }
     },
   });
+
+  /** Görev kutusunda açılan kişi seçici: o görevde olmayanlar listelenir. */
+  const picker = (key: string, drop: Drop, here: Character[]) => {
+    if (pickZone !== key) return null;
+    const others = crew.filter((c) => !here.some((h) => h.id === c.id));
+    return (
+      <div className="pb-picker" onClick={(e) => e.stopPropagation()}>
+        <span className="small muted">Kim yapsın?</span>
+        {others.length === 0 ? (
+          <span className="small muted">Herkes zaten burada.</span>
+        ) : (
+          others.map((c) => {
+            const blocked = drop.col === 'night' && !!nightBlocker(c, drop.kind);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                className="pb-pick"
+                disabled={blocked}
+                title={blocked ? (nightBlocker(c, drop.kind as NightKind) ?? '') : `${c.name} buraya`}
+                onClick={() => {
+                  assign(c.id, drop);
+                  setPickZone(null);
+                }}
+              >
+                <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
+                {firstName(c)}
+              </button>
+            );
+          })
+        )}
+      </div>
+    );
+  };
 
   const chip = (c: Character) => {
     const cond = condition(c);
@@ -228,14 +269,21 @@ export function PlanBoard({
   const warnCount = checks.filter((c) => c.tone === 'warn').length;
 
   return (
-    <section className="card plan-board" aria-label="Plan tahtası" onClick={() => setSelected(null)}>
+    <section
+      className="card plan-board"
+      aria-label="Plan tahtası"
+      onClick={() => {
+        setSelected(null);
+        setPickZone(null);
+      }}
+    >
       <header className="pb-head">
         <div>
           <h3>Plan tahtası</h3>
           <p className="small muted">
             {focus
               ? `${firstName(focus)} seçili: bir görev kutusuna dokun.`
-              : 'Kişiyi bir göreve sürükle ya da önce kişiye, sonra göreve dokun.'}
+              : 'Bir göreve dokun ve kimin yapacağını seç; ya da kişiyi göreve sürükle.'}
           </p>
         </div>
         <div className="pb-head-right" onClick={(e) => e.stopPropagation()}>
@@ -272,6 +320,7 @@ export function PlanBoard({
                     <em className="small muted">{blocker ?? dayNote(z.kind)}</em>
                   </div>
                   <div className="pb-chips">{people.map(chip)}</div>
+                  {picker(`day-${z.kind}`, { col: 'day', kind: z.kind }, people)}
                 </div>
               );
             })}
@@ -304,6 +353,7 @@ export function PlanBoard({
                   ) : (
                     <div className="pb-chips">{people.map(chip)}</div>
                   )}
+                  {picker(`night-${z.kind}`, { col: 'night', kind: z.kind }, people)}
                 </div>
               );
             })}

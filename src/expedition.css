@@ -455,3 +455,40 @@
 .loc-pin-bag {
   color: var(--text);
 }
+
+/* Pin kutuları komşularla çakışıyor: yalnız resim ve rozet tıklanır, şeffaf kalan alan
+   alttaki pinin ya da sığınak işaretinin tıklanmasına izin verir. */
+.city-2d-loc-pin {
+  pointer-events: none;
+}
+.city-2d-loc-pin .loc-pin-vignette,
+.city-2d-loc-pin .loc-pin-caption,
+.city-2d-loc-pin .loc-pin-odds {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.city-2d-loc-pin:focus-visible .loc-pin-vignette {
+  outline: 2px solid #ff9457;
+  outline-offset: 2px;
+}
+
+/* Harita, hedef kartıyla yan yana daralınca pin resimleri de küçülür (sabit 78 px üst üste biniyordu). */
+.xp-layout .city-2d-viewport {
+  container-type: inline-size;
+}
+@container (max-width: 1000px) {
+  .city-2d-loc-pin .loc-pin-vignette {
+    width: clamp(46px, 6.4cqw, 78px);
+    height: clamp(31px, 4.3cqw, 52px);
+  }
+  .city-2d-loc-pin .loc-pin-caption strong {
+    font-size: 0.64rem;
+  }
+  .city-2d-loc-pin .loc-pin-odds {
+    font-size: 0.6rem;
+    padding: 1px 5px;
+  }
+  .city-2d-loc-pin .loc-risk-pip {
+    font-size: 0.55rem;
+  }
+}

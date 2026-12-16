@@ -215,3 +215,36 @@
     height: 28px;
   }
 }
+
+/* Görev kutusunda "Kim yapsın?" seçicisi */
+.pb-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--line-strong);
+  cursor: default;
+}
+.pb-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 2px 10px 2px 2px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-2);
+  background: var(--accent-glow);
+  color: var(--text-bright);
+  font-size: 0.82rem;
+}
+.pb-pick img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.pb-pick:disabled {
+  opacity: 0.45;
+  border-color: var(--line-strong);
+  background: transparent;
+}
