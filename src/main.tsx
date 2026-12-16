@@ -40,6 +40,7 @@ import './expedition.css';
 import './craft.css';
 import './raidstage.css';
 import './mobile.css';
+import './neon.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

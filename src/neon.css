@@ -1,0 +1,137 @@
+/* Neon vurgular: karanlık kuşatma atmosferinde yalnız "şimdi buraya bak" diyen öğeler ışır.
+   İki sinyal rengi: camgöbeği (seçim, hedef, etkileşim) ve sodyum kehribarı (eylem, uyarı).
+   Ekranın geri kalanı mat kalır; neon bir ışık kaynağı gibi davranır, süs değildir. */
+:root {
+  --neon-cyan: #3ee7ff;
+  --neon-cyan-soft: rgba(62, 231, 255, 0.35);
+  --neon-amber: #ffb347;
+  --neon-amber-soft: rgba(255, 179, 71, 0.38);
+  --neon-magenta: #ff4fb8;
+}
+
+/* Birincil eylem düğmeleri: kehribar ışık */
+button.primary:not(:disabled) {
+  box-shadow:
+    0 0 0 1px rgba(255, 179, 71, 0.55),
+    0 0 14px var(--neon-amber-soft);
+  text-shadow: 0 0 6px rgba(255, 210, 150, 0.35);
+}
+button.primary:not(:disabled):hover {
+  box-shadow:
+    0 0 0 1px var(--neon-amber),
+    0 0 22px var(--neon-amber-soft);
+}
+
+/* Gece / Hazırım düğmesi: gece, camgöbeği iç ışık */
+.tb-end-btn:not(:disabled) {
+  box-shadow:
+    0 0 0 1px rgba(62, 231, 255, 0.45),
+    0 0 18px rgba(62, 231, 255, 0.22),
+    inset 0 0 12px rgba(62, 231, 255, 0.12);
+}
+
+/* Etkin ana ekran sekmesi: alt çizgi neon */
+.tb-slim-tab.is-active {
+  border-bottom-color: var(--neon-cyan);
+  box-shadow: 0 6px 12px -8px var(--neon-cyan);
+  color: #eafcff;
+}
+
+/* Klavye odağı her yerde camgöbeği halka */
+:focus-visible {
+  outline-color: var(--neon-cyan);
+}
+
+/* Gece haritası: önerilen hedef camgöbeği nabız, seçili pin kehribar */
+.city-2d-loc-pin.is-best .loc-pin-vignette {
+  border-color: var(--neon-cyan);
+  animation: neon-pulse-cyan 2.2s ease-in-out infinite;
+}
+.city-2d-loc-pin.is-best .loc-pin-star {
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px var(--neon-cyan);
+}
+.city-2d-loc-pin.selected .loc-pin-vignette {
+  border-color: var(--neon-amber);
+  box-shadow:
+    0 0 0 2px var(--neon-amber),
+    0 0 18px var(--neon-amber-soft);
+}
+.city-route-selected {
+  stroke: var(--neon-amber);
+  filter: drop-shadow(0 0 4px var(--neon-amber));
+}
+.city-route-active {
+  filter: drop-shadow(0 0 3px rgba(255, 138, 71, 0.9));
+}
+@keyframes neon-pulse-cyan {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(62, 231, 255, 0.55), 0 0 10px rgba(62, 231, 255, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(62, 231, 255, 0), 0 0 18px rgba(62, 231, 255, 0.55);
+  }
+}
+
+/* Hedef kartı ve kişi seçimi */
+.xp-card {
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(62, 231, 255, 0.18);
+}
+.xp-crew-chip.on {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 0 1px var(--neon-cyan), 0 0 14px var(--neon-cyan-soft);
+}
+.xp-best {
+  background: var(--neon-cyan);
+  color: #032027;
+  box-shadow: 0 0 10px var(--neon-cyan-soft);
+}
+
+/* Plan tahtası: sürüklerken/seçerken hedef kutular camgöbeği */
+.pb-zone.is-target {
+  border-color: rgba(62, 231, 255, 0.55);
+}
+.pb-zone:hover,
+.pb-zone.is-hover {
+  border-color: var(--neon-cyan);
+  background: rgba(62, 231, 255, 0.07);
+  box-shadow: inset 0 0 18px rgba(62, 231, 255, 0.1);
+}
+.pb-chip.is-focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 0 2px var(--neon-cyan-soft), 0 0 10px var(--neon-cyan-soft);
+}
+
+/* Sezon hedefleri: acil hedef kehribar ışık, ortak malzeme uyarısı */
+.goal.is-urgent {
+  border-color: var(--neon-amber);
+  box-shadow: 0 0 14px var(--neon-amber-soft);
+}
+.goal-bar i {
+  background: linear-gradient(90deg, var(--neon-amber), var(--neon-cyan));
+  box-shadow: 0 0 8px var(--neon-cyan-soft);
+}
+.goals-contention {
+  box-shadow: inset 0 0 16px rgba(255, 179, 71, 0.12);
+}
+
+/* Canlı keşif: etkileşim ipucu ve dolap parıltısı camgöbeği */
+.raid-interact-prompt {
+  box-shadow: 0 0 0 1px var(--neon-cyan), 0 0 14px var(--neon-cyan-soft);
+}
+.raid-glint {
+  fill: var(--neon-cyan);
+}
+.raid-loot-pop {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7), 0 0 18px var(--neon-cyan-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city-2d-loc-pin.is-best .loc-pin-vignette {
+    animation: none;
+  }
+}
