@@ -382,6 +382,9 @@ const TMP_VK = new THREE.Vector3();
 const TMP_QE = new THREE.Quaternion();
 const TMP_QF = new THREE.Quaternion();
 const TMP_QG = new THREE.Quaternion();
+const MOUTH_TMP = new THREE.Vector3();
+const MOUTH_DIR = new THREE.Vector3();
+const MOUTH_AXIS = new THREE.Vector3();
 const TMP_M = new THREE.Matrix4();
 
 const HOLD_R = [Math.PI / 2, 0, Math.PI / 2];
@@ -555,9 +558,20 @@ export class AvatarInstance {
         if (mode.tilt === 'mouth') {
           const head = this.bone('Bip01_Head');
           if (head) {
-            const hy = head.getWorldPosition(TMP_VH).y;
-            const k = THREE.MathUtils.smoothstep(P.y, hy - 0.34, hy - 0.1);
-            tilt = -1.35 * k;
+            const hd = head.getWorldPosition(TMP_VH);
+            const k = THREE.MathUtils.smoothstep(P.y, hd.y - 0.34, hd.y - 0.1);
+            if (k > 0) {
+              // Ağzı, kabın o anki yerinden ağza doğru eğ. Eskiden hep figürün yan ekseni etrafında
+              // dönüyordu: el ağza yandan gelince bardak ağza değil öne-yana devrilip yamuk duruyordu.
+              const mouth = MOUTH_TMP.copy(hd).addScaledVector(fwd, 0.1);
+              mouth.y -= 0.06;
+              const toMouth = MOUTH_DIR.copy(mouth).sub(P);
+              toMouth.y = 0;
+              if (toMouth.lengthSq() < 1e-6) toMouth.copy(fwd);
+              toMouth.normalize();
+              const axis = MOUTH_AXIS.set(0, 1, 0).cross(toMouth).normalize();
+              Q.premultiply(TMP_QG.setFromAxisAngle(axis, 1.2 * k));
+            }
           }
         } else if (mode.tilt === 'pour') {
           const w = Math.max(0, Math.sin(t * 0.9));

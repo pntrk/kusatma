@@ -111,6 +111,17 @@ describe('gerçek insan modelleri (Rocketbox)', () => {
     expect(buildProps('cook', false, false).left).toBeNull();
   });
 
+  it('gece keşfi: hareket ederken el feneri, kapı zorlarken levye, aramada eller boş', () => {
+    const has = (p: Parameters<typeof buildProps>[0], cane = false) => {
+      const set = buildProps(p, false, cane);
+      const r = { right: !!set.right, mode: set.rightMode.kind };
+      set.dispose();
+      return r;
+    };
+    for (const p of ['run', 'sneak', 'crouch', 'forceDoor'] as const) expect(has(p)).toEqual({ right: true, mode: 'fist' });
+    for (const p of ['search', 'searchLow', 'listen'] as const) expect(has(p, true).right).toBe(false);
+  });
+
   it('çekiç: kol sarkarken sap öne, vuruşta sap yatay ve baş dik (vuruş yüzü aşağı)', () => {
     const side = new Vector3(1, 0, 0);
     const fwd = new Vector3(0, 0, 1);

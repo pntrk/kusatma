@@ -27,7 +27,29 @@ export interface PropSet {
   dispose: () => void;
 }
 
-export function buildProps(pose: ActorPose, longGun: boolean, cane: boolean): PropSet {
+/**
+ * Gece keşfi duruşlarında elde ne olduğu: hareket ederken ve çömelirken el feneri (nöbetteki gibi),
+ * kapı zorlarken levye; arama ve kapı dinlemede iki el de serbest.
+ */
+function propPose(pose: ActorPose): ActorPose | null {
+  switch (pose) {
+    case 'run':
+    case 'sneak':
+    case 'crouch':
+      return 'guard';
+    case 'forceDoor':
+      return 'scavenge';
+    case 'search':
+    case 'searchLow':
+    case 'listen':
+      return null;
+    default:
+      return pose;
+  }
+}
+
+export function buildProps(rawPose: ActorPose, longGun: boolean, cane: boolean): PropSet {
+  const pose = propPose(rawPose);
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const m = (color: THREE.ColorRepresentation, rough = 0.7, metal = 0, emissive?: THREE.ColorRepresentation) => {
@@ -196,7 +218,8 @@ export function buildProps(pose: ActorPose, longGun: boolean, cane: boolean): Pr
     default:
       break;
   }
-  if (!right && cane) {
+  // Koşarken ya da çömelirken baston taşınmaz; arama/dinlemede eller serbest kalır
+  if (!right && cane && pose !== null && rawPose !== 'run' && rawPose !== 'crouch' && rawPose !== 'sneak') {
     const c = new THREE.Group();
     add(c, new THREE.CylinderGeometry(0.011, 0.011, 0.88, 6), m('#43382e', 0.7), 0, -0.44, 0.03);
     add(c, new THREE.TorusGeometry(0.035, 0.011, 5, 10, Math.PI), m('#645648', 0.7), 0.035, 0.0, 0.03);
