@@ -428,6 +428,84 @@ export class AvatarInstance {
 
   readonly propR = new THREE.Group();
   readonly propL = new THREE.Group();
+  private pack: THREE.Group | null = null;
+
+  /**
+   * Sırt çantası: yağmaya çıkan kişinin sırtında. Modelin dinlenme duruşunda gövde boyuna göre ölçülür
+   * ve göğüs kemiğine bağlanır; böylece eğilip koşarken gövdeyle birlikte hareket eder.
+   */
+  setPack(on: boolean): void {
+    if (!on) {
+      if (this.pack) this.pack.visible = false;
+      return;
+    }
+    if (!this.pack) this.pack = this.buildPack();
+    if (this.pack) this.pack.visible = true;
+  }
+
+  private buildPack(): THREE.Group | null {
+    const spine = this.bone('Bip01_Spine2') ?? this.bone('Bip01_Spine1') ?? this.bone('Bip01_Spine');
+    const neck = this.bone('Bip01_Neck');
+    const pelvis = this.bone('Bip01_Pelvis');
+    const foot = this.bone('Bip01_L_Foot');
+    const toe = this.bone('Bip01_L_Toe0');
+    if (!spine || !neck || !pelvis) return null;
+    // Ölçüm dinlenme duruşunda: o anki hareket karesi geçici olarak durdurulur
+    const yaw = this.root.rotation.y;
+    this.root.rotation.y = 0;
+    this.mixer.stopAllAction();
+    const skinned: THREE.SkinnedMesh[] = [];
+    this.model.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh);
+    });
+    skinned[0]?.skeleton.pose();
+    this.root.updateMatrixWorld(true);
+    const pS = spine.getWorldPosition(new THREE.Vector3());
+    const pN = neck.getWorldPosition(new THREE.Vector3());
+    const pP = pelvis.getWorldPosition(new THREE.Vector3());
+    const torso = pN.distanceTo(pP);
+    // Yüz yönü: ayak ucu topuğun önündedir
+    const fwd = new THREE.Vector3(0, 0, 1);
+    if (foot && toe) {
+      const d = toe.getWorldPosition(new THREE.Vector3()).sub(foot.getWorldPosition(new THREE.Vector3()));
+      d.y = 0;
+      if (d.lengthSq() > 1e-8) fwd.copy(d.normalize());
+    }
+    const g = new THREE.Group();
+    const canvas = new THREE.MeshStandardMaterial({ color: '#4a4232', roughness: 0.95 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#2f2a21', roughness: 0.95 });
+    const w = torso * 0.62;
+    const h = torso * 0.82;
+    const d = torso * 0.32;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 2, 2, 2), canvas);
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(w * 0.66, h * 0.32, d * 0.4), dark);
+    pocket.position.set(0, -h * 0.22, -d * 0.62);
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(w * 1.02, h * 0.18, d * 1.04), dark);
+    flap.position.set(0, h * 0.42, 0);
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(d * 0.34, d * 0.34, w * 1.05, 10), dark);
+    roll.rotation.z = Math.PI / 2;
+    roll.position.set(0, h * 0.58, 0);
+    g.add(body, pocket, flap, roll);
+    for (const sx of [-1, 1]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.11, h * 0.95, d * 0.12), dark);
+      strap.position.set(sx * w * 0.3, h * 0.05, d * 0.5 + torso * 0.36);
+      g.add(strap);
+    }
+    // Arkaya: göğüs kemiğinin arkasında, kürek kemikleri hizasında
+    const back = fwd.clone().multiplyScalar(-(torso * 0.3 + d * 0.5));
+    g.position.copy(pS).add(back);
+    g.position.y = pP.y + torso * 0.55;
+    g.lookAt(g.position.clone().add(fwd));
+    g.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+    });
+    this.root.add(g);
+    spine.attach(g);
+    // Hareket kaldığı yerden sürer
+    this.current?.play();
+    this.root.rotation.y = yaw;
+    return g;
+  }
 
   /** Hareketi yumuşak geçişle değiştirir; aynı hareketse yalnız hızını ayarlar. */
   play(choice: ClipChoice, fade = 0.45, phase = 0): void {
@@ -676,6 +754,13 @@ export class AvatarInstance {
   }
 
   dispose(): void {
+    this.pack?.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
+    });
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
     this.root.removeFromParent();

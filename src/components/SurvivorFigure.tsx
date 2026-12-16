@@ -1528,7 +1528,8 @@ function SurvivorActorFigureSvg({
     (look.extras.includes('backpack') ||
       character.equipment.pack === 'tacticalPack' ||
       character.orders.night.kind === 'scavenge' ||
-      pose === 'scavenge');
+      pose === 'scavenge' ||
+      ['run', 'sneak', 'crouch', 'search', 'searchLow', 'listen', 'forceDoor'].includes(rawPose));
   const weapon = character.equipment.weapon;
   const longGun = weapon === 'rifle' || weapon === 'shotgun' || weapon === 'crossbow';
   const hold = !['walk', 'climb', 'chat', 'rest'].includes(pose);

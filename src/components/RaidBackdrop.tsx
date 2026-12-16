@@ -26,12 +26,28 @@ type Prop =
   | 'debris'
   | 'boxes'
   | 'wardrobe'
-  | 'pipes';
+  | 'pipes'
+  | 'sandbags'
+  | 'wire'
+  | 'ammo';
+
+/** Duvar ayrıntısı: mekânı tanıtan tabela, işaret, yazı ya da kişisel eşya. */
+type Decor =
+  | { kind: 'sign'; text: string; bg: string; fg: string }
+  | { kind: 'cross'; color: string }
+  | { kind: 'graffiti'; text: string; color: string }
+  | { kind: 'chalkboard'; text: string }
+  | { kind: 'photos' }
+  | { kind: 'calendar' }
+  | { kind: 'notice'; text: string }
+  | { kind: 'stripes' }
+  | { kind: 'map' };
 
 interface Theme {
   wall: Wall;
   floor: Floor;
   props: Prop[];
+  decor?: Decor[];
 }
 
 type RoomId = 'entry' | 'hall' | 'storage' | 'upper' | 'locked';
@@ -45,66 +61,84 @@ const BASE: Record<RoomId, Theme> = {
 };
 
 const BY_LOCATION: Partial<Record<LocationId, Partial<Record<RoomId, Partial<Theme>>>>> = {
+  apartment: {
+    hall: { decor: [{ kind: 'photos' }, { kind: 'calendar' }] },
+    upper: { decor: [{ kind: 'photos' }] },
+  },
+  elderly: {
+    entry: { decor: [{ kind: 'sign', text: 'HUZUREVİ', bg: '#3c4a3a', fg: '#e8e2c8' }] },
+    hall: { props: ['sofa', 'bed', 'table'], decor: [{ kind: 'photos' }, { kind: 'calendar' }] },
+    upper: { props: ['bed', 'bed', 'wardrobe'], decor: [{ kind: 'notice', text: 'İlaç saatleri' }] },
+  },
   pharmacy: {
-    entry: { wall: 'tile', props: ['counter', 'shelf'] },
+    entry: { wall: 'tile', props: ['counter', 'shelf'], decor: [{ kind: 'cross', color: '#3fae5a' }, { kind: 'sign', text: 'ECZANE', bg: '#1f5a32', fg: '#eaf7ea' }] },
     hall: { wall: 'tile', floor: 'tile', props: ['rack', 'rack', 'counter'] },
     locked: { wall: 'tile', props: ['lockers', 'rack'] },
     storage: { props: ['fridge', 'crates', 'rack'] },
   },
   hospital: {
-    entry: { wall: 'tile', props: ['counter', 'debris'] },
-    hall: { wall: 'tile', floor: 'tile', props: ['hospitalBed', 'hospitalBed', 'rack'] },
+    entry: { wall: 'tile', props: ['counter', 'debris'], decor: [{ kind: 'cross', color: '#c8342c' }, { kind: 'sign', text: 'ACİL', bg: '#8a1e18', fg: '#fff' }] },
+    hall: { wall: 'tile', floor: 'tile', props: ['hospitalBed', 'hospitalBed', 'rack'], decor: [{ kind: 'notice', text: 'Servis 2' }] },
     upper: { wall: 'tile', floor: 'tile', props: ['hospitalBed', 'hospitalBed', 'lockers'] },
     locked: { wall: 'tile', floor: 'tile', props: ['table', 'rack', 'lockers'] },
   },
   supermarket: {
-    entry: { props: ['counter', 'debris'] },
-    hall: { wall: 'plaster', floor: 'tile', props: ['rack', 'rack', 'rack'] },
+    entry: { props: ['counter', 'debris'], decor: [{ kind: 'sign', text: 'MARKET', bg: '#b7462a', fg: '#fff3d8' }] },
+    hall: { wall: 'plaster', floor: 'tile', props: ['rack', 'rack', 'rack'], decor: [{ kind: 'sign', text: '%50 İNDİRİM', bg: '#d8b23a', fg: '#3a1a10' }] },
     storage: { props: ['fridge', 'fridge', 'crates'] },
     locked: { wall: 'plaster', props: ['desk', 'lockers'] },
   },
   bakery: {
-    entry: { wall: 'tile', props: ['counter', 'shelf'] },
+    entry: { wall: 'tile', props: ['counter', 'shelf'], decor: [{ kind: 'sign', text: 'FIRIN', bg: '#6a3a1e', fg: '#f6dcae' }] },
     hall: { wall: 'brick', floor: 'tile', props: ['oven', 'table', 'sacks'] },
     storage: { props: ['sacks', 'sacks', 'barrels'] },
   },
   hardware: {
-    entry: { props: ['counter', 'rack'] },
+    entry: { props: ['counter', 'rack'], decor: [{ kind: 'sign', text: 'NALBUR', bg: '#2e4a6a', fg: '#f0f0e0' }] },
     hall: { wall: 'brick', floor: 'concrete', props: ['rack', 'rack', 'workbench'] },
     storage: { props: ['crates', 'boxes', 'workbench'] },
     locked: { wall: 'concrete', props: ['lockers', 'workbench'] },
   },
   gasStation: {
-    entry: { wall: 'tile', props: ['counter', 'rack'] },
-    hall: { wall: 'concrete', floor: 'concrete', props: ['workbench', 'barrels', 'rack'] },
+    entry: { wall: 'tile', props: ['counter', 'rack'], decor: [{ kind: 'sign', text: 'AKARYAKIT', bg: '#c8a020', fg: '#202020' }] },
+    hall: { wall: 'concrete', floor: 'concrete', props: ['workbench', 'barrels', 'rack'], decor: [{ kind: 'notice', text: 'SİGARA İÇMEK YASAKTIR' }] },
     storage: { props: ['barrels', 'barrels', 'pipes'] },
   },
   factory: {
-    entry: { wall: 'brick', floor: 'concrete', props: ['debris', 'crates'] },
-    hall: { wall: 'brick', floor: 'concrete', props: ['workbench', 'workbench', 'pipes'] },
+    entry: { wall: 'brick', floor: 'concrete', props: ['debris', 'crates'], decor: [{ kind: 'graffiti', text: 'DEMİR KÖPRÜ', color: '#c43a2a' }] },
+    hall: { wall: 'brick', floor: 'concrete', props: ['workbench', 'workbench', 'pipes'], decor: [{ kind: 'stripes' }] },
     upper: { wall: 'concrete', floor: 'concrete', props: ['desk', 'lockers'] },
   },
   school: {
-    hall: { wall: 'plaster', props: ['desk', 'desk', 'table'] },
+    hall: { wall: 'plaster', props: ['desk', 'desk', 'table'], decor: [{ kind: 'chalkboard', text: 'Ödev: s. 42' }] },
     storage: { props: ['boiler', 'pipes', 'crates'] },
     locked: { wall: 'plaster', props: ['desk', 'shelf', 'lockers'] },
   },
   policeStation: {
-    entry: { wall: 'plaster', floor: 'tile', props: ['counter', 'desk'] },
-    hall: { wall: 'plaster', floor: 'tile', props: ['desk', 'desk', 'shelf'] },
-    locked: { wall: 'concrete', floor: 'concrete', props: ['lockers', 'rack'] },
+    entry: { wall: 'plaster', floor: 'tile', props: ['counter', 'desk'], decor: [{ kind: 'sign', text: 'POLİS', bg: '#1e3a6a', fg: '#ffffff' }] },
+    hall: { wall: 'plaster', floor: 'tile', props: ['desk', 'desk', 'shelf'], decor: [{ kind: 'notice', text: 'ARANIYOR' }, { kind: 'map' }] },
+    locked: { wall: 'concrete', floor: 'concrete', props: ['lockers', 'ammo'], decor: [{ kind: 'sign', text: 'CEPHANELİK', bg: '#3a3a3a', fg: '#e0d050' }] },
   },
   checkpoint: {
-    entry: { wall: 'concrete', floor: 'concrete', props: ['sacks', 'crates'] },
-    hall: { wall: 'concrete', floor: 'concrete', props: ['table', 'crates', 'sacks'] },
-    locked: { wall: 'concrete', floor: 'concrete', props: ['crates', 'crates'] },
+    entry: {
+      wall: 'concrete',
+      floor: 'concrete',
+      props: ['sandbags', 'wire'],
+      decor: [{ kind: 'sign', text: 'ASKERİ BÖLGE · GİRMEK YASAKTIR', bg: '#8a1e18', fg: '#fff' }],
+    },
+    hall: { wall: 'concrete', floor: 'concrete', props: ['table', 'ammo', 'sandbags'], decor: [{ kind: 'map' }, { kind: 'stripes' }] },
+    storage: { props: ['ammo', 'crates', 'barrels'] },
+    upper: { wall: 'concrete', floor: 'concrete', props: ['bed', 'lockers', 'ammo'], decor: [{ kind: 'notice', text: 'NÖBET ÇİZELGESİ' }] },
+    locked: { wall: 'concrete', floor: 'concrete', props: ['ammo', 'crates'], decor: [{ kind: 'sign', text: 'CEPHANE', bg: '#3a4a2a', fg: '#e8e0b0' }] },
   },
   railyard: {
-    hall: { wall: 'wood', floor: 'planks', props: ['crates', 'crates', 'sacks'] },
+    entry: { decor: [{ kind: 'graffiti', text: 'BİZİM BÖLGE', color: '#d8d8d8' }] },
+    hall: { wall: 'wood', floor: 'planks', props: ['crates', 'crates', 'sacks'], decor: [{ kind: 'stripes' }] },
     locked: { wall: 'wood', props: ['crates', 'boxes'] },
   },
   mall: {
-    hall: { wall: 'plaster', floor: 'tile', props: ['rack', 'counter', 'rack'] },
+    entry: { decor: [{ kind: 'graffiti', text: 'GİRME!', color: '#c43a2a' }] },
+    hall: { wall: 'plaster', floor: 'tile', props: ['rack', 'counter', 'rack'], decor: [{ kind: 'sign', text: 'AVM · KAT 1', bg: '#2a2a40', fg: '#c8c8ff' }] },
     locked: { wall: 'plaster', props: ['desk', 'lockers'] },
   },
 };
@@ -112,7 +146,7 @@ const BY_LOCATION: Partial<Record<LocationId, Partial<Record<RoomId, Partial<The
 export function roomTheme(locationId: LocationId, roomId: string): Theme {
   const base = BASE[(roomId as RoomId) in BASE ? (roomId as RoomId) : 'hall'];
   const over = BY_LOCATION[locationId]?.[roomId as RoomId];
-  return { ...base, ...over, props: over?.props ?? base.props };
+  return { ...base, ...over, props: over?.props ?? base.props, decor: over?.decor ?? base.decor };
 }
 
 /** Eşyaların duramayacağı noktalar: dolap, niş, kapılar ve merdivenler. */
@@ -393,6 +427,50 @@ function PropShape({ prop, x, y }: { prop: Prop; x: number; y: number }) {
           <rect x={x - 38} y={y - 122} width={76} height={8} fill="#4a3626" />
         </g>
       );
+    case 'sandbags':
+      return (
+        <g>
+          {[
+            [-48, 0],
+            [-16, 0],
+            [16, 0],
+            [-32, -16],
+            [0, -16],
+            [-16, -32],
+          ].map(([dx, dy], i) => (
+            <rect key={i} x={x + dx!} y={y + dy! - 17} width={34} height={17} rx={8} fill="#7a6a48" stroke="#5a4c32" strokeWidth={1.5} />
+          ))}
+        </g>
+      );
+    case 'wire':
+      return (
+        <g stroke="#8a8c88" strokeWidth={1.5} fill="none">
+          <line x1={x - 50} y1={y} x2={x - 50} y2={y - 52} stroke="#4a3a28" strokeWidth={4} />
+          <line x1={x + 50} y1={y} x2={x + 50} y2={y - 52} stroke="#4a3a28" strokeWidth={4} />
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <circle key={i} cx={x - 42 + i * 17} cy={y - 34} r={12} />
+          ))}
+          <path d={`M ${x - 50} ${y - 48} H ${x + 50} M ${x - 50} ${y - 20} H ${x + 50}`} />
+        </g>
+      );
+    case 'ammo':
+      return (
+        <g>
+          {[
+            [-44, 0],
+            [0, 0],
+            [-22, -22],
+          ].map(([dx, dy], i) => (
+            <g key={i}>
+              <rect x={x + dx!} y={y + dy! - 22} width={42} height={22} fill="#3e4a2c" stroke="#26301a" strokeWidth={2} />
+              <rect x={x + dx! + 15} y={y + dy! - 26} width={12} height={4} fill="#26301a" />
+              <text x={x + dx! + 21} y={y + dy! - 8} fontSize={7} fill="#d8d0a0" textAnchor="middle" fontFamily="monospace">
+                7.62
+              </text>
+            </g>
+          ))}
+        </g>
+      );
     case 'debris':
     default:
       return (
@@ -401,6 +479,113 @@ function PropShape({ prop, x, y }: { prop: Prop; x: number; y: number }) {
           <path d={`M ${x - 30} ${y - 2} l 46 -34`} stroke="#5a4c3c" strokeWidth={5} />
           <path d={`M ${x + 10} ${y - 18} l 30 -8`} stroke="#6b6158" strokeWidth={3} />
           <circle cx={x - 40} cy={y - 6} r={5} fill="#4a433c" />
+        </g>
+      );
+  }
+}
+
+/* ---------------- Duvar ayrıntıları ---------------- */
+
+function DecorShape({ d, x, y }: { d: Decor; x: number; y: number }) {
+  switch (d.kind) {
+    case 'sign': {
+      const w = Math.max(70, d.text.length * 8.5 + 20);
+      return (
+        <g>
+          <rect x={x - w / 2} y={y} width={w} height={24} fill={d.bg} stroke="rgba(0,0,0,0.5)" strokeWidth={2} />
+          <text x={x} y={y + 16.5} fontSize={13} fontWeight={700} fill={d.fg} textAnchor="middle" fontFamily="sans-serif" letterSpacing={0.5}>
+            {d.text}
+          </text>
+          {/* paslı vida ve akıntı */}
+          <circle cx={x - w / 2 + 5} cy={y + 5} r={1.6} fill="#2a2018" />
+          <circle cx={x + w / 2 - 5} cy={y + 5} r={1.6} fill="#2a2018" />
+          <path d={`M ${x + w / 4} ${y + 24} v 14`} stroke="rgba(60,30,10,0.45)" strokeWidth={3} />
+        </g>
+      );
+    }
+    case 'cross':
+      return (
+        <g>
+          <rect x={x - 20} y={y - 6} width={40} height={40} rx={4} fill="#1a1a1a" stroke="#333" strokeWidth={2} />
+          <path d={`M ${x - 5} ${y} h 10 v 9 h 9 v 10 h -9 v 9 h -10 v -9 h -9 v -10 h 9 z`} fill={d.color} />
+        </g>
+      );
+    case 'graffiti':
+      return (
+        <g transform={`rotate(-6 ${x} ${y + 20})`}>
+          <text x={x} y={y + 28} fontSize={24} fontWeight={900} fill={d.color} opacity={0.75} textAnchor="middle" fontFamily="Impact, sans-serif">
+            {d.text}
+          </text>
+          <path d={`M ${x - 30} ${y + 32} v 12 M ${x + 14} ${y + 32} v 8`} stroke={d.color} strokeWidth={2.5} opacity={0.6} />
+        </g>
+      );
+    case 'chalkboard':
+      return (
+        <g>
+          <rect x={x - 70} y={y} width={140} height={60} fill="#1f3326" stroke="#5a4028" strokeWidth={5} />
+          <text x={x} y={y + 26} fontSize={13} fill="#d8e0d0" textAnchor="middle" fontFamily="cursive">
+            {d.text}
+          </text>
+          <path d={`M ${x - 50} ${y + 40} q 20 -8 40 0 t 40 0`} stroke="#c8d0c0" strokeWidth={1.5} fill="none" opacity={0.6} />
+        </g>
+      );
+    case 'photos':
+      return (
+        <g>
+          {[
+            [-34, 4, -4],
+            [0, 0, 3],
+            [32, 8, -2],
+          ].map(([dx, dy, r], i) => (
+            <g key={i} transform={`rotate(${r} ${x + dx!} ${y + dy!})`}>
+              <rect x={x + dx! - 13} y={y + dy!} width={26} height={32} fill="#3a2a1a" />
+              <rect x={x + dx! - 10} y={y + dy! + 3} width={20} height={26} fill={['#6a7a8a', '#8a7a5a', '#7a6a7a'][i]} />
+              <circle cx={x + dx!} cy={y + dy! + 13} r={5} fill="rgba(30,20,15,0.6)" />
+            </g>
+          ))}
+        </g>
+      );
+    case 'calendar':
+      return (
+        <g>
+          <rect x={x - 16} y={y} width={32} height={40} fill="#d8d0b8" />
+          <rect x={x - 16} y={y} width={32} height={10} fill="#a8342a" />
+          {[0, 1, 2, 3].map((r) => (
+            <path key={r} d={`M ${x - 12} ${y + 16 + r * 6} h 24`} stroke="#7a7060" strokeWidth={1} strokeDasharray="3 2" />
+          ))}
+          <path d={`M ${x - 6} ${y + 20} l 6 6 m 0 -6 l -6 6`} stroke="#a8342a" strokeWidth={1.5} />
+        </g>
+      );
+    case 'notice':
+      return (
+        <g transform={`rotate(2 ${x} ${y})`}>
+          <rect x={x - 34} y={y} width={68} height={44} fill="#cfc6a8" />
+          <text x={x} y={y + 14} fontSize={8} fontWeight={700} fill="#2a2018" textAnchor="middle" fontFamily="sans-serif">
+            {d.text}
+          </text>
+          {[0, 1, 2].map((r) => (
+            <path key={r} d={`M ${x - 26} ${y + 22 + r * 6} h ${40 - r * 8}`} stroke="#6a6050" strokeWidth={1.2} />
+          ))}
+          <circle cx={x} cy={y + 2} r={2} fill="#a8342a" />
+        </g>
+      );
+    case 'stripes':
+      return (
+        <g>
+          <rect x={x - 60} y={y + 104} width={120} height={14} fill="#d8b030" />
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <path key={i} d={`M ${x - 60 + i * 20} ${y + 118} l 10 -14 h 8 l -10 14 z`} fill="#1a1a1a" />
+          ))}
+        </g>
+      );
+    case 'map':
+      return (
+        <g>
+          <rect x={x - 44} y={y} width={88} height={56} fill="#b8b090" stroke="#4a3a28" strokeWidth={3} />
+          <path d={`M ${x - 40} ${y + 30} q 20 -16 40 -4 t 40 -10`} stroke="#4a7a9a" strokeWidth={3} fill="none" />
+          <path d={`M ${x - 30} ${y + 10} l 20 30 M ${x + 10} ${y + 6} l 6 44`} stroke="#7a6a50" strokeWidth={1.2} />
+          <circle cx={x - 12} cy={y + 22} r={4} fill="none" stroke="#c43a2a" strokeWidth={2} />
+          <path d={`M ${x + 18} ${y + 34} l 6 6 m 0 -6 l -6 6`} stroke="#c43a2a" strokeWidth={2} />
         </g>
       );
   }
@@ -439,6 +624,13 @@ function RoomInterior({ g, theme, window }: { g: RoomGeometry; theme: Theme; win
           <rect x={window - 32} y={g.yCeil + 44} width={64} height={7} fill="#4a3a28" transform={`rotate(-8 ${window} ${g.yCeil + 48})`} />
         </g>
       )}
+      {/* duvar ayrıntıları: pencereden uzak, eşyaların arkasında */}
+      {theme.decor?.map((d, i) => {
+        const n = theme.decor!.length;
+        let dx = g.x1 + (w * (i + 1)) / (n + 1);
+        if (window != null && Math.abs(dx - window) < 90) dx = window < g.x1 + w / 2 ? Math.min(g.x2 - 80, window + 140) : Math.max(g.x1 + 80, window - 140);
+        return <DecorShape key={i} d={d} x={dx} y={g.yCeil + 30} />;
+      })}
       {/* eşyalar */}
       {props.map((p, i) => (
         <PropShape key={i} prop={p.prop} x={p.x} y={g.yFloor - 6} />

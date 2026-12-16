@@ -311,3 +311,96 @@
   z-index: -1;
   pointer-events: none;
 }
+
+/* Mekânın tehlikesi (başlık altında) */
+.nf-danger {
+  font-size: 11px;
+  color: #e0a35a;
+  letter-spacing: 0.04em;
+}
+
+/* Konuşma balonu: karşıdaki kişi ve kendisi */
+.nf-bubble {
+  position: absolute;
+  z-index: 30;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  max-width: calc(var(--raid-unit, 1) * 200px);
+  padding: calc(var(--raid-unit, 1) * 9px) calc(var(--raid-unit, 1) * 13px);
+  border-radius: 12px;
+  background: #f3efe6;
+  color: #1a1714;
+  font-size: calc(var(--raid-unit, 1) * 17px);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  animation: nf-bubble-in 0.22s ease-out;
+  pointer-events: none;
+}
+.nf-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  border: 9px solid transparent;
+  border-bottom: 0;
+  border-top-color: #f3efe6;
+}
+.nf-bubble.is-other.kind-soldier,
+.nf-bubble.is-other.kind-gang {
+  background: #2a1412;
+  color: #ffd9cf;
+  border: 1px solid #c44a3a;
+}
+.nf-bubble.is-other.kind-soldier::after,
+.nf-bubble.is-other.kind-gang::after {
+  border-top-color: #2a1412;
+}
+.nf-bubble.is-me::after {
+  left: 18%;
+}
+.nf-bubble.is-other::after {
+  left: 82%;
+}
+.nf-bubble.is-me {
+  font-style: italic;
+  font-weight: 500;
+}
+@keyframes nf-bubble-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -88%) scale(0.92);
+  }
+}
+
+/* Karşıdaki kişi: askerin fener ışığı ve namlu alevi */
+.nf-other {
+  z-index: 13;
+}
+.nf-torch {
+  position: absolute;
+  right: 55%;
+  bottom: 62%;
+  width: calc(var(--raid-unit, 1) * 260px);
+  height: calc(var(--raid-unit, 1) * 70px);
+  transform: translateY(50%);
+  background: radial-gradient(ellipse at 100% 50%, rgba(255, 244, 200, 0.45), rgba(255, 244, 200, 0) 72%);
+  clip-path: polygon(100% 45%, 0 0, 0 100%, 100% 55%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 40;
+}
+.nf-muzzle {
+  position: absolute;
+  right: 70%;
+  bottom: 58%;
+  width: calc(var(--raid-unit, 1) * 34px);
+  height: calc(var(--raid-unit, 1) * 22px);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff7c2 0%, #ffb03a 45%, rgba(255, 90, 20, 0) 75%);
+  box-shadow: 0 0 calc(var(--raid-unit, 1) * 40px) #ff9a2a;
+  pointer-events: none;
+  z-index: 41;
+}

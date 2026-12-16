@@ -81,15 +81,25 @@ function isLongGun(c: Character): boolean {
   return w === 'rifle' || w === 'shotgun' || w === 'crossbow';
 }
 
-function rigKeyOf(p: FigureParams): string {
+/** Dışarıda, yağmadayken alınan duruşlar: sırtta çanta olur. */
+const OUTSIDE_POSES = new Set<string>(['run', 'sneak', 'crouch', 'search', 'searchLow', 'listen', 'forceDoor']);
+
+/** Sırtta çanta: dışarıdaki duruşlarda, yağma emri ya da taktik çantayla (evin içinde değil). */
+function wantsPack(p: FigureParams): boolean {
   const c = p.character;
-  const look = FIGURE_LOOKS[c.archetype];
-  const pack =
+  return (
     !p.indoorCalm &&
-    (look.extras.includes('backpack') ||
+    (FIGURE_LOOKS[c.archetype].extras.includes('backpack') ||
       c.equipment.pack === 'tacticalPack' ||
       c.orders.night.kind === 'scavenge' ||
-      p.pose === 'scavenge');
+      p.pose === 'scavenge' ||
+      OUTSIDE_POSES.has(p.pose))
+  );
+}
+
+function rigKeyOf(p: FigureParams): string {
+  const c = p.character;
+  const pack = wantsPack(p);
   const armor = c.equipment.armor === 'armorVest' || c.equipment.armor === 'riotGear' || c.equipment.armor === 'motoJacket';
   const winter = p.winter || c.equipment.armor === 'warmCoat';
   return [c.archetype, winter ? 1 : 0, pack ? 1 : 0, isLongGun(c) ? 1 : 0, armor ? 1 : 0, Math.min(2, c.wound), c.illness > 0 ? 1 : 0].join('|');
@@ -653,6 +663,7 @@ class FigureEngine {
       if (av) {
         // Gerçek hareket kaydı: poza uygun klip, yumuşak geçiş; hareket kapalıysa ilk karede durur
         const choice = clipForPose(pose, e.params.gait, t, e.seed, climb);
+        av.setPack(wantsPack(e.params));
         av.play(choice, motion === 'off' ? 0 : 0.45, e.seed * 3.1);
         av.update(motion === 'off' ? 0 : dt);
         av.root.rotation.y = e.joints.yaw;
