@@ -226,9 +226,31 @@ function standIdle(j: Joints, t: number, seed: number, look: number) {
   j.head = [0.04 + 0.03 * Math.sin(t * 0.21 + seed), look * 1.2, 0.03 * drift(t * 0.3, seed + 3)];
 }
 
+/**
+ * Gece keşfi duruşlarının (kayıtlı 3B hareketleri olan) en yakın eski karşılığı:
+ * 2B çizim figürü ve kodla hesaplanan eklem açıları yalnız eski duruşları bilir.
+ */
+export function basePose(pose: ActorPose): ActorPose {
+  switch (pose) {
+    case 'run':
+    case 'sneak':
+      return 'walk';
+    case 'crouch':
+    case 'search':
+    case 'searchLow':
+    case 'forceDoor':
+      return 'scavenge';
+    case 'listen':
+      return 'guard';
+    default:
+      return pose;
+  }
+}
+
 /** Bir pozun bu andaki hedef eklem açıları. */
 export function computePose(inp: PoseInput): Joints {
-  const { pose, gait, t, seed } = inp;
+  const { gait, t, seed } = inp;
+  const pose = basePose(inp.pose);
   const j = neutral();
   const side = inp.facingLeft ? -1 : 1;
   const breathRate = gait === 'shiver' ? 0.42 : pose === 'water' || pose === 'scavenge' ? 0.36 : 0.27;

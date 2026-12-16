@@ -1,4 +1,5 @@
 import { ITEMS, ITEM_RARITY, type ItemId, type TurnReport } from '@kusatma/rules';
+import { itemShortUse } from '../itemGraph';
 import { ItemThumb } from './ItemMedia';
 import { StatIcon } from './icons';
 import { EntryTag } from './MissionPicker';
@@ -34,7 +35,10 @@ export function ReportView({ report, compact }: { report: TurnReport; compact?: 
                     {itemPairs.map(([itemId, qty]) => (
                       <div key={itemId} className={`entry-item-card rarity-${ITEM_RARITY[itemId]} ${isStolen ? 'is-stolen' : ''}`}>
                         <ItemThumb item={itemId} size={30} />
-                        <span className="entry-item-name">{ITEMS[itemId].name}</span>
+                        <span className="entry-item-name">
+                          {ITEMS[itemId].name}
+                          {!isStolen && <em className="entry-item-use">{itemShortUse(itemId)}</em>}
+                        </span>
                         <strong className={`entry-item-qty mono ${isStolen ? 'bad-text' : 'good-text'}`}>
                           {isStolen ? `-${qty}` : `+${qty}`}
                         </strong>

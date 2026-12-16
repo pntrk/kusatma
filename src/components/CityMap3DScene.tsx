@@ -46,6 +46,7 @@ import {
   SCENE_ILLUSTRATIONS,
 } from '../art';
 import type { CityPlace } from './HubPanels';
+import { lootKinds, type TargetIntel } from '../expedition';
 
 type MapRegionFocus = 'iso' | 'west' | 'bridge' | 'east';
 
@@ -114,7 +115,16 @@ export function CityMap3DScene({
   onSelectPlace,
   onSelectPlayerShelter,
   onRepairBridge,
+  pinIntel,
+  intelFor,
+  hideInspector,
 }: {
+  /** Seçili kişi için her mekânın başarı ve ganimet özeti (pin rozetleri). */
+  pinIntel?: Partial<Record<LocationId, TargetIntel>>;
+  /** Rozetlerin kimin için hesaplandığı (pin başlığında görünür). */
+  intelFor?: string;
+  /** Alt bilgi çubuğunda mekân özetini gizler (hedef kartı ayrıca gösteriliyorsa). */
+  hideInspector?: boolean;
   state: GameState;
   previous: GameState | null;
   cityState: MultiplayerCityState | null;
@@ -613,6 +623,7 @@ export function CityMap3DScene({
             );
             const riskTone = !bridgeAccess ? 'locked' : def.risk < 0.2 ? 'low' : def.risk < 0.38 ? 'med' : 'high';
             const hasConvoy = convoyLoc === id;
+            const intel = pinIntel?.[id];
 
             return (
               <button
@@ -620,7 +631,14 @@ export function CityMap3DScene({
                 type="button"
                 data-loc-pin={id}
                 data-guide={id === 'apartment' ? 'scout-pin' : undefined}
-                className={`city-2d-loc-pin risk-${riskTone} ${isSel ? 'selected' : ''} ${rumored ? 'rumored' : ''}`}
+                className={`city-2d-loc-pin risk-${riskTone} ${isSel ? 'selected' : ''} ${rumored ? 'rumored' : ''} ${
+                  intel ? `has-intel intel-${intel.tone}` : ''
+                } ${intel?.best ? 'is-best' : ''} ${assignedHere.length > 0 ? 'is-assigned' : ''}`}
+                aria-label={
+                  intel
+                    ? `${def.name}: ${intel.blocker ?? `${intelFor ?? 'seçili kişi'} için başarı %${intel.successPct}, yaklaşık ${intel.lootExp} eşya`}`
+                    : def.name
+                }
                 style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
                 onClick={() => {
                   onSelectLocation(id);
@@ -648,6 +666,21 @@ export function CityMap3DScene({
                         : riskLabel(def.risk)}
                   </span>
                 </div>
+
+                {intel && (
+                  <div className="loc-pin-intel" aria-hidden="true">
+                    {intel.blocker ? (
+                      <span className="loc-pin-odds">🔒 {intel.blocker}</span>
+                    ) : (
+                      <span className="loc-pin-odds">
+                        {intel.best && <span className="loc-pin-star">★</span>}
+                        {!rumored && <span className="loc-pin-kinds">{lootKinds(id).map((k) => k.icon).join('')}</span>}
+                        <b>%{intel.successPct}</b>
+                        <span className="loc-pin-bag">🎒{rumored ? '?' : intel.lootExp}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Assigned Survivor Portraits on this Target */}
                 {assignedHere.length > 0 && (
@@ -695,6 +728,7 @@ export function CityMap3DScene({
 
         {!dockCollapsed && (
           <div className="dock-inner">
+            {!hideInspector && (
             <div className="dock-inspector">
               <div className="dock-illustrated-row">
                 <img
@@ -729,6 +763,7 @@ export function CityMap3DScene({
                 </div>
               </div>
             </div>
+            )}
 
             <div className="dock-camera-strip">
               {(Object.keys(MAP_ZOOM_PRESETS) as MapRegionFocus[]).map((mode) => (

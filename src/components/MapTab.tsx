@@ -47,7 +47,9 @@ import {
   ITEM_RARITY,
   RARITY_LABELS,
 } from '@kusatma/rules';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { targetIntel } from '../expedition';
+import { CrewPickBar, TargetCard } from './ExpeditionPanel';
 import { useLatest } from '../fx';
 import { ARCHETYPE_PORTRAITS, LOCATION_IMAGES, LOCATION_MAP_META } from '../art';
 import type { Dispatch } from '../store';
@@ -70,7 +72,13 @@ export function MapTab({
   onJumpToMultiplayer,
   onOpenShelter,
   onOpenMarket,
+  onStartLiveScavenge,
+  liveDoneIds,
 }: {
+  /** Canlı keşif: atanan kişiyi binaya sokar. */
+  onStartLiveScavenge?: (charId: string) => void;
+  /** Bu gece binadan dönmüş kişiler. */
+  liveDoneIds?: string[];
   state: GameState;
   previous?: GameState | null;
   cityState: MultiplayerCityState | null;
@@ -79,7 +87,31 @@ export function MapTab({
   onOpenShelter?: () => void;
   onOpenMarket?: () => void;
 }) {
-  const [selectedId, setSelectedId] = useState<LocationId>('apartment');
+  const crewNow = activeCharacters(state);
+  const [focusId, setFocusId] = useState<string | null>(
+    () =>
+      (crewNow.find((c) => c.orders.night.kind === 'scavenge') ?? crewNow.find((c) => !isBroken(c)) ?? crewNow[0])?.id ??
+      null,
+  );
+  const focusChar = crewNow.find((c) => c.id === focusId) ?? null;
+  const intel = useMemo(() => (focusChar ? targetIntel(state, focusChar) : null), [state, focusChar]);
+  const [selectedId, setSelectedId] = useState<LocationId>(() => {
+    const n = focusChar?.orders.night;
+    if (n?.kind === 'scavenge') return n.locationId;
+    const best = intel && (Object.values(intel).find((t) => t.best)?.id ?? null);
+    return best ?? 'apartment';
+  });
+  const focusOn = (id: string) => {
+    setFocusId(id);
+    const c = crewNow.find((x) => x.id === id);
+    const n = c?.orders.night;
+    if (n?.kind === 'scavenge') {
+      setSelectedId(n.locationId);
+    } else if (c) {
+      const best = Object.values(targetIntel(state, c)).find((t) => t.best);
+      if (best) setSelectedId(best.id);
+    }
+  };
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [hiddenDistrict, setHiddenDistrict] = useState<DistrictId | null>(null);
   const shownHidden = useLatest(hiddenDistrict);
@@ -105,7 +137,8 @@ export function MapTab({
     }
     setHiddenDistrict(null);
     setSelectedId(id);
-    setDrawerOpen(true);
+    // Pine dokununca hedef kartı güncellenir; ayrıntılı çekmece yalnızca görev türüyle açılır
+    setDrawerOpen(!!mission);
   };
   const visibleOffensives = (state.offensives ?? []).filter((o) => state.districts[o.target].fog !== 'hidden');
   const active = activeCharacters(state);
@@ -171,7 +204,12 @@ export function MapTab({
   return (
     <div className="strategy-hud-screen">
       <div className="city-recon-layout single">
+        <CrewPickBar state={state} focusId={focusId} onFocus={focusOn} />
+        <div className="xp-layout">
         <CityMap3DScene
+          pinIntel={intel ?? undefined}
+          intelFor={focusChar?.name}
+          hideInspector
           state={state}
           previous={previous ?? null}
           cityState={cityState}
@@ -186,6 +224,19 @@ export function MapTab({
           onSelectPlayerShelter={() => onJumpToMultiplayer?.()}
           onRepairBridge={() => dispatch({ type: 'clearBridge' })}
         />
+        <TargetCard
+          state={state}
+          locationId={selectedId}
+          intel={intel?.[selectedId]}
+          focus={focusChar}
+          onSend={(id) => assignToLocation(id, selectedId, 'search')}
+          onRecall={unassignCharacter}
+          onStance={(id, stance) => patchScavenger(id, { stance })}
+          onDetails={() => setDrawerOpen(true)}
+          onEnterBuilding={onStartLiveScavenge}
+          enteredAlready={!!focusChar && (liveDoneIds ?? []).includes(focusChar.id)}
+        />
+        </div>
 
         <Drawer open={drawerOpen} onClose={closeDrawer} label={selectedDef.name} className="loc-drawer">
           <div className="location-inspector in-drawer">

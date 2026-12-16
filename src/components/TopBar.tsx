@@ -132,6 +132,7 @@ export function TopBar({
 
   const waterDays = active.length > 0 ? Math.floor(waterTotal / Math.max(1, active.length * 0.6)) : 99;
   const fuelDays = room.need > 0 ? Math.floor(fuel / room.need) : 99;
+  const daysToWinter = state.winterStart - state.day;
 
   // En acil 1 uyarı (yalnız bad veya warn ise üst çubuk altında ince şerit)
   const topAlert = alerts.find((a) => a.tone === 'bad' || a.tone === 'warn') ?? null;
@@ -268,12 +269,12 @@ export function TopBar({
               {foodDelta !== 0 && <em className={`tb-delta ${foodDelta > 0 ? 'up' : 'down'}`}>{foodDelta > 0 ? `+${foodDelta}` : foodDelta}</em>}
             </span>
             <span className="tb-sep" aria-hidden="true">·</span>
-            <span className={`tb-res-item ${waterTone}`} title={`Su: ${waterTotal} birim`}>
+            <span className={`tb-res-item ${waterTone}`} title={`Su: ${waterTotal} birim (${waterDays >= 99 ? 'bol' : `~${waterDays} gün`})`}>
               <StatIcon kind="thirst" size={13} />
               <strong className="mono">{waterTotal}</strong>
             </span>
             <span className="tb-sep" aria-hidden="true">·</span>
-            <span className={`tb-res-item ${fuelTone}`} title={`Yakıt (odun değeri): ${fuel}`}>
+            <span className={`tb-res-item ${fuelTone}`} title={`Yakıt (odun değeri): ${fuel}${room.need > 0 ? ` (${fuelDays} gece)` : ''}`}>
               <StatIcon kind="warm" size={13} />
               <strong className="mono">{fuel}</strong>
             </span>
@@ -287,6 +288,17 @@ export function TopBar({
               <StatIcon kind="power" size={13} />
               <strong className="mono">{state.powerStorage}</strong>
             </span>
+            {!winter && daysToWinter > 0 && daysToWinter <= 10 && (
+              <>
+                <span className="tb-sep" aria-hidden="true">·</span>
+                <span
+                  className={`tb-res-item ${daysToWinter <= 3 ? 'warn' : ''}`}
+                  title={`Kışa ${daysToWinter} gün kaldı: yakıt, ısınma ve kapalı yollar için hazırlan`}
+                >
+                  ❄ <strong className="mono">{daysToWinter}g</strong>
+                </span>
+              </>
+            )}
           </button>
 
           <div className="tb-tools-wrap" ref={menuRef}>

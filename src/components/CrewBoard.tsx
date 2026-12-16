@@ -119,11 +119,14 @@ function CrewRow({
   onPickTarget,
   onOpenRaids,
   selected,
+  hideOrders,
 }: {
   state: GameState;
   c: Character;
   dispatch: Dispatch;
   selected?: boolean;
+  /** Görevler plan tahtasında verildiğinde satır yalnızca durum ve tayını gösterir. */
+  hideOrders?: boolean;
   onOpen: () => void;
   onPickTarget: () => void;
   onOpenRaids?: () => void;
@@ -246,6 +249,7 @@ function CrewRow({
         </div>
       </div>
 
+      {!hideOrders && (
       <div className="crew-orders">
         <div className="seg" role="group" aria-label={`${c.name} gündüz görevi`}>
           <span className="seg-label">
@@ -301,12 +305,13 @@ function CrewRow({
           )}
         </div>
       </div>
+      )}
     </li>
   );
 }
 
 /** Keşif hedefini haritaya gitmeden seçmek için açılır liste. */
-function TargetPicker({
+export function TargetPicker({
   state,
   c,
   dispatch,
@@ -458,9 +463,12 @@ export function CrewBoard({
   onPickTarget,
   onOpenRaids,
   onAutoPlan,
+  hideOrders,
 }: {
   state: GameState;
   dispatch: Dispatch;
+  /** Gündüz/gece görev düğmelerini gizler (görevler plan tahtasından verilir). */
+  hideOrders?: boolean;
   selectedCharId?: string | null;
   onSelectChar?: (id: string) => void;
   /** Baskın planlayıcısını açar. */
@@ -493,6 +501,7 @@ export function CrewBoard({
 
   return (
     <section className="crew">
+      {!hideOrders && (
       <div className="crew-head">
         <div className="crew-summary-bar">
           {onAutoPlan && (
@@ -532,6 +541,7 @@ export function CrewBoard({
           </p>
         </div>
       </div>
+      )}
 
       <ul className="crew-list">
         {crew.map((c) => (
@@ -547,6 +557,7 @@ export function CrewBoard({
             }}
             onPickTarget={onPickTarget}
             onOpenRaids={onOpenRaids}
+            hideOrders={hideOrders}
           />
         ))}
       </ul>

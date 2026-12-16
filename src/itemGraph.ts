@@ -4,6 +4,7 @@
  * content.test benzeri "ölü eşya yok" denetimi de (itemGraph.test.ts).
  */
 import {
+  HEAT_FUEL,
   ITEMS,
   ITEM_IDS,
   LOCATIONS,
@@ -88,4 +89,27 @@ export function competingOutputs(item: ItemId, limit = 4): string[] {
     if (names.length >= limit) break;
   }
   return names;
+}
+
+/**
+ * Ganimet kartlarının altındaki tek satırlık "ne işe yarar": yenir, içilir, kuşanılır
+ * ya da hangi yapı/eşyaya dönüşür. Oyuncu bulduğu şeyin değerini hemen görsün diye.
+ */
+export function itemShortUse(item: ItemId): string {
+  const def = ITEMS[item];
+  if (def.nutrition) return 'Yenir';
+  if (item === 'cleanWater') return 'İçilir';
+  if (item === 'dirtyWater') return 'Kaynatılınca içilir';
+  if (def.equippable === 'weapon') return 'Silah olarak kuşanılır';
+  if (def.equippable === 'armor') return 'Zırh olarak giyilir';
+  if (def.equippable === 'pack') return 'Çanta: daha çok taşır';
+  if (def.equippable === 'tool') return 'Alet olarak kuşanılır';
+  const burns = HEAT_FUEL.some((f) => f.item === item);
+  const outs = competingOutputs(item, burns ? 1 : 2);
+  if (burns) return outs.length > 0 ? `Sobada yanar · → ${outs[0]}` : 'Sobada yanar';
+  if (outs.length > 0) return `→ ${outs.join(', ')}`;
+  if (def.category === 'medical') return 'Tedavide kullanılır';
+  if (def.powerCharge) return 'Aküyü doldurur';
+  if (def.category === 'luxury') return 'Moral ve takas';
+  return 'Takasta değerli';
 }

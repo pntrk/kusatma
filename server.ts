@@ -67,10 +67,21 @@ function logEvent(e: WorldEvent | (Record<string, unknown> & { type: string })) 
   if (EVENT_LOG === 'off') return;
   appendFile(EVENT_LOG, JSON.stringify({ t: new Date().toISOString(), ...e }) + '\n', () => {});
 }
-if (EVENT_LOG !== 'off') mkdirSync(path.dirname(EVENT_LOG), { recursive: true });
+if (EVENT_LOG !== 'off') {
+  try {
+    mkdirSync(path.dirname(EVENT_LOG), { recursive: true });
+  } catch (err) {
+    // Salt okunur dosya sisteminde sunucu yine açılsın; olay kaydı yazılamaz
+    console.warn('Olay kaydı klasörü oluşturulamadı:', err);
+  }
+}
 world.onEvent = logEvent;
 world.beforeNight = () => {
-  saveNightSnapshot(DATA_FILE, world.data, SNAPSHOT_RETENTION_DAYS);
+  try {
+    saveNightSnapshot(DATA_FILE, world.data, SNAPSHOT_RETENTION_DAYS);
+  } catch (err) {
+    console.warn('Gece yedeği yazılamadı:', err);
+  }
 };
 
 function ipHashOf(req: Request): string | undefined {

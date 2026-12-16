@@ -7,6 +7,7 @@ import { ARCHETYPES, type ArchetypeId, type Character } from '@kusatma/rules';
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { engineModule, loadEngine, markEngineFailed, useEngineStatus, useFigureMode } from '../figure3d/settings';
 import type { FigureHandle } from '../figure3d/engine';
+import { basePose } from '../figure3d/pose';
 import type { ActorGait, ActorPose } from './LivingActors';
 
 type HairStyle =
@@ -1499,7 +1500,7 @@ function SurvivorActorFigure3D({ character, pose, gait, winter, indoorCalm = fal
 
 function SurvivorActorFigureSvg({
   character,
-  pose,
+  pose: rawPose,
   gait,
   winter,
   indoorCalm = false,
@@ -1511,6 +1512,7 @@ function SurvivorActorFigureSvg({
   /** Sakin ev içi sahnelerde (dinlenme, sohbet, ısınma) sırt çantası ve dışarı ekipmanını gizler. */
   indoorCalm?: boolean;
 }) {
+  const pose = basePose(rawPose);
   const rawUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const uid = `${character.id}_${rawUid}`;
   const look = figureLook(character);

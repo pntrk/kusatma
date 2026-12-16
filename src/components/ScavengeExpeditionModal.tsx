@@ -12,7 +12,7 @@ import {
   type ScavengePosture,
   type ScavengeRoomView,
 } from '@kusatma/rules';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ARCHETYPE_PORTRAITS, ITEM_IMAGES } from '../art';
 import {
   FLOOR_Y,
@@ -30,7 +30,10 @@ import {
   type RaidInteractable,
 } from '../scene/raidWorld';
 import { play } from '../sound';
+import { RaidBackdrop } from './RaidBackdrop';
+import { ContainerSprite, DoorSprite } from './RaidSprites';
 import { SurvivorActorFigure } from './SurvivorFigure';
+import type { ActorPose } from './LivingActors';
 
 interface Props {
   view: ScavengeClientView;
@@ -120,6 +123,39 @@ function fakeCharForFigure(
   };
 }
 
+/** Yerdeki kaplar (kutu, sandık) çömelerek, dolaplar ayakta aranır. */
+const LOW_CONTAINER_ROOMS = new Set(['entry', 'upper']);
+
+/** Oyuncunun o anki 3B hareketi: süren eylem önce gelir, sonra hareket türü. */
+function playerPose(
+  p: { posture: ScavengePosture; crouching?: boolean; hidden?: boolean },
+  action: ScavengeAction | null,
+): ActorPose {
+  if (action) {
+    if (action.type === 'search') return LOW_CONTAINER_ROOMS.has(action.roomId) ? 'searchLow' : 'search';
+    if (action.type === 'listen') return 'listen';
+    if (action.type === 'unlock') return 'forceDoor';
+  }
+  switch (p.posture) {
+    case 'climb':
+      return 'climb';
+    case 'run':
+      return 'run';
+    case 'crouch':
+      return 'sneak';
+    case 'walk':
+      return p.crouching ? 'sneak' : 'walk';
+    case 'attack':
+      return 'guard';
+    case 'loot':
+      return 'search';
+    case 'hidden':
+      return 'crouch';
+    default:
+      return p.hidden || p.crouching ? 'crouch' : 'guard';
+  }
+}
+
 export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -132,6 +168,17 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
   const [attackFlash, setAttackFlash] = useState<{ x: number; y: number; at: number } | null>(null);
 
   const stageRef = useRef<HTMLElement | null>(null);
+  // Figürler ve ışık sahne boyuyla ölçeklensin: 1 sahne birimi kaç piksel?
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([entry]) => {
+      const h = entry?.contentRect.height ?? 0;
+      if (h > 0) el.style.setProperty('--raid-unit', String(h / RAID_H));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const viewRef = useRef(view);
   viewRef.current = view;
   const onActionRef = useRef(onAction);
@@ -148,7 +195,9 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
   // Oyuncu 60 FPS fizik durumu (ref + render snapshot)
   const initialPos = useMemo(() => {
     if (view.me.posX != null && view.me.posY != null) {
-      return { x: view.me.posX, y: view.me.posY };
+      // Kayıt bir tırmanmanın ortasında kalmış olabilir: karakter havada başlayıp yol bulamaz.
+      // En yakın kat zeminine oturt.
+      return { x: view.me.posX, y: FLOOR_Y[floorFromY(view.me.posY)] };
     }
     const g = ROOM_GEOM[view.me.roomId] ?? ROOM_GEOM.entry!;
     return { x: view.me.roomId === 'entry' ? 185 : Math.round((g.x1 + g.x2) / 2), y: g.yFloor };
@@ -160,7 +209,7 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
     facingLeft: Boolean(view.me.facingLeft),
     crouching: view.me.posture === 'crouch',
     hidden: Boolean(view.me.hidden),
-    posture: (view.me.posture ?? 'idle') as ScavengePosture,
+    posture: (view.me.posture === 'climb' ? 'idle' : (view.me.posture ?? 'idle')) as ScavengePosture,
     route: [] as { x: number; y: number }[],
     routeSprint: false,
     pendingArriveAction: null as null | (() => void),
@@ -913,72 +962,14 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
         >
           {/* Mimari Katlar, Duvarlar, Merdivenler ve Sis Perdesi (SVG) */}
           <svg className="raid-arch-svg" viewBox={`0 0 ${RAID_W} ${RAID_H}`} preserveAspectRatio="none" aria-hidden="true">
-            {/* Gece gökyüzü ve sokak silueti */}
             <defs>
-              <linearGradient id="raidNightSky" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#090a0d" />
-                <stop offset="65%" stopColor="#121318" />
-                <stop offset="100%" stopColor="#0c0b0b" />
-              </linearGradient>
               <radialGradient id="playerLantern" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="rgba(232, 168, 96, 0.24)" />
                 <stop offset="55%" stopColor="rgba(210, 140, 74, 0.08)" />
                 <stop offset="100%" stopColor="rgba(0, 0, 0, 0)" />
               </radialGradient>
             </defs>
-
-            <rect x="0" y="0" width={RAID_W} height={RAID_H} fill="url(#raidNightSky)" />
-
-            {/* Bina dış beton kabuğu */}
-            <rect x="116" y="34" width="1062" height="346" fill="#171614" stroke="#36322d" strokeWidth="4" />
-            {/* Bodrum beton kabuğu */}
-            <rect x="516" y="378" width="662" height="168" fill="#121110" stroke="#322e29" strokeWidth="4" />
-            {/* Zemin sokak asfaltı */}
-            <rect x="0" y="375" width="120" height="205" fill="#0d0e10" />
-            <line x1="0" y1="377" x2="1178" y2="377" stroke="#47413a" strokeWidth="5" />
-            {/* Üst kat döşemesi */}
-            <line x1="116" y1="207" x2="1178" y2="207" stroke="#47413a" strokeWidth="5" />
-            {/* Bodrum tabanı */}
-            <line x1="516" y1="542" x2="1178" y2="542" stroke="#47413a" strokeWidth="5" />
-
-            {/* Oda iç duvarları ve kırık pencereler */}
-            <line x1="520" y1="210" x2="520" y2="374" stroke="#3a352f" strokeWidth="5" />
-            <line x1="660" y1="38" x2="660" y2="204" stroke="#3a352f" strokeWidth="5" />
-
-            {/* Arka plan kırık pencereler */}
-            {[290, 445, 760, 960].map((wx) => (
-              <g key={`w0-${wx}`} opacity="0.45">
-                <rect x={wx} y="246" width="54" height="68" fill="#10151d" stroke="#2d2925" strokeWidth="2" />
-                <line x1={wx + 27} y1="246" x2={wx + 27} y2="314" stroke="#2d2925" strokeWidth="1.5" />
-              </g>
-            ))}
-            {[310, 505, 860, 1060].map((wx) => (
-              <g key={`w1-${wx}`} opacity="0.45">
-                <rect x={wx} y="76" width="52" height="64" fill="#10151d" stroke="#2d2925" strokeWidth="2" />
-                <line x1={wx + 26} y1="76" x2={wx + 26} y2="140" stroke="#2d2925" strokeWidth="1.5" />
-              </g>
-            ))}
-
-            {/* Merdiven (entry ⇄ upper, x = 240) */}
-            <g opacity="0.88">
-              <line x1="216" y1="374" x2="264" y2="208" stroke="#6c5d4c" strokeWidth="4" />
-              <line x1="234" y1="374" x2="282" y2="208" stroke="#53473a" strokeWidth="3" />
-              {Array.from({ length: 9 }).map((_, i) => {
-                const t = i / 8;
-                const sx = 218 + t * 46;
-                const sy = 365 - t * 150;
-                return <line key={i} x1={sx} y1={sy} x2={sx + 20} y2={sy} stroke="#82705c" strokeWidth="3" />;
-              })}
-            </g>
-
-            {/* El Merdiveni (hall ⇄ storage, x = 835) */}
-            <g opacity="0.9">
-              <line x1="823" y1="376" x2="823" y2="540" stroke="#746350" strokeWidth="3" />
-              <line x1="847" y1="376" x2="847" y2="540" stroke="#746350" strokeWidth="3" />
-              {Array.from({ length: 8 }).map((_, i) => (
-                <line key={i} x1="823" y1={392 + i * 20} x2="847" y2={392 + i * 20} stroke="#8f7b64" strokeWidth="2.5" />
-              ))}
-            </g>
+            <RaidBackdrop locationId={view.locationId} />
 
             {/* Oyuncunun dinamik fener / görüş halkası */}
             <circle
@@ -1020,7 +1011,7 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
                   y={g.yCeil}
                   width={g.x2 - g.x1}
                   height={g.yFloor - g.yCeil}
-                  fill="rgba(7, 7, 9, 0.72)"
+                  fill="rgba(7, 7, 9, 0.55)"
                 />
               );
             })}
@@ -1051,10 +1042,10 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
                 {visible && r.obstacleCleared && (
                   <button
                     type="button"
-                    className={`raid-prop-btn is-container ${r.searched ? 'is-searched' : ''}`}
+                    className={`raid-prop-btn is-container is-sprite ${r.searched ? 'is-searched' : ''}`}
                     style={{
                       left: `${(g.containerX / RAID_W) * 100}%`,
-                      top: `${((g.yFloor - 26) / RAID_H) * 100}%`,
+                      top: `${(g.yFloor / RAID_H) * 100}%`,
                     }}
                     onClick={(e) =>
                       walkAndInteract(
@@ -1071,11 +1062,55 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
                     }
                     title={`${r.containerName} — Tıkla veya [E]`}
                   >
-                    <span className="raid-prop-icon" aria-hidden="true">▣</span>
+                    <ContainerSprite
+                      roomId={r.id}
+                      searched={r.searched}
+                      searching={progress?.openLootRoom === r.id}
+                    />
                     <span className="raid-prop-caption">
-                      {r.searched ? `${stockCount} parça` : r.containerName}
+                      {r.searched ? (stockCount > 0 ? `${stockCount} parça kaldı` : 'Boş') : r.containerName}
                     </span>
                   </button>
+                )}
+
+                {/* Açılan dolabın üstünde ganimet balonu: ne bulunduğu sahnede, tek tıkla çantaya */}
+                {openLootRoomId === r.id && r.searched && r.stock && stockCount > 0 && renderPos.roomId === r.id && !enc && (
+                  <div
+                    className="raid-loot-pop"
+                    style={{
+                      left: `${(g.containerX / RAID_W) * 100}%`,
+                      top: `${((g.yFloor - 124) / RAID_H) * 100}%`,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="raid-loot-pop-head">
+                      {r.containerName} · çanta {usedSlots}/{me.maxSlots}
+                    </span>
+                    <div className="raid-loot-pop-items">
+                      {(Object.entries(r.stock) as [ItemId, number][])
+                        .filter(([, q]) => q > 0)
+                        .map(([item, q]) => {
+                          const full = usedSlots >= me.maxSlots;
+                          return (
+                            <button
+                              key={item}
+                              type="button"
+                              className="raid-loot-tile"
+                              disabled={busy || full}
+                              title={full ? 'Çanta dolu: önce bir şey bırak' : `${ITEMS[item].name} al`}
+                              onClick={() => {
+                                pushFloat(g.containerX, g.yFloor - 70, `+1 ${ITEMS[item].name}`, 'good');
+                                void runDirectAction({ type: 'take', roomId: r.id, item, qty: 1 }, 'tick');
+                              }}
+                            >
+                              {ITEM_IMAGES[item] && <img src={ITEM_IMAGES[item]} alt="" />}
+                              <span>{ITEMS[item].name}</span>
+                              {q > 1 && <em>×{q}</em>}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
                 )}
 
                 {/* Gölge Saklanma Nişi */}
@@ -1133,10 +1168,10 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
               <button
                 key={d.id}
                 type="button"
-                className={`raid-door-node ${blocked ? 'is-blocked' : 'is-open'} ${d.isHatch ? 'is-hatch' : ''}`}
+                className={`raid-door-node is-sprite ${blocked ? 'is-blocked' : 'is-open'} ${d.isHatch ? 'is-hatch' : ''}`}
                 style={{
                   left: `${(d.x / RAID_W) * 100}%`,
-                  top: `${((FLOOR_Y[d.floor] - (d.isHatch ? 4 : 46)) / RAID_H) * 100}%`,
+                  top: `${((FLOOR_Y[d.floor] - (d.isHatch ? 4 : 0)) / RAID_H) * 100}%`,
                 }}
                 onClick={(e) =>
                   walkAndInteract(
@@ -1154,7 +1189,10 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
                 }
                 title={blocked ? `${rv.name}: Açmak için tıkla veya [E]` : `${rv.name} kapısını dinle [E]`}
               >
-                <span>{blocked ? (rv.obstacle === 'locked' ? 'Kilitli' : 'Moloz') : 'Dinle'}</span>
+                <DoorSprite blocked={blocked} obstacle={rv.obstacle} hatch={d.isHatch} />
+                <span className="raid-door-caption">
+                  {blocked ? (rv.obstacle === 'locked' ? '🔒 Kilidi aç' : 'Molozu kaldır') : '👂 Dinle'}
+                </span>
               </button>
             );
           })}
@@ -1281,7 +1319,17 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
                 <div className="raid-fig-scale">
                   <SurvivorActorFigure
                     character={rivalChar}
-                    pose={other.posture === 'walk' || other.posture === 'run' ? 'walk' : 'guard'}
+                    pose={
+                      other.posture === 'run'
+                        ? 'run'
+                        : other.posture === 'crouch'
+                          ? 'sneak'
+                          : other.posture === 'walk'
+                            ? 'walk'
+                            : other.posture === 'loot'
+                              ? 'search'
+                              : 'guard'
+                    }
                     gait="normal"
                     winter={false}
                     indoorCalm={false}
@@ -1330,21 +1378,25 @@ export function ScavengeExpeditionModal({ view, onAction, onClose }: Props) {
             <div className="raid-fig-scale">
               <SurvivorActorFigure
                 character={playerFigChar}
-                pose={
-                  renderPos.posture === 'climb'
-                    ? 'climb'
-                    : renderPos.posture === 'walk' || renderPos.posture === 'run' || renderPos.posture === 'crouch'
-                      ? 'walk'
-                      : renderPos.posture === 'attack'
-                        ? 'guard'
-                        : 'scavenge'
-                }
-                gait={renderPos.crouching ? 'slouch' : me.health < 45 ? 'limp' : 'normal'}
+                pose={playerPose(renderPos, progress?.action ?? null)}
+                gait={me.health < 45 ? 'limp' : 'normal'}
                 winter={false}
                 indoorCalm={false}
               />
             </div>
           </div>
+
+          {/* Karanlık: yalnızca el fenerinin baktığı yer aydınlık */}
+          <div
+            className={`raid-darkness ${renderPos.hidden ? 'is-hidden' : ''}`}
+            style={
+              {
+                '--lx': `${((renderPos.x + (renderPos.facingLeft ? -55 : 55)) / RAID_W) * 100}%`,
+                '--ly': `${((renderPos.y - 62) / RAID_H) * 100}%`,
+              } as CSSProperties
+            }
+            aria-hidden="true"
+          />
 
           {/* Anlık Çatışma Flaş ve Hasar Sayıları */}
           {attackFlash && now - attackFlash.at < 240 && (

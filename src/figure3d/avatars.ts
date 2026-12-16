@@ -46,7 +46,20 @@ export type ClipName =
   | 'drink'
   | 'phone_talk'
   | 'work_table'
-  | 'knock_door';
+  | 'knock_door'
+  // Gece görevleri için eklenen kayıtlar (Rocketbox, pipeline/clips.json)
+  | 'run'
+  | 'run_injured'
+  | 'limp'
+  | 'sneak_walk'
+  | 'crouch_in'
+  | 'crouch_idle'
+  | 'crouch_out'
+  | 'crouch_search'
+  | 'search_mid'
+  | 'listen_door'
+  | 'try_door'
+  | 'idle_nervous';
 
 export interface ClipChoice {
   name: ClipName;
@@ -69,7 +82,22 @@ export function clipForPose(
   const phase = Math.floor((t + seed * 7) / 13);
   switch (pose) {
     case 'walk':
+      if (gait === 'limp') return { name: 'limp', speed: 1 };
       return gait === 'normal' ? { name: 'walk', speed: 1 } : { name: 'stroll', speed: slow };
+    case 'run':
+      return gait === 'limp' ? { name: 'run_injured', speed: 1 } : { name: 'run', speed: 1 };
+    case 'sneak':
+      return { name: 'sneak_walk', speed: 0.9 };
+    case 'crouch':
+      return { name: 'crouch_idle', speed: 1 };
+    case 'searchLow':
+      return { name: 'crouch_search', speed: 1.1 };
+    case 'search':
+      return { name: 'search_mid', speed: 1.15 };
+    case 'listen':
+      return { name: 'listen_door', speed: 1 };
+    case 'forceDoor':
+      return { name: 'try_door', speed: 1 };
     case 'climb':
       // El merdiveni: kayıtlı tırmanma yok; durgun bekleyişin üstüne el-ayak sırası kodla işlenir (applyClimb).
       // Merdiven: basamakta yürüyüş kaydı biraz yavaş, dizler ayrıca kaldırılır.

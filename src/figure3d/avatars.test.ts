@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { ARCHETYPES } from '@kusatma/rules';
 import { AVATAR_OF, clipForPose, fistAxes, wearShader } from './avatars';
 import { Vector3 } from 'three';
@@ -12,8 +12,19 @@ import type { ActorGait, ActorPose } from '../components/LivingActors';
 const POSES: ActorPose[] = [
   'walk', 'climb', 'chat', 'guard', 'craft', 'garden', 'radio', 'treat', 'warm', 'rest',
   'scavenge', 'cook', 'eat', 'drink', 'water', 'clearPanels',
+  'run', 'sneak', 'crouch', 'search', 'searchLow', 'listen', 'forceDoor',
 ];
-const KNOWN = new Set(['idle', 'idle_breathe', 'idle_look_around', 'walk', 'stroll', 'talk', 'listen', 'drink', 'phone_talk', 'work_table', 'knock_door']);
+
+/** GLB'nin JSON bölümündeki animasyon adları (her iki iskelette de bulunanlar). */
+function clipNamesIn(file: string): Set<string> {
+  const b = readFileSync(file);
+  const len = b.readUInt32LE(12);
+  const json = JSON.parse(b.subarray(20, 20 + len).toString('utf8')) as { animations?: { name: string }[] };
+  return new Set((json.animations ?? []).map((a) => a.name));
+}
+const FEMALE = clipNamesIn('public/avatars/anims/rocketbox-anims-female.glb');
+const MALE = clipNamesIn('public/avatars/anims/rocketbox-anims-male.glb');
+const KNOWN = new Set([...FEMALE].filter((n) => MALE.has(n)));
 
 describe('gerçek insan modelleri (Rocketbox)', () => {
   it('her arketipin cinsiyeti uyan bir modeli ve iki ayrıntı dosyası var', () => {
@@ -41,7 +52,13 @@ describe('gerçek insan modelleri (Rocketbox)', () => {
       }
     }
     expect(clipForPose('walk', 'normal', 0, 0).name).toBe('walk');
-    expect(clipForPose('walk', 'limp', 0, 0).name).toBe('stroll');
+    expect(clipForPose('walk', 'limp', 0, 0).name).toBe('limp');
+    expect(clipForPose('walk', 'slouch', 0, 0).name).toBe('stroll');
+    expect(clipForPose('run', 'normal', 0, 0).name).toBe('run');
+    expect(clipForPose('run', 'limp', 0, 0).name).toBe('run_injured');
+    expect(clipForPose('sneak', 'normal', 0, 0).name).toBe('sneak_walk');
+    expect(clipForPose('searchLow', 'normal', 0, 0).name).toBe('crouch_search');
+    expect(clipForPose('listen', 'normal', 0, 0).name).toBe('listen_door');
     expect(clipForPose('craft', 'normal', 0, 0).name).toBe('idle_breathe'); // çekiç vuruşu kodla
     expect(clipForPose('cook', 'normal', 0, 0).name).toBe('work_table');
     expect(clipForPose('drink', 'normal', 0, 0).name).toBe('drink');

@@ -2,46 +2,33 @@ import {
   ARCHETYPES,
   AUTO_RULE_IDS,
   AUTO_RULE_INFO,
-  ITEMS,
   LOCATIONS,
   RECIPES,
   RECIPES_BY_ID,
-  STRUCTURES,
   TRAITS,
   activeCharacters,
-  characterFatigueStatus,
-  characterHealthStatus,
-  characterMoraleStatus,
-  characterProvisionsStatus,
-  computeCausalChains,
-  count,
-  craftBlocker,
   dailyPowerBalance,
   formatTemp,
-  isBroken,
   isSolarClearedToday,
   isSolarSnowCovered,
-  kitchenBlocker,
   maxCharacters,
-  previewDayTaskImpact,
-  previewRecipeImpact,
   roomClimate,
   simulateNightDefense,
   type CityEvent,
-  type DayTask,
   type GameState,
   type ItemId,
   type MultiplayerCityState,
-  type RationPolicy,
   type Recipe,
 } from '@kusatma/rules';
 import { useState } from 'react';
-import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, STRUCTURE_IMAGES } from '../art';
+import { ARCHETYPE_PORTRAITS } from '../art';
 import type { Dispatch } from '../store';
 import { CHARACTER_STORIES } from '../stories';
 import { useStory } from './CharacterStory';
 import { CrewBoard } from './CrewBoard';
-import { WhyChainBadge } from './ForecastStrip';
+import { PlanBoard } from './PlanBoard';
+import { RecipeCard, sortRecipes } from './RecipeCard';
+import { recipeReadiness } from '../plan';
 import { KitchenWaterPanel } from './KitchenWaterPanel';
 import { DefensePanel } from './RaidPanels';
 import { Shelter3DScene } from './Shelter3DScene';
@@ -62,22 +49,6 @@ const UPCOMING_HINTS: Record<CityEvent['kind'], string> = {
   sniperCurfew: 'Bulvarlarda keskin nişancı: gece keşfinde temkinli git.',
   shelling: 'Topçu ateşi bekleniyor: o gece keşfe çıkma.',
 };
-
-const DAY_ZONES: { kind: DayTask['kind']; icon: string; label: string }[] = [
-  { kind: 'craft', icon: '⚒', label: 'Atölye' },
-  { kind: 'cook', icon: '🍲', label: 'Mutfak & Su' },
-  { kind: 'treat', icon: '🩹', label: 'Revir' },
-  { kind: 'clearPanels', icon: '❄', label: 'Kar Temizle' },
-  { kind: 'water', icon: '💧', label: 'Su Taşı' },
-  { kind: 'radio', icon: '📡', label: 'Telsiz' },
-  { kind: 'rest', icon: '🛏', label: 'Dinlen' },
-];
-
-const RATION_OPTIONS: { id: RationPolicy; label: string; hint: string }[] = [
-  { id: 'generous', label: 'Bol', hint: 'Hızlı moral & toparlanma, yüksek erzak tüketimi' },
-  { id: 'measured', label: 'Ölçülü', hint: 'Dengeli standart porsiyon' },
-  { id: 'strict', label: 'Kısıntı', hint: 'Az erzak harcar ama moral düşer, yorgunluk ve bitkinlik artar' },
-];
 
 const WINTER_RECIPE_IDS = new Set([
   'build_heater',
@@ -112,13 +83,6 @@ function matchesQueueFilter(r: Recipe, f: QueueFilter): boolean {
   return !WINTER_RECIPE_IDS.has(r.id) && !PROVISION_RECIPE_IDS.has(r.id);
 }
 
-function dayZoneBlocker(state: GameState, kind: DayTask['kind']): string | null {
-  if (kind === 'cook') return kitchenBlocker(state);
-  if (kind === 'radio' && (state.structures.radio ?? 0) === 0) return 'Önce Telsiz kur.';
-  if (kind === 'clearPanels' && (state.structures.solarPanel ?? 0) === 0) return 'Önce Güneş Paneli kur.';
-  return null;
-}
-
 export function ShelterTab({
   state,
   cityState,
@@ -143,8 +107,6 @@ export function ShelterTab({
 }) {
   const active = activeCharacters(state);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
-  const [dragCharId, setDragCharId] = useState<string | null>(null);
-  const [dropHoverTask, setDropHoverTask] = useState<DayTask['kind'] | null>(null);
   const [openRequest, setOpenRequest] = useState<{ id: string; at: number } | null>(null);
   const [deckTab, setDeckTab] = useState<ShelterDeckTab>('crew');
   const [craftMode, setCraftMode] = useState<CraftMode>('queue');
@@ -157,23 +119,18 @@ export function ShelterTab({
   const defense = simulateNightDefense(state);
   const room = roomClimate(state);
   const power = dailyPowerBalance(state);
-  const chains = computeCausalChains(state);
   const solarCovered = (state.structures.solarPanel ?? 0) > 0 && isSolarSnowCovered(state) && !isSolarClearedToday(state);
-  const rationPolicy: RationPolicy = state.rationPolicy ?? 'measured';
 
   const heardUpcoming = (state.upcomingEvents ?? []).filter((u) => u.heard && u.startDay > state.day);
-  const focusedChar = active.find((c) => c.id === (dragCharId ?? selectedCharId)) ?? active[0] ?? null;
-  const visibleRecipes = RECIPES.filter((r) => matchesQueueFilter(r, queueFilter));
+  const [readyOnly, setReadyOnly] = useState(false);
+  const visibleRecipes = sortRecipes(
+    state,
+    RECIPES.filter((r) => matchesQueueFilter(r, queueFilter)).filter((r) => {
+      const rd = recipeReadiness(state, r);
+      return rd !== 'done' && (!readyOnly || rd === 'ready');
+    }),
+  );
 
-  const assignDayTask = (charId: string, kind: DayTask['kind']) => {
-    const blocker = dayZoneBlocker(state, kind);
-    if (blocker) return;
-    if (kind === 'clearPanels') {
-      dispatch({ type: 'clearSolarPanels', charId });
-    } else {
-      dispatch({ type: 'setDayTask', charId, task: { kind } });
-    }
-  };
 
   const systemsAlert =
     state.powerStorage <= 0 || room.band === 'freezing' || room.band === 'veryCold';
@@ -323,141 +280,17 @@ export function ShelterTab({
                 </section>
               )}
 
-              {/* Hızlı Tayın Politikası + Gündüz İş Atama */}
-              <section className="card shelter-dnd-board" aria-label="Gündüz görev ve tayın panosu">
-                <div className="shelter-dnd-head">
-                  <div className="shelter-ration-bar">
-                    <span className="small muted">Tayın:</span>
-                    <div className="segmented">
-                      {RATION_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          title={opt.hint}
-                          className={rationPolicy === opt.id ? 'active' : ''}
-                          onClick={() => dispatch({ type: 'setRationPolicy', policy: opt.id })}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                    <span className="small muted">
-                      {RATION_OPTIONS.find((o) => o.id === rationPolicy)?.hint}
-                    </span>
-                  </div>
-                  {onAutoPlan && (
-                    <button type="button" className="small" onClick={onAutoPlan}>
-                      Önerilen Plan
-                    </button>
-                  )}
-                </div>
-
-                <div className="shelter-dnd-crew" role="list">
-                  {active.map((c) => {
-                    const broken = isBroken(c);
-                    const prov = characterProvisionsStatus(c, state);
-                    const hlth = characterHealthStatus(c, state);
-                    const fatg = characterFatigueStatus(c);
-                    const morl = characterMoraleStatus(c, state);
-                    const charChain = chains.find((ch) => ch.id.endsWith(`_${c.id}`));
-                    const isSelected = focusedChar?.id === c.id;
-                    const activeZone = DAY_ZONES.find((z) => z.kind === c.orders.day.kind);
-
-                    return (
-                      <div
-                        key={c.id}
-                        role="listitem"
-                        draggable={!broken}
-                        onDragStart={(e) => {
-                          setDragCharId(c.id);
-                          setSelectedCharId(c.id);
-                          e.dataTransfer.setData('text/plain', c.id);
-                        }}
-                        onDragEnd={() => {
-                          setDragCharId(null);
-                          setDropHoverTask(null);
-                        }}
-                        onClick={() => setSelectedCharId(c.id)}
-                        className={`shelter-dnd-char ${isSelected ? 'is-selected' : ''} ${broken ? 'is-broken' : ''}`}
-                      >
-                        <div className="shelter-dnd-char-top">
-                          <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />
-                          <div className="shelter-dnd-char-meta">
-                            <strong>{c.name}</strong>
-                            <span className="small muted">
-                              {activeZone ? `${activeZone.icon} ${activeZone.label}` : 'Dinlenme'}
-                            </span>
-                          </div>
-                          {charChain && <WhyChainBadge chain={charChain} compact />}
-                        </div>
-                        <div className="shelter-dnd-tiers small">
-                          <span className={`tier-text tier-${prov.tier}`} title={prov.detail}>
-                            Erzak: {prov.label}
-                          </span>
-                          <span className="tb-sep">·</span>
-                          <span className={`tier-text tier-${hlth.tier}`} title={hlth.detail}>
-                            Sağlık: {hlth.label}
-                          </span>
-                          <span className="tb-sep">·</span>
-                          <span className={`tier-text tier-${fatg.tier}`} title={fatg.detail}>
-                            Yorg: {fatg.label}
-                          </span>
-                          <span className="tb-sep">·</span>
-                          <span className={`tier-text tier-${morl.tier}`} title={morl.detail}>
-                            Moral: {morl.label}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="shelter-dnd-zones" aria-label="Gündüz iş istasyonları">
-                  {DAY_ZONES.map((z) => {
-                    const blocker = dayZoneBlocker(state, z.kind);
-                    const assigned = active.filter((c) => c.orders.day.kind === z.kind);
-                    const impactText = focusedChar ? previewDayTaskImpact(state, focusedChar, z.kind) : '';
-                    const isSnowUrgent = z.kind === 'clearPanels' && solarCovered;
-
-                    return (
-                      <div
-                        key={z.kind}
-                        className={`shelter-dnd-zone ${dropHoverTask === z.kind ? 'is-hover' : ''} ${
-                          blocker ? 'is-disabled' : ''
-                        } ${isSnowUrgent ? 'is-urgent' : ''}`}
-                        onDragOver={(e) => {
-                          if (blocker) return;
-                          e.preventDefault();
-                          setDropHoverTask(z.kind);
-                        }}
-                        onDragLeave={() => setDropHoverTask(null)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const id = e.dataTransfer.getData('text/plain') || dragCharId;
-                          if (id && !blocker) assignDayTask(id, z.kind);
-                          setDropHoverTask(null);
-                        }}
-                        onClick={() => {
-                          if (focusedChar && !blocker) assignDayTask(focusedChar.id, z.kind);
-                        }}
-                        title={blocker ?? impactText}
-                      >
-                        <div className="shelter-dnd-zone-top">
-                          <strong>
-                            {z.icon} {z.label}
-                          </strong>
-                          {assigned.length > 0 && (
-                            <span className="shelter-dnd-assigned">
-                              {assigned.map((a) => a.name.split(' ')[0]).join(', ')}
-                            </span>
-                          )}
-                        </div>
-                        <span className="small muted">{blocker ?? impactText}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
+              <PlanBoard
+                state={state}
+                dispatch={dispatch}
+                onAutoPlan={onAutoPlan}
+                onOpenMap={onOpenMap}
+                onOpenRaids={onOpenRaids}
+                onOpenChar={(id) => {
+                  setSelectedCharId(id);
+                  setOpenRequest({ id, at: Date.now() });
+                }}
+              />
 
               <CrewBoard
                 state={state}
@@ -467,7 +300,7 @@ export function ShelterTab({
                 openRequest={openRequest}
                 onPickTarget={onOpenMap}
                 onOpenRaids={onOpenRaids}
-                onAutoPlan={onAutoPlan}
+                hideOrders
               />
 
               {/* Katlanabilir Otomatik İdare (görsel gürültüyü azaltır) */}
@@ -541,6 +374,10 @@ export function ShelterTab({
                         {label}
                       </button>
                     ))}
+                    <label className="rc-ready-toggle small">
+                      <input type="checkbox" checked={readyOnly} onChange={(e) => setReadyOnly(e.target.checked)} />
+                      Yalnızca şimdi yapılabilenler
+                    </label>
                   </div>
                 )}
               </div>
@@ -577,52 +414,16 @@ export function ShelterTab({
                   )}
 
                   <div className="shelter-recipes-grid">
-                    {visibleRecipes.map((r) => {
-                      const blocker = craftBlocker(state, r.id);
-                      const impact = previewRecipeImpact(state, r.id);
-                      const img =
-                        r.output.kind === 'structure'
-                          ? STRUCTURE_IMAGES[r.output.structure]
-                          : ITEM_IMAGES[r.output.item];
-                      const inputs = Object.entries(r.inputs) as [ItemId, number][];
-
-                      return (
-                        <article key={r.id} className={`card shelter-recipe-card ${blocker ? 'is-blocked' : ''}`}>
-                          <div className="shelter-recipe-top">
-                            {img && <img src={img} alt={r.name} className="shelter-recipe-img" />}
-                            <div className="shelter-recipe-title">
-                              <strong>{r.name}</strong>
-                              <span className="small muted">
-                                {r.work} iş puanı
-                                {r.requires ? ` · ${STRUCTURES[r.requires].name}` : ''}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              className={`small ${blocker ? '' : 'primary'}`}
-                              disabled={!!blocker}
-                              title={blocker ?? `${r.name} tarifini kuyruğa ekle`}
-                              onClick={() => dispatch({ type: 'enqueueCraft', recipeId: r.id })}
-                            >
-                              + Ekle
-                            </button>
-                          </div>
-
-                          <p className="shelter-recipe-impact small">{impact}</p>
-
-                          <div className="shelter-recipe-inputs small">
-                            {inputs.map(([itemId, qty]) => {
-                              const have = count(state.inventory, itemId);
-                              return (
-                                <span key={itemId} className={have < qty ? 'bad-text' : 'muted'}>
-                                  {ITEMS[itemId].name}: {have}/{qty}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </article>
-                      );
-                    })}
+                    {visibleRecipes.length === 0 && (
+                      <p className="small muted no-margin">
+                        {readyOnly
+                          ? 'Bu grupta elindeki malzemeyle yapılabilecek bir şey yok. Filtreyi kapatıp neyin eksik olduğuna bak.'
+                          : 'Bu gruptaki her şey kurulu.'}
+                      </p>
+                    )}
+                    {visibleRecipes.map((r) => (
+                      <RecipeCard key={r.id} state={state} recipe={r} dispatch={dispatch} />
+                    ))}
                   </div>
                 </>
               ) : (

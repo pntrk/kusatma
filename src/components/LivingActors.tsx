@@ -33,7 +33,15 @@ export type ActorPose =
   | 'eat'
   | 'drink'
   | 'water'
-  | 'clearPanels';
+  | 'clearPanels'
+  // Gece keşfi (canlı keşif sahnesi)
+  | 'run'
+  | 'sneak'
+  | 'crouch'
+  | 'search'
+  | 'searchLow'
+  | 'listen'
+  | 'forceDoor';
 
 export type ActorGait = 'normal' | 'limp' | 'slouch' | 'shiver';
 

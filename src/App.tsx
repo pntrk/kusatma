@@ -40,6 +40,7 @@ import type { GuideStep, GuideView } from './guide';
 import { pickMood, setMusicMood } from './music';
 import { loadNotificationPrefs, notifyNightOutcome, sendGameNotification } from './notifications';
 import { suggestPlan } from './plan';
+import { planChecks, type PlanCheck } from './planChecks';
 import { installAudioUnlock, installUiSounds, play } from './sound';
 import { SOLO, useGame, type Dispatch } from './store';
 
@@ -136,6 +137,8 @@ export function App() {
   const guide = useGuide(state);
   const [guidePulse, setGuidePulse] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  /** Gece başlamadan önce plan kontrolündeki uyarılar (onay penceresi). */
+  const [planConfirm, setPlanConfirm] = useState<PlanCheck[] | null>(null);
 
   const doorVisitor = useMemo(() => doorVisitorForDay(state), [state]);
 
@@ -284,6 +287,7 @@ export function App() {
     !guide.welcomed ||
     prologueOpen ||
     newGameOpen ||
+    !!planConfirm ||
     scavengeModalVisible ||
     doorVisitorOpen;
   const guideActive = !guide.hidden && guide.welcomed && !state.gameOver && !activeChapter;
@@ -320,6 +324,18 @@ export function App() {
   ]);
 
   const onEndTurn = () => {
+    if (!endTurnDisabled && !planConfirm) {
+      const warns = planChecks(state).filter((c) => c.tone === 'warn');
+      if (warns.length > 0) {
+        setPlanConfirm(warns);
+        return;
+      }
+    }
+    runEndTurn();
+  };
+
+  const runEndTurn = () => {
+    setPlanConfirm(null);
     const run = endTurn();
     if (run) {
       setNightRun(run);
@@ -432,7 +448,8 @@ export function App() {
       return;
     }
     if (e.key === 'Escape') {
-      if (newGameOpen) setNewGameOpen(false);
+      if (planConfirm) setPlanConfirm(null);
+      else if (newGameOpen) setNewGameOpen(false);
       else if (helpOpen) setHelpOpen(false);
       else if (tradeDrawerView) setTradeDrawerView(null);
       else if (journalOpen) setJournalOpen(false);
@@ -614,6 +631,34 @@ export function App() {
           />
         )}
       </main>
+
+      {planConfirm && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Gece öncesi plan kontrolü" onClick={() => setPlanConfirm(null)}>
+          <div className="modal plan-confirm" onClick={(e) => e.stopPropagation()}>
+            <h2>Gece başlamadan bir bak</h2>
+            <ul>
+              {planConfirm.map((c) => (
+                <li key={c.id}>{c.text}</li>
+              ))}
+            </ul>
+            <div className="row">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setPlanConfirm(null);
+                  go('shelter');
+                }}
+              >
+                Plana dön
+              </button>
+              <button type="button" onClick={runEndTurn}>
+                Yine de başlat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* İSTEĞE BAĞLI ÇEKMECE: TİCARET, FRAKSİYONLAR VE TELSİZ / İTTİFAK */}
       {tradeDrawer.mounted && shownTradeView && (

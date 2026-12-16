@@ -1,0 +1,217 @@
+/* Plan tahtası: gündüz ve gece görevleri tek yerde (src/components/PlanBoard.tsx). */
+.plan-board {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.pb-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.pb-head h3 {
+  margin: 0;
+}
+.pb-head p {
+  margin: 0.15rem 0 0;
+}
+.pb-head-right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.pb-sum {
+  color: var(--muted);
+}
+.pb-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+.pb-col h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pb-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.5rem;
+}
+.pb-col:last-child .pb-zones {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pb-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 72px;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  border: 1px dashed var(--line-strong);
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.pb-zone.is-target {
+  border-color: rgba(214, 118, 71, 0.55);
+}
+.pb-zone:hover,
+.pb-zone.is-hover {
+  border-style: solid;
+  border-color: var(--accent-2);
+  background: var(--accent-glow);
+}
+.pb-zone.is-blocked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pb-zone.is-blocked:hover {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.02);
+}
+.pb-zone[data-urgent] {
+  border-color: var(--warn);
+}
+.pb-zone.is-raid {
+  cursor: default;
+  border-style: solid;
+  border-color: var(--line);
+}
+.pb-zone-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.pb-zone-top strong {
+  font-size: 0.9rem;
+  color: var(--text-bright);
+}
+.pb-zone-top em {
+  font-style: normal;
+}
+.pb-chips,
+.pb-scouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.pb-scouts {
+  flex-direction: column;
+}
+.pb-scout {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.pb-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 2px 9px 2px 2px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 0.82rem;
+  cursor: grab;
+  user-select: none;
+  touch-action: manipulation;
+}
+.pb-chip:active {
+  cursor: grabbing;
+}
+.pb-chip img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.pb-chip.is-focus {
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+  color: var(--text-bright);
+}
+.pb-chip:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 1px;
+}
+.pb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.pb-dot.bad {
+  background: var(--bad);
+}
+.pb-dot.warn {
+  background: var(--warn);
+}
+.pb-foot {
+  display: flex;
+  gap: 0.9rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 0.65rem;
+}
+.pb-ration {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pb-checks {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.pb-checks strong {
+  color: var(--good);
+}
+.pb-checks.has-warn strong {
+  color: var(--warn);
+}
+.pb-checks ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.84rem;
+}
+.pb-checks li.tone-warn {
+  color: var(--text-bright);
+}
+.pb-checks li.tone-warn::marker {
+  color: var(--warn);
+}
+.pb-checks li.tone-info {
+  color: var(--muted);
+}
+
+/* Gece başlamadan son kontrol penceresi */
+.plan-confirm ul {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.1rem;
+}
+.plan-confirm li {
+  margin-bottom: 0.3rem;
+}
+
+@media (max-width: 760px) {
+  .pb-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pb-zones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pb-chip img {
+    width: 28px;
+    height: 28px;
+  }
+}

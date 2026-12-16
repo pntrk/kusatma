@@ -37,6 +37,7 @@ import { EntryTag } from './MissionPicker';
 import { DISTANT_HOUR_IDX, NightShelterStage, RAID_HOUR_IDX } from './NightShelterStage';
 import { ThreatBadge } from './NightThreat';
 import { DISTRICT_ANCHORS } from '../territoryUi';
+import { itemShortUse } from '../itemGraph';
 import { ItemThumb } from './ItemMedia';
 import { ItemIcon, StatIcon } from './icons';
 
@@ -560,6 +561,7 @@ function MorningReport({ before, after, onClose }: { before: GameState; after: G
                             <ItemThumb item={itemId} size={36} />
                             <div className="ns-loot-card-info">
                               <span className="ns-loot-name">{ITEMS[itemId].name}</span>
+                              <em className="ns-loot-use">{itemShortUse(itemId)}</em>
                               <strong className="ns-loot-qty mono good-text">+{qty}</strong>
                             </div>
                           </div>
