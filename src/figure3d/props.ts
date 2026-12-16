@@ -42,6 +42,7 @@ function propPose(pose: ActorPose): ActorPose | null {
     case 'search':
     case 'searchLow':
     case 'listen':
+    case 'knock':
       return null;
     default:
       return pose;

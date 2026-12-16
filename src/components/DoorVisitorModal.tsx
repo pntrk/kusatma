@@ -1,5 +1,7 @@
 import { ITEMS, count, type DoorVisitor, type GameState, type ItemId } from '@kusatma/rules';
 import { play } from '../sound';
+import { fakeCharForFigure } from '../figureChar';
+import { DoorScene } from './DoorScene';
 
 interface Props {
   visitor: DoorVisitor;
@@ -35,6 +37,13 @@ export function DoorVisitorModal({ visitor, state, onChoose, onClose }: Props) {
             Sonra Bak
           </button>
         </div>
+
+        <DoorScene
+          character={fakeCharForFigure(visitor.look, visitor.visitorName, 'none', visitor.hurt ? 40 : 90)}
+          hurt={visitor.hurt}
+          dusk={visitor.appearHour >= 17}
+          label={`${visitor.visitorName} kapıda`}
+        />
 
         <p className="door-greeting">{visitor.greeting}</p>
 

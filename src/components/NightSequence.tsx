@@ -39,6 +39,7 @@ import { ThreatBadge } from './NightThreat';
 import { DISTRICT_ANCHORS } from '../territoryUi';
 import { itemShortUse } from '../itemGraph';
 import { ItemThumb } from './ItemMedia';
+import { NightFilm, filmShots } from './NightFilm';
 import { ItemIcon, StatIcon } from './icons';
 
 const FOOD = ['meal', 'canned', 'vegetables', 'rawFood'] as const;
@@ -680,14 +681,18 @@ export function NightSequence({
   // Kritik taktik olayı gece başında bir kez belirlenir; müdahale sonrası yeniden tetiklenmez.
   const [tactic] = useState<NightTacticEvent | null>(() => buildNightTactic(before, after));
   const [tacticResolved, setTacticResolved] = useState(false);
-  const [phase, setPhase] = useState<'night' | 'morning'>(() =>
+  // Gece filmi: yağmaya çıkanların gecesi, harita ile sabah raporu arasında
+  const [shots] = useState(() => filmShots(before, after));
+  // Film içeriktir, süs değil: yalnız oyuncu hareketi tamamen kapattıysa atlanır
+  const afterNight = (): 'film' | 'morning' => (shots.length > 0 && getMotion() !== 'off' ? 'film' : 'morning');
+  const [phase, setPhase] = useState<'night' | 'film' | 'morning'>(() =>
     prefersReducedMotion() && !buildNightTactic(before, after) ? 'morning' : 'night',
   );
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
   useEffect(() => {
-    play(phase === 'night' ? 'night' : 'dawn');
+    if (phase !== 'film') play(phase === 'night' ? 'night' : 'dawn');
   }, [phase]);
 
   useEffect(() => {
@@ -695,7 +700,8 @@ export function NightSequence({
       if (e.key !== 'Escape') return;
       if (phase === 'night' && tactic && !tacticResolved) return;
       setPhase((p) => {
-        if (p === 'night') return 'morning';
+        if (p === 'night') return afterNight();
+        if (p === 'film') return 'morning';
         closeRef.current();
         return p;
       });
@@ -728,9 +734,11 @@ export function NightSequence({
           tactic={tactic}
           tacticResolved={tacticResolved}
           onPickTactic={handlePickTactic}
-          onDone={() => setPhase('morning')}
+          onDone={() => setPhase(afterNight())}
           onSkipToMorning={() => setPhase('morning')}
         />
+      ) : phase === 'film' ? (
+        <NightFilm shots={shots} onDone={() => setPhase('morning')} />
       ) : (
         <MorningReport before={before} after={after} onClose={onClose} />
       )}

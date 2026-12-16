@@ -100,6 +100,8 @@ export function clipForPose(
       return { name: 'listen_door', speed: 1 };
     case 'forceDoor':
       return { name: 'try_door', speed: 1 };
+    case 'knock':
+      return { name: 'knock_door', speed: 1 };
     case 'climb':
       // El merdiveni: kayıtlı tırmanma yok; durgun bekleyişin üstüne el-ayak sırası kodla işlenir (applyClimb).
       // Merdiven: basamakta yürüyüş kaydı biraz yavaş, dizler ayrıca kaldırılır.

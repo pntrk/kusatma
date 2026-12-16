@@ -41,7 +41,9 @@ export type ActorPose =
   | 'search'
   | 'searchLow'
   | 'listen'
-  | 'forceDoor';
+  | 'forceDoor'
+  // Kapıdaki ziyaretçi
+  | 'knock';
 
 export type ActorGait = 'normal' | 'limp' | 'slouch' | 'shiver';
 

@@ -11,7 +11,7 @@ import { ITEMS } from './content';
 import { hashString } from './dilemmas';
 import { activeCharacters, count } from './helpers';
 import { addItem, clamp, removeItem } from './internal';
-import type { ActionResult, GameState, ItemId } from './types';
+import type { ActionResult, ArchetypeId, GameState, ItemId } from './types';
 
 export type DoorVisitorKind = 'neighbor' | 'trader' | 'refugee' | 'family';
 
@@ -33,6 +33,10 @@ export interface DoorVisitor {
   kind: DoorVisitorKind;
   visitorName: string;
   roleLabel: string;
+  /** Kapı sahnesindeki 3B görünüm (kişi modeli). */
+  look: ArchetypeId;
+  /** Yaralı gelir (topallar). */
+  hurt?: boolean;
   appearHour: number;
   greeting: string;
   choices: DoorVisitorChoice[];
@@ -44,6 +48,8 @@ interface VisitorTemplate {
   minDay: number;
   visitorName: string;
   roleLabel: string;
+  look: ArchetypeId;
+  hurt?: boolean;
   appearHour: number;
   greeting: string;
   choices: DoorVisitorChoice[];
@@ -55,6 +61,7 @@ const VISITOR_TEMPLATES: VisitorTemplate[] = [
     kind: 'neighbor',
     minDay: 1,
     visitorName: 'Ayşe Teyze',
+    look: 'cook',
     roleLabel: 'Yan Apartmandan Komşu',
     appearHour: 9,
     greeting:
@@ -95,6 +102,7 @@ const VISITOR_TEMPLATES: VisitorTemplate[] = [
     kind: 'trader',
     minDay: 1,
     visitorName: 'Gezgin Seyyar (Salih)',
+    look: 'merchant',
     roleLabel: 'Kapı Önü Takasçısı',
     appearHour: 11,
     greeting:
@@ -145,6 +153,7 @@ const VISITOR_TEMPLATES: VisitorTemplate[] = [
     kind: 'family',
     minDay: 2,
     visitorName: 'İki Kardeş (Elif ve Can)',
+    look: 'student',
     roleLabel: 'Arka Sokaktan Çocuklar',
     appearHour: 13,
     greeting:
@@ -184,6 +193,8 @@ const VISITOR_TEMPLATES: VisitorTemplate[] = [
     kind: 'refugee',
     minDay: 3,
     visitorName: 'Yaralı Genç (Tarik)',
+    look: 'athlete',
+    hurt: true,
     roleLabel: 'Kuzey Cephesinden Kaçan Sivil',
     appearHour: 15,
     greeting:
@@ -224,6 +235,7 @@ const VISITOR_TEMPLATES: VisitorTemplate[] = [
     kind: 'neighbor',
     minDay: 4,
     visitorName: 'Mimar Kenan',
+    look: 'mechanic',
     roleLabel: 'Karşı Sokaktan Komşu',
     appearHour: 10,
     greeting:
@@ -263,6 +275,7 @@ const VISITOR_TEMPLATES: VisitorTemplate[] = [
     kind: 'trader',
     minDay: 6,
     visitorName: 'Kömürcü Hakkı',
+    look: 'retiree',
     roleLabel: 'Gezgin Yakıt Satıcısı',
     appearHour: 14,
     greeting:
@@ -322,6 +335,8 @@ export function doorVisitorForDay(state: GameState): DoorVisitor | null {
     kind: tpl.kind,
     visitorName: tpl.visitorName,
     roleLabel: tpl.roleLabel,
+    look: tpl.look,
+    ...(tpl.hurt ? { hurt: true } : {}),
     appearHour: tpl.appearHour,
     greeting: tpl.greeting,
     choices: tpl.choices,

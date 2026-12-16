@@ -12,7 +12,7 @@ import type { ActorGait, ActorPose } from '../components/LivingActors';
 const POSES: ActorPose[] = [
   'walk', 'climb', 'chat', 'guard', 'craft', 'garden', 'radio', 'treat', 'warm', 'rest',
   'scavenge', 'cook', 'eat', 'drink', 'water', 'clearPanels',
-  'run', 'sneak', 'crouch', 'search', 'searchLow', 'listen', 'forceDoor',
+  'run', 'sneak', 'crouch', 'search', 'searchLow', 'listen', 'forceDoor', 'knock',
 ];
 
 /** GLB'nin JSON bölümündeki animasyon adları (her iki iskelette de bulunanlar). */

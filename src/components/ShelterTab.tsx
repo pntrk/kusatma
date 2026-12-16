@@ -35,6 +35,8 @@ import { Shelter3DScene } from './Shelter3DScene';
 import { StorageTab } from './StorageTab';
 import { WinterPanel } from './WinterPanel';
 import { Chip } from './ui';
+import { fakeCharForFigure } from '../figureChar';
+import { DoorScene } from './DoorScene';
 
 type ShelterDeckTab = 'crew' | 'craft' | 'systems';
 type CraftMode = 'queue' | 'gear';
@@ -254,6 +256,13 @@ export function ShelterTab({
           {/* SEKME 1: EKİP & TAYIN */}
           {deckTab === 'crew' && (
             <div className="deck-stack">
+              {newcomer && (
+                <DoorScene
+                  key={newcomer.name}
+                  character={fakeCharForFigure(newcomer.archetype, newcomer.name, 'none', 80)}
+                  label={`${newcomer.name} kapıda sığınma istiyor`}
+                />
+              )}
               {newcomer && (
                 <section className="card newcomer-card compact">
                   <div className="newcomer-portrait">

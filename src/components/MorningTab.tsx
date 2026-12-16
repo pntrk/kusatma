@@ -29,6 +29,8 @@ import { WhyChainBadge } from './ForecastStrip';
 import { GoalsCard } from './GoalsCard';
 import { ReportView } from './ReportList';
 import { Chip } from './ui';
+import { fakeCharForFigure } from '../figureChar';
+import { DoorScene } from './DoorScene';
 
 const SCREEN_MAP = {
   morning: 'command',
@@ -159,6 +161,13 @@ export function MorningTab({
       </header>
 
       {/* KAPIDA YENİ GELEN VARSA SABAH KARARI */}
+      {newcomer && (
+        <DoorScene
+          key={newcomer.name}
+          character={fakeCharForFigure(newcomer.archetype, newcomer.name, 'none', 80)}
+          label={`${newcomer.name} kapıda sığınma istiyor`}
+        />
+      )}
       {newcomer && (
         <section className="card newcomer-card compact" aria-label="Kapıdaki yeni gelen">
           <div className="newcomer-portrait">

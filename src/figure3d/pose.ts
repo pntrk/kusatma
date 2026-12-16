@@ -241,6 +241,7 @@ export function basePose(pose: ActorPose): ActorPose {
     case 'forceDoor':
       return 'scavenge';
     case 'listen':
+    case 'knock':
       return 'guard';
     default:
       return pose;
