@@ -17,7 +17,7 @@ describe('gece filmi', () => {
   it('sızar, arar, eşyalar tek tek belirir, çıkar', () => {
     const s = shot();
     expect(filmFrame(s, 1500).pose).toBe('sneak');
-    expect(filmFrame(s, 4000).pose).toBe('searchLow');
+    expect(filmFrame(s, 4000).pose).toBe('search');
     expect(filmFrame(s, 3800).lootShown).toBe(1);
     expect(filmFrame(s, 5500).lootShown).toBe(2);
     const out = filmFrame(s, 8000);
@@ -57,7 +57,7 @@ describe('gece filmi', () => {
 describe('kapı sahnesi', () => {
   it('yürür, kapıyı çalar, bekler', () => {
     expect(doorScenePose(500, false).pose).toBe('walk');
-    expect(doorScenePose(3000, false)).toEqual({ x: 64, pose: 'knock' });
+    expect(doorScenePose(3000, false)).toEqual({ x: 392, pose: 'knock' });
     expect(doorScenePose(6000, true).pose).toBe('guard');
   });
 });

@@ -202,7 +202,11 @@
   height: 200px;
   border-radius: 10px;
   overflow: hidden;
-  background: #111;
+  /* Çizimin solunda kalan sokak: gökyüzü, uzak siluet ve kaldırım */
+  background:
+    linear-gradient(180deg, transparent 90.9%, #1b1c1e 90.9%),
+    linear-gradient(180deg, transparent 54%, #15171b 54%, #15171b 60%, transparent 60%),
+    linear-gradient(180deg, #232a33, #3a3d40);
   margin-bottom: 0.8rem;
 }
 .door-scene-bg {
@@ -213,18 +217,19 @@
 }
 .door-scene-actor {
   position: absolute;
-  bottom: 10%;
   transform: translateX(-50%);
   z-index: 3;
   pointer-events: none;
 }
 .door-scene canvas.actor-3d {
-  width: 84px;
-  height: 138px;
+  /* Sahne çiziminin ölçeğiyle: kapı 2,05 m, insan 1,75 m */
+  width: var(--ds-cw, 84px);
+  height: var(--ds-ch, 138px);
   filter: drop-shadow(0 0 1px rgba(10, 8, 6, 0.9));
 }
 .door-scene .actor-svg:not(canvas) {
-  transform: scale(1.25);
+  height: var(--ds-ch, 138px);
+  width: auto;
   transform-origin: bottom center;
 }
 .door-scene-rain {
@@ -258,8 +263,6 @@
 .door-scene-knock {
   position: absolute;
   z-index: 5;
-  left: 70%;
-  top: 34%;
   font-family: var(--serif);
   font-style: italic;
   color: #ffd28a;
@@ -275,6 +278,12 @@
     opacity: 1;
   }
 }
+.door-scene.is-dusk {
+  background:
+    linear-gradient(180deg, transparent 90.9%, #1b1c1e 90.9%),
+    linear-gradient(180deg, transparent 54%, #15171b 54%, #15171b 60%, transparent 60%),
+    linear-gradient(180deg, #1a1220, #3a2418);
+}
 .door-scene.is-dusk .door-scene-rain {
   opacity: 0.4;
 }
@@ -285,4 +294,20 @@
   .door-scene.is-knocking .door-scene-leaf {
     animation: none;
   }
+}
+
+/* Temas gölgesi: figür zemine basar, havada süzülmez */
+.raid-cutaway-stage .raid-actor-node::after,
+.door-scene-actor::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 70%;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) 70%);
+  z-index: -1;
+  pointer-events: none;
 }

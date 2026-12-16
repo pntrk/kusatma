@@ -2,7 +2,7 @@
 // ay ışığı sızan pencereler, merdiven ve el merdiveni. Yalnız çizim; etkileşim ScavengeExpeditionModal'da.
 import type { LocationId } from '@kusatma/rules';
 import { memo } from 'react';
-import { FLOOR_Y, RAID_CONNECTORS, RAID_DOORS, RAID_H, RAID_W, ROOM_GEOM, type RoomGeometry } from '../scene/raidWorld';
+import { FLOOR_CEIL, FLOOR_Y, RAID_CONNECTORS, RAID_DOORS, RAID_H, RAID_W, ROOM_GEOM, type RoomGeometry } from '../scene/raidWorld';
 
 type Wall = 'plaster' | 'wallpaper' | 'tile' | 'concrete' | 'wood' | 'brick';
 type Floor = 'planks' | 'tile' | 'concrete';
@@ -144,6 +144,9 @@ export function placeProps(g: RoomGeometry, props: Prop[]): { prop: Prop; x: num
   });
   return out;
 }
+
+/** Kapı boşluğu yüksekliği (birim): insan boyu ~115, kapı ~135. */
+const DOORWAY = 135;
 
 const WALL_FILL: Record<Wall, string> = {
   plaster: 'url(#rbPlaster)',
@@ -568,9 +571,11 @@ export const RaidBackdrop = memo(function RaidBackdrop({ locationId }: { locatio
       <rect x="112" y="34" width="10" height={groundY - 34} fill="#2a2520" />
       <rect x="1172" y="34" width="10" height={FLOOR_Y[-1] - 34 + 8} fill="#2a2520" />
       <rect x="512" y={groundY} width="10" height={FLOOR_Y[-1] - groundY + 8} fill="#2a2520" />
-      {/* Oda ara duvarları (kapı boşlukları açık bırakılır) */}
-      <rect x="515" y={FLOOR_Y[0] - 160} width="10" height="84" fill="#2a2520" />
-      <rect x="655" y={FLOOR_Y[1] - 163} width="10" height="86" fill="#2a2520" />
+      {/* Oda ara duvarları: altında kapı boşluğu. Ölçek: insan ~115 birim (1,75 m), kapı 135 birim (2,05 m) */}
+      <rect x="515" y={FLOOR_CEIL[0]} width="10" height={FLOOR_Y[0] - DOORWAY - FLOOR_CEIL[0]} fill="#2a2520" />
+      <rect x="512" y={FLOOR_Y[0] - DOORWAY - 6} width="16" height="6" fill="#4a3a2a" />
+      <rect x="655" y={FLOOR_CEIL[1]} width="10" height={FLOOR_Y[1] - DOORWAY - FLOOR_CEIL[1]} fill="#2a2520" />
+      <rect x="652" y={FLOOR_Y[1] - DOORWAY - 6} width="16" height="6" fill="#4a3a2a" />
 
       {/* Ana merdiven (giriş ⇄ üst kat) */}
       <g>

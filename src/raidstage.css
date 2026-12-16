@@ -129,8 +129,9 @@
   transition: filter 140ms ease;
 }
 .raid-door {
-  width: calc(var(--raid-unit) * 44px);
-  height: calc(var(--raid-unit) * 104px);
+  /* Gerçek oran: kapı 2,05 m ≈ 135 birim, insan 1,75 m ≈ 115 birim */
+  width: calc(var(--raid-unit) * 60px);
+  height: calc(var(--raid-unit) * 135px);
   display: block;
 }
 .raid-hatch {

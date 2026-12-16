@@ -106,7 +106,8 @@ export function filmFrame(shot: FilmShot, t: number): Frame {
     return {
       x: TARGET_X,
       facingLeft: false,
-      pose: 'searchLow',
+      // Salondaki kap bel hizasında bir komodin: ayakta, çekmeceleri karıştırarak aranır
+      pose: 'search',
       lootShown: Math.max(0, shown),
       flash: 'none',
       caption: n > 0 ? 'Rafları, çekmeceleri tek tek karıştırıyor.' : 'Raflar boş. Başkaları daha önce gelmiş.',
