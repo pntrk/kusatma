@@ -2284,3 +2284,226 @@ img {
   min-height: 0;
   z-index: 30;
 }
+
+/* ---- Gece sinematiği 2: yağmada fener, sessiz gecede soba başı, baskında kapı ---- */
+.v2-night-beam {
+  position: absolute;
+  left: 44%;
+  bottom: 30vh;
+  width: 70vmin;
+  height: 70vmin;
+  margin-left: 6vh;
+  transform-origin: 0 100%;
+  background: conic-gradient(from 52deg at 0 100%, transparent 0deg, rgba(255, 236, 190, 0.16) 8deg, rgba(255, 236, 190, 0.05) 22deg, transparent 30deg);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: v2-beam 5.5s ease-in-out infinite alternate, v2-fadein 1s ease-out both;
+}
+@keyframes v2-beam {
+  from {
+    transform: rotate(-26deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+.v2-night-camp,
+.v2-night-siege {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22vh;
+  height: 30vh;
+  pointer-events: none;
+}
+.v2-night-stove {
+  position: absolute;
+  left: 50%;
+  bottom: 2vh;
+  width: 60vmin;
+  height: 40vmin;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 80%, rgba(255, 150, 70, 0.32), rgba(255, 120, 50, 0.08) 45%, transparent 70%);
+  mix-blend-mode: screen;
+  animation: v2-fire 2.4s ease-in-out infinite alternate;
+}
+@keyframes v2-fire {
+  0% {
+    opacity: 0.75;
+  }
+  35% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.82;
+  }
+  100% {
+    opacity: 0.95;
+  }
+}
+.v2-night-sleeper,
+.v2-night-defender {
+  position: absolute;
+  bottom: 0;
+  animation: v2-fadein 1.4s ease-out both;
+  animation-delay: calc(var(--k) * 0.25s);
+}
+.v2-night-sleeper {
+  left: calc(24% + var(--k) * 15%);
+}
+.v2-night-sleeper:nth-child(odd) {
+  bottom: -2vh;
+}
+.v2-night-sleeper canvas.actor-3d,
+.v2-night-sleeper svg.actor-svg,
+.v2-night-defender canvas.actor-3d,
+.v2-night-defender svg.actor-svg {
+  height: 26vh;
+  width: calc(26vh * 0.62);
+  filter: brightness(0.7) sepia(0.25) drop-shadow(0 0 10px rgba(0, 0, 0, 0.8));
+}
+.v2-night-defender {
+  left: calc(16% + var(--k) * 14%);
+}
+.v2-night-door {
+  position: absolute;
+  right: 10%;
+  bottom: -1vh;
+  width: 15vh;
+  height: 32vh;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #120d0a, #1d1612 50%, #120d0a);
+  box-shadow: inset 0 0 0 3px #2a201a, 0 0 40px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+  animation: v2-door-hit 1.4s ease-in-out 3 both;
+}
+/* Kapı aralığından sızan dış ışık ve önünden geçen gölgeler. */
+.v2-night-door::after {
+  content: '';
+  position: absolute;
+  left: -40%;
+  right: -40%;
+  bottom: 0;
+  height: 5px;
+  background: rgba(255, 220, 160, 0.55);
+  filter: blur(2px);
+}
+.v2-night-door i {
+  position: absolute;
+  bottom: 0;
+  width: 26%;
+  height: 5px;
+  background: #000;
+  animation: v2-shadow 2.2s linear infinite;
+}
+.v2-night-door i:nth-child(2) {
+  animation-delay: 0.8s;
+}
+.v2-night-door i:nth-child(3) {
+  animation-delay: 1.5s;
+}
+@keyframes v2-shadow {
+  from {
+    left: -30%;
+  }
+  to {
+    left: 110%;
+  }
+}
+@keyframes v2-door-hit {
+  0%,
+  60%,
+  100% {
+    transform: translateX(0);
+  }
+  64% {
+    transform: translateX(-5px) rotate(-0.6deg);
+  }
+  70% {
+    transform: translateX(4px);
+  }
+  76% {
+    transform: translateX(-2px);
+  }
+}
+.v2-night-siege.is-lost .v2-night-door {
+  animation: v2-door-hit 0.9s ease-in-out 2 both, v2-door-break 0.6s ease-in 2s forwards;
+}
+@keyframes v2-door-break {
+  to {
+    transform: perspective(400px) rotateY(-70deg);
+    transform-origin: left;
+    box-shadow: inset 0 0 0 3px #2a201a, 0 0 80px rgba(255, 200, 140, 0.4);
+  }
+}
+.v2-night-siege.is-repelled .v2-night-door i {
+  animation-direction: reverse;
+  animation-duration: 1.2s;
+  animation-iteration-count: 2;
+  animation-fill-mode: forwards;
+}
+.beat-raid .v2-night-art {
+  animation: v2-kenburns 22s ease-out both, v2-fadein 1.2s ease-out both, v2-quake 1.4s ease-in-out 0.9s 3;
+}
+@keyframes v2-quake {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+  }
+  65% {
+    translate: -4px 1px;
+  }
+  72% {
+    translate: 3px -1px;
+  }
+}
+/* Kötü sonuçta ekranın kenarında kalp atışı gibi kızıllık. */
+.v2-night-pulse {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, transparent 50%, rgba(160, 20, 10, 0.4));
+  animation: v2-heart 1.1s ease-in-out infinite;
+}
+@keyframes v2-heart {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  12% {
+    opacity: 1;
+  }
+  24% {
+    opacity: 0.45;
+  }
+  36% {
+    opacity: 0.85;
+  }
+}
+@media (max-width: 720px) {
+  .v2-night-sleeper {
+    left: calc(6% + var(--k) * 22%);
+  }
+  .v2-night-defender {
+    left: calc(4% + var(--k) * 24%);
+  }
+  .v2-night-door {
+    right: 4%;
+    width: 12vh;
+  }
+  .v2-night-beam {
+    width: 90vmin;
+    height: 90vmin;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-night-beam,
+  .v2-night-stove,
+  .v2-night-door,
+  .v2-night-door i,
+  .v2-night-pulse,
+  .beat-raid .v2-night-art {
+    animation: none;
+  }
+}
