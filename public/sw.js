@@ -1,5 +1,5 @@
-const CACHE_NAME = 'kusatma-shell-v1';
-const SHELL_URLS = ['/', '/manifest.webmanifest'];
+const CACHE_NAME = 'kusatma-shell-v2';
+const SHELL_URLS = ['/', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -25,7 +25,34 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(() => caches.match('/')));
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok && url.origin === self.location.origin) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('/', copy)).catch(() => undefined);
+          }
+          return res;
+        })
+        .catch(() => caches.match('/')),
+    );
+    return;
+  }
+  // Uygulama gibi açılınca bağlantı kopsa da oyun yüklensin: derlenmiş dosyalar, resimler, sesler önbellekte tutulur.
+  if (url.origin === self.location.origin && /^\/(assets|art|icons|fonts|models|audio|music)\//.test(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(req).then((hit) => {
+          const net = fetch(req)
+            .then((res) => {
+              if (res.ok && res.status === 200) cache.put(req, res.clone()).catch(() => undefined);
+              return res;
+            })
+            .catch(() => hit);
+          return hit || net;
+        }),
+      ),
+    );
   }
 });
 

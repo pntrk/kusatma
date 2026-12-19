@@ -2098,3 +2098,43 @@ img {
     padding: 12px 8px;
   }
 }
+.v2-install {
+  margin-top: 12px;
+  min-height: 44px;
+}
+.v2-pin.at-left {
+  justify-items: start;
+  transform: translate(-7px, -50%);
+}
+.v2-pin.at-right {
+  justify-items: end;
+  transform: translate(calc(-100% + 7px), -50%);
+}
+@media (max-width: 720px) {
+  .v2-actor {
+    min-width: 40px;
+  }
+  .v2-actor-tag {
+    font-size: 12px;
+  }
+  /* Ses ve yardım düğmeleri telefonda alt şeritte: kaydırırken yazının üstüne çıplak binmez. */
+  .v2-corner {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 18px 12px calc(8px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(13, 13, 15, 0), rgba(13, 13, 15, 0.92) 45%);
+    pointer-events: none;
+  }
+  .v2-corner > * {
+    pointer-events: auto;
+  }
+  .v2-app {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 720px) {
+  .v2-crew-mini small {
+    font-size: 12px;
+  }
+}

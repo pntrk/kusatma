@@ -1,5 +1,6 @@
 // Kuşatma v2: ekran akışı. Başlık → sabah → gündüz → akşam → gece → sabah ... → son.
 import { useEffect, useState } from 'react';
+import { InstallButton } from './install';
 import { setMusicMood, type MusicMood } from '../../src/music';
 import { installAudioUnlock, installUiSounds, play } from '../../src/sound';
 import { PEOPLE, SEASON_DAYS } from '../rules/content';
@@ -94,6 +95,7 @@ function Title({ onStart, onResume, canResume }: { onStart: (d: GameState['diffi
           {canResume && <button className="v2-btn is-big" onClick={onResume}>Kaldığın yerden</button>}
         </div>
         <HowTo />
+        <InstallButton />
         <p className="v2-title-old">
           <a href="/eski.html">Eski sürümü oyna</a>
         </p>
