@@ -8,6 +8,8 @@ import { FACTIONS, SKILLS } from '../rules/types';
 import { JOB_HINT, JOB_LABEL, STRUCTURE_ART, shelterArt, spotFor } from './art';
 import { Figure } from './Figure';
 import { Bar, Portrait, ResIcon, StockLine, TopBar, conditionText, crewOf, fmt } from './parts';
+import { advise } from './advice';
+import { Tip } from './guide';
 
 const POSE: Record<Job['kind'], ActorPose> = { rest: 'rest', chores: 'water', care: 'treat', build: 'craft', craft: 'craft', scout: 'walk' };
 const SKILL_NAME = { scav: 'Yağma', fight: 'Dövüş', craft: 'El işi', care: 'Bakım' } as const;
@@ -86,6 +88,8 @@ export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a
           </div>
         </div>
         <aside className="v2-side">
+          <Tip id="day" show={s.day <= 3} />
+          <Advisor s={s} />
           <section className="v2-panel">
             <h3>Tayın</h3>
             <div className="v2-seg">
@@ -262,4 +266,19 @@ function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Perso
 
 function staleLocation(s: GameState): LocationId {
   return LOCATION_IDS.slice().sort((a, b) => s.locations[a].knownDay - s.locations[b].knownDay)[0]!;
+}
+
+function Advisor({ s }: { s: GameState }) {
+  const list = advise(s);
+  if (!list.length) return null;
+  return (
+    <section className="v2-panel v2-advice">
+      <h3>Bodrumda konuşulan</h3>
+      <ul>
+        {list.map((a, i) => (
+          <li key={i} className={`is-${a.level}`}>{a.text}</li>
+        ))}
+      </ul>
+    </section>
+  );
 }
