@@ -1,6 +1,7 @@
 // Olay destesi: sabahları gelen ikilemler ve takvimin büyük olayları.
 // Seçimlerin bedeli "anı" olarak birkaç gün sonra geri dönebilir.
-import type { Faction, GameState, PersonId, Stock, StructureId } from './types';
+import { genitive } from './ek';
+import type { Faction, GameState, Person, PersonId, Skill, Stock, StructureId } from './types';
 
 export interface Effect {
   stock?: Partial<Stock>;
@@ -27,6 +28,9 @@ export interface Effect {
   memory?: { eventId: string; inDays: number };
   /** Sonraki N gece eve baskın savunmasına ek. */
   fortify?: { nights: number; bonus: number };
+  /** Olayın konusu olan kişiye etki. */
+  person?: { morale?: number; health?: number; sick?: boolean; wound?: boolean; tired?: boolean; leaves?: boolean; xp?: [Skill, number] };
+  /** Metindeki {ad}, olayın konusu olan kişinin adıyla değişir. */
   text: string;
 }
 
@@ -49,11 +53,23 @@ export interface EventDef {
   condition?: (s: GameState) => boolean;
   /** Olayın konusu bir komşu sığınaksa onu seçer. */
   needsNeighbor?: (s: GameState) => GameState['neighbors'][number] | undefined;
+  /** Olayın konusu bir ekip üyesiyse onu seçer (rastgele sayı verilir, belirlenimci kalsın). */
+  needsPerson?: (s: GameState, roll: number) => Person | undefined;
   choices: Choice[];
 }
 
 const hasStructure = (s: GameState, id: StructureId) => (s.structures[id] ?? 0) > 0;
 const crewSize = (s: GameState) => s.people.filter((p) => p.status === 'ok').length;
+const okPeople = (s: GameState) => s.people.filter((p) => p.status === 'ok');
+const pickBy = (list: Person[], roll: number) => (list.length ? list[Math.floor(roll * list.length) % list.length] : undefined);
+const inWinter = (s: GameState) => s.day >= 11 && s.day <= 22;
+
+/** {ad} yer tutucusunu kişinin ilk adıyla doldurur. */
+export function fillName(text: string, name?: string): string {
+  if (!name) return text;
+  const first = name.startsWith('Dr. ') ? name.split(' ').slice(0, 2).join(' ') : name.split(' ')[0]!;
+  return text.replaceAll('{adın}', genitive(first)).replaceAll('{ad}', first);
+}
 
 export const EVENTS: EventDef[] = [
   {
@@ -211,6 +227,217 @@ export const EVENTS: EventDef[] = [
     choices: [
       { label: 'Bir silahı sat: 5 yiyecek', effect: { weapons: -1, stock: { food: 5 }, rep: { gang: 1, military: -1 }, likes: ['merchant'], dislikes: ['veteran'], text: 'Silahı bir bez parçasına sarıp götürdüler.' } },
       { label: 'Satma', effect: { text: 'Haberciye kapıyı kapattınız.' } },
+    ],
+  },
+  // ---- Kişiye özel olaylar ({ad}: olayın konusu olan ekip üyesi) ----
+  {
+    id: 'familyRumor',
+    title: '{ad} bir haber aldı',
+    text: 'Su kuyruğunda biri, {adın} kız kardeşini nehrin öbür yakasında, bir okul sığınağında gördüğünü söylemiş. {ad} gece boyunca ayakkabılarını bağlayıp çözdü.',
+    deck: true,
+    minDay: 6,
+    condition: (s) => crewSize(s) >= 3,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.injury < 2), r),
+    choices: [
+      { label: 'Gitmesine izin ver', effect: { person: { leaves: true }, morale: -2, stock: { food: -1 }, text: '{ad} bir somun ekmek ve el fenerini aldı. Kapıda dönüp bakmadı, bakarsa gidemeyecekti.' } },
+      { label: 'Ateşkesi bekle, birlikte ararız', effect: { person: { morale: -12 }, likes: ['veteran', 'retiree'], text: '{ad} başını salladı ama o geceden sonra yemeğini yarım bıraktı.' } },
+      { label: 'Biri yanında gitsin, şafakta dönsünler', gamble: { p: 0.55, win: { person: { morale: 15 }, morale: 3, text: 'Kardeşi oradaydı, sağdı. {ad} döndüğünde ilk kez güldü.' }, lose: { woundRandom: true, person: { morale: -6 }, text: 'Köprüde ateşe tutuldular. Kardeşinden iz yoktu; biri yaralı döndü.' } } },
+    ],
+  },
+  {
+    id: 'birthday',
+    title: '{adın} doğum günü',
+    text: 'Duvardaki takvime biri tükenmezle bir yıldız çizmiş. Bugün {adın} doğum günü, kendisi unutmuş gibi davranıyor.',
+    deck: true,
+    weight: 0.8,
+    needsPerson: (s, r) => pickBy(okPeople(s), r),
+    choices: [
+      { label: 'Son kavanoz reçeli aç', requires: { food: 1 }, effect: { stock: { food: -1 }, morale: 5, person: { morale: 12 }, likes: ['cook'], text: 'Bir mum, bir kaşık reçel ve kısık sesle şarkı. {ad} ağladı, sonra herkes güldü.' } },
+      { label: 'Kutlamaya hâlimiz yok', effect: { person: { morale: -5 }, text: 'Kimse bir şey demedi. {ad} akşam erkenden yattı.' } },
+    ],
+  },
+  {
+    id: 'nightmares',
+    title: '{ad} geceleri bağırıyor',
+    text: '{ad} üç gecedir bağırarak uyanıyor. Kimse uyuyamıyor, ama kimse de söylemeye cesaret edemiyor.',
+    deck: true,
+    minDay: 5,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.morale < 55), r),
+    choices: [
+      { label: 'Uyku ilacı ver', requires: { meds: 1 }, effect: { stock: { meds: -1 }, person: { morale: 14 }, morale: 2, text: '{ad} on iki saat deliksiz uyudu. Uyandığında aç olduğunu söyledi.' } },
+      { label: 'Biri sabaha kadar yanında otursun', effect: { person: { morale: 9, tired: false }, likes: ['doctor', 'retiree'], text: 'Mumun ışığında eski bir şarkıyı fısıldayarak saydılar. {ad} sonunda uyudu.' } },
+      { label: 'Görmezden gel', effect: { person: { morale: -8 }, morale: -2, text: 'Bağırışlar sürdü. Sabah herkesin gözleri kızarmıştı.' } },
+    ],
+  },
+  {
+    id: 'hiddenStash',
+    title: '{adın} sakladığı',
+    text: '{adın} yatağının altında bir torba bulundu: üç konserve ve bir paket bisküvi. "Kötü günler için" diyor, yüzü kıpkırmızı.',
+    deck: true,
+    minDay: 8,
+    condition: (s) => crewSize(s) >= 3,
+    needsPerson: (s, r) => pickBy(okPeople(s), r),
+    choices: [
+      { label: 'Ortaya koy, konuyu kapat', effect: { stock: { food: 3 }, person: { morale: 4 }, likes: ['retiree', 'doctor'], text: 'Torba rafa kondu. {ad} o akşam bulaşığı tek başına yıkadı.' } },
+      { label: 'Herkesin önünde hesap sor', effect: { stock: { food: 3 }, person: { morale: -18 }, morale: 1, likes: ['veteran'], dislikes: ['student', 'retiree'], text: '{ad} tek kelime etmedi. Gece köşesine çekilip duvara döndü.' } },
+    ],
+  },
+  {
+    id: 'fever',
+    title: '{ad} ateşlendi',
+    text: '{adın} alnı yanıyor, dişleri birbirine vuruyor. Belki soğuk algınlığı, belki daha kötüsü.',
+    deck: true,
+    minDay: 4,
+    weight: 1.2,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => !p.sick), r),
+    choices: [
+      { label: 'Antibiyotik ver', requires: { meds: 1 }, effect: { stock: { meds: -1 }, text: 'Ateş gece yarısı düştü. Sabah {ad} çorba istedi.' } },
+      { label: 'Ihlamur kaynat, bekle', requires: { fuel: 1 }, gamble: { p: 0.6, win: { stock: { fuel: -1 }, text: 'İki gün terledi, sonra kendine geldi.' }, lose: { stock: { fuel: -1 }, person: { sick: true }, text: 'Ateş düşmedi. {ad} artık öksürüyor.' } } },
+      { label: 'Kendiliğinden geçer', gamble: { p: 0.4, win: { text: 'Şanslıydı. Ateş bir gecede söndü.' }, lose: { person: { sick: true, health: -6 }, text: '{ad} sabah ayağa kalkamadı.' } } },
+    ],
+  },
+  {
+    id: 'lesson',
+    title: '{ad} bir şey öğrenmek istiyor',
+    text: '{ad} boş durmaktan sıkılmış. "Bana da öğretin" diyor: kilit açmayı, yara sarmayı, bir şey işte.',
+    deck: true,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.skills.scav + p.skills.fight + p.skills.craft + p.skills.care <= 4), r),
+    choices: [
+      { label: 'Yara sarmayı öğret (1 ilaç)', requires: { meds: 1 }, effect: { stock: { meds: -1 }, person: { xp: ['care', 6], morale: 4 }, likes: ['doctor'], text: 'Son sargıyı alıştırma için harcadınız. {ad} artık turnike bağlayabiliyor.' } },
+      { label: 'Tamir öğret (2 parça)', requires: { parts: 2 }, effect: { stock: { parts: -2 }, person: { xp: ['craft', 6], morale: 4 }, likes: ['mechanic', 'engineer'], text: 'Bir radyo söküp yeniden takıldı. {ad} tornavidayı bırakmıyor.' } },
+      { label: 'Şimdi sırası değil', effect: { person: { morale: -3 }, text: '{ad} omuz silkip duvara yaslandı.' } },
+    ],
+  },
+  // ---- Mahalle ve şehir ----
+  {
+    id: 'collapsedBuilding',
+    title: 'Yan sokakta çöken bina',
+    text: 'Gece düşen bir mermi yan sokaktaki dört katlı binayı çökertti. Molozun altından bir ses geliyor.',
+    deck: true,
+    minDay: 3,
+    choices: [
+      { label: 'Kazmaya yardım et', gamble: { p: 0.7, win: { rep: { neighbors: 2 }, morale: 4, likes: ['doctor', 'athlete', 'student'], memory: { eventId: 'rescuedReturns', inDays: 6 }, text: 'Saatler sonra bir adamı tozun içinden çıkardınız. Mahalle sizi alkışladı.' }, lose: { woundRandom: true, rep: { neighbors: 1 }, text: 'Bir duvar daha yıkıldı. Biriniz dizinden yaralandı, ses de kesildi.' } } },
+      { label: 'Enkazdan malzeme topla', effect: { stock: { parts: 4, fuel: 1 }, rep: { neighbors: -1 }, dislikes: ['doctor', 'journalist'], text: 'Kalas, demir, bir kutu çivi. Arkanızdan bakanların gözlerini hissettiniz.' } },
+      { label: 'Uzak dur', effect: { morale: -2, text: 'Ses öğleye doğru sustu.' } },
+    ],
+  },
+  {
+    id: 'rescuedReturns',
+    title: 'Enkazdan çıkardığınız adam',
+    text: 'Moloz altından çıkardığınız adam kolunda alçıyla kapıda. Kardeşi kontrol noktasında askermiş.',
+    choices: [{ label: 'İçeri buyur et', effect: { stock: { meds: 2, food: 2 }, rep: { military: 1 }, morale: 3, text: 'İki kutu ilaç ve bir torba un getirdi. "Kardeşime adınızı verdim."' } }],
+  },
+  {
+    id: 'strayDog',
+    title: 'Kapıdaki köpek',
+    text: 'Kirli sarı bir sokak köpeği üç gündür kapının önünde yatıyor. Kaburgaları sayılıyor.',
+    deck: true,
+    choices: [
+      { label: 'Besle, içeri al', requires: { food: 1 }, effect: { stock: { food: -1 }, morale: 4, fortify: { nights: 6, bonus: 1 }, likes: ['student', 'retiree', 'athlete'], dislikes: ['merchant'], text: 'Adını Paşa koydunuz. Geceleri kapının dibinde yatıp en ufak seste hırlıyor.' } },
+      { label: 'Kov', effect: { dislikes: ['student'], text: 'Bir taş attınız. Köpek dönüp dönüp bakarak uzaklaştı.' } },
+    ],
+  },
+  {
+    id: 'trenchDigging',
+    title: 'Siper kazacak adam aranıyor',
+    text: 'Bir teğmen kapıları dolaşıyor: "Bir gün siper kazana dört öğün erzak, bir de kontrol noktasında iyi bir söz."',
+    deck: true,
+    minDay: 4,
+    condition: (s) => crewSize(s) >= 2,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.injury === 0 && !p.sick), r),
+    choices: [
+      { label: '{ad} gitsin', gamble: { p: 0.8, win: { stock: { food: 4 }, rep: { military: 1 }, person: { tired: true }, text: '{ad} akşam elleri su toplamış hâlde, sırtında erzak çuvalıyla döndü.' }, lose: { person: { wound: true }, rep: { military: 1 }, text: 'Siper hattına havan düştü. {ad} şarapnel yarasıyla geri getirildi.' } } },
+      { label: 'Kimseyi veremeyiz', effect: { text: 'Teğmen deftere bir şey yazıp bir sonraki kapıya geçti.' } },
+    ],
+  },
+  {
+    id: 'foreignReporter',
+    title: 'Yabancı muhabir',
+    text: 'Kamerası olan yabancı bir muhabir ve çevirmeni bodrumu çekmek istiyor. "Dünya ne yaşadığınızı görmeli."',
+    deck: true,
+    minDay: 6,
+    choices: [
+      { label: 'Çekmesine izin ver', effect: { stock: { meds: 2, food: 2 }, rep: { military: -1 }, homeNoise: 2, likes: ['journalist', 'student'], dislikes: ['veteran'], text: 'Bir saat konuştunuz. Giderken çantasındaki ilaçları ve çikolataları bıraktı.' } },
+      { label: 'Kapıyı açma', effect: { likes: ['veteran'], dislikes: ['journalist'], text: 'Kamera ışığı sokağın başında bir süre daha gezindi.' } },
+    ],
+  },
+  {
+    id: 'soupKitchen',
+    title: 'Camide aşevi',
+    text: 'Cami avlusunda kazanlar kurulmuş. İmam herkese bir kepçe mercimek çorbası veriyor, kuyruk köşeyi dönmüş.',
+    deck: true,
+    choices: [
+      { label: 'Herkes gitsin', gamble: { p: 0.75, win: { morale: 4, health: 4, stock: { food: 1 }, text: 'Sıcak çorba, bir dilim ekmek. Dönüşte herkes ilk kez tok uyudu.' }, lose: { woundRandom: true, morale: 2, homeNoise: 1, text: 'Kuyrukta bir keskin nişancı ateş açtı. Kalabalık dağıldı, biri ezildi.' } } },
+      { label: 'Sadece kaplarımızı gönder', effect: { stock: { food: 1 }, text: 'Bir tencere çorba eve geldi. Yarısı yolda soğumuştu.' } },
+      { label: 'Kalabalığa girmeyelim', effect: { text: 'Akşam kazanların boşaldığını duydunuz.' } },
+    ],
+  },
+  {
+    id: 'shelling',
+    title: 'Bütün gece bombardıman',
+    text: 'Sabaha kadar top sesi. Tavandan sıva döküldü, lamba sallandı. Kimse uyuyamadı.',
+    deck: true,
+    minDay: 7,
+    weight: 1.2,
+    choices: [
+      { label: 'Duvarı destekle (2 parça)', requires: { parts: 2 }, effect: { stock: { parts: -2 }, morale: -2, text: 'Çatlağın önüne kalas çaktınız. Duvar tuttu.' } },
+      { label: 'Dua et, bekle', gamble: { p: 0.6, win: { morale: -3, text: 'Sabah ezanıyla birlikte sesler kesildi. Bodrum sağlamdı.' }, lose: { morale: -4, woundRandom: true, stock: { water: -2 }, text: 'Tavanın bir köşesi çöktü. Bir bidon patladı, biri başından yaralandı.' } } },
+    ],
+  },
+  {
+    id: 'pharmacist',
+    title: 'Eczacının kapısı',
+    text: 'Mahallenin eski eczacısı Nuri Bey dükkânın arka kapısını aralamış. Rafların dibinde kalanları takasla veriyor.',
+    deck: true,
+    choices: [
+      { label: '4 parça ver, 2 ilaç al', requires: { parts: 4 }, effect: { stock: { parts: -4, meds: 2 }, rep: { neighbors: 1 }, text: 'Nuri Bey kutuları gazeteye sardı: "Ateşkesten sonra hesaplaşırız."' } },
+      { label: '2 yakıt ver, 1 ilaç al', requires: { fuel: 2 }, effect: { stock: { fuel: -2, meds: 1 }, text: 'Bir kutu ağrı kesici. Son kutuymuş.' } },
+      { label: 'Geç', effect: { text: 'Kapı yeniden kapandı.' } },
+    ],
+  },
+  {
+    id: 'lostChild',
+    title: 'Kaybolmuş çocuk',
+    text: 'Yedi sekiz yaşında bir oğlan merdivenin dibinde ağlıyor. Annesiyle su kuyruğunda kaybolmuş.',
+    deck: true,
+    choices: [
+      { label: 'Huzurevine götür, orada arıyorlar', gamble: { p: 0.8, win: { rep: { neighbors: 2 }, morale: 4, likes: ['doctor', 'retiree', 'cook'], text: 'Annesi huzurevinin kapısında bekliyordu. Çocuğu kucaklarken dizleri tutmadı.' }, lose: { woundRandom: true, rep: { neighbors: 1 }, text: 'Yolda bir devriyeye denk geldiniz. Çocuğu teslim ettiniz ama biriniz dipçik yedi.' } } },
+      { label: 'Ekmek ver, yolunu göster', requires: { food: 1 }, effect: { stock: { food: -1 }, morale: 1, text: 'Ekmeği iki eliyle tutup koştu.' } },
+      { label: 'Bizim sorunumuz değil', effect: { morale: -4, dislikes: ['doctor', 'retiree', 'cook', 'student'], text: 'Ağlaması bir süre merdiven boşluğunda yankılandı.' } },
+    ],
+  },
+  {
+    id: 'frozenTank',
+    title: 'Su deposu dondu',
+    text: 'Gece eksi on beşi gördü. Bidonlardaki su buz tuttu, birinin plastiği çatladı.',
+    deck: true,
+    condition: inWinter,
+    weight: 1.3,
+    choices: [
+      { label: 'Sobada erit (1 yakıt)', requires: { fuel: 1 }, effect: { stock: { fuel: -1 }, text: 'Buzlar tencerede yavaş yavaş eridi. Kayıp yok.' } },
+      { label: 'Çatlayanı bırak', effect: { stock: { water: -3 }, text: 'Çatlak bidondaki su yere aktı, sabah buz pistine dönmüştü.' } },
+    ],
+  },
+  {
+    id: 'woodFromPark',
+    title: 'Parktaki ağaçlar',
+    text: 'Mahalleli parktaki çınarları kesiyor. Testereler sabahtan beri susmuyor, askerler henüz görmedi.',
+    deck: true,
+    condition: (s) => s.day >= 8,
+    choices: [
+      { label: 'Sen de kes', gamble: { p: 0.7, win: { stock: { fuel: 4 }, homeNoise: 1, likes: ['athlete'], text: 'Dört kucak odun. Kollarınız titriyor ama soba üç gün yanacak.' }, lose: { rep: { military: -1 }, stock: { fuel: 1 }, text: 'Devriye geldi, testereye el koydular. Yalnız bir kucak odun kurtardınız.' } } },
+      { label: 'Yüz yıllık ağaç, dokunma', effect: { likes: ['retiree', 'journalist'], text: 'Akşam parkta yalnız kütükler kalmıştı.' } },
+    ],
+  },
+  {
+    id: 'oldRadioBroadcast',
+    title: 'Eski bir şarkı',
+    text: 'Pilli radyoda parazitin arasından bir şarkı yakalandı. Çocukluğunuzdan bir şarkı.',
+    deck: true,
+    weight: 0.7,
+    choices: [
+      { label: 'Sesini aç, pil gitsin (1 parça)', requires: { parts: 1 }, effect: { stock: { parts: -1 }, morale: 6, likes: ['retiree', 'cook'], text: 'Biri mırıldandı, sonra herkes. Bir an için bodrum bodrum değildi.' } },
+      { label: 'Kapat, pil lazım', effect: { morale: -1, text: 'Sessizlik eskisinden de ağır geldi.' } },
     ],
   },
   // Takvimin büyük olayları (telsiz önceden duyurur).

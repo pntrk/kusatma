@@ -1,7 +1,7 @@
 // Sabah: dün gecenin raporu, telsiz, ev kuralı ve sabahın olayı.
 import { LAWS, LAW_SCHEDULE, PEOPLE, WINTER_END, WINTER_START } from '../rules/content';
 import { choiceAvailable } from '../rules/engine';
-import { EVENTS_BY_ID, type Choice } from '../rules/events';
+import { EVENTS_BY_ID, fillName, type Choice } from '../rules/events';
 import type { GameState, LogEntry } from '../rules/types';
 import { ART, portrait, shelterArt } from './art';
 import { Portrait, StockLine, crewOf } from './parts';
@@ -29,6 +29,8 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
   const lawDef = s.pendingLaw ? LAW_SCHEDULE.find((l) => l.slot === s.pendingLaw) : null;
   const ev = s.pendingEvent ? EVENTS_BY_ID[s.pendingEvent.id] : null;
   const subject = s.pendingEvent?.subject ? s.neighbors.find((n) => n.id === s.pendingEvent!.subject) : null;
+  const who = s.pendingEvent?.person ? s.people.find((p) => p.id === s.pendingEvent!.person) : undefined;
+  const nm = (t: string) => fillName(t, who?.name);
   const intro = s.day === 1 && !lastNight.length ? crew : [];
 
   return (
@@ -111,12 +113,15 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
 
         {ev && !lawDef && (
           <section className="v2-card v2-decision">
-            <span className="v2-eyebrow">{subject ? subject.name : 'Sabah'}</span>
-            <h2>{ev.title}</h2>
-            <p className="v2-decision-text">{ev.text}</p>
+            <span className="v2-eyebrow">{subject ? subject.name : who ? PEOPLE[who.id].role : 'Sabah'}</span>
+            <div className={who ? 'v2-decision-head has-person' : 'v2-decision-head'}>
+              {who && <Portrait p={who} size={64} />}
+              <h2>{nm(ev.title)}</h2>
+            </div>
+            <p className="v2-decision-text">{nm(ev.text)}</p>
             <div className="v2-choices">
               {ev.choices.map((c, i) => (
-                <ChoiceButton key={i} s={s} c={c} onClick={() => onChooseEvent(i)} />
+                <ChoiceButton key={i} s={s} c={c} label={nm(c.label)} onClick={() => onChooseEvent(i)} />
               ))}
             </div>
           </section>
@@ -142,12 +147,12 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
   );
 }
 
-function ChoiceButton({ s, c, onClick }: { s: GameState; c: Choice; onClick: () => void }) {
+function ChoiceButton({ s, c, label, onClick }: { s: GameState; c: Choice; label: string; onClick: () => void }) {
   const ok = choiceAvailable(s, c);
   const cost = c.requires ? Object.fromEntries(Object.entries(c.requires).filter(([k]) => k !== 'weapons').map(([k, v]) => [k, -(v ?? 0)])) : null;
   return (
     <button className="v2-choice" disabled={!ok} onClick={onClick}>
-      <span>{c.label}</span>
+      <span>{label}</span>
       {cost && Object.keys(cost).length > 0 && <StockLine stock={cost} signed />}
       {c.requires?.weapons ? <small className="v2-muted">silah gerekir</small> : null}
       {c.gamble && <small className="v2-chance">şans: {Math.round(c.gamble.p * 100)}%</small>}
