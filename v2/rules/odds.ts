@@ -137,6 +137,8 @@ export function scaleStock(st: Stock, k: number): Stock {
 
 export interface RaidOdds {
   chance: number;
+  /** Baskın olursa bunun aç komşudan gelme payı (0..1). */
+  neighborShare: number;
   defense: number;
   /** Ortalama saldırı gücü. */
   attack: number;
@@ -147,12 +149,21 @@ export function hostileNeighbor(s: GameState) {
   return s.neighbors.find((n) => n.alive && n.attitude <= -2 && n.food < n.people * 1.5);
 }
 
+/** Gece ekibinin yanına aldığı silah sayısı (yalnız "Dışarı silahlı çıkılır" kuralında). */
+export function weaponsCarried(s: GameState): number {
+  if (s.laws.arms !== 'armedTrips' || !s.night.target) return 0;
+  return Math.min(s.gear.weapons, teamOf(s, s.night).length);
+}
+
 export function homeDefense(s: GameState): number {
   const guards = s.guards
     .map((id) => s.people.find((p) => p.id === id))
     .filter((p): p is Person => !!p && p.status === 'ok' && p.injury < 2);
   let d = guards.length * 1.5 + guards.reduce((a, p) => a + p.skills.fight + (PEOPLE[p.id].perk === 'soldier' ? 2 : 0), 0);
-  const weaponUse = guards.length ? Math.min(s.gear.weapons, guards.length + 1) : Math.min(s.gear.weapons, 1) * 0.5;
+  // "Dışarı silahlı çıkılır" kuralında gece ekibinin yanına aldığı silahlar evde değildir.
+  const carried = weaponsCarried(s);
+  const atHome = s.gear.weapons - carried;
+  const weaponUse = guards.length ? Math.min(atHome, guards.length + 1) : Math.min(atHome, 1) * 0.5;
   d += weaponUse * (s.laws.arms === 'armsAtHome' ? 2 : 1);
   if (s.structures.door) d += 4;
   if (s.fortify) d += s.fortify.bonus;
@@ -172,12 +183,20 @@ export function raidOdds(s: GameState): RaidOdds {
     c += 0.08;
     factors.push({ label: 'Çete size kin tutuyor', value: 0.08 });
   }
-  if (hostileNeighbor(s)) {
-    c += 0.08;
-    factors.push({ label: 'Aç ve düşman bir komşu', value: 0.08 });
-  }
-  if (s.laws.door === 'closedDoor') c *= 0.75;
-  if (s.laws.door === 'openDoor') c *= 1.15;
-  c *= DIFFICULTY[s.difficulty].raid;
-  return { chance: round2(clamp(c, 0.01, 0.6)), defense: homeDefense(s), attack: round2(3 + threat * 1.5 + 2), factors };
+  // Aç ve düşman komşu kendi başına da kapıya dayanabilir: gösterilen olasılık motorun attığı zarın aynısıdır.
+  const angry = hostileNeighbor(s);
+  const neighborPart = angry ? 0.18 : 0;
+  if (angry) factors.push({ label: `Aç ve düşman bir komşu (${angry.name})`, value: neighborPart });
+  c += neighborPart;
+  let mul = DIFFICULTY[s.difficulty].raid;
+  if (s.laws.door === 'closedDoor') mul *= 0.75;
+  if (s.laws.door === 'openDoor') mul *= 1.15;
+  const chance = round2(clamp(c * mul, 0.01, 0.6));
+  return {
+    chance,
+    neighborShare: c > 0 ? round2(neighborPart / c) : 0,
+    defense: homeDefense(s),
+    attack: round2(3 + threat * 1.5 + 2 + (c > 0 ? neighborPart / c : 0)),
+    factors,
+  };
 }

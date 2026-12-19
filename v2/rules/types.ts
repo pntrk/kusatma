@@ -85,6 +85,8 @@ export interface NeighborShelter {
   /** Oyuncuya tutumu: -3 düşman .. +3 dost. */
   attitude: number;
   alive: boolean;
+  /** Son takas günü: her sığınakla günde bir takas yapılır. */
+  tradedDay?: number;
 }
 
 export type NightTarget = { kind: 'loc'; id: LocationId } | { kind: 'shelter'; id: NeighborShelter['id'] };

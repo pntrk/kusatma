@@ -179,6 +179,9 @@ export const HOME_DISTRICT: DistrictId = 'oldQuarter';
 export interface LocationDef {
   id: LocationId;
   name: string;
+  /** Türkçe çekimli adlar: bulunma (-da) ve ayrılma (-dan) halleri. */
+  at: string;
+  from: string;
   district: DistrictId;
   danger: number; // 1..5
   controller: Faction | null;
@@ -190,18 +193,18 @@ export interface LocationDef {
 const S = (p: Partial<Stock>): Stock => ({ food: 0, water: 0, fuel: 0, meds: 0, parts: 0, ...p });
 
 export const LOCATIONS: Record<LocationId, LocationDef> = {
-  apartment: { id: 'apartment', name: 'Yıkık apartman', district: 'oldQuarter', danger: 1, controller: null, pool: S({ food: 4, water: 3, fuel: 4, meds: 1, parts: 5 }) },
-  school: { id: 'school', name: 'İlkokul', district: 'oldQuarter', danger: 1, controller: null, pool: S({ food: 3, water: 2, fuel: 6, meds: 1, parts: 4 }) },
-  elderly: { id: 'elderly', name: 'Huzurevi', district: 'oldQuarter', danger: 1, controller: 'neighbors', pool: S({ food: 4, water: 2, meds: 5 }) },
-  bakery: { id: 'bakery', name: 'Fırın', district: 'marketSq', danger: 2, controller: null, pool: S({ food: 10, fuel: 4, water: 2 }) },
-  pharmacy: { id: 'pharmacy', name: 'Eczane', district: 'marketSq', danger: 3, controller: 'gang', pool: S({ meds: 9, parts: 1, water: 2 }) },
-  hardware: { id: 'hardware', name: 'Hırdavatçı', district: 'marketSq', danger: 2, controller: null, pool: S({ parts: 10, fuel: 3 }) },
-  supermarket: { id: 'supermarket', name: 'Market', district: 'centralBlvd', danger: 3, controller: 'gang', pool: S({ food: 16, water: 8, meds: 2 }) },
-  gasStation: { id: 'gasStation', name: 'Benzinlik', district: 'centralBlvd', danger: 2, controller: null, pool: S({ fuel: 12, food: 3, water: 2 }) },
-  hospital: { id: 'hospital', name: 'Devlet hastanesi', district: 'riverbank', danger: 4, controller: 'military', pool: S({ meds: 16, parts: 4, water: 3 }) },
-  factory: { id: 'factory', name: 'Tekstil fabrikası', district: 'industrial', danger: 3, controller: null, pool: S({ parts: 16, fuel: 5 }) },
-  railyard: { id: 'railyard', name: 'Tren garı', district: 'industrial', danger: 3, controller: 'gang', pool: S({ fuel: 14, parts: 7, food: 2 }) },
-  checkpoint: { id: 'checkpoint', name: 'Kontrol noktası', district: 'riverbank', danger: 5, controller: 'military', pool: S({ food: 10, meds: 6, parts: 4, water: 4 }), weaponChance: 0.4 },
+  apartment: { id: 'apartment', name: 'Yıkık apartman', at: 'Yıkık apartmanda', from: 'Yıkık apartmandan', district: 'oldQuarter', danger: 1, controller: null, pool: S({ food: 4, water: 3, fuel: 4, meds: 1, parts: 5 }) },
+  school: { id: 'school', name: 'İlkokul', at: 'İlkokulda', from: 'İlkokuldan', district: 'oldQuarter', danger: 1, controller: null, pool: S({ food: 3, water: 2, fuel: 6, meds: 1, parts: 4 }) },
+  elderly: { id: 'elderly', name: 'Huzurevi', at: 'Huzurevinde', from: 'Huzurevinden', district: 'oldQuarter', danger: 1, controller: 'neighbors', pool: S({ food: 4, water: 2, meds: 5 }) },
+  bakery: { id: 'bakery', name: 'Fırın', at: 'Fırında', from: 'Fırından', district: 'marketSq', danger: 2, controller: null, pool: S({ food: 10, fuel: 4, water: 2 }) },
+  pharmacy: { id: 'pharmacy', name: 'Eczane', at: 'Eczanede', from: 'Eczaneden', district: 'marketSq', danger: 3, controller: 'gang', pool: S({ meds: 9, parts: 1, water: 2 }) },
+  hardware: { id: 'hardware', name: 'Hırdavatçı', at: 'Hırdavatçıda', from: 'Hırdavatçıdan', district: 'marketSq', danger: 2, controller: null, pool: S({ parts: 10, fuel: 3 }) },
+  supermarket: { id: 'supermarket', name: 'Market', at: 'Markette', from: 'Marketten', district: 'centralBlvd', danger: 3, controller: 'gang', pool: S({ food: 16, water: 8, meds: 2 }) },
+  gasStation: { id: 'gasStation', name: 'Benzinlik', at: 'Benzinlikte', from: 'Benzinlikten', district: 'centralBlvd', danger: 2, controller: null, pool: S({ fuel: 12, food: 3, water: 2 }) },
+  hospital: { id: 'hospital', name: 'Devlet hastanesi', at: 'Devlet hastanesinde', from: 'Devlet hastanesinden', district: 'riverbank', danger: 4, controller: 'military', pool: S({ meds: 16, parts: 4, water: 3 }) },
+  factory: { id: 'factory', name: 'Tekstil fabrikası', at: 'Tekstil fabrikasında', from: 'Tekstil fabrikasından', district: 'industrial', danger: 3, controller: null, pool: S({ parts: 16, fuel: 5 }) },
+  railyard: { id: 'railyard', name: 'Tren garı', at: 'Tren garında', from: 'Tren garından', district: 'industrial', danger: 3, controller: 'gang', pool: S({ fuel: 14, parts: 7, food: 2 }) },
+  checkpoint: { id: 'checkpoint', name: 'Kontrol noktası', at: 'Kontrol noktasında', from: 'Kontrol noktasından', district: 'riverbank', danger: 5, controller: 'military', pool: S({ food: 10, meds: 6, parts: 4, water: 4 }), weaponChance: 0.4 },
 };
 export const LOCATION_IDS = Object.keys(LOCATIONS) as LocationId[];
 /** Mekân stoklarının günlük yenilenmesi (başlangıç stokunun oranı). */
@@ -218,7 +221,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   stove: { id: 'stove', name: 'Soba', parts: 4, work: 4, text: 'Kışın yakıtla evi ısıtır; sobasız kış her gün sağlık ve moral götürür.' },
   filter: { id: 'filter', name: 'Su filtresi', parts: 5, work: 4, text: 'Ev işinde +1 su; ham sudan hastalık kapma biter.' },
   door: { id: 'door', name: 'Sağlam kapı', parts: 6, work: 5, text: 'Eve baskında savunmaya +4.' },
-  garden: { id: 'garden', name: 'Avlu bahçesi', parts: 2, work: 4, text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha.' },
+  garden: { id: 'garden', name: 'Avlu bahçesi', parts: 4, work: 5, text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha. Kışın toprak donar, vermez.' },
   workshop: { id: 'workshop', name: 'Atölye', parts: 5, work: 4, text: 'İlaç, silah ve alet yapılmasını sağlar.' },
   radio: { id: 'radio', name: 'Telsiz', parts: 4, work: 3, text: 'Büyük olayları 2 gün önceden duyurur; akşam haberleri herkese +2 moral.' },
 };
