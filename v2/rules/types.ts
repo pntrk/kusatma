@@ -47,6 +47,8 @@ export interface Person {
   tired: boolean;
   status: 'ok' | 'dead' | 'gone';
   cause?: DeathCause;
+  /** Kendi isteğiyle ayrıldıysa nedeni (sonsöz için). */
+  leftFor?: 'family';
   skills: Record<Skill, number>; // 0..3
   xp: Record<Skill, number>;
   job: Job;

@@ -222,7 +222,7 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   stove: { id: 'stove', name: 'Soba', parts: 4, work: 4, text: 'Kışın yakıtla evi ısıtır; sobasız kış her gün sağlık ve moral götürür.' },
   filter: { id: 'filter', name: 'Su filtresi', parts: 5, work: 4, text: 'Ev işinde +1 su; ham sudan hastalık kapma biter.' },
   door: { id: 'door', name: 'Sağlam kapı', parts: 6, work: 5, text: 'Eve baskında savunmaya +4. Kenarları sıkıştırılır: kışın günde 0,25 daha az yakıt yanar.' },
-  garden: { id: 'garden', name: 'Avlu bahçesi', parts: 2, work: 4, text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha.' },
+  garden: { id: 'garden', name: 'Avlu bahçesi', parts: 2, work: 4, text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha. Kışın (11–22. günler) karın altında kalır.' },
   workshop: { id: 'workshop', name: 'Atölye', parts: 5, work: 4, text: 'İlaç, silah ve alet yapılmasını sağlar.' },
   radio: { id: 'radio', name: 'Telsiz', parts: 4, work: 3, text: 'Büyük olayları 2 gün önceden duyurur; akşam haberleri herkese +2 moral.' },
 };

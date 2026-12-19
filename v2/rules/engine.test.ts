@@ -172,3 +172,70 @@ describe('denge', () => {
     expect(n).toBeGreaterThan(h);
   });
 });
+
+describe('mantık düzeltmeleri', () => {
+  const skipEvent = (s: GameState) =>
+    s.pendingEvent ? act(s, { type: 'chooseEvent', choice: EVENTS_BY_ID[s.pendingEvent.id]!.choices.findIndex((c) => !c.requires) }) : s;
+
+  it('aynı kaynak kendisiyle takas edilemez, kesirli takas yok', () => {
+    const s = newGame(1, 'normal', ['merchant', 'cook', 'student']);
+    expect(tryAct(s, { type: 'trade', neighbor: 'hilal', give: 'food', giveN: 1, get: 'food' }).ok).toBe(false);
+    expect(tryAct(s, { type: 'trade', neighbor: 'hilal', give: 'parts', giveN: 1.5, get: 'food' }).ok).toBe(false);
+    expect(tryAct(s, { type: 'gift', neighbor: 'hilal', res: 'food', n: 0.1 }).ok).toBe(false);
+  });
+
+  it('bahçe ev işi yapan olmadan da verir, kışın vermez', () => {
+    const base = newGame(4, 'normal', ['doctor', 'cook', 'student']);
+    const withGarden = (day: number): GameState => ({
+      ...base,
+      day,
+      structures: { ...base.structures, garden: 1 },
+      gardenDay: 1,
+      noise: { ...base.noise },
+      pendingEvent: null,
+      pendingLaw: null,
+      ration: 0,
+    });
+    const autumn = withGarden(5);
+    const winter = withGarden(14);
+    const fa = act(autumn, { type: 'endDay' });
+    const fw = act(winter, { type: 'endDay' });
+    // Tayın sıfır: yiyecek yalnız bahçeden artabilir (olaylar sabah, seçilmeden önce sayılmaz).
+    expect(fa.stock.food).toBeGreaterThanOrEqual(autumn.stock.food + 1);
+    expect(fw.stock.food).toBeLessThanOrEqual(winter.stock.food);
+  });
+
+  it('eve baskında dışarıdaki gece ekibi yaralanmaz', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      let s = skipEvent(newGame(seed, 'normal', ['athlete', 'student', 'retiree']));
+      s = { ...s, noise: { ...s.noise, oldQuarter: 10 }, rep: { ...s.rep, gang: -3 }, day: 27 };
+      s = act(s, { type: 'planNight', plan: { team: ['athlete', 'student'], target: { kind: 'loc', id: 'school' }, approach: 'quiet', focus: null } });
+      const next = act(s, { type: 'endDay' });
+      const raid = next.log.filter((l) => l.day === 27 && l.kind === 'raid');
+      for (const l of raid) {
+        expect(l.text).not.toContain('Burak');
+        expect(l.text).not.toContain('İrem');
+      }
+    }
+  });
+
+  it('kişiye bağlı anı, o kişi gittiyse gelmez', () => {
+    let s = newGame(5, 'normal', ['doctor', 'cook', 'student']);
+    s = { ...s, pendingEvent: null, pendingLaw: null, memories: [{ eventId: 'letterReply', dueDay: 2, person: 'cook' }] };
+    s.people.find((p) => p.id === 'cook')!.status = 'gone';
+    const next = act(s, { type: 'endDay' });
+    expect(next.pendingEvent?.id).not.toBe('letterReply');
+    expect(next.memories).toHaveLength(0);
+  });
+
+  it('ailesini aramaya giden için ayrı sonsöz', async () => {
+    const { personEpilogue } = await import('../ui/epilogue');
+    const s = newGame(5);
+    const who = alive(s)[0]!;
+    s.pendingEvent = { id: 'familyRumor', person: who.id };
+    const after = act(s, { type: 'chooseEvent', choice: 0 });
+    const p = after.people.find((x) => x.id === who.id)!;
+    expect(p.leftFor).toBe('family');
+    expect(personEpilogue(after, p)).toContain('kız kardeşini');
+  });
+});

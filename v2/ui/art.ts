@@ -83,7 +83,7 @@ export const JOB_LABEL: Record<Job['kind'], string> = {
 };
 export const JOB_HINT: Record<Job['kind'], string> = {
   rest: 'Sağlık +7, moral +5. Yaralar daha hızlı kapanır.',
-  chores: 'Su taşır (+2, filtreyle +3); bahçe varsa +1 yiyecek.',
+  chores: 'Su taşır (+2, filtreyle +3); bahçe verimdeyse +1 yiyecek.',
   care: 'Yaralıyı ve hastayı iyileştirir; herkese biraz sağlık.',
   build: 'Bir yapıya emek verir. Bitince parça harcanır.',
   craft: 'Atölyede ilaç, silah ya da alet yapar.',

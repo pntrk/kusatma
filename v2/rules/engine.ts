@@ -230,7 +230,8 @@ export function act(prev: GameState, a: Action): GameState {
       if (!n?.alive) throw new ActionError('Bu sığınak artık yok.');
       if (n.attitude <= -2) throw new ActionError(`${n.name} sizinle takas etmiyor.`);
       if (a.get !== 'food' && a.get !== 'parts') throw new ActionError('Komşular yalnız yiyecek ya da parça verebilir.');
-      if (a.giveN <= 0 || s.stock[a.give] < a.giveN) throw new ActionError('Verecek kadar yok.');
+      if (a.give === a.get) throw new ActionError('Aynı şeyi aynı şeyle değişemezsiniz.');
+      if (!Number.isInteger(a.giveN) || a.giveN <= 0 || s.stock[a.give] < a.giveN) throw new ActionError('Verecek kadar yok.');
       const got = tradeQuote(s, a.neighbor, a.give, a.giveN, a.get);
       if (got <= 0) throw new ActionError('Bu takas karşılığında bir şey alamazsınız.');
       if (n[a.get] < got) throw new ActionError(`${n.name} elinde o kadar yok.`);
@@ -245,7 +246,7 @@ export function act(prev: GameState, a: Action): GameState {
     case 'gift': {
       const n = s.neighbors.find((x) => x.id === a.neighbor);
       if (!n?.alive) throw new ActionError('Bu sığınak artık yok.');
-      if (a.n <= 0 || s.stock[a.res] < a.n) throw new ActionError('Verecek kadar yok.');
+      if (!Number.isInteger(a.n) || a.n <= 0 || s.stock[a.res] < a.n) throw new ActionError('Verecek kadar yok.');
       s.stock[a.res] = round2(s.stock[a.res] - a.n);
       if (a.res === 'food') n.food += a.n;
       if (a.res === 'parts') n.parts += a.n;
@@ -350,6 +351,7 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string, who?: 
     if (x.xp) gainXp(who, x.xp[0], x.xp[1]);
     if (x.leaves && alive(s).length > 1) {
       who.status = 'gone';
+      if (x.leaves === 'family') who.leftFor = 'family';
       who.job = { kind: 'rest' };
       s.night.team = s.night.team.filter((t) => t !== who.id);
       s.guards = s.guards.filter((t) => t !== who.id);
@@ -464,6 +466,8 @@ function resolveDay(s: GameState): GameState {
       }
     }
   }
+  // Bahçe kendiliğinden de verir; ev işi yapanlar yukarıda üstüne ekledi.
+  if (gardenReady(s)) s.stock.food = round2(s.stock.food + 1);
   finishProjects(s);
 
   // 2. Gece seferi.
@@ -478,7 +482,7 @@ function resolveDay(s: GameState): GameState {
   const angry = hostileNeighbor(s);
   stepNeighbors(s, rng);
   const ro = raidOdds(s);
-  if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) resolveRaid(s, rng, dmg, angry?.name);
+  if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) resolveRaid(s, rng, dmg, outTonight, angry?.name);
 
   // 4. Tüketim ve ihtiyaçlar.
   const now = alive(s);
@@ -604,8 +608,9 @@ function resolveDay(s: GameState): GameState {
   return s;
 }
 
+/** Bahçe kurulduktan 3 gün sonra verir; kışın karın altında kalır. */
 function gardenReady(s: GameState) {
-  return !!s.structures.garden && s.gardenDay != null && s.day >= s.gardenDay + 3;
+  return !!s.structures.garden && s.gardenDay != null && s.day >= s.gardenDay + 3 && phaseOf(s.day) !== 'winter';
 }
 
 function finishProjects(s: GameState) {
@@ -749,7 +754,7 @@ export function stockText(st: Stock): string {
   return parts.length ? parts.join(', ') : 'neredeyse hiçbir şey';
 }
 
-function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
+function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, away: Set<PersonId>, by?: string) {
   const threat = threatOf(s.day);
   const attack = 3 + threat * 1.5 + rng.int(0, 4) + (by ? 1 : 0);
   const defense = homeDefense(s);
@@ -771,7 +776,8 @@ function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
     lost[r] = round2(s.stock[r] * k);
     s.stock[r] = round2(s.stock[r] - lost[r]);
   }
-  const victims = alive(s).filter((p) => p.injury < 2);
+  // Gece dışarıda olanlar baskında evde değildi.
+  const victims = alive(s).filter((p) => p.injury < 2 && !away.has(p.id));
   if (victims.length) {
     const p = rng.pick(victims);
     p.injury = Math.min(2, p.injury + 1) as 1 | 2;
@@ -824,6 +830,8 @@ function morning(s: GameState, rng: Rng) {
   const law = LAW_SCHEDULE.find((l) => l.day === s.day && !s.laws[l.slot]);
   if (law) s.pendingLaw = law.slot;
   const cal = CALENDAR_EVENTS.find((c) => c.day === s.day);
+  // Kişiye bağlı bir anı, o kişi artık aranızda değilse düşer.
+  s.memories = s.memories.filter((m) => !m.person || s.people.some((p) => p.id === m.person && p.status === 'ok') || !JSON.stringify(EVENTS_BY_ID[m.eventId]).includes('{ad'));
   const memIdx = s.memories.findIndex((m) => m.dueDay <= s.day);
   if (cal) {
     s.pendingEvent = { id: cal.id };

@@ -29,7 +29,7 @@ export interface Effect {
   /** Sonraki N gece eve baskın savunmasına ek. */
   fortify?: { nights: number; bonus: number };
   /** Olayın konusu olan kişiye etki. */
-  person?: { morale?: number; health?: number; sick?: boolean; wound?: boolean; tired?: boolean; leaves?: boolean; xp?: [Skill, number] };
+  person?: { morale?: number; health?: number; sick?: boolean; wound?: boolean; tired?: boolean; leaves?: boolean | 'family'; xp?: [Skill, number] };
   /** Metindeki {ad}, olayın konusu olan kişinin adıyla değişir. */
   text: string;
 }
@@ -124,7 +124,7 @@ export const EVENTS: EventDef[] = [
     deck: true,
     minDay: 4,
     choices: [
-      { label: 'Üç öğün yiyecek ver', requires: { food: 3 }, effect: { stock: { food: -3 }, rep: { gang: 1 }, morale: -1, likes: ['merchant'], text: 'Çuvalı alıp gittiler. "Haftaya yine geliriz."' } },
+      { label: 'Üç öğün yiyecek ver', requires: { food: 3 }, effect: { stock: { food: -3 }, rep: { gang: 1 }, morale: -1, likes: ['merchant'], memory: { eventId: 'gangTollAgain', inDays: 7 }, text: 'Çuvalı alıp gittiler. "Haftaya yine geliriz."' } },
       { label: 'Reddet', effect: { rep: { gang: -1 }, morale: 2, likes: ['veteran', 'athlete'], memory: { eventId: 'gangRevenge', inDays: 3 }, text: 'Tükürüp gittiler. Kapının önüne bir işaret çizdiler.' } },
       { label: 'Silahını göster', requires: { weapons: 1 }, effect: { morale: 3, homeNoise: 2, likes: ['veteran'], dislikes: ['retiree'], text: 'Namluyu görünce geri çekildiler. Sokakta herkes duydu.' } },
     ],
@@ -239,7 +239,7 @@ export const EVENTS: EventDef[] = [
     condition: (s) => crewSize(s) >= 3,
     needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.injury < 2), r),
     choices: [
-      { label: 'Gitmesine izin ver', effect: { person: { leaves: true }, morale: -2, stock: { food: -1 }, text: '{ad} bir somun ekmek ve el fenerini aldı. Kapıda dönüp bakmadı, bakarsa gidemeyecekti.' } },
+      { label: 'Gitmesine izin ver', effect: { person: { leaves: 'family' }, morale: -2, stock: { food: -1 }, text: '{ad} bir somun ekmek ve el fenerini aldı. Kapıda dönüp bakmadı, bakarsa gidemeyecekti.' } },
       { label: 'Ateşkesi bekle, birlikte ararız', effect: { person: { morale: -12 }, likes: ['veteran', 'retiree'], text: '{ad} başını salladı ama o geceden sonra yemeğini yarım bıraktı.' } },
       { label: 'Biri yanında gitsin, şafakta dönsünler', gamble: { p: 0.55, win: { person: { morale: 15 }, morale: 3, text: 'Kardeşi oradaydı, sağdı. {ad} döndüğünde ilk kez güldü.' }, lose: { woundRandom: true, person: { morale: -6 }, text: 'Köprüde ateşe tutuldular. Kardeşinden iz yoktu; biri yaralı döndü.' } } },
     ],
@@ -333,7 +333,7 @@ export const EVENTS: EventDef[] = [
     text: 'Kirli sarı bir sokak köpeği üç gündür kapının önünde yatıyor. Kaburgaları sayılıyor.',
     deck: true,
     choices: [
-      { label: 'Besle, içeri al', requires: { food: 1 }, effect: { stock: { food: -1 }, morale: 4, fortify: { nights: 6, bonus: 1 }, likes: ['student', 'retiree', 'athlete'], dislikes: ['merchant'], text: 'Adını Paşa koydunuz. Geceleri kapının dibinde yatıp en ufak seste hırlıyor.' } },
+      { label: 'Besle, içeri al', requires: { food: 1 }, effect: { stock: { food: -1 }, morale: 4, fortify: { nights: 6, bonus: 1 }, likes: ['student', 'retiree', 'athlete'], dislikes: ['merchant'], memory: { eventId: 'dogFinds', inDays: 4 }, text: 'Adını Paşa koydunuz. Geceleri kapının dibinde yatıp en ufak seste hırlıyor.' } },
       { label: 'Kov', effect: { dislikes: ['student'], text: 'Bir taş attınız. Köpek dönüp dönüp bakarak uzaklaştı.' } },
     ],
   },
@@ -357,7 +357,7 @@ export const EVENTS: EventDef[] = [
     deck: true,
     minDay: 6,
     choices: [
-      { label: 'Çekmesine izin ver', effect: { stock: { meds: 2, food: 2 }, rep: { military: -1 }, homeNoise: 2, likes: ['journalist', 'student'], dislikes: ['veteran'], text: 'Bir saat konuştunuz. Giderken çantasındaki ilaçları ve çikolataları bıraktı.' } },
+      { label: 'Çekmesine izin ver', effect: { stock: { meds: 2, food: 2 }, rep: { military: -1 }, homeNoise: 2, likes: ['journalist', 'student'], dislikes: ['veteran'], memory: { eventId: 'reportAired', inDays: 5 }, text: 'Bir saat konuştunuz. Giderken çantasındaki ilaçları ve çikolataları bıraktı.' } },
       { label: 'Kapıyı açma', effect: { likes: ['veteran'], dislikes: ['journalist'], text: 'Kamera ışığı sokağın başında bir süre daha gezindi.' } },
     ],
   },
@@ -440,6 +440,103 @@ export const EVENTS: EventDef[] = [
       { label: 'Kapat, pil lazım', effect: { morale: -1, text: 'Sessizlik eskisinden de ağır geldi.' } },
     ],
   },
+  // ---- Takip olayları (anılar) ----
+  {
+    id: 'gangTollAgain',
+    title: 'Çete yine kapıda',
+    text: 'Aynı iki adam, bu kez yanlarında üçüncüsü var. "Kış geldi, pay da büyüdü." Kapıdaki tebeşir işareti hâlâ duruyor.',
+    choices: [
+      { label: 'Dört öğün ver', requires: { food: 4 }, effect: { stock: { food: -4 }, rep: { gang: 1 }, morale: -3, likes: ['merchant'], dislikes: ['veteran', 'athlete'], text: 'Çuvalı sayarak aldılar. Giderken kapıdaki işareti kollarıyla sildiler: artık "ödeyen ev"siniz.' } },
+      { label: 'Silahını göster', requires: { weapons: 1 }, effect: { rep: { gang: -1 }, homeNoise: 2, morale: 2, likes: ['veteran'], dislikes: ['retiree', 'cook'], text: 'Üçüncü adam güldü ama geri çekildi. "Sokaklar uzun," dedi, "geceler daha da uzun."' } },
+      { label: 'Artık verecek bir şey yok', effect: { rep: { gang: -1 }, likes: ['veteran', 'athlete'], memory: { eventId: 'gangRevenge', inDays: 2 }, text: 'Üçüncü adam bıçağıyla kapı pervazına bir çentik attı. "Göreceğiz."' } },
+    ],
+  },
+  {
+    id: 'dogFinds',
+    title: 'Paşa\'nın getirdiği',
+    text: 'Paşa sabaha karşı kapıyı tırmaladı. Ağzında yırtık bir sırt çantası var; arkasından gelen kimse yok.',
+    choices: [{ label: 'Çantayı aç', effect: { stock: { food: 2, meds: 1 }, morale: 3, likes: ['student', 'retiree'], text: 'İki paket bisküvi, bir sargı paketi ve bir çocuk fotoğrafı. Fotoğrafı kapının yanına astınız; belki sahibi görür.' } }],
+  },
+  {
+    id: 'reportAired',
+    title: 'Haber yayında',
+    text: 'Pilli radyoda yabancı bir istasyon bodrumunuzu anlatıyor. Kendi sesinizi tanıdınız; çevirmen adınızı yanlış söylemiş.',
+    choices: [{ label: 'Sesini aç', effect: { stock: { meds: 2 }, morale: 5, rep: { neighbors: 1 }, likes: ['journalist', 'student'], text: 'Haberin ardından bir yardım kuruluşu mahalleye ilaç yolladı. Ertesi sabah kapının önünde adınız yazılı bir koli vardı.' } }],
+  },
+  {
+    id: 'letterReply',
+    title: '{ad} için cevap',
+    text: 'Mektup taşıyan gönüllü yine geldi. Zarfın üstünde {adın} adı, titrek bir el yazısıyla.',
+    choices: [{ label: 'Zarfı ver', effect: { person: { morale: 18 }, morale: 3, text: '{ad} mektubu üç kez okudu, sonra katlayıp göğüs cebine koydu. "Bekliyorlar," dedi yalnızca.' } }],
+  },
+  // ---- Kuşatmanın yüzleri ----
+  {
+    id: 'deserter',
+    title: 'Kaçak asker',
+    text: 'Gece yarısı kapı tıklandı. Apoletlerini söküp atmış, on dokuz yaşında bir asker: "Beni üç gün saklayın, sonra giderim. Yemin ederim."',
+    deck: true,
+    minDay: 6,
+    choices: [
+      {
+        label: 'Sakla',
+        gamble: {
+          p: 0.6,
+          win: { weapons: 1, morale: 2, likes: ['doctor', 'student', 'journalist'], dislikes: ['veteran'], text: 'Üçüncü sabah gitmişti. Yatağının üstünde tüfeği ve bir not vardı: "Bana artık lazım değil."' },
+          lose: { stock: { food: -2 }, rep: { military: -2 }, morale: -3, dislikes: ['veteran'], text: 'İnzibatlar ikinci gün kapıya dayandı. Çocuğu götürdüler, giderken erzağınızın bir kısmına da el koydular.' },
+        },
+      },
+      { label: 'Bir öğün ver, yoluna gönder', requires: { food: 1 }, effect: { stock: { food: -1 }, text: 'Ekmeği cebine koydu, karanlıkta nehre doğru yürüdü.' } },
+      { label: 'Kontrol noktasına haber ver', effect: { rep: { military: 1 }, morale: -3, likes: ['veteran'], dislikes: ['doctor', 'student', 'journalist', 'retiree'], text: 'Sabah iki asker gelip onu götürdü. O gün bodrumda kimse kimsenin yüzüne bakmadı.' } },
+    ],
+  },
+  {
+    id: 'sniperAlley',
+    title: 'Keskin nişancı sokağı',
+    text: 'Çeşmeye giden tek yol, karşı binadaki keskin nişancının gördüğü sokaktan geçiyor. Mahalleli bidonlarla koşarak geçiyor; bazıları geçemiyor.',
+    deck: true,
+    minDay: 3,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.injury === 0), r),
+    choices: [
+      { label: '{ad} bidonlarla koşsun', gamble: { p: 0.75, win: { stock: { water: 5 }, person: { xp: ['scav', 2] }, text: '{ad} iki bidonla, nefes nefese ama sağ döndü. Ellerinin titremesi akşama kadar geçmedi.' }, lose: { stock: { water: 2 }, person: { wound: true }, text: 'Kurşun bidonlardan birini deldi, ikincisi {adın} bacağını sıyırdı. Yine de yarım bidonla döndü.' } } },
+      { label: 'Sokağa perde ger (2 parça)', requires: { parts: 2 }, effect: { stock: { parts: -2, water: 3 }, rep: { neighbors: 1 }, likes: ['engineer', 'mechanic'], text: 'İki binanın arasına tel çekip çarşaf astınız. Nişancı artık kimin geçtiğini göremiyor; bütün sokak o gün su taşıdı.' } },
+      { label: 'Bugün gitmeyelim', effect: { text: 'Bidonlar boş kaldı. Akşam silah sesi üç kez duyuldu.' } },
+    ],
+  },
+  {
+    id: 'stairClass',
+    title: 'Merdiven altında ders',
+    text: '{ad} merdiven boşluğunda mahallenin çocuklarını toplamış, kömürle duvara harf yazıyor. Aileler kapıda bekliyor, merdiven buz gibi.',
+    deck: true,
+    minDay: 5,
+    needsPerson: (s) => okPeople(s).find((p) => p.id === 'retiree' && p.injury < 2),
+    choices: [
+      { label: 'Mangal yak, devam etsin (1 yakıt)', requires: { fuel: 1 }, effect: { stock: { fuel: -1, food: 1 }, rep: { neighbors: 2 }, morale: 3, person: { morale: 10 }, likes: ['student', 'journalist', 'doctor'], text: 'Çocuklar o gün çarpım tablosunu ezberledi. Bir anne giderken kapıya bir kavanoz turşu bıraktı.' } },
+      { label: 'Kalabalık dikkat çeker, dağıtın', effect: { homeNoise: -1, person: { morale: -10 }, likes: ['veteran'], text: '{ad} kömürü cebine koydu. Duvardaki harfler günlerce silinmedi.' } },
+    ],
+  },
+  {
+    id: 'letterHome',
+    title: '{adın} mektubu',
+    text: 'Bir gönüllü nehrin öbür yakasına mektup taşıyor. {ad} gece boyunca yazıp sildi; sabah zarfı elinde tutuyor.',
+    deck: true,
+    minDay: 4,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.morale < 70), r),
+    choices: [
+      { label: 'Gönüllüye bir öğün ver, mektup gitsin', requires: { food: 1 }, effect: { stock: { food: -1 }, person: { morale: 6 }, memory: { eventId: 'letterReply', inDays: 6 }, text: 'Gönüllü zarfı plastik bir poşete sarıp botunun içine soktu: "Bir haftaya kalmaz."' } },
+      { label: 'Kimse geçemiyor köprüden, boşuna', effect: { person: { morale: -6 }, text: '{ad} zarfı katlayıp yastığının altına koydu.' } },
+    ],
+  },
+  {
+    id: 'lastBread',
+    title: 'Fırıncının son ekmeği',
+    text: 'Çarşıdaki fırıncı Rıza Usta, odun bulduğu her sabah bir tava ekmek pişiriyor. Bugün kapınıza da uğradı: "Unum bitiyor, yakıtım bitti."',
+    deck: true,
+    minDay: 5,
+    choices: [
+      { label: 'İki yakıt ver, ekmek pişsin', requires: { fuel: 2 }, effect: { stock: { fuel: -2, food: 3 }, rep: { neighbors: 1 }, likes: ['cook', 'retiree'], text: 'Öğleden sonra mahallenin her kapısına birer ekmek bıraktı; size üç tane.' } },
+      { label: 'Bizim de yakıtımız az', effect: { morale: -1, text: 'Rıza Usta başını salladı. O gün fırının bacası tütmedi.' } },
+    ],
+  },
   // Takvimin büyük olayları (telsiz önceden duyurur).
   {
     id: 'firstSnow',
@@ -480,8 +577,8 @@ export const EVENTS: EventDef[] = [
     title: 'Son taarruz',
     text: 'Telsizde ateşkes sözleri dolaşıyor ama önce son bir taarruz bekleniyor. Sokaklar çetelerle dolacak.',
     choices: [
-      { label: 'Kapıyı tahtayla güçlendir (4 parça)', requires: { parts: 4 }, effect: { stock: { parts: -4 }, fortify: { nights: 5, bonus: 3 }, text: 'Kapının arkasına çapraz kalaslar çaktınız.' } },
-      { label: 'Bodrumun dibine çekil', effect: { morale: -3, fortify: { nights: 5, bonus: 1 }, text: 'Işıkları söndürüp nefesinizi tuttunuz.' } },
+      { label: 'Kapıyı tahtayla güçlendir (4 parça)', requires: { parts: 4 }, effect: { stock: { parts: -4 }, fortify: { nights: 6, bonus: 3 }, text: 'Kapının arkasına çapraz kalaslar çaktınız.' } },
+      { label: 'Bodrumun dibine çekil', effect: { morale: -3, fortify: { nights: 6, bonus: 1 }, text: 'Işıkları söndürüp nefesinizi tuttunuz.' } },
     ],
   },
 ];
