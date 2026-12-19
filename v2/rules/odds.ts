@@ -67,7 +67,7 @@ export function tripOdds(s: GameState, plan: NightPlan): TripOdds | null {
     const tid = plan.target.id;
     const n = s.neighbors.find((x) => x.id === tid);
     if (!n || !n.alive) return null;
-    const power = fight * 1.2 + team.length + Math.min(s.gear.weapons, team.length) * 1.5 + (quiet ? 0 : 0.5);
+    const power = fight * 1.2 + team.length + tripWeapons(s, team.length) * 1.5 + (quiet ? 0 : 0.5);
     const defense = n.people * 0.9 + 1 + threat * 0.3;
     const win = clamp(0.3 + 0.12 * (power - defense), 0.05, 0.85);
     const lose = round2(1 - round2(win));
@@ -121,7 +121,7 @@ export function tripOdds(s: GameState, plan: NightPlan): TripOdds | null {
   }
   const r = Math.max(0, risk);
   const caught = clamp(0.03 + 0.05 * r, 0.02, 0.45);
-  const armed = s.laws.arms === 'armedTrips' ? Math.min(s.gear.weapons, team.length) * 0.04 : 0;
+  const armed = s.laws.arms === 'armedTrips' ? tripWeapons(s, team.length) * 0.04 : 0;
   const wounded = clamp(0.08 + 0.07 * r - 0.03 * fight - armed, 0.04, 0.55);
   const c2 = round2(caught);
   const w2 = round2(wounded);
@@ -147,12 +147,21 @@ export function hostileNeighbor(s: GameState) {
   return s.neighbors.find((n) => n.alive && n.attitude <= -2 && n.food < n.people * 1.5);
 }
 
+/** Gece ekibinin yanına aldığı silah sayısı. "Silah evde kalır" kuralında hiçbiri dışarı çıkmaz. */
+export function tripWeapons(s: GameState, teamSize: number): number {
+  if (s.laws.arms === 'armsAtHome') return 0;
+  return Math.min(s.gear.weapons, teamSize);
+}
+
 export function homeDefense(s: GameState): number {
   const guards = s.guards
     .map((id) => s.people.find((p) => p.id === id))
     .filter((p): p is Person => !!p && p.status === 'ok' && p.injury < 2);
   let d = guards.length * 1.5 + guards.reduce((a, p) => a + p.skills.fight + (PEOPLE[p.id].perk === 'soldier' ? 2 : 0), 0);
-  const weaponUse = guards.length ? Math.min(s.gear.weapons, guards.length + 1) : Math.min(s.gear.weapons, 1) * 0.5;
+  // "Dışarı silahlı çıkılır" kuralında gece ekibinin götürdüğü silahlar o gece evde değildir.
+  const away = s.laws.arms === 'armedTrips' && s.night.target ? tripWeapons(s, teamOf(s, s.night).length) : 0;
+  const atHome = Math.max(0, s.gear.weapons - away);
+  const weaponUse = guards.length ? Math.min(atHome, guards.length + 1) : Math.min(atHome, 1) * 0.5;
   d += weaponUse * (s.laws.arms === 'armsAtHome' ? 2 : 1);
   if (s.structures.door) d += 4;
   if (s.fortify) d += s.fortify.bonus;

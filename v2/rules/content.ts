@@ -19,7 +19,7 @@ export const SEASON_DAYS = 30;
 export const START_CREW = 3;
 export const MAX_TEAM = 2;
 
-export const START_STOCK: Stock = { food: 9, water: 6, fuel: 4, meds: 2, parts: 7 };
+export const START_STOCK: Stock = { food: 8, water: 6, fuel: 4, meds: 2, parts: 7 };
 
 /** Takvim: 1–10 sonbahar, 11–22 kış, 23–30 son baskı. */
 export const WINTER_START = 11;
@@ -111,7 +111,7 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     role: 'Esnaf',
     skills: { scav: 2, fight: 0, craft: 0, care: 0 },
     perk: 'trader',
-    perkText: 'Komşularla takasta bir birim fazla alır.',
+    perkText: 'Komşularla takasta pazarlık eder: fiyat herkesten iyi.',
   },
   athlete: {
     id: 'athlete',
@@ -218,10 +218,12 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   stove: { id: 'stove', name: 'Soba', parts: 4, work: 4, text: 'Kışın yakıtla evi ısıtır; sobasız kış her gün sağlık ve moral götürür.' },
   filter: { id: 'filter', name: 'Su filtresi', parts: 5, work: 4, text: 'Ev işinde +1 su; ham sudan hastalık kapma biter.' },
   door: { id: 'door', name: 'Sağlam kapı', parts: 6, work: 5, text: 'Eve baskında savunmaya +4.' },
-  garden: { id: 'garden', name: 'Avlu bahçesi', parts: 2, work: 4, text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha.' },
+  garden: { id: 'garden', name: 'Avlu bahçesi', parts: 4, work: 5, text: 'Kurulduktan 5 gün sonra her gün +1 yiyecek; ev işi yapan biri ilgilenirse +1 daha. Kışın toprak donar, yalnız ilgilenilirse verir.' },
   workshop: { id: 'workshop', name: 'Atölye', parts: 5, work: 4, text: 'İlaç, silah ve alet yapılmasını sağlar.' },
   radio: { id: 'radio', name: 'Telsiz', parts: 4, work: 3, text: 'Büyük olayları 2 gün önceden duyurur; akşam haberleri herkese +2 moral.' },
 };
+/** Bahçenin ilk ürünü vermesi için geçen gün. */
+export const GARDEN_GROW = 5;
 export const STRUCTURE_IDS = Object.keys(STRUCTURES) as StructureId[];
 
 export interface CraftDef {

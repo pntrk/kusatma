@@ -14,6 +14,7 @@ import {
   CRAFTS,
   DIFFICULTY,
   FIXED_BONDS,
+  GARDEN_GROW,
   HOME_DISTRICT,
   LAW_SCHEDULE,
   LAWS,
@@ -246,10 +247,12 @@ export function act(prev: GameState, a: Action): GameState {
       const n = s.neighbors.find((x) => x.id === a.neighbor);
       if (!n?.alive) throw new ActionError('Bu sığınak artık yok.');
       if (a.n <= 0 || s.stock[a.res] < a.n) throw new ActionError('Verecek kadar yok.');
+      // Tek bir kuru ekmekle düşmanlık dostluğa dönmez: tutum her 6 değerlik hediyede bir basamak iyileşir.
+      const gain = Math.floor((a.n * RES_VALUE[a.res]) / GIFT_STEP);
+      if (gain < 1) throw new ActionError('Bu kadarı onlar için bir şey değiştirmez.');
       s.stock[a.res] = round2(s.stock[a.res] - a.n);
       if (a.res === 'food') n.food += a.n;
       if (a.res === 'parts') n.parts += a.n;
-      const gain = Math.max(1, Math.floor((a.n * RES_VALUE[a.res]) / 8));
       n.attitude = clamp(n.attitude + gain, -3, 3);
       log(s, 'info', `${n.name} sığınağına ${a.n} ${RES_NAME[a.res]} gönderdiniz.`);
       return s;
@@ -272,6 +275,9 @@ export function act(prev: GameState, a: Action): GameState {
       return resolveDay(s);
   }
 }
+
+/** Komşu tutumunu bir basamak iyileştiren hediye değeri. */
+export const GIFT_STEP = 6;
 
 export const RES_NAME: Record<Resource, string> = { food: 'yiyecek', water: 'su', fuel: 'yakıt', meds: 'ilaç', parts: 'parça' };
 
@@ -301,10 +307,11 @@ export function choiceAvailable(s: GameState, c: Choice): boolean {
 export function tradeQuote(s: GameState, nid: GameState['neighbors'][number]['id'], give: Resource, giveN: number, get: Resource): number {
   const n = s.neighbors.find((x) => x.id === nid);
   if (!n) return 0;
-  const rate = 0.75 + 0.1 * n.attitude;
-  let got = Math.round((giveN * RES_VALUE[give] * rate) / RES_VALUE[get]);
-  if (got > 0 && hasPerk(s, 'trader')) got += 1;
-  return got;
+  // Tutum ve esnaflık fiyatı iyileştirir ama hiçbir takas verilenden değerli olamaz:
+  // böylece yiyecek ↔ parça arasında gidip gelerek bedava kaynak üretilemez.
+  const rate = Math.min(1, 0.7 + 0.06 * n.attitude + (hasPerk(s, 'trader') ? 0.1 : 0));
+  const value = giveN * RES_VALUE[give];
+  return Math.max(0, Math.min(Math.round((value * rate) / RES_VALUE[get]), Math.floor(value / RES_VALUE[get])));
 }
 
 function addRep(s: GameState, f: keyof GameState['rep'], d: number) {
@@ -350,6 +357,7 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string, who?: 
     if (x.xp) gainXp(who, x.xp[0], x.xp[1]);
     if (x.leaves && alive(s).length > 1) {
       who.status = 'gone';
+      who.left = x.leaves === true ? 'despair' : x.leaves;
       who.job = { kind: 'rest' };
       s.night.team = s.night.team.filter((t) => t !== who.id);
       s.guards = s.guards.filter((t) => t !== who.id);
@@ -401,6 +409,8 @@ function resolveDay(s: GameState): GameState {
   const rested = new Set<PersonId>();
   const crew = alive(s);
   const workBoost = s.laws.share === 'workersFirst' ? 1.25 : 1;
+  /** Bahçeyle ilgilenen en verimli kişinin verimi (bahçe tek kişilik iş: ikinci kişi bir şey katmaz). */
+  let gardenTended = 0;
 
   // 1. Gündüz işleri.
   for (const p of crew) {
@@ -417,7 +427,7 @@ function resolveDay(s: GameState): GameState {
         break;
       case 'chores': {
         s.stock.water = round2(s.stock.water + (2 + s.structures.filter) * e);
-        if (gardenReady(s)) s.stock.food = round2(s.stock.food + 1 * e);
+        gardenTended = Math.max(gardenTended, e);
         if (!s.structures.filter && rng.chance(0.08)) p.sick = true;
         break;
       }
@@ -463,6 +473,9 @@ function resolveDay(s: GameState): GameState {
       }
     }
   }
+  // Bahçe kendi kendine +1 verir; biri ev işi yapıp ilgilenirse +1 daha.
+  // Kışın toprak donar: yalnız naylon örtünün altına bakan birinin emeği ürün verir.
+  if (gardenReady(s)) s.stock.food = round2(s.stock.food + (phaseOf(s.day) === 'winter' ? 0 : 1) + gardenTended);
   finishProjects(s);
 
   // 2. Gece seferi.
@@ -562,6 +575,8 @@ function resolveDay(s: GameState): GameState {
   for (const p of alive(s)) {
     if (p.morale <= 8 && alive(s).length > 1 && rng.chance(0.35)) {
       p.status = 'gone';
+      p.left = 'despair';
+      p.job = { kind: 'rest' };
       s.stock.food = round2(Math.max(0, s.stock.food - 2));
       log(s, 'morale', `${p.name} gece sessizce çantasını alıp gitti. Yanında iki öğün yiyecek götürdü.`);
       for (const o of alive(s)) o.morale = clamp(o.morale - 5, 0, 100);
@@ -604,7 +619,7 @@ function resolveDay(s: GameState): GameState {
 }
 
 function gardenReady(s: GameState) {
-  return !!s.structures.garden && s.gardenDay != null && s.day >= s.gardenDay + 3;
+  return !!s.structures.garden && s.gardenDay != null && s.day >= s.gardenDay + GARDEN_GROW;
 }
 
 function finishProjects(s: GameState) {

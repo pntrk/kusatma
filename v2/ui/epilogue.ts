@@ -30,7 +30,10 @@ const DEATH: Record<DeathCause, string> = {
 export function personEpilogue(s: GameState, p: Person): string {
   const ad = first(p.name);
   if (p.status === 'dead') return DEATH[p.cause ?? 'wound'].replaceAll('{ad}', ad);
-  if (p.status === 'gone') return `${ad} bir gün çantasını alıp gitti. Ateşkesten sonra da ondan haber alınamadı; adını sorulduğunda kimse ne diyeceğini bilmiyor.`;
+  if (p.status === 'gone')
+    return p.left === 'family'
+      ? `${ad} kardeşini aramak için nehrin öbür yakasına geçmişti. Ateşkesin ilk haftası köprü açılınca ikisi birlikte bodrumun kapısını çaldılar; ellerinde sıcak bir tencere vardı.`
+      : `${ad} bir gün çantasını alıp gitti. Ateşkesten sonra da ondan haber alınamadı; adını sorulduğunda kimse ne diyeceğini bilmiyor.`;
   let t = AFTER[p.id].replaceAll('{ad}', ad);
   const k = s.people.indexOf(p);
   const low = [' Ama geceleri hâlâ bir kapı sesiyle irkilip uyanıyor.', ' Yine de bodrumun kokusu üstünden bir türlü çıkmadı.', ' Kimseye anlatmıyor; sorulunca konuyu değiştiriyor.'];

@@ -25,6 +25,8 @@ export const FACTIONS: readonly Faction[] = ['military', 'gang', 'neighbors'];
 export type StructureId = 'stove' | 'filter' | 'door' | 'garden' | 'workshop' | 'radio';
 export type CraftId = 'meds' | 'weapon' | 'tool';
 
+export type LeaveReason = 'family' | 'despair';
+
 export type DeathCause = 'hunger' | 'thirst' | 'cold' | 'wound' | 'sickness' | 'violence';
 
 export type Job =
@@ -47,6 +49,8 @@ export interface Person {
   tired: boolean;
   status: 'ok' | 'dead' | 'gone';
   cause?: DeathCause;
+  /** Ayrılanın nedeni: ailesini aramaya gitti mi, umudunu mu yitirdi? */
+  left?: LeaveReason;
   skills: Record<Skill, number>; // 0..3
   xp: Record<Skill, number>;
   job: Job;

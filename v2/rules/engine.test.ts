@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAW_SCHEDULE, LOCATION_IDS, MAX_TEAM } from './content';
+import { LAW_SCHEDULE, LOCATION_IDS, MAX_TEAM, RES_VALUE } from './content';
 import { act, alive, newGame, tradeQuote, tryAct } from './engine';
 import { CALENDAR_EVENTS, EVENTS, EVENTS_BY_ID } from './events';
 import { raidOdds, takeLoot, tripOdds } from './odds';
@@ -78,6 +78,67 @@ describe('eylemler', () => {
   });
 });
 
+describe('mantık hataları (düzeltilenler)', () => {
+  it('komşuyla takasta yiyecek ↔ parça döngüsü kaynak üretmez', () => {
+    for (const att of [-1, 0, 1, 2, 3])
+      for (const crew of [['doctor', 'cook', 'student'], ['merchant', 'cook', 'student']] as const) {
+        const s = newGame(1, 'normal', [...crew]);
+        s.neighbors = s.neighbors.map((n) => ({ ...n, attitude: att, food: 99, parts: 99 }));
+        for (let x = 1; x <= 30; x++) {
+          const food = tradeQuote(s, 'hilal', 'parts', x, 'food');
+          expect(food * RES_VALUE.food).toBeLessThanOrEqual(x * RES_VALUE.parts);
+          const parts = tradeQuote(s, 'hilal', 'food', x, 'parts');
+          expect(parts * RES_VALUE.parts).toBeLessThanOrEqual(x * RES_VALUE.food);
+        }
+      }
+  });
+
+  it('tek bir öğün hediye komşunun tutumunu değiştirmez, iki öğün değiştirir', () => {
+    const s = newGame(1, 'normal', ['doctor', 'cook', 'student']);
+    expect(tryAct(s, { type: 'gift', neighbor: 'kuyu', res: 'food', n: 1 }).ok).toBe(false);
+    const after = act(s, { type: 'gift', neighbor: 'kuyu', res: 'food', n: 2 });
+    expect(after.neighbors.find((n) => n.id === 'kuyu')!.attitude).toBe(s.neighbors.find((n) => n.id === 'kuyu')!.attitude + 1);
+  });
+
+  it('bahçe kimse ilgilenmese de ürün verir, kışın yalnız ilgilenilirse', () => {
+    const s = newGame(2, 'normal', ['doctor', 'cook', 'student']);
+    s.structures.garden = 1;
+    s.gardenDay = 1;
+    s.day = 8;
+    s.ration = 0;
+    const out = act(s, { type: 'endDay' });
+    expect(out.stock.food).toBeCloseTo(s.stock.food + 1, 5);
+    const w = { ...structuredClone(s), day: 14 };
+    expect(act(w, { type: 'endDay' }).stock.food).toBeCloseTo(s.stock.food, 5);
+  });
+
+  it('"Silah evde kalır" kuralında silahlar komşu baskınına katılmaz', () => {
+    const s = newGame(3, 'normal', ['veteran', 'athlete', 'student']);
+    s.gear.weapons = 2;
+    s.neighbors = s.neighbors.map((n) => (n.id === 'kuyu' ? { ...n, people: 8 } : n));
+    const plan: NightPlan = { team: ['veteran', 'athlete'], target: { kind: 'shelter', id: 'kuyu' }, approach: 'fast', focus: 'food' };
+    const armed = tripOdds(s, plan)!;
+    const home = tripOdds({ ...s, laws: { arms: 'armsAtHome' } }, plan)!;
+    expect(home.ok).toBeLessThan(armed.ok);
+  });
+
+  it('"Dışarı silahlı çıkılır" kuralında ekibin götürdüğü silah evi korumaz', () => {
+    const s = newGame(3, 'normal', ['veteran', 'athlete', 'student']);
+    s.gear.weapons = 1;
+    s.laws.arms = 'armedTrips';
+    s.guards = ['student'];
+    const stay = raidOdds(s).defense;
+    s.night = { team: ['veteran', 'athlete'], target: { kind: 'loc', id: 'bakery' }, approach: 'quiet', focus: null };
+    expect(raidOdds(s).defense).toBeLessThan(stay);
+  });
+
+  it('son taarruzun güçlendirmesi ateşkes gecesine kadar sürer', () => {
+    const fa = EVENTS_BY_ID.finalAssault!;
+    const day = CALENDAR_EVENTS.find((c) => c.id === 'finalAssault')!.day;
+    for (const c of fa.choices) expect(day + c.effect!.fortify!.nights - 1).toBeGreaterThanOrEqual(30);
+  });
+});
+
 describe('görünür risk', () => {
   const base = newGame(9, 'normal', ['athlete', 'student', 'retiree']);
   const plan = (p: Partial<NightPlan>): NightPlan => ({ team: ['athlete', 'student'], target: { kind: 'loc', id: 'supermarket' }, approach: 'quiet', focus: null, ...p });
@@ -126,8 +187,9 @@ describe('olay destesi', () => {
       expect(e.choices.length).toBeGreaterThan(0);
       for (const c of e.choices) {
         expect(!!c.effect !== !!c.gamble).toBe(true);
-        const mem = c.effect?.memory ?? c.gamble?.win.memory;
-        if (mem) expect(EVENTS_BY_ID[mem.eventId]).toBeDefined();
+        for (const eff of [c.effect, c.gamble?.win, c.gamble?.lose]) {
+          if (eff?.memory) expect(EVENTS_BY_ID[eff.memory.eventId], `${e.id} → ${eff.memory.eventId}`).toBeDefined();
+        }
       }
       // Desteden gelen her olayda koşulsuz bir seçenek olmalı ki oyun kilitlenmesin.
       if (e.deck) expect(e.choices.some((c) => !c.requires)).toBe(true);
@@ -148,6 +210,8 @@ describe('olay destesi', () => {
     s.pendingEvent = { id: 'familyRumor', person: who.id };
     const after = act(s, { type: 'chooseEvent', choice: 0 });
     expect(after.people.find((p) => p.id === who.id)!.status).toBe('gone');
+    expect(after.people.find((p) => p.id === who.id)!.left).toBe('family');
+    expect(after.memories.some((m) => m.eventId === 'letterFromAcross')).toBe(true);
     const line = after.log[after.log.length - 1]!.text;
     expect(line).not.toContain('{ad}');
     expect(line).toContain(who.name.split(' ')[0]!);
