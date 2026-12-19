@@ -62,6 +62,10 @@ export interface PersonDef {
   skills: Record<Skill, number>;
   perk: Perk;
   perkText: string;
+  /** Savaştan önceki hayatı: tanışmada ve son ekranda gösterilir. */
+  story: string;
+  /** Ateşkese sağ ulaşırsa ne olur. */
+  epilogue: string;
 }
 
 export const PEOPLE: Record<PersonId, PersonDef> = {
@@ -72,6 +76,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 1, fight: 0, craft: 0, care: 3 },
     perk: 'medic',
     perkText: 'Bakarken hastalığı da iyileştirir; ilaç iki kat işe yarar.',
+    story: 'Devlet hastanesinin acilinde on iki yıl çalıştı. Hastaneyi askerler alınca kapıdan çevrildi.',
+    epilogue: 'Ateşkesten bir hafta sonra hastaneye döndü. İlk iş, bodrumdakileri tek tek muayene etti.',
   },
   mechanic: {
     id: 'mechanic',
@@ -80,6 +86,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 1, fight: 1, craft: 3, care: 0 },
     perk: 'builder',
     perkText: 'Yapı işinde fazladan 1 iş gücü.',
+    story: 'Sanayide küçük bir oto tamirhanesi vardı. İlk bombardımanda tamirhane yandı, elinde yalnız alet çantası kaldı.',
+    epilogue: 'Tamirhanesini yeniden açtı. Kapının üstüne bodrumdaki sobanın borusunu hatıra diye astı.',
   },
   cook: {
     id: 'cook',
@@ -88,6 +96,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 1, fight: 0, craft: 1, care: 1 },
     perk: 'cook',
     perkText: 'Ayaktayken evin yiyecek tüketimi %20 azalır.',
+    story: 'Çarşıdaki bir esnaf lokantasında yirmi yıl aşçıbaşılık yaptı. Bir tencereyle on kişiyi doyurmayı bilir.',
+    epilogue: 'Lokantayı yeniden açtı. İlk hafta kimseden para almadı.',
   },
   veteran: {
     id: 'veteran',
@@ -96,6 +106,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 1, fight: 3, craft: 0, care: 0 },
     perk: 'soldier',
     perkText: 'Nöbette savunmaya +2 katar.',
+    story: 'Yirmi yıl orduda kaldı, emekli olalı üç yıl oldu. Geceleri pek uyumaz, uyuduğunda da sayıklar.',
+    epilogue: 'Silahını teslim etti. Sabahları nehir kıyısında, kimseyle konuşmadan uzun yürüyüşler yapıyor.',
   },
   engineer: {
     id: 'engineer',
@@ -104,6 +116,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 1, fight: 0, craft: 2, care: 0 },
     perk: 'tinker',
     perkText: 'Atölyede iş gücü iki katı.',
+    story: 'Belediyenin elektrik dağıtım biriminde çalışıyordu. Şehrin karanlığa gömülüşünü kendi ekranından izledi.',
+    epilogue: 'Mahallenin elektriğini ilk o bağladı. Lambalar yandığında bütün sokak pencerelere çıktı.',
   },
   merchant: {
     id: 'merchant',
@@ -111,7 +125,9 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     role: 'Esnaf',
     skills: { scav: 2, fight: 0, craft: 0, care: 0 },
     perk: 'trader',
-    perkText: 'Komşularla takasta bir birim fazla alır.',
+    perkText: 'Komşularla takasta daha iyi oran alır.',
+    story: 'Çarşıda babasından kalma bir nalbur dükkânı işletiyordu. Her şeyin bir fiyatı olduğuna inanır.',
+    epilogue: 'Dükkânını yeniden açtı. Veresiye defterine bodrumdakilerin adını hiç yazmadı.',
   },
   athlete: {
     id: 'athlete',
@@ -120,6 +136,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 2, fight: 2, craft: 0, care: 0 },
     perk: 'runner',
     perkText: 'Hızlı girişte fazladan risk almaz.',
+    story: 'Milli takım seçmelerine hazırlanan bir orta mesafe koşucusu. Son antrenmanından eve koşarken ilk sirenler çaldı.',
+    epilogue: 'Ertesi bahar şehrin maratonunda koştu. Formasının arkasına bodrumun sokak adını yazdırmıştı.',
   },
   journalist: {
     id: 'journalist',
@@ -128,6 +146,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 2, fight: 0, craft: 0, care: 1 },
     perk: 'informant',
     perkText: 'Keşifte bir mekân daha öğrenir; telsiz olmadan da yarını sezer.',
+    story: 'Yerel bir gazetede muhabirdi. Kuşatmanın ilk gününü fotoğraflarken kamerası kırıldı; o günden beri defter tutuyor.',
+    epilogue: 'Bodrumda tuttuğu defter bir kitaba dönüştü. İlk sayfada hepinizin adı yazıyor.',
   },
   student: {
     id: 'student',
@@ -136,6 +156,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 1, fight: 0, craft: 1, care: 1 },
     perk: 'quick',
     perkText: 'İki kat hızlı öğrenir.',
+    story: 'Mimarlık ikinci sınıf öğrencisi. Ailesi nehrin öbür yakasında kaldı; köprü ilk hafta kapandı.',
+    epilogue: 'Köprü açıldığı sabah karşı yakaya ilk geçenlerden biriydi. Ailesini buldu.',
   },
   retiree: {
     id: 'retiree',
@@ -144,6 +166,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     skills: { scav: 0, fight: 0, craft: 1, care: 1 },
     perk: 'wise',
     perkText: 'Ayaktayken herkesin morali her gün +2.',
+    story: 'Kırk yıl mahallenin ilkokulunda öğretmenlik yaptı. Sokakta tanımadığı yetişkin yok; hepsi bir zamanlar öğrencisiydi.',
+    epilogue: 'Okul yeniden açıldığında ilk derse o girdi. Tahtaya tek bir kelime yazdı: bahar.',
   },
 };
 export const PERSON_IDS = Object.keys(PEOPLE) as PersonId[];
@@ -270,6 +294,8 @@ export const NEIGHBOR_START: NeighborShelter[] = [
 
 /** Komşuyla takas: verdiğinin değeri, aldığın değer kadar (tutuma göre kesinti). */
 export const RES_VALUE: Record<Resource, number> = { food: 3, water: 1.5, fuel: 2, meds: 5, parts: 2 };
+/** Tutumu değiştirecek en küçük hediye (değer cinsinden: 2 yiyecek, 1 ilaç, 3 bidon yakıt...). */
+export const GIFT_MIN_VALUE = 5;
 
 export const DIFFICULTY = {
   easy: { stock: 1.4, danger: -1, raid: 0.7 },

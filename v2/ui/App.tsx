@@ -105,6 +105,7 @@ function End({ s, onRestart }: { s: GameState; onRestart: () => void }) {
                   {PEOPLE[p.id].role} ·{' '}
                   {p.status === 'ok' ? 'hayatta' : p.status === 'gone' ? 'bir gece çekip gitti' : `öldü (${{ hunger: 'açlık', thirst: 'susuzluk', cold: 'soğuk', wound: 'yaralar', sickness: 'hastalık', violence: 'şiddet' }[p.cause ?? 'wound']})`}
                 </small>
+                {won && p.status === 'ok' && <small className="v2-muted">{PEOPLE[p.id].epilogue}</small>}
               </span>
             </li>
           ))}

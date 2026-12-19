@@ -30,6 +30,8 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
   const ev = s.pendingEvent ? EVENTS_BY_ID[s.pendingEvent.id] : null;
   const subject = s.pendingEvent?.subject ? s.neighbors.find((n) => n.id === s.pendingEvent!.subject) : null;
   const intro = s.day === 1 && !lastNight.length ? crew : [];
+  // Bu sabah verilen kararların sonucu (kumarın nasıl bittiği dahil).
+  const decided = s.log.filter((l) => l.day === s.day && (l.kind === 'event' || l.kind === 'law'));
 
   return (
     <div className="v2-screen v2-morning" style={{ backgroundImage: `url(${shelterArt(s.day)})` }}>
@@ -56,6 +58,7 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
                     <div>
                       <strong>{PEOPLE[p.id].name}</strong>
                       <span className="v2-muted"> · {PEOPLE[p.id].role}</span>
+                      <p className="v2-muted">{PEOPLE[p.id].story}</p>
                       <p>{PEOPLE[p.id].perkText}</p>
                     </div>
                   </li>
@@ -124,6 +127,12 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
 
         {!lawDef && !ev && (
           <section className="v2-card v2-crew-glance">
+            {decided.map((l, i) => (
+              <p key={i} className={`v2-report-line kind-${l.kind}`}>
+                <span className="v2-report-icon" aria-hidden>{KIND_ICON[l.kind]}</span>
+                {l.text}
+              </p>
+            ))}
             <div className="v2-crew-row">
               {crew.map((p) => (
                 <span key={p.id} className="v2-crew-mini">

@@ -85,6 +85,8 @@ export interface NeighborShelter {
   /** Oyuncuya tutumu: -3 düşman .. +3 dost. */
   attitude: number;
   alive: boolean;
+  /** Son hediye günü: her sığınağa günde bir hediye. */
+  giftDay?: number;
 }
 
 export type NightTarget = { kind: 'loc'; id: LocationId } | { kind: 'shelter'; id: NeighborShelter['id'] };

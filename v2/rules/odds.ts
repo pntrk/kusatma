@@ -67,7 +67,9 @@ export function tripOdds(s: GameState, plan: NightPlan): TripOdds | null {
     const tid = plan.target.id;
     const n = s.neighbors.find((x) => x.id === tid);
     if (!n || !n.alive) return null;
-    const power = fight * 1.2 + team.length + Math.min(s.gear.weapons, team.length) * 1.5 + (quiet ? 0 : 0.5);
+    // "Silah evde kalır" kuralı varsa baskına silah götürülmez.
+    const armed = s.laws.arms === 'armsAtHome' ? 0 : Math.min(s.gear.weapons, team.length);
+    const power = fight * 1.2 + team.length + armed * 1.5 + (quiet ? 0 : 0.5);
     const defense = n.people * 0.9 + 1 + threat * 0.3;
     const win = clamp(0.3 + 0.12 * (power - defense), 0.05, 0.85);
     const lose = round2(1 - round2(win));
@@ -152,11 +154,21 @@ export function homeDefense(s: GameState): number {
     .map((id) => s.people.find((p) => p.id === id))
     .filter((p): p is Person => !!p && p.status === 'ok' && p.injury < 2);
   let d = guards.length * 1.5 + guards.reduce((a, p) => a + p.skills.fight + (PEOPLE[p.id].perk === 'soldier' ? 2 : 0), 0);
-  const weaponUse = guards.length ? Math.min(s.gear.weapons, guards.length + 1) : Math.min(s.gear.weapons, 1) * 0.5;
+  // Gece ekibinin yanına aldığı silahlar evde değildir.
+  const home = Math.max(0, s.gear.weapons - weaponsOut(s));
+  const weaponUse = guards.length ? Math.min(home, guards.length + 1) : Math.min(home, 1) * 0.5;
   d += weaponUse * (s.laws.arms === 'armsAtHome' ? 2 : 1);
   if (s.structures.door) d += 4;
   if (s.fortify) d += s.fortify.bonus;
   return round2(d);
+}
+
+/** Bu gece dışarı çıkan silah sayısı. */
+export function weaponsOut(s: GameState): number {
+  const team = teamOf(s, s.night);
+  if (!team.length || !s.night.target) return 0;
+  const goesArmed = s.night.target.kind === 'shelter' ? s.laws.arms !== 'armsAtHome' : s.laws.arms === 'armedTrips';
+  return goesArmed ? Math.min(s.gear.weapons, team.length) : 0;
 }
 
 export function raidOdds(s: GameState): RaidOdds {
@@ -172,12 +184,13 @@ export function raidOdds(s: GameState): RaidOdds {
     c += 0.08;
     factors.push({ label: 'Çete size kin tutuyor', value: 0.08 });
   }
-  if (hostileNeighbor(s)) {
-    c += 0.08;
-    factors.push({ label: 'Aç ve düşman bir komşu', value: 0.08 });
+  const angry = hostileNeighbor(s);
+  if (angry) {
+    c += 0.18;
+    factors.push({ label: `Aç ve düşman komşu (${angry.name})`, value: 0.18 });
   }
   if (s.laws.door === 'closedDoor') c *= 0.75;
   if (s.laws.door === 'openDoor') c *= 1.15;
   c *= DIFFICULTY[s.difficulty].raid;
-  return { chance: round2(clamp(c, 0.01, 0.6)), defense: homeDefense(s), attack: round2(3 + threat * 1.5 + 2), factors };
+  return { chance: round2(clamp(c, 0.01, 0.6)), defense: homeDefense(s), attack: round2(3 + threat * 1.5 + 2 + (angry ? 1 : 0)), factors };
 }

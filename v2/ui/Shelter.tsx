@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ActorPose } from '../../src/components/LivingActors';
 import { CRAFTS, DISTRICTS, LOCATIONS, LOCATION_IDS, PEOPLE, STRUCTURES, STRUCTURE_IDS, phaseOf } from '../rules/content';
-import { dailyNeeds } from '../rules/engine';
+import { dailyNeeds, tradeQuote } from '../rules/engine';
 import type { Action, CraftId, GameState, Job, LocationId, Person, StructureId } from '../rules/types';
 import { FACTIONS, SKILLS } from '../rules/types';
 import { JOB_HINT, JOB_LABEL, STRUCTURE_ART, shelterArt, spotFor } from './art';
@@ -151,10 +151,10 @@ function RepMeter({ v }: { v: number }) {
 function NeighborActions({ s, n, dispatch }: { s: GameState; n: GameState['neighbors'][number]; dispatch: (a: Action) => boolean }) {
   return (
     <span className="v2-nb-actions">
-      <button className="v2-btn is-small" disabled={s.stock.food < 2} title="2 yiyecek gönder: tutum iyileşir" onClick={() => dispatch({ type: 'gift', neighbor: n.id, res: 'food', n: 2 })}>
+      <button className="v2-btn is-small" disabled={s.stock.food < 2 || n.giftDay === s.day} title="2 yiyecek gönder: tutum iyileşir (günde bir kez)" onClick={() => dispatch({ type: 'gift', neighbor: n.id, res: 'food', n: 2 })}>
         <ResIcon r="food" size={14} /> Gönder
       </button>
-      <button className="v2-btn is-small" disabled={s.stock.parts < 3 || n.attitude <= -2} title="3 parçayı yiyecekle değiş" onClick={() => dispatch({ type: 'trade', neighbor: n.id, give: 'parts', giveN: 3, get: 'food' })}>
+      <button className="v2-btn is-small" disabled={s.stock.parts < 4 || n.attitude <= -2} title={`4 parça ver, ${tradeQuote(s, n.id, 'parts', 4, 'food')} yiyecek al`} onClick={() => dispatch({ type: 'trade', neighbor: n.id, give: 'parts', giveN: 4, get: 'food' })}>
         <ResIcon r="parts" size={14} />→<ResIcon r="food" size={14} />
       </button>
     </span>
@@ -255,7 +255,7 @@ function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Perso
           <ResIcon r="meds" size={14} /> İlaç ver
         </button>
       )}
-      <p className="v2-perk">{def.perkText}</p>
+      <p className="v2-perk" title={def.story}>{def.perkText}</p>
     </article>
   );
 }

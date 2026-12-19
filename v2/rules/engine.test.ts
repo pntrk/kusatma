@@ -154,3 +154,63 @@ describe('denge', () => {
     expect(n).toBeGreaterThan(h);
   });
 });
+
+describe('mantık düzeltmeleri', () => {
+  it('takasla takas arasında bedava kaynak doğmaz (en dost komşu ve esnafla bile)', () => {
+    const s0 = newGame(1, 'normal', ['merchant', 'cook', 'student']);
+    const s: GameState = { ...s0, neighbors: s0.neighbors.map((n) => ({ ...n, attitude: 3, food: 99, parts: 99 })) };
+    for (const n of [1, 2, 3, 4, 6, 10]) {
+      const food = tradeQuote(s, 'hilal', 'parts', n, 'food');
+      const back = tradeQuote(s, 'hilal', 'food', food, 'parts');
+      expect(back).toBeLessThan(n + 0.001);
+      expect(tradeQuote(s, 'hilal', 'water', n, 'food') * 3).toBeLessThan(n * 1.5 + 0.001);
+    }
+  });
+
+  it('tek bir su gibi küçük hediyeler tutumu değiştirmez, her komşuya günde bir hediye', () => {
+    const s = newGame(1, 'normal', ['doctor', 'cook', 'student']);
+    expect(tryAct(s, { type: 'gift', neighbor: 'kuyu', res: 'water', n: 1 }).ok).toBe(false);
+    const once = act(s, { type: 'gift', neighbor: 'kuyu', res: 'food', n: 2 });
+    expect(once.neighbors.find((n) => n.id === 'kuyu')!.attitude).toBe(0);
+    expect(tryAct(once, { type: 'gift', neighbor: 'kuyu', res: 'food', n: 2 }).ok).toBe(false);
+  });
+
+  it('ağır yaralı yatakta dinlenerek de iyileşebilir', () => {
+    let healed = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = newGame(seed, 'normal', ['doctor', 'cook', 'student']);
+      s = { ...s, stock: { ...s.stock, food: 50, water: 50 }, people: s.people.map((p) => (p.id === 'student' ? { ...p, injury: 2 as const, health: 90 } : p)) };
+      for (let d = 0; d < 5 && !s.over; d++) {
+        if (s.pendingEvent) s = act(s, { type: 'chooseEvent', choice: EVENTS_BY_ID[s.pendingEvent.id]!.choices.findIndex((c) => !c.requires) });
+        if (s.pendingLaw) s = act(s, { type: 'chooseLaw', law: LAW_SCHEDULE.find((l) => l.slot === s.pendingLaw)!.options[0] });
+        s = act(s, { type: 'endDay' });
+      }
+      const st = s.people.find((p) => p.id === 'student')!;
+      if (st.status === 'ok' && st.injury < 2) healed++;
+    }
+    expect(healed).toBeGreaterThan(10);
+  });
+
+  it('gece ekibinin götürdüğü silah evde savunmaya sayılmaz', () => {
+    const s = newGame(2, 'normal', ['veteran', 'athlete', 'student']);
+    const armed: GameState = { ...s, gear: { weapons: 1, tools: 0 }, laws: { arms: 'armedTrips' }, guards: ['veteran'] };
+    const home = raidOdds(armed).defense;
+    const out = act(armed, { type: 'planNight', plan: { team: ['athlete'], target: { kind: 'loc', id: 'bakery' }, approach: 'quiet', focus: null } });
+    expect(raidOdds(out).defense).toBeLessThan(home);
+  });
+
+  it('karaktere özel olaylar yalnız o kişi aramızdayken gelir', () => {
+    const s = newGame(1, 'normal', ['cook', 'student', 'retiree']);
+    expect(EVENTS_BY_ID.veteranNightmare!.condition!(s)).toBe(false);
+    expect(EVENTS_BY_ID.childrenLesson!.condition!(s)).toBe(true);
+  });
+
+  it('anı olaylarında da kilitlenmeyi önleyen koşulsuz bir seçenek var', () => {
+    for (const e of EVENTS) expect(e.choices.some((c) => !c.requires)).toBe(true);
+    for (const e of EVENTS)
+      for (const c of e.choices) {
+        const mem = c.gamble?.lose.memory;
+        if (mem) expect(EVENTS_BY_ID[mem.eventId]).toBeDefined();
+      }
+  });
+});

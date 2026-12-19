@@ -86,6 +86,8 @@ export function useGame() {
     const s = load();
     if (!s) return;
     setState(s.state);
+    // Kayıttan dönünce dün gecenin raporu boş kalmasın: günlükten yeniden kur.
+    setLastNight(s.state.log.filter((l) => l.day === s.state.day - 1));
     setScreen(s.state.over ? 'end' : s.screen === 'title' ? 'morning' : s.screen);
   }, []);
 

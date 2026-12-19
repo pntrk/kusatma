@@ -7,13 +7,22 @@ import { Figure } from './Figure';
 
 type Beat = { kind: 'trip' | 'raid' | 'quiet'; lines: string[] };
 
+const QUIET = [
+  'Gece uzun ve soğuktu. Uzaktan top sesleri geldi, sonra sustu.',
+  'Kimse dışarı çıkmadı. Mum dibine kadar yandı; biri eski bir fıkra anlattı, kimse gülmedi ama herkes dinledi.',
+  'Yukarıdan, boş dairelerden rüzgârın kapıları çarpışı geldi. Sabaha kadar herkes o sesi saydı.',
+  'Nehrin öbür yakasında işaret fişekleri yandı. Bodrumun penceresinden kırmızı bir ışık geçti, sonra karanlık.',
+  'Soba çıtırdadı. Birileri uyudu, birileri uyuyor gibi yaptı.',
+  'Sokakta bir köpek uludu. Uzakta bir kamyon motoru çalıştı, durdu, yine çalıştı.',
+];
+
 export function Night({ prev, lastNight, onDone }: { prev: GameState; lastNight: LogEntry[]; onDone: () => void }) {
   const tripLines = lastNight.filter((l) => l.kind === 'night').map((l) => l.text);
   const raidLines = lastNight.filter((l) => l.kind === 'raid').map((l) => l.text);
   const beats: Beat[] = [];
   if (tripLines.length) beats.push({ kind: 'trip', lines: tripLines });
   if (raidLines.length) beats.push({ kind: 'raid', lines: raidLines });
-  if (!beats.length) beats.push({ kind: 'quiet', lines: ['Gece uzun ve soğuktu. Uzaktan top sesleri geldi, sonra sustu.'] });
+  if (!beats.length) beats.push({ kind: 'quiet', lines: [QUIET[prev.day % QUIET.length]!] });
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(0);
   const beat = beats[i]!;

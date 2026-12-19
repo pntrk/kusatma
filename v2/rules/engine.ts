@@ -22,6 +22,7 @@ import {
   NEIGHBOR_START,
   PEOPLE,
   PERSON_IDS,
+  GIFT_MIN_VALUE,
   RES_VALUE,
   SEASON_DAYS,
   SKILL_XP,
@@ -243,6 +244,9 @@ export function act(prev: GameState, a: Action): GameState {
       const n = s.neighbors.find((x) => x.id === a.neighbor);
       if (!n?.alive) throw new ActionError('Bu sığınak artık yok.');
       if (a.n <= 0 || s.stock[a.res] < a.n) throw new ActionError('Verecek kadar yok.');
+      if (a.n * RES_VALUE[a.res] < GIFT_MIN_VALUE) throw new ActionError('Bu kadar az şey hediye sayılmaz.');
+      if (n.giftDay === s.day) throw new ActionError(`${n.name} sığınağına bugün zaten bir şey gönderdiniz.`);
+      n.giftDay = s.day;
       s.stock[a.res] = round2(s.stock[a.res] - a.n);
       if (a.res === 'food') n.food += a.n;
       if (a.res === 'parts') n.parts += a.n;
@@ -298,10 +302,9 @@ export function choiceAvailable(s: GameState, c: Choice): boolean {
 export function tradeQuote(s: GameState, nid: GameState['neighbors'][number]['id'], give: Resource, giveN: number, get: Resource): number {
   const n = s.neighbors.find((x) => x.id === nid);
   if (!n) return 0;
-  const rate = 0.75 + 0.1 * n.attitude;
-  let got = Math.round((giveN * RES_VALUE[give] * rate) / RES_VALUE[get]);
-  if (got > 0 && hasPerk(s, 'trader')) got += 1;
-  return got;
+  // Oran hiçbir zaman 1'e ulaşmaz ve aşağı yuvarlanır: takasla takas arasında bedava kaynak doğmaz.
+  const rate = Math.min(0.95, 0.75 + 0.1 * n.attitude + (hasPerk(s, 'trader') ? 0.15 : 0));
+  return Math.floor((giveN * RES_VALUE[give] * rate) / RES_VALUE[get] + 1e-9);
 }
 
 function addRep(s: GameState, f: keyof GameState['rep'], d: number) {
@@ -335,7 +338,8 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string) {
   if (e.homeNoise) s.noise[HOME_DISTRICT] = clamp(s.noise[HOME_DISTRICT] + e.homeNoise, 0, 10);
   if (e.recruit) recruit(s, rng);
   if (e.memory) s.memories.push({ eventId: e.memory.eventId, dueDay: s.day + e.memory.inDays, subject });
-  if (e.fortify) s.fortify = { ...e.fortify };
+  // Güçlendirmeler birbirini silmez: daha uzun ve daha güçlü olanı kalır.
+  if (e.fortify) s.fortify = s.fortify ? { nights: Math.max(s.fortify.nights, e.fortify.nights), bonus: Math.max(s.fortify.bonus, e.fortify.bonus) } : { ...e.fortify };
 }
 
 function recruit(s: GameState, rng: Rng) {
@@ -344,7 +348,7 @@ function recruit(s: GameState, rng: Rng) {
   const p = makePerson(rng.pick(free), rng);
   p.health = 55;
   s.people.push(p);
-  log(s, 'info', `${p.name} (${PEOPLE[p.id].role}) aranıza katıldı.`);
+  log(s, 'event', `${p.name} (${PEOPLE[p.id].role}) aranıza katıldı. ${PEOPLE[p.id].story}`);
 }
 
 // ---------- Günün çözümü ----------
@@ -452,11 +456,11 @@ function resolveDay(s: GameState): GameState {
     resolveTrip(s, odds, rng, dmg);
   }
 
-  // 3. Komşular ve eve baskın.
+  // 3. Komşular ve eve baskın. Arayüzde gösterilen olasılıkla aynı zar atılır.
+  const ro = raidOdds(s);
   const angry = hostileNeighbor(s);
   stepNeighbors(s, rng);
-  const ro = raidOdds(s);
-  if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) resolveRaid(s, rng, dmg, angry?.name);
+  if (rng.chance(ro.chance)) resolveRaid(s, rng, dmg, outTonight, angry?.name);
 
   // 4. Tüketim ve ihtiyaçlar.
   const now = alive(s);
@@ -516,9 +520,11 @@ function resolveDay(s: GameState): GameState {
       if (rested.has(p.id) && !outTonight.has(p.id)) {
         if (effRation >= 0.49 && waterCover >= 0.99) hurt(dmg, p, 'hunger', NEEDS.rest.health);
         p.morale += NEEDS.rest.morale;
-        if (p.injury === 1 && rng.chance(0.3)) p.injury = 0;
+        // Ağır yara da yatakta yavaşça hafifler (önceden yalnız bakım/ilaçla iyileşebiliyordu).
+        if (p.injury === 2 && rng.chance(0.2)) p.injury = 1;
+        else if (p.injury === 1 && rng.chance(0.3)) p.injury = 0;
         if (p.sick && rng.chance(0.25)) p.sick = false;
-      } else if (p.injury === 2 && rng.chance(0.15)) p.injury = 1;
+      }
       // Toparlanma: tok, susuz değil ve ısınıyorsa beden kendini onarır.
       if (effRation >= 0.99 && waterCover >= 0.99 && heatCover >= 0.99 && !p.sick && p.injury === 0) hurt(dmg, p, 'hunger', NEEDS.recover);
       // Moral: kuşatma yorgunluğu her gün biraz götürür.
@@ -681,6 +687,10 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
     if (def.controller === 'gang' && rng.chance(0.3)) {
       die(s, p, 'violence');
       log(s, 'night', `${def.name}'da çeteye yakalandılar. ${p.name} geri dönmedi.`);
+    } else if (def.controller === 'gang') {
+      p.injury = 2;
+      hurt(dmg, p, 'violence', -18);
+      log(s, 'night', `${def.name}'da çeteye yakalandılar. ${p.name} dipçikle dövüldü; "Bir daha görürsek dönmezsin" dediler.`);
     } else if (def.controller === 'military') {
       p.injury = 1;
       hurt(dmg, p, 'violence', -10);
@@ -725,7 +735,7 @@ export function stockText(st: Stock): string {
   return parts.length ? parts.join(', ') : 'neredeyse hiçbir şey';
 }
 
-function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
+function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, away: Set<PersonId>, by?: string) {
   const threat = threatOf(s.day);
   const attack = 3 + threat * 1.5 + rng.int(0, 4) + (by ? 1 : 0);
   const defense = homeDefense(s);
@@ -747,7 +757,8 @@ function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
     lost[r] = round2(s.stock[r] * k);
     s.stock[r] = round2(s.stock[r] - lost[r]);
   }
-  const victims = alive(s).filter((p) => p.injury < 2);
+  // Gece dışarıda olanlar baskında evde değildi.
+  const victims = alive(s).filter((p) => p.injury < 2 && !away.has(p.id));
   if (victims.length) {
     const p = rng.pick(victims);
     p.injury = Math.min(2, p.injury + 1) as 1 | 2;
