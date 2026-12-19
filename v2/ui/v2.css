@@ -292,6 +292,9 @@ img {
 }
 .v2-topbar-right {
   margin-left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 /* ---------- başlık ve son ---------- */
@@ -1826,5 +1829,129 @@ img {
     width: 30px;
     height: 30px;
     font-size: 13px;
+  }
+}
+
+/* ---- Rehber, danışman, yardım ---- */
+.v2-tip {
+  position: relative;
+  padding: 14px 16px 12px;
+  border-radius: var(--r, 12px);
+  border: 1px solid rgba(224, 151, 90, 0.55);
+  background: linear-gradient(180deg, rgba(48, 34, 22, 0.92), rgba(24, 18, 14, 0.92));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  animation: v2-fadein 0.5s ease-out both;
+}
+.v2-tip p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.v2-tip.is-float {
+  position: fixed;
+  z-index: 45;
+  right: 18px;
+  bottom: 18px;
+  width: min(360px, calc(100% - 36px));
+}
+.v2-night .v2-tip.is-float {
+  top: 80px;
+  bottom: auto;
+}
+.v2-advice ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.v2-advice li {
+  font-size: 13.5px;
+  line-height: 1.4;
+  padding: 7px 10px 7px 12px;
+  border-left: 3px solid var(--ink3, #777);
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 0 8px 8px 0;
+}
+.v2-advice li.is-crit {
+  border-color: #e36a55;
+}
+.v2-advice li.is-warn {
+  border-color: #e7b45a;
+}
+.v2-advice li.is-info {
+  border-color: #7fae9a;
+}
+.v2-corner {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 40;
+  display: flex;
+  gap: 6px;
+}
+.v2-controls {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.v2-controls .v2-audio {
+  position: static;
+}
+.v2-help-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(10, 10, 12, 0.7);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.v2-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(3px);
+}
+.v2-modal-box {
+  width: min(560px, 100%);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 20px 22px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #15130f;
+}
+.v2-modal-box h2 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+}
+.v2-modal-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.v2-evening > .v2-tip {
+  margin: 12px 18px 0;
+}
+
+@media (min-width: 721px) {
+  .v2-corner.is-mobile-only {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .v2-topbar .v2-controls {
+    display: none;
   }
 }

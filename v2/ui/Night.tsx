@@ -6,6 +6,7 @@ import type { GameState, LogEntry } from '../rules/types';
 import { play, type SoundCue } from '../../src/sound';
 import { locationArt, shelterArt } from './art';
 import { Figure } from './Figure';
+import { Tip } from './guide';
 
 type Outcome = 'ok' | 'wounded' | 'caught' | 'repelled' | 'lost';
 type Beat = { kind: 'approach' | 'trip' | 'raid' | 'quiet'; title: string; clock: string; lines: string[]; outcome?: Outcome; cue?: SoundCue };
@@ -124,6 +125,7 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
       {winter && <div className="v2-night-snow" aria-hidden />}
       {outside && <div className="v2-night-torch" />}
       {(beat.kind === 'raid' || beat.outcome === 'wounded' || beat.outcome === 'caught') && <div key={`${i}-flash`} className="v2-night-flash" />}
+      <Tip id="night" show={prev.day <= 2} float />
       <div className="v2-night-clock" aria-label="saat">
         <span>{prev.day}. gece</span>
         <b>{beat.clock}</b>

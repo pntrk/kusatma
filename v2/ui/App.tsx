@@ -1,7 +1,7 @@
 // Kuşatma v2: ekran akışı. Başlık → sabah → gündüz → akşam → gece → sabah ... → son.
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { musicEnabled, onMusicChange, setMusicEnabled, setMusicMood, type MusicMood } from '../../src/music';
-import { installAudioUnlock, installUiSounds, onSoundChange, play, setSoundEnabled, soundEnabled } from '../../src/sound';
+import { useEffect, useState } from 'react';
+import { setMusicMood, type MusicMood } from '../../src/music';
+import { installAudioUnlock, installUiSounds, play } from '../../src/sound';
 import { PEOPLE, SEASON_DAYS } from '../rules/content';
 import { score } from '../rules/engine';
 import type { GameState } from '../rules/types';
@@ -10,6 +10,8 @@ import { CityMap } from './CityMap';
 import { Morning } from './Morning';
 import { Night } from './Night';
 import { personEpilogue, seasonSummary } from './epilogue';
+import { Controls } from './controls';
+import { HowTo } from './guide';
 import { Portrait } from './parts';
 import { Shelter } from './Shelter';
 import { hasSave, useGame } from './store';
@@ -64,7 +66,9 @@ export function App() {
     <div className="v2-app">
       {body}
       {g.toast && <div className="v2-toast" role="status">{g.toast}</div>}
-      <AudioToggles />
+      <div className={`v2-corner ${screen === 'day' || screen === 'evening' ? 'is-mobile-only' : ''}`}>
+        <Controls help={screen !== 'title'} />
+      </div>
     </div>
   );
 }
@@ -89,12 +93,7 @@ function Title({ onStart, onResume, canResume }: { onStart: (d: GameState['diffi
           <button className="v2-btn is-primary is-big" onClick={() => onStart(diff)}>Yeni kuşatma</button>
           {canResume && <button className="v2-btn is-big" onClick={onResume}>Kaldığın yerden</button>}
         </div>
-        <ol className="v2-howto">
-          <li><b>Sabah</b> gece ne olduğunu öğren, gelen olaya karar ver.</li>
-          <li><b>Gündüz</b> herkese tek bir iş ver: eller hiçbir zaman yetmez.</li>
-          <li><b>Akşam</b> kimin, nereye, nasıl çıkacağını seç. Olasılıklar açıkça yazılı.</li>
-          <li><b>Gece</b> sonucu izle. Kaybedilen kaynak değil, insandır.</li>
-        </ol>
+        <HowTo />
       </div>
     </div>
   );
@@ -133,23 +132,6 @@ function End({ s, onRestart }: { s: GameState; onRestart: () => void }) {
         <p className="v2-muted">Puan: {score(s)} · Sorunsuz sefer {s.stats.tripsOk} · Püskürtülen baskın {s.stats.raidsRepelled}</p>
         <button className="v2-btn is-primary is-big" onClick={onRestart}>Yeni kuşatma</button>
       </div>
-    </div>
-  );
-}
-
-function AudioToggles() {
-  const music = useSyncExternalStore(onMusicChange, musicEnabled);
-  const sound = useSyncExternalStore((l) => onSoundChange(() => l()), soundEnabled);
-  return (
-    <div className="v2-audio">
-      <button aria-pressed={music} title={music ? 'Müziği kapat' : 'Müziği aç'} onClick={() => setMusicEnabled(!music)}>
-        ♪
-        <span className="v2-sr">Müzik</span>
-      </button>
-      <button aria-pressed={sound} title={sound ? 'Sesleri kapat' : 'Sesleri aç'} onClick={() => setSoundEnabled(!sound)}>
-        {sound ? '🔊' : '🔇'}
-        <span className="v2-sr">Ses</span>
-      </button>
     </div>
   );
 }

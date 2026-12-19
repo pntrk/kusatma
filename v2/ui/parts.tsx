@@ -5,6 +5,7 @@ import { alive, dailyNeeds } from '../rules/engine';
 import type { GameState, Person, Resource, Stock } from '../rules/types';
 import { RESOURCES } from '../rules/types';
 import { RES_LABEL, portrait } from './art';
+import { Controls } from './controls';
 
 export const PHASE_NAME = { autumn: 'Sonbahar', winter: 'Kış', final: 'Son baskı' } as const;
 export const THREAT_NAME = ['Sakin', 'Gergin', 'Tehlikeli', 'Çok tehlikeli'];
@@ -113,7 +114,10 @@ export function TopBar({ s, right }: { s: GameState; right?: ReactNode }) {
           <b>{s.gear.tools}</b>
         </span>
       </div>
-      {right && <div className="v2-topbar-right">{right}</div>}
+      <div className="v2-topbar-right">
+        <Controls />
+        {right}
+      </div>
     </header>
   );
 }

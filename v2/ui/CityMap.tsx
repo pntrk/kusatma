@@ -5,6 +5,7 @@ import type { Action, GameState, LocationId, NightPlan, NightTarget, Person, Res
 import { RESOURCES } from '../rules/types';
 import { HOME_POS, LOC_POS, NEIGHBOR_POS, RES_LABEL, locationArt, mapArt } from './art';
 import { Portrait, ResIcon, StockLine, TopBar, crewOf, pct } from './parts';
+import { Tip } from './guide';
 
 const CTRL_NAME = { military: 'Askerlerin elinde', gang: 'Çetenin elinde', neighbors: 'Mahallelinin' } as const;
 
@@ -31,6 +32,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
   return (
     <div className="v2-screen v2-evening">
       <TopBar s={s} right={<button className="v2-btn" onClick={onBack}>Sığınağa dön</button>} />
+      <Tip id="evening" show={s.day <= 3} />
       <div className="v2-evening-grid">
         <div className="v2-map" style={{ backgroundImage: `url(${mapArt(s.day)})` }}>
           <div className="v2-map-dusk" />

@@ -4,6 +4,7 @@ import { choiceAvailable } from '../rules/engine';
 import { EVENTS_BY_ID, fillName, type Choice } from '../rules/events';
 import type { GameState, LogEntry } from '../rules/types';
 import { ART, portrait, shelterArt } from './art';
+import { Tip } from './guide';
 import { Portrait, StockLine, crewOf } from './parts';
 
 const CHAPTERS: Record<number, { img: string; title: string; text: string }> = {
@@ -37,6 +38,7 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
     <div className="v2-screen v2-morning" style={{ backgroundImage: `url(${shelterArt(s.day)})` }}>
       <div className="v2-morning-veil" />
       <div className="v2-morning-col">
+        <Tip id="morning" show={s.day <= 3} />
         {chapter && (
           <section className="v2-chapter" style={{ backgroundImage: `url(${chapter.img})` }}>
             <div>
