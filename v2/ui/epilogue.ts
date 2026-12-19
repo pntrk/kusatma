@@ -24,13 +24,19 @@ const DEATH: Record<DeathCause, string> = {
   cold: '{ad} sobanın söndüğü bir gece battaniyesinin altında uyudu ve uyanmadı.',
   wound: '{ad} yarası iltihaplandı. Son sözü "Kapıyı kilitleyin" oldu.',
   sickness: '{ad} günlerce öksürdü. İlaç bulunduğunda çok geçti.',
-  violence: '{ad} bir gece dışarı çıktı ve geri dönmedi. Bodrumdakiler onu sokağın köşesinde buldu.',
+  violence: '{ad} bir gece silah seslerinin arasında kaldı. Bodrumdakiler onu eski battaniyesine sarıp avludaki dut ağacının dibine gömdü.',
 };
 
 export function personEpilogue(s: GameState, p: Person): string {
   const ad = first(p.name);
   if (p.status === 'dead') return DEATH[p.cause ?? 'wound'].replaceAll('{ad}', ad);
-  if (p.status === 'gone') return `${ad} bir gün çantasını alıp gitti. Ateşkesten sonra da ondan haber alınamadı; adını sorulduğunda kimse ne diyeceğini bilmiyor.`;
+  if (p.status === 'gone') {
+    if (p.leftFor === 'family')
+      return (s.seed + s.people.indexOf(p)) % 2 === 0
+        ? `${ad} kardeşini aramak için nehrin öbür yakasına geçmişti. Ateşkesten iki hafta sonra kapının altından bir kartpostal atıldı: "Buldum. İkimiz de sağız. Bodrumun kapısını hiç unutmadım."`
+        : `${ad} kardeşini aramak için nehrin öbür yakasına geçmişti. Okul sığınağının listelerinde ikisinin de adı yoktu. Bodrumdakiler her sabah kapıya bir bakıyor.`;
+    return `${ad} bir gece çantasını alıp gitti. Ateşkesten sonra da ondan haber alınamadı; adını sorulduğunda kimse ne diyeceğini bilmiyor.`;
+  }
   let t = AFTER[p.id].replaceAll('{ad}', ad);
   const k = s.people.indexOf(p);
   const low = [' Ama geceleri hâlâ bir kapı sesiyle irkilip uyanıyor.', ' Yine de bodrumun kokusu üstünden bir türlü çıkmadı.', ' Kimseye anlatmıyor; sorulunca konuyu değiştiriyor.'];

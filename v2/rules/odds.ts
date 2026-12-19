@@ -173,8 +173,8 @@ export function raidOdds(s: GameState): RaidOdds {
     factors.push({ label: 'Çete size kin tutuyor', value: 0.08 });
   }
   if (hostileNeighbor(s)) {
-    c += 0.08;
-    factors.push({ label: 'Aç ve düşman bir komşu', value: 0.08 });
+    c += 0.12;
+    factors.push({ label: 'Aç ve düşman bir komşu', value: 0.12 });
   }
   if (s.laws.door === 'closedDoor') c *= 0.75;
   if (s.laws.door === 'openDoor') c *= 1.15;
