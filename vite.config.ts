@@ -14,6 +14,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(import.meta.dirname, 'index.html'),
+        eski: path.resolve(import.meta.dirname, 'eski.html'),
         v2: path.resolve(import.meta.dirname, 'v2.html'),
       },
     },
