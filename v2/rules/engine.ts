@@ -36,7 +36,7 @@ import {
   phaseOf,
   threatOf,
 } from './content';
-import { homeDefense, hostileNeighbor, raidOdds, round2, takeLoot, teamOf, tripOdds } from './odds';
+import { HOSTILE_RAIDER_SHARE, awayAtRaid, homeDefense, hostileNeighbor, raidOdds, round2, takeLoot, teamOf, tripOdds } from './odds';
 import { Rng } from './rng';
 import type {
   Action,
@@ -230,6 +230,7 @@ export function act(prev: GameState, a: Action): GameState {
       if (!n?.alive) throw new ActionError('Bu sığınak artık yok.');
       if (n.attitude <= -2) throw new ActionError(`${n.name} sizinle takas etmiyor.`);
       if (a.get !== 'food' && a.get !== 'parts') throw new ActionError('Komşular yalnız yiyecek ya da parça verebilir.');
+      if (a.give === a.get) throw new ActionError('Aynı şeyi aynı şeyle takas etmenin anlamı yok.');
       if (a.giveN <= 0 || s.stock[a.give] < a.giveN) throw new ActionError('Verecek kadar yok.');
       const got = tradeQuote(s, a.neighbor, a.give, a.giveN, a.get);
       if (got <= 0) throw new ActionError('Bu takas karşılığında bir şey alamazsınız.');
@@ -249,7 +250,9 @@ export function act(prev: GameState, a: Action): GameState {
       s.stock[a.res] = round2(s.stock[a.res] - a.n);
       if (a.res === 'food') n.food += a.n;
       if (a.res === 'parts') n.parts += a.n;
-      const gain = Math.max(1, Math.floor((a.n * RES_VALUE[a.res]) / 8));
+      // Bir öğün yiyecek değerinde (3) her armağan tutumu bir basamak iyileştirir, tek seferde en çok iki.
+      const gain = Math.min(2, Math.floor((a.n * RES_VALUE[a.res]) / 3 + 1e-9));
+      if (gain < 1) throw new ActionError('Bu kadarcık bir armağan kimsenin gözünü doldurmaz.');
       n.attitude = clamp(n.attitude + gain, -3, 3);
       log(s, 'info', `${n.name} sığınağına ${a.n} ${RES_NAME[a.res]} gönderdiniz.`);
       return s;
@@ -301,9 +304,12 @@ export function choiceAvailable(s: GameState, c: Choice): boolean {
 export function tradeQuote(s: GameState, nid: GameState['neighbors'][number]['id'], give: Resource, giveN: number, get: Resource): number {
   const n = s.neighbors.find((x) => x.id === nid);
   if (!n) return 0;
+  if (give === get) return 0;
   const rate = 0.75 + 0.1 * n.attitude;
-  let got = Math.round((giveN * RES_VALUE[give] * rate) / RES_VALUE[get]);
-  if (got > 0 && hasPerk(s, 'trader')) got += 1;
+  // Aşağı yuvarlanır: yukarı yuvarlama tek birimlik takaslarda bedava kâr veriyordu.
+  let got = Math.floor((giveN * RES_VALUE[give] * rate) / RES_VALUE[get] + 1e-9);
+  // Esnaf pazarlığı ancak gerçek bir takasta işe yarar (tek birimlik takasları sömürmesin).
+  if (got >= 2 && hasPerk(s, 'trader')) got += 1;
   return got;
 }
 
@@ -350,13 +356,18 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string, who?: 
     if (x.xp) gainXp(who, x.xp[0], x.xp[1]);
     if (x.leaves && alive(s).length > 1) {
       who.status = 'gone';
+      who.leftFor = 'family';
       who.job = { kind: 'rest' };
       s.night.team = s.night.team.filter((t) => t !== who.id);
       s.guards = s.guards.filter((t) => t !== who.id);
     }
   }
   if (e.memory) s.memories.push({ eventId: e.memory.eventId, dueDay: s.day + e.memory.inDays, subject, person: who?.id });
-  if (e.fortify) s.fortify = { ...e.fortify };
+  if (e.fortify) {
+    // Köpek ve kalaslar birbirini silmez: güçlü olan ve uzun süren kalır.
+    const f = s.fortify;
+    s.fortify = f ? { nights: Math.max(f.nights, e.fortify.nights), bonus: Math.max(f.bonus, e.fortify.bonus) } : { ...e.fortify };
+  }
 }
 
 function recruit(s: GameState, rng: Rng) {
@@ -466,7 +477,16 @@ function resolveDay(s: GameState): GameState {
   }
   finishProjects(s);
 
-  // 2. Gece seferi.
+  // 2. Gece seferi. Gönüllülük kuralında morali gün içinde çöken son anda vazgeçer.
+  if (s.laws.night === 'volunteersOnly') {
+    for (const id of [...s.night.team]) {
+      const p = personOf(s, id);
+      if (p && p.status === 'ok' && p.morale < 35) {
+        s.night.team = s.night.team.filter((t) => t !== id);
+        log(s, 'morale', `${p.name} akşam kapının önünde durdu: "Bu gece çıkamam." Kimse zorlamadı.`);
+      }
+    }
+  }
   const outTonight = new Set<PersonId>();
   const odds = tripOdds(s, s.night);
   if (odds && s.night.target) {
@@ -478,7 +498,8 @@ function resolveDay(s: GameState): GameState {
   const angry = hostileNeighbor(s);
   stepNeighbors(s, rng);
   const ro = raidOdds(s);
-  if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) resolveRaid(s, rng, dmg, angry?.name);
+  // Arayüzün gösterdiği olasılıkla tek zar; düşman komşu varsa saldırgan çoğunlukla odur.
+  if (rng.chance(ro.chance)) resolveRaid(s, rng, dmg, angry && rng.chance(HOSTILE_RAIDER_SHARE) ? angry : undefined);
 
   // 4. Tüketim ve ihtiyaçlar.
   const now = alive(s);
@@ -563,6 +584,7 @@ function resolveDay(s: GameState): GameState {
   for (const p of alive(s)) {
     if (p.morale <= 8 && alive(s).length > 1 && rng.chance(0.35)) {
       p.status = 'gone';
+      p.leftFor = 'despair';
       s.stock.food = round2(Math.max(0, s.stock.food - 2));
       log(s, 'morale', `${p.name} gece sessizce çantasını alıp gitti. Yanında iki öğün yiyecek götürdü.`);
       for (const o of alive(s)) o.morale = clamp(o.morale - 5, 0, 100);
@@ -664,6 +686,7 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
     const n = s.neighbors.find((x) => x.id === target.id)!;
     n.attitude = -3;
     addRep(s, 'neighbors', -1);
+    s.stats.neighborsRaided = (s.stats.neighborsRaided ?? 0) + 1;
     s.noise[n.district] = clamp(s.noise[n.district] + 3, 0, 10);
     for (const p of alive(s)) {
       if (['doctor', 'retiree', 'student'].includes(p.id)) p.morale = clamp(p.morale - 6, 0, 100);
@@ -684,7 +707,7 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
       log(s, 'night', `${n.name} baskını püskürttü. ${p.name} yaralı döndü.`);
     } else {
       const p = rng.pick(team);
-      die(s, p, 'violence');
+      die(s, p, 'violence', true);
       n.people = Math.max(1, n.people - 1);
       s.stats.tripsCaught++;
       log(s, 'night', `${n.name} baskınında çatışma çıktı. ${p.name} geri dönmedi.`);
@@ -702,7 +725,7 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
     s.noise[def.district] = clamp(s.noise[def.district] + 2, 0, 10);
     if (def.controller && def.controller !== 'neighbors') addRep(s, def.controller, -1);
     if (def.controller === 'gang' && rng.chance(0.3)) {
-      die(s, p, 'violence');
+      die(s, p, 'violence', true);
       log(s, 'night', `${locative(def.name)} çeteye yakalandılar. ${p.name} geri dönmedi.`);
     } else if (def.controller === 'military') {
       p.injury = 1;
@@ -749,14 +772,15 @@ export function stockText(st: Stock): string {
   return parts.length ? parts.join(', ') : 'neredeyse hiçbir şey';
 }
 
-function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
+function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: GameState['neighbors'][number]) {
   const threat = threatOf(s.day);
   const attack = 3 + threat * 1.5 + rng.int(0, 4) + (by ? 1 : 0);
   const defense = homeDefense(s);
-  const who = by ? `${by} sığınağından gelenler` : 'Yağmacılar';
+  const who = by ? `${by.name} sığınağından gelenler` : 'Yağmacılar';
+  const away = new Set(awayAtRaid(s).map((p) => p.id));
   if (defense >= attack) {
     s.stats.raidsRepelled++;
-    const guard = s.guards.map((g) => personOf(s, g)).find((p) => p && p.status === 'ok');
+    const guard = s.guards.map((g) => personOf(s, g)).find((p) => p && p.status === 'ok' && p.injury < 2);
     if (guard && rng.chance(0.2)) {
       guard.injury = Math.min(2, guard.injury + 1) as 1 | 2;
       hurt(dmg, guard, 'violence', -8);
@@ -771,7 +795,13 @@ function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
     lost[r] = round2(s.stock[r] * k);
     s.stock[r] = round2(s.stock[r] - lost[r]);
   }
-  const victims = alive(s).filter((p) => p.injury < 2);
+  // Aç komşu götürdüğünü kendi rafına koyar.
+  if (by) {
+    by.food = round2(by.food + lost.food);
+    by.parts = round2(by.parts + lost.parts);
+  }
+  // Gece hâlâ dışarıda olanlar baskında yaralanamaz.
+  const victims = alive(s).filter((p) => p.injury < 2 && !away.has(p.id));
   if (victims.length) {
     const p = rng.pick(victims);
     p.injury = Math.min(2, p.injury + 1) as 1 | 2;
@@ -781,9 +811,10 @@ function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
   for (const p of alive(s)) p.morale = clamp(p.morale - 5, 0, 100);
 }
 
-function die(s: GameState, p: Person, cause: DeathCause) {
+function die(s: GameState, p: Person, cause: DeathCause, outside = false) {
   p.status = 'dead';
   p.cause = cause;
+  if (outside) p.diedOutside = true;
   p.health = 0;
   const why: Record<DeathCause, string> = {
     hunger: 'açlıktan',
@@ -824,6 +855,8 @@ function morning(s: GameState, rng: Rng) {
   const law = LAW_SCHEDULE.find((l) => l.day === s.day && !s.laws[l.slot]);
   if (law) s.pendingLaw = law.slot;
   const cal = CALENDAR_EVENTS.find((c) => c.day === s.day);
+  // Konusu olan komşu sığınak artık yoksa o anı da geri dönmez.
+  s.memories = s.memories.filter((m) => !m.subject || !s.neighbors.some((n) => n.id === m.subject && !n.alive));
   const memIdx = s.memories.findIndex((m) => m.dueDay <= s.day);
   if (cal) {
     s.pendingEvent = { id: cal.id };

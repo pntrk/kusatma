@@ -67,7 +67,9 @@ export function tripOdds(s: GameState, plan: NightPlan): TripOdds | null {
     const tid = plan.target.id;
     const n = s.neighbors.find((x) => x.id === tid);
     if (!n || !n.alive) return null;
-    const power = fight * 1.2 + team.length + Math.min(s.gear.weapons, team.length) * 1.5 + (quiet ? 0 : 0.5);
+    // "Silah evde kalır" kuralında baskına silahsız gidilir.
+    const guns = s.laws.arms === 'armsAtHome' ? 0 : Math.min(s.gear.weapons, team.length);
+    const power = fight * 1.2 + team.length + guns * 1.5 + (quiet ? 0 : 0.5);
     const defense = n.people * 0.9 + 1 + threat * 0.3;
     const win = clamp(0.3 + 0.12 * (power - defense), 0.05, 0.85);
     const lose = round2(1 - round2(win));
@@ -147,12 +149,28 @@ export function hostileNeighbor(s: GameState) {
   return s.neighbors.find((n) => n.alive && n.attitude <= -2 && n.food < n.people * 1.5);
 }
 
+/** Eve baskın saatinde (04:30) hâlâ dışarıda olan gece ekibi. Hızlı girişte ekip 01:15'te dönmüş olur. */
+export function awayAtRaid(s: GameState): Person[] {
+  if (!s.night.target || s.night.approach !== 'quiet') return [];
+  return teamOf(s, s.night);
+}
+
+/** Evde kalan silah sayısı: "Dışarı silahlı çıkılır" kuralında ekip silahları yanına alır. */
+export function weaponsAtHome(s: GameState): number {
+  const out = s.laws.arms === 'armedTrips' ? Math.min(s.gear.weapons, awayAtRaid(s).length) : 0;
+  return s.gear.weapons - out;
+}
+
+/** Saldırgan aç ve düşman bir komşuysa bu olasılıkla baskını o yapar. */
+export const HOSTILE_RAIDER_SHARE = 0.6;
+
 export function homeDefense(s: GameState): number {
   const guards = s.guards
     .map((id) => s.people.find((p) => p.id === id))
     .filter((p): p is Person => !!p && p.status === 'ok' && p.injury < 2);
   let d = guards.length * 1.5 + guards.reduce((a, p) => a + p.skills.fight + (PEOPLE[p.id].perk === 'soldier' ? 2 : 0), 0);
-  const weaponUse = guards.length ? Math.min(s.gear.weapons, guards.length + 1) : Math.min(s.gear.weapons, 1) * 0.5;
+  const guns = weaponsAtHome(s);
+  const weaponUse = guards.length ? Math.min(guns, guards.length + 1) : Math.min(guns, 1) * 0.5;
   d += weaponUse * (s.laws.arms === 'armsAtHome' ? 2 : 1);
   if (s.structures.door) d += 4;
   if (s.fortify) d += s.fortify.bonus;
@@ -173,8 +191,9 @@ export function raidOdds(s: GameState): RaidOdds {
     factors.push({ label: 'Çete size kin tutuyor', value: 0.08 });
   }
   if (hostileNeighbor(s)) {
-    c += 0.08;
-    factors.push({ label: 'Aç ve düşman bir komşu', value: 0.08 });
+    // Eskiden motor bunun üstüne gizli bir %12 daha atıyordu; artık hepsi burada, görünür.
+    c += 0.2;
+    factors.push({ label: 'Aç ve düşman bir komşu', value: 0.2 });
   }
   if (s.laws.door === 'closedDoor') c *= 0.75;
   if (s.laws.door === 'openDoor') c *= 1.15;

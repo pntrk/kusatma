@@ -27,12 +27,27 @@ const DEATH: Record<DeathCause, string> = {
   violence: '{ad} bir gece dışarı çıktı ve geri dönmedi. Bodrumdakiler onu sokağın köşesinde buldu.',
 };
 
+/** Şiddetten ölüm evde de olur: baskında ya da seferde aldığı yaradan sonra bodrumda. */
+const VIOLENCE_HOME = '{ad} aldığı darbelerden kurtulamadı. Sabaha karşı, bodrumda, tanıdık yüzlerin arasında gitti. Kapının yanındaki duvara adını kazıdılar.';
+
+/** Kardeşini aramaya gidenin akıbeti: tohuma göre iki son. */
+const FAMILY = [
+  '{ad} kardeşini aramak için nehrin öbür yakasına gitmişti. Ateşkesin ikinci haftası bir mektup geldi: okul sığınağında bulmuş, ikisi de sağmış. Mektubun altına "Kapıyı açtığınız için" yazmış.',
+  '{ad} kardeşini aramak için nehrin öbür yakasına gitmişti. Ateşkesten sonra okul sığınağına gidenler onun adını kayıt defterinde buldu, ama sonrasını kimse bilmiyor.',
+];
+
 export function personEpilogue(s: GameState, p: Person): string {
   const ad = first(p.name);
-  if (p.status === 'dead') return DEATH[p.cause ?? 'wound'].replaceAll('{ad}', ad);
-  if (p.status === 'gone') return `${ad} bir gün çantasını alıp gitti. Ateşkesten sonra da ondan haber alınamadı; adını sorulduğunda kimse ne diyeceğini bilmiyor.`;
-  let t = AFTER[p.id].replaceAll('{ad}', ad);
   const k = s.people.indexOf(p);
+  if (p.status === 'dead') {
+    const t = p.cause === 'violence' && !p.diedOutside ? VIOLENCE_HOME : DEATH[p.cause ?? 'wound'];
+    return t.replaceAll('{ad}', ad);
+  }
+  if (p.status === 'gone') {
+    if (p.leftFor === 'family') return FAMILY[(s.seed + k) % FAMILY.length]!.replaceAll('{ad}', ad);
+    return `${ad} bir gece çantasını alıp gitti. Ateşkesten sonra da ondan haber alınamadı; adını sorulduğunda kimse ne diyeceğini bilmiyor.`;
+  }
+  let t = AFTER[p.id].replaceAll('{ad}', ad);
   const low = [' Ama geceleri hâlâ bir kapı sesiyle irkilip uyanıyor.', ' Yine de bodrumun kokusu üstünden bir türlü çıkmadı.', ' Kimseye anlatmıyor; sorulunca konuyu değiştiriyor.'];
   const high = [' Yüzünde uzun zamandır görülmeyen bir rahatlık vardı.', ' O gün ilk kez yüksek sesle güldü.', ' Akşam herkesi sofraya çağıran o oldu.'];
   if (p.morale < 35) t += low[k % low.length];
@@ -53,6 +68,7 @@ export function seasonSummary(s: GameState): string[] {
   if (trips) lines.push(`${trips} gece dışarı çıkıldı: ${t.tripsOk} sorunsuz, ${t.tripsWounded} yaralı, ${t.tripsCaught} yakalanma.`);
   const raids = t.raidsRepelled + t.raidsLost;
   if (raids) lines.push(`Kapınıza ${raids} kez gelindi; ${t.raidsRepelled} kez püskürttünüz.`);
+  if (t.neighborsRaided) lines.push(t.neighborsRaided > 1 ? `${t.neighborsRaided} kez bir komşu sığınağın kapısını kırdınız. Mahallede bunu bilmeyen yok.` : 'Bir gece bir komşu sığınağın kapısını kırdınız. Kimse açıkça söylemiyor ama herkes biliyor.');
   lines.push((Object.keys(FACTION_NAME) as Faction[]).map((f) => `${FACTION_NAME[f]} ${standing(s.rep[f])}`).join('. ') + '.');
   const alive = s.neighbors.filter((n) => n.alive);
   lines.push(alive.length === s.neighbors.length ? 'Komşu sığınakların hepsi kışı çıkardı.' : alive.length ? `Komşu sığınaklardan ${alive.map((n) => n.name).join(' ve ')} ayakta kaldı.` : 'Komşu sığınaklardan ses gelmiyor.');

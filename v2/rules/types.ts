@@ -47,6 +47,10 @@ export interface Person {
   tired: boolean;
   status: 'ok' | 'dead' | 'gone';
   cause?: DeathCause;
+  /** Öldüyse: dışarıda mı (gece seferi), evde mi (baskın, hastalık...). Sonsöz için. */
+  diedOutside?: boolean;
+  /** Ayrıldıysa neden: kardeşini aramaya mı gitti, umudunu mu yitirdi. Sonsöz için. */
+  leftFor?: 'family' | 'despair';
   skills: Record<Skill, number>; // 0..3
   xp: Record<Skill, number>;
   job: Job;
@@ -168,7 +172,7 @@ export interface GameState {
   log: LogEntry[];
   /** Son gece seferinin getirdiği (gece sahnesindeki dönüş için); sefer yoksa null. */
   lastLoot?: Stock | null;
-  stats: { tripsOk: number; tripsWounded: number; tripsCaught: number; raidsRepelled: number; raidsLost: number };
+  stats: { tripsOk: number; tripsWounded: number; tripsCaught: number; raidsRepelled: number; raidsLost: number; neighborsRaided?: number };
 }
 
 export type Action =

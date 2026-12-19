@@ -70,11 +70,18 @@ function departLines(prev: GameState): string[] {
 
 const LOOT_NAME: Record<Resource, string> = { food: 'yiyecek', water: 'su', fuel: 'yakıt', meds: 'ilaç', parts: 'parça' };
 
-function returnLines(prev: GameState, out: Outcome, loot: Partial<Record<Resource, number>>): string[] {
+function returnLines(prev: GameState, out: Outcome, loot: Partial<Record<Resource, number>>, raidOut?: Outcome): string[] {
+  const afterRaid = !!raidOut;
   const team = prev.night.team.map((id) => prev.people.find((p) => p.id === id)!).filter(Boolean);
   const names = team.map((p) => firstName(p.name)).join(' ve ');
   const total = RESOURCES.reduce((a, r) => a + (loot[r] ?? 0), 0);
-  const lines = ['Kapıya üç kısa vuruş. Sürgü açıldı, soğuk hava içeri doldu.'];
+  const lines = [
+    afterRaid
+      ? 'Kapıya üç kısa vuruş. İçeridekiler önce silkindi, sonra işareti tanıdı. Sürgü titreyen ellerle açıldı.'
+      : 'Kapıya üç kısa vuruş. Sürgü açıldı, soğuk hava içeri doldu.',
+  ];
+  if (raidOut === 'lost') lines.push('Kapının önündeki çamurlu ayak izlerini, sökülmüş sürgüyü gördüler. Kimse "ne oldu" diye sormadı; yüzlerden belliydi.');
+  else if (raidOut === 'repelled') lines.push('Kapının tahtasında taze çentikler vardı. "Geldiler, gittiler" dedi içeriden biri. "Bu sefer."');
   if (out === 'wounded') lines.push(`${names} nefes nefese içeri ${team.length > 1 ? 'girdiler' : 'girdi'}. Birinin kolundan kan sızıyordu; çantayı yere bırakıp oturdular.`);
   else lines.push(`${names} çantaları masaya ${team.length > 1 ? 'boşalttılar' : 'boşalttı'}. Herkes uyanmış, ne geldiğine bakıyordu.`);
   lines.push(total >= 6 ? 'Bu gece iyi geçti. Birkaç gün daha nefes alınır.' : total > 0 ? 'Az ama boş dönmekten iyi.' : 'Çantalar neredeyse boş döndü.');
@@ -107,10 +114,13 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
       list.push({ kind: 'depart', title: 'Akşam', clock: fast ? '22:50' : '22:30', lines: departLines(prev), cue: 'lockpick' });
       list.push({ kind: 'approach', title: where, clock: fast ? '23:20' : '01:40', lines: approachLines(prev), cue: 'step' });
       list.push({ kind: 'trip', title: where, clock: fast ? '00:05' : '03:10', lines: tripLines, outcome: out.trip, cue: out.trip ? OUT_CUE[out.trip] : undefined });
-      if (out.trip === 'ok' || out.trip === 'wounded')
-        list.push({ kind: 'return', title: 'Dönüş', clock: fast ? '01:15' : '05:10', lines: returnLines(prev, out.trip, s.lastLoot ?? {}), cue: 'knock' });
     }
-    if (raidLines.length) list.push({ kind: 'raid', title: 'Kapıda biri var', clock: '04:30', lines: raidLines, outcome: out.raid, cue: 'knock' });
+    const raid: Beat | null = raidLines.length ? { kind: 'raid', title: 'Kapıda biri var', clock: '04:30', lines: raidLines, outcome: out.raid, cue: 'knock' } : null;
+    const back = out.trip === 'ok' || out.trip === 'wounded';
+    // Saat sırası: sessiz girişte ekip 05:10'da döner, yani 04:30'daki baskın dönüşten önce olur.
+    if (raid && !(back && fast)) list.push(raid);
+    if (back) list.push({ kind: 'return', title: 'Dönüş', clock: fast ? '01:15' : '05:10', lines: returnLines(prev, out.trip!, s.lastLoot ?? {}, raid && !fast ? out.raid : undefined), cue: 'knock' });
+    if (raid && back && fast) list.push(raid);
     if (!list.length)
       list.push({
         kind: 'quiet',

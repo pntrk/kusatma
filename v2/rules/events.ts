@@ -96,7 +96,7 @@ export const EVENTS: EventDef[] = [
     condition: (s) => s.laws.door !== 'closedDoor',
     choices: [
       { label: 'İçeri al, ilaç harca', requires: { meds: 1 }, effect: { stock: { meds: -1 }, recruit: true, morale: 2, likes: ['doctor'], text: 'Yarası temizlendi. Sabaha karşı adını söyledi ve kalmak istedi.' } },
-      { label: 'Yarasını sar, yoluna gönder', effect: { morale: 0, text: 'Teşekkür edip topallayarak sokağın karanlığına karıştı.' } },
+      { label: 'Yarasını sar, yoluna gönder', effect: { morale: 0, memory: { eventId: 'strangerRepays', inDays: 5 }, text: 'Teşekkür edip topallayarak sokağın karanlığına karıştı.' } },
       { label: 'Kapıyı kapat', effect: { morale: -4, dislikes: ['doctor', 'student', 'journalist'], text: 'Bir süre kapıyı tıklattı, sonra sesi kesildi.' } },
     ],
   },
@@ -124,9 +124,9 @@ export const EVENTS: EventDef[] = [
     deck: true,
     minDay: 4,
     choices: [
-      { label: 'Üç öğün yiyecek ver', requires: { food: 3 }, effect: { stock: { food: -3 }, rep: { gang: 1 }, morale: -1, likes: ['merchant'], text: 'Çuvalı alıp gittiler. "Haftaya yine geliriz."' } },
+      { label: 'Üç öğün yiyecek ver', requires: { food: 3 }, effect: { stock: { food: -3 }, rep: { gang: 1 }, morale: -1, likes: ['merchant'], memory: { eventId: 'gangTollAgain', inDays: 7 }, text: 'Çuvalı alıp gittiler. "Haftaya yine geliriz."' } },
       { label: 'Reddet', effect: { rep: { gang: -1 }, morale: 2, likes: ['veteran', 'athlete'], memory: { eventId: 'gangRevenge', inDays: 3 }, text: 'Tükürüp gittiler. Kapının önüne bir işaret çizdiler.' } },
-      { label: 'Silahını göster', requires: { weapons: 1 }, effect: { morale: 3, homeNoise: 2, likes: ['veteran'], dislikes: ['retiree'], text: 'Namluyu görünce geri çekildiler. Sokakta herkes duydu.' } },
+      { label: 'Silahını göster', requires: { weapons: 1 }, effect: { morale: 3, homeNoise: 2, rep: { gang: -1 }, likes: ['veteran'], dislikes: ['retiree'], text: 'Namluyu görünce geri çekildiler. Sokakta herkes duydu; çete de bunu unutmayacak.' } },
     ],
   },
   {
@@ -214,7 +214,7 @@ export const EVENTS: EventDef[] = [
     deck: true,
     needsNeighbor: (s) => s.neighbors.filter((n) => n.alive && n.food < n.people * 2).sort((a, b) => a.food - b.food)[0],
     choices: [
-      { label: 'Üç öğün yiyecek gönder', requires: { food: 3 }, effect: { stock: { food: -3 }, neighborAttitude: 2, morale: 2, likes: ['doctor', 'cook'], text: 'Çocuk çuvalı sırtlayıp koştu.' } },
+      { label: 'Üç öğün yiyecek gönder', requires: { food: 3 }, effect: { stock: { food: -3 }, neighborAttitude: 2, morale: 2, likes: ['doctor', 'cook'], memory: { eventId: 'neighborRepays', inDays: 6 }, text: 'Çocuk çuvalı sırtlayıp koştu.' } },
       { label: 'Gönderemeyiz', effect: { neighborAttitude: -1, morale: -1, text: 'Not masanın üstünde kaldı.' } },
     ],
   },
@@ -265,7 +265,7 @@ export const EVENTS: EventDef[] = [
     needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.morale < 55), r),
     choices: [
       { label: 'Uyku ilacı ver', requires: { meds: 1 }, effect: { stock: { meds: -1 }, person: { morale: 14 }, morale: 2, text: '{ad} on iki saat deliksiz uyudu. Uyandığında aç olduğunu söyledi.' } },
-      { label: 'Biri sabaha kadar yanında otursun', effect: { person: { morale: 9, tired: false }, likes: ['doctor', 'retiree'], text: 'Mumun ışığında eski bir şarkıyı fısıldayarak saydılar. {ad} sonunda uyudu.' } },
+      { label: 'Biri sabaha kadar yanında otursun', effect: { person: { morale: 9 }, likes: ['doctor', 'retiree'], text: 'Mumun ışığında eski bir şarkıyı fısıldayarak saydılar. {ad} sonunda uyudu.' } },
       { label: 'Görmezden gel', effect: { person: { morale: -8 }, morale: -2, text: 'Bağırışlar sürdü. Sabah herkesin gözleri kızarmıştı.' } },
     ],
   },
@@ -333,7 +333,7 @@ export const EVENTS: EventDef[] = [
     text: 'Kirli sarı bir sokak köpeği üç gündür kapının önünde yatıyor. Kaburgaları sayılıyor.',
     deck: true,
     choices: [
-      { label: 'Besle, içeri al', requires: { food: 1 }, effect: { stock: { food: -1 }, morale: 4, fortify: { nights: 6, bonus: 1 }, likes: ['student', 'retiree', 'athlete'], dislikes: ['merchant'], text: 'Adını Paşa koydunuz. Geceleri kapının dibinde yatıp en ufak seste hırlıyor.' } },
+      { label: 'Besle, içeri al', requires: { food: 1 }, effect: { stock: { food: -1 }, morale: 4, fortify: { nights: 6, bonus: 1 }, likes: ['student', 'retiree', 'athlete'], dislikes: ['merchant'], memory: { eventId: 'pasaFinds', inDays: 7 }, text: 'Adını Paşa koydunuz. Geceleri kapının dibinde yatıp en ufak seste hırlıyor.' } },
       { label: 'Kov', effect: { dislikes: ['student'], text: 'Bir taş attınız. Köpek dönüp dönüp bakarak uzaklaştı.' } },
     ],
   },
@@ -357,7 +357,7 @@ export const EVENTS: EventDef[] = [
     deck: true,
     minDay: 6,
     choices: [
-      { label: 'Çekmesine izin ver', effect: { stock: { meds: 2, food: 2 }, rep: { military: -1 }, homeNoise: 2, likes: ['journalist', 'student'], dislikes: ['veteran'], text: 'Bir saat konuştunuz. Giderken çantasındaki ilaçları ve çikolataları bıraktı.' } },
+      { label: 'Çekmesine izin ver', effect: { stock: { meds: 2, food: 2 }, rep: { military: -1 }, homeNoise: 2, likes: ['journalist', 'student'], dislikes: ['veteran'], memory: { eventId: 'reportAired', inDays: 6 }, text: 'Bir saat konuştunuz. Giderken çantasındaki ilaçları ve çikolataları bıraktı.' } },
       { label: 'Kapıyı açma', effect: { likes: ['veteran'], dislikes: ['journalist'], text: 'Kamera ışığı sokağın başında bir süre daha gezindi.' } },
     ],
   },
@@ -440,13 +440,161 @@ export const EVENTS: EventDef[] = [
       { label: 'Kapat, pil lazım', effect: { morale: -1, text: 'Sessizlik eskisinden de ağır geldi.' } },
     ],
   },
+  // ---- Geri dönen anılar (desteye girmez) ----
+  {
+    id: 'gangTollAgain',
+    title: 'Çete yine kapıda',
+    text: '"Haftaya yine geliriz" demişlerdi, geldiler. Bu sefer üç kişiler ve dört öğün istiyorlar. Biri kapının pervazına bıçağıyla çentik atıyor, her ödeme için bir çentik.',
+    choices: [
+      { label: 'Dört öğün ver', requires: { food: 4 }, effect: { stock: { food: -4 }, rep: { gang: 1 }, morale: -3, likes: ['merchant'], dislikes: ['veteran', 'athlete'], text: 'Çuvalı tartar gibi elleriyle tarttılar. Giderken pervaza ikinci çentiği attılar.' } },
+      { label: 'Artık yeter, de', effect: { rep: { gang: -1 }, morale: 3, likes: ['veteran', 'athlete'], dislikes: ['merchant'], memory: { eventId: 'gangRevenge', inDays: 3 }, text: 'Kapıyı yüzlerine kapattınız. Merdivende uzun süre küfürleri yankılandı.' } },
+    ],
+  },
+  {
+    id: 'strangerRepays',
+    title: 'Topallayan genç',
+    text: 'Geçen hafta yarasını sardığınız genç kapıda. Bacağı hâlâ sargılı ama yüzü gülüyor. Sırtında bir torba var.',
+    choices: [{ label: 'İçeri al, bir bardak su ver', effect: { stock: { parts: 2, food: 1 }, morale: 2, likes: ['doctor'], text: '"Babamın dükkânının enkazından" dedi: bir torba vida, iki menteşe ve bir paket bisküvi. Suyu içip gitti.' } }],
+  },
+  {
+    id: 'neighborRepays',
+    title: 'Komşudan karşılık',
+    text: 'Yiyecek gönderdiğiniz sığınaktan aynı çocuk geldi. Bu sefer elinde not yok, sırtında bir çuval var.',
+    choices: [{ label: 'Çuvalı al', effect: { stock: { parts: 3 }, neighborAttitude: 1, morale: 2, text: 'Çuvalda tel, boru parçaları ve sökülmüş bir kapı kolu vardı. Çocuk "Annem selam söyledi" deyip koştu.' } }],
+  },
+  {
+    id: 'pasaFinds',
+    title: 'Paşa bir şey buldu',
+    text: 'Paşa sabahtan beri avlunun köşesindeki moloz yığınını eşeliyor, havlayıp duruyor. Kimse önce ciddiye almadı.',
+    choices: [{ label: 'Kazın bakalım', effect: { stock: { food: 2, parts: 1 }, morale: 3, likes: ['student', 'retiree'], text: 'Molozun altından eski bir bakkal sandığı çıktı: iki kavanoz turşu, bir kutu sardalye ve paslı bir çakı. Paşa payına düşen sardalyeyi hak etti.' } }],
+  },
+  {
+    id: 'reportAired',
+    title: 'Haber yayınlandı',
+    text: 'Telsizde yabancı bir kanalın Türkçe yayını: bodrumunuzun görüntüleri dünyaya gitmiş. Öğleden sonra kapıya yelekli iki gönüllü geldi.',
+    choices: [{ label: 'Kapıyı aç', effect: { stock: { food: 3, meds: 1 }, morale: 4, likes: ['journalist', 'student'], text: 'Bir koli kuru gıda ve bir ilk yardım çantası bıraktılar. "Sizi ekranda gördük" dediler, sanki eski bir tanıdıkmışsınız gibi.' } }],
+  },
+  {
+    id: 'elderlyThanks',
+    title: 'Huzurevinden haber',
+    text: 'Huzurevindeki hemşire kapıda. Kalçası kırılan kadın ayağa kalkmış, değneğiyle koridorda yürüyormuş.',
+    choices: [{ label: 'Haberi içeri taşı', effect: { stock: { food: 2, meds: 1 }, rep: { neighbors: 1 }, morale: 3, likes: ['doctor', 'retiree'], text: 'Hemşire bir kavanoz tarhana ve bir kutu ağrı kesici bıraktı: "Teyze kendi elleriyle yaptı."' } }],
+  },
+  // ---- Kişiye ve mesleğe özel ----
+  {
+    id: 'medicCalled',
+    title: '{ad} çağrılıyor',
+    text: 'Huzurevinden bir hemşire nefes nefese geldi: yaşlı bir kadın merdivenden düşmüş, kalçası kırık olabilir. "Sizde yara saran biri var diye duydum."',
+    deck: true,
+    minDay: 4,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.skills.care >= 2 && p.injury < 2), r),
+    choices: [
+      { label: '{ad} gitsin', effect: { person: { tired: true, xp: ['care', 2] }, rep: { neighbors: 2 }, morale: 2, likes: ['doctor', 'retiree'], memory: { eventId: 'elderlyThanks', inDays: 5 }, text: '{ad} bütün gün huzurevinde kaldı. Akşam döndüğünde ellerinden alçı kokusu çıkmıyordu.' } },
+      { label: 'Bizim de hastalarımız var', effect: { rep: { neighbors: -1 }, dislikes: ['doctor'], person: { morale: -6 }, text: 'Hemşire bir şey demeden döndü. {ad} akşama kadar kimseyle konuşmadı.' } },
+    ],
+  },
+  {
+    id: 'generatorJob',
+    title: 'Jeneratör çalışmıyor',
+    text: 'Nalbant sokağındakiler eski bir jeneratörü çalıştıramıyor. Tamirden anlayan birini soruyorlar; herkesin aklına ilk {ad} geldi.',
+    deck: true,
+    minDay: 5,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.skills.craft >= 2 && p.injury < 2), r),
+    choices: [
+      {
+        label: '{ad} gitsin',
+        gamble: {
+          p: 0.75,
+          win: { stock: { parts: 3, fuel: 1 }, person: { tired: true, xp: ['craft', 3] }, rep: { neighbors: 1 }, text: 'Jeneratör öksürdü, sonra çalıştı. Bodrumda ilk kez bir ampul yandı ve çocuklar alkışladı. {ad} karşılığında bir torba parça ve bir bidon mazotla döndü.' },
+          lose: { person: { wound: true }, text: 'Jeneratör geri tepti. {ad} elinde derin bir kesikle döndü.' },
+        },
+      },
+      { label: 'Kendi işimiz yetiyor', effect: { text: 'Akşam Nalbant sokağından jeneratör sesi gelmedi.' } },
+    ],
+  },
+  {
+    id: 'oldComrade',
+    title: '{ad} eski bir tanıdık gördü',
+    text: '{ad} su kuyruğunda eski birliğinden bir çavuşla karşılaştı. Adam şimdi nehir kıyısındaki kontrol noktasında görevliymiş. "Bir uğra" demiş.',
+    deck: true,
+    minDay: 6,
+    needsPerson: (s, r) => pickBy(okPeople(s).filter((p) => p.skills.fight >= 3), r),
+    choices: [
+      { label: 'Bir bidon gazyağıyla uğra', requires: { fuel: 1 }, effect: { stock: { fuel: -1 }, rep: { military: 2 }, person: { morale: 8 }, text: 'Bir çay içtiler, eski günleri andılar. Çavuş nöbet çizelgesini masada açık bıraktı ve bir sigara yakıp başını çevirdi.' } },
+      { label: 'Eskiye dönmeyelim', effect: { person: { morale: -4 }, text: '{ad} bir şey söylemedi. Akşam uzun süre kapının aralığından sokağa baktı.' } },
+    ],
+  },
+  {
+    id: 'letterHome',
+    title: '{ad} mektup yazıyor',
+    text: '{ad} el fenerinin ışığında bir mektup yazıyor, kime ulaşacağını bilmeden. Bir sayfa doldu, ikinciye geçti.',
+    deck: true,
+    weight: 0.7,
+    minDay: 9,
+    needsPerson: (s, r) => pickBy(okPeople(s), r),
+    choices: [
+      { label: 'Yüksek sesle okusun', effect: { morale: 3, person: { morale: 6 }, likes: ['retiree', 'journalist'], text: 'Mektup bir evin mutfağını anlatıyordu: perdenin rengini, çaydanlığın sesini. Okuma bittiğinde kimse bir süre konuşmadı.' } },
+      { label: 'Huzurevindeki postacıya ver', effect: { person: { morale: 10 }, rep: { neighbors: 1 }, text: 'Postacı mektubu deri çantasına koydu: "Ateşkesten sonra ilk iş." {ad} o gece rahat uyudu.' } },
+    ],
+  },
+  // ---- Kış ve son baskı ----
+  {
+    id: 'deserter',
+    title: 'Kaçak asker',
+    text: 'Apoletlerini sökmüş, on dokuz yaşında bir asker merdiven boşluğunda titriyor. "Bir gece" diyor, "yalnız bir gece."',
+    deck: true,
+    minDay: 9,
+    condition: (s) => s.laws.door !== 'closedDoor',
+    choices: [
+      {
+        label: 'Bir gece sakla',
+        gamble: {
+          p: 0.7,
+          win: { weapons: 1, morale: 2, likes: ['journalist', 'student', 'doctor'], dislikes: ['veteran'], text: 'Şafak sökmeden gitti. Yatağın altında, bir kazağa sarılmış tabancasını bırakmıştı.' },
+          lose: { rep: { military: -2 }, stock: { food: -2 }, morale: -3, text: 'Sabah bir tim kapıya dayandı. Çocuğu götürdüler, giderken erzak rafını da boşalttılar.' },
+        },
+      },
+      { label: 'Askerlere teslim et', effect: { rep: { military: 1 }, morale: -4, likes: ['veteran'], dislikes: ['journalist', 'student', 'doctor'], text: 'Kollarından tutup götürdüler. Merdivende bir kez dönüp size baktı.' } },
+      { label: 'Yoluna gitsin', effect: { morale: -1, text: 'Başını eğip karanlığa yürüdü.' } },
+    ],
+  },
+  {
+    id: 'woolBlankets',
+    title: 'Yün battaniyeler',
+    text: 'Hilal apartmanında bir kadın eski kazakları söküp kalın battaniyeler örmüş. Yakıt karşılığı veriyor.',
+    deck: true,
+    condition: inWinter,
+    choices: [
+      { label: '2 yakıt ver, battaniyeleri al', requires: { fuel: 2 }, effect: { stock: { fuel: -2 }, health: 4, morale: 3, likes: ['retiree', 'cook'], text: 'Battaniyeler naftalin ve yün kokuyordu. O gece kimse dişlerini birbirine vurmadan uyudu.' } },
+      { label: 'Yakıt daha değerli', effect: { text: 'Kadın battaniyeleri koltuğunun altına alıp bir sonraki kapıya geçti.' } },
+    ],
+  },
+  {
+    id: 'falseCeasefire',
+    title: '"Ateşkes!"',
+    text: 'Sabah biri merdivenlerden bağırarak indi: "Ateşkes ilan edilmiş!" Sokakta insanlar pencereleri açıyor, birileri dışarı çıkıyor.',
+    deck: true,
+    minDay: 23,
+    condition: (s) => s.day <= 28,
+    choices: [
+      {
+        label: 'Herkes sokağa çıksın',
+        gamble: {
+          p: 0.5,
+          win: { morale: 5, text: 'Haber yanlıştı. Ama bir saat boyunca güneşin altında durdunuz, kimse ateş etmedi. Yabancılar birbirine sarıldı.' },
+          lose: { woundRandom: true, morale: -5, homeNoise: 1, text: 'Kalabalığın ortasına bir havan düştü. Haber yalanmış. Koşarak bodruma döndünüz, biriniz kanlar içindeydi.' },
+        },
+      },
+      { label: 'Telsizi bekleyin', effect: { morale: -1, likes: ['veteran'], text: 'Öğleye doğru haber yalanlandı. Sokaktan önce sevinç, sonra siren sesi geldi.' } },
+    ],
+  },
   // Takvimin büyük olayları (telsiz önceden duyurur).
   {
     id: 'firstSnow',
     title: 'İlk kar',
     text: 'Gece boyunca kar yağdı. Sokaklar beyaz, bodrumun duvarları buz gibi. Kış başladı.',
     choices: [
-      { label: 'Sobayı hazırla', effect: { text: 'Bundan sonra her gün yakıt gerekecek.' } },
+      { label: 'Sobayı hazırla', effect: { text: 'Soba artık sonbahardakinin üç katı yakıt yakacak. Sobasız bir gece bile can yakar.' } },
     ],
   },
   {
