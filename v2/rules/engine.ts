@@ -492,7 +492,7 @@ function resolveDay(s: GameState): GameState {
     const waterCover = Math.min(1, s.stock.water / waterNeed);
     s.stock.water = round2(Math.max(0, s.stock.water - waterNeed));
     const winter = phaseOf(s.day) === 'winter';
-    const fNeed = fuelNeed(s.day);
+    const fNeed = fuelNeed(s.day, s.structures.door > 0);
     let heatCover = 1;
     if (fNeed > 0) {
       if (s.structures.stove) {
@@ -859,7 +859,7 @@ export function dailyNeeds(s: GameState): Stock {
   return {
     food: round2(n * NEEDS.foodPerPerson * (s.ration / 2) * cookMul),
     water: n * NEEDS.waterPerPerson,
-    fuel: s.structures.stove ? fuelNeed(s.day) : 0,
+    fuel: s.structures.stove ? fuelNeed(s.day, s.structures.door > 0) : 0,
     meds: 0,
     parts: 0,
   };

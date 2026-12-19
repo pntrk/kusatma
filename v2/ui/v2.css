@@ -1963,3 +1963,138 @@ img {
 .v2-title-old a {
   color: var(--ink3, #8a8178);
 }
+
+/* ---- Telefon cilası (360–412px Android): dokunma hedefleri ≥40px, okunur yazı, taşmasız stok satırı ---- */
+@media (max-width: 720px) {
+  .v2-stock {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow: visible;
+    gap: 4px;
+  }
+  .v2-stock-pill {
+    justify-content: center;
+    gap: 3px;
+    padding: 3px 2px;
+    min-height: 34px;
+    min-width: 0;
+  }
+  .v2-stock-pill b {
+    font-size: 14px;
+  }
+  .v2-topbar-right .v2-btn {
+    min-height: 40px;
+  }
+  .v2-job {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .v2-skill {
+    font-size: 12px;
+  }
+  .v2-seg button {
+    min-height: 44px;
+  }
+  .v2-btn.is-small {
+    min-height: 40px;
+    min-width: 44px;
+  }
+  .v2-audio button,
+  .v2-help-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 15px;
+    background: rgba(10, 10, 12, 0.88);
+  }
+  .v2-app {
+    padding-bottom: 64px;
+  }
+  .v2-pin b {
+    font-size: 11px;
+    padding: 2px 5px;
+  }
+  .v2-pin small {
+    font-size: 10px;
+  }
+  .v2-tip .v2-btn {
+    min-height: 44px;
+    min-width: 120px;
+  }
+}
+
+/* Telefonda haritadaki etiketler üst üste biner: yer seçimi alttaki listeden yapılır, haritada yalnız noktalar ve seçili yer yazılır. */
+.v2-loclist {
+  display: none;
+}
+@media (max-width: 720px) {
+  .v2-loclist {
+    display: block;
+  }
+  .v2-loclist-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .v2-loc-row {
+    display: grid;
+    gap: 2px;
+    text-align: left;
+    min-height: 48px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: rgba(255, 240, 220, 0.03);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .v2-loc-row b {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .v2-loc-row small {
+    font-size: 12px;
+    color: #e8c48a;
+    letter-spacing: 1px;
+  }
+  .v2-loc-row.d3 small,
+  .v2-loc-row.d4 small,
+  .v2-loc-row.d5 small {
+    color: #f0a08a;
+  }
+  .v2-loc-row.is-neighbor small {
+    color: #9cb8cc;
+    letter-spacing: 0;
+  }
+  .v2-loc-row.is-on {
+    border-color: var(--amber, #e0975a);
+    background: rgba(224, 151, 90, 0.16);
+  }
+  .v2-pin:not(.is-target):not(.is-home) b,
+  .v2-pin:not(.is-target) small {
+    display: none;
+  }
+  .v2-pin {
+    min-width: 28px;
+    min-height: 28px;
+    place-items: center;
+  }
+  .v2-stock-pill {
+    flex: 1 1 0;
+  }
+  .v2-stock-pill.is-gear {
+    flex: 1.7 1 0;
+  }
+  .v2-panel h3 small {
+    font-size: 12px;
+  }
+  .v2-night .v2-btn {
+    min-height: 44px;
+  }
+}
+@media (max-width: 720px) {
+  .v2-title-old a {
+    display: inline-block;
+    padding: 12px 8px;
+  }
+}

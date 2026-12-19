@@ -19,7 +19,7 @@ export const SEASON_DAYS = 30;
 export const START_CREW = 3;
 export const MAX_TEAM = 2;
 
-export const START_STOCK: Stock = { food: 9, water: 6, fuel: 4, meds: 2, parts: 7 };
+export const START_STOCK: Stock = { food: 8, water: 6, fuel: 4, meds: 2, parts: 7 };
 
 /** Takvim: 1–10 sonbahar, 11–22 kış, 23–30 son baskı. */
 export const WINTER_START = 11;
@@ -38,10 +38,14 @@ export function threatOf(day: number): number {
   return day >= 26 ? 3 : 2;
 }
 /** Günlük yakıt ihtiyacı (soba yanarken). Sonbaharda gece serinliği, kışta asıl yük. */
-export function fuelNeed(day: number): number {
+export function fuelNeed(day: number, sealed = false): number {
   const p = phaseOf(day);
-  return p === 'winter' ? 1.75 : p === 'final' ? 1 : day >= 6 ? 0.5 : 0;
+  const base = p === 'winter' ? 1.5 : p === 'final' ? 1 : day >= 6 ? 0.5 : 0;
+  // Sağlam kapı ve sıkıştırılmış kenarlar ısıyı içeride tutar.
+  return sealed && base > 0.5 ? base - DOOR_HEAT_SAVING : base;
 }
+/** Sağlam kapı kurulunca kış ve son baskıda günlük yakıt ihtiyacından düşen miktar. */
+export const DOOR_HEAT_SAVING = 0.25;
 
 export type Perk =
   | 'medic'
@@ -217,7 +221,7 @@ export interface StructureDef {
 export const STRUCTURES: Record<StructureId, StructureDef> = {
   stove: { id: 'stove', name: 'Soba', parts: 4, work: 4, text: 'Kışın yakıtla evi ısıtır; sobasız kış her gün sağlık ve moral götürür.' },
   filter: { id: 'filter', name: 'Su filtresi', parts: 5, work: 4, text: 'Ev işinde +1 su; ham sudan hastalık kapma biter.' },
-  door: { id: 'door', name: 'Sağlam kapı', parts: 6, work: 5, text: 'Eve baskında savunmaya +4.' },
+  door: { id: 'door', name: 'Sağlam kapı', parts: 6, work: 5, text: 'Eve baskında savunmaya +4. Kenarları sıkıştırılır: kışın günde 0,25 daha az yakıt yanar.' },
   garden: { id: 'garden', name: 'Avlu bahçesi', parts: 2, work: 4, text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha.' },
   workshop: { id: 'workshop', name: 'Atölye', parts: 5, work: 4, text: 'İlaç, silah ve alet yapılmasını sağlar.' },
   radio: { id: 'radio', name: 'Telsiz', parts: 4, work: 3, text: 'Büyük olayları 2 gün önceden duyurur; akşam haberleri herkese +2 moral.' },

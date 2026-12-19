@@ -17,8 +17,8 @@ function needWeights(s: GameState): Record<Resource, number> {
   if (days('water', need.water) < 2) w.water *= 2.5;
   else if (days('water', need.water) > 6) w.water *= 0.4;
   const winterAhead = s.day >= 5 && s.day <= 24;
-  const fuelLeft = Array.from({ length: Math.max(0, 31 - s.day) }, (_, i) => fuelNeed(s.day + i)).reduce((a, b) => a + b, 0);
-  if (winterAhead && s.stock.fuel < Math.min(fuelLeft, 12)) w.fuel *= 2.5;
+  const fuelLeft = Array.from({ length: Math.max(0, 31 - s.day) }, (_, i) => fuelNeed(s.day + i, s.structures.door > 0)).reduce((a, b) => a + b, 0);
+  if (winterAhead && s.stock.fuel < Math.min(fuelLeft, 16)) w.fuel *= 2.5;
   if (!winterAhead && s.day > 24 && s.stock.fuel > 6) w.fuel *= 0.4;
   if (alive(s).some((p) => p.injury || p.sick) && s.stock.meds < 2) w.meds *= 1.6;
   else if (s.stock.meds >= 4) w.meds *= 0.3;
@@ -100,7 +100,9 @@ function planNight(s: GameState): NightPlan {
 const BUILD_ORDER: StructureId[] = ['filter', 'stove', 'workshop', 'door', 'garden', 'radio'];
 
 function nextBuild(s: GameState): StructureId | null {
-  for (const id of BUILD_ORDER) {
+  // Bodrumdaki uyarıyı dinler: kış yaklaşırken soba her şeyin önüne geçer.
+  const order: StructureId[] = s.day >= 6 && !s.structures.stove ? ['stove', ...BUILD_ORDER.filter((x) => x !== 'stove')] : BUILD_ORDER;
+  for (const id of order) {
     if (s.structures[id]) continue;
     if (id === 'door' && s.day < 6) continue;
     if (id === 'radio' && s.day > 22) continue;

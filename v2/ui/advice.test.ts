@@ -22,3 +22,29 @@ describe('bodrum danışmanı', () => {
     expect(all.some((x) => x.text.includes('soba yok'))).toBe(true);
   });
 });
+
+describe('ilk günler yol haritası', () => {
+  it('önce filtre, sonra soba, sonra kış deposunu gösterir', async () => {
+    const { firstDays } = await import('./advice');
+    const s = newGame(5);
+    expect(firstDays(s)[0]!.text).toMatch(/su filtresi/);
+    s.structures.filter = 1;
+    expect(firstDays(s)[0]!.text).toMatch(/soba/);
+    s.structures.stove = 1;
+    s.stock.fuel = 6;
+    expect(firstDays(s)[0]!.text).toMatch(/6\/15/);
+    s.stock.fuel = 20;
+    expect(firstDays(s)).toEqual([]);
+    s.day = 12;
+    s.stock.fuel = 0;
+    expect(firstDays(s)).toEqual([]);
+  });
+});
+
+describe('sağlam kapı ısıyı tutar', () => {
+  it('kışın günlük yakıt ihtiyacını 0,25 azaltır, sonbaharda değiştirmez', async () => {
+    const { fuelNeed } = await import('../rules/content');
+    expect(fuelNeed(12, true)).toBeCloseTo(fuelNeed(12) - 0.25);
+    expect(fuelNeed(7, true)).toBe(fuelNeed(7));
+  });
+});

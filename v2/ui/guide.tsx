@@ -30,7 +30,7 @@ export function resetTips() {
 export const TIPS = {
   morning: { title: 'Sabah', text: 'Her sabah gece olanları okursun. Bazen bir karar gelir: seçeneklerin bedeli yanında yazılı, şanslı olanlarda olasılık da. Kararların bazıları günler sonra geri döner.' },
   day: { title: 'Gündüz', text: 'Herkese tek bir iş ver. Eller hiçbir zaman yetmez: su taşıyan yapı yapamaz, yapı yapan dinlenemez. Yapılar kalıcı fayda sağlar; parça ve emek ister. Hazır olunca üstteki düğmeyle akşama geç.' },
-  evening: { title: 'Akşam', text: 'En fazla iki kişi dışarı çıkabilir. Haritadan bir yer seç: riski ve nedenleri açıkça yazılı. Sessiz giriş daha güvenli, hızlı giriş daha çok taşır. Evde kalanlardan birini nöbete koyabilirsin.' },
+  evening: { title: 'Akşam', text: 'En fazla iki kişi dışarı çıkabilir. Haritadan bir yer seç: riski ve nedenleri açıkça yazılı. Sessiz giriş daha güvenli, hızlı giriş daha çok taşır. Evde kalanlardan birini nöbete koyabilirsin. İlk gecelerde tehlikesi 1 olan yakın yerler (Yıkık apartman, İlkokul) iyi başlangıçtır.' },
   night: { title: 'Gece', text: 'Sonucu izle. Kimse çıkmasa da gece geçer: yiyecek, su ve kışın yakıt her gece tükenir.' },
 } as const;
 

@@ -27,7 +27,7 @@ export function advise(s: GameState): Advice[] {
     const st = STRUCTURES.stove;
     out.push({ level: 'warn', text: `Kışa ${toWinter} gün var ve soba yok (${st.parts} parça, ${st.work} emek). Sobasız bodrumda soğuk öldürür.` });
   }
-  if (toWinter > 0 && toWinter <= 3 && s.stock.fuel < 6) out.push({ level: 'warn', text: `Kış için yakıt az: kışın günde yaklaşık 2 bidon yanar.` });
+  if (toWinter > 0 && toWinter <= 3 && s.stock.fuel < 10) out.push({ level: 'warn', text: `Kış için yakıt az: kışın günde 1,5 bidon yanar (sağlam kapıyla 1,25). 12 günlük kış için en az 15 bidon gerekir.` });
   for (const p of crew) {
     if (p.injury >= 2 && p.job.kind !== 'rest' && !crew.some((o) => o.job.kind === 'care'))
       out.push({ level: 'crit', text: `${first(p.name)} ağır yaralı. Dinlenmeli ya da biri bakmalı.` });
@@ -37,7 +37,27 @@ export function advise(s: GameState): Advice[] {
   }
   const r = raidOdds(s);
   if (r.chance >= 0.15 && !s.guards.length) out.push({ level: 'warn', text: `Bu gece eve baskın olasılığı %${Math.round(r.chance * 100)}, nöbetçi yok.` });
+  out.push(...firstDays(s));
   if (!out.length && s.day <= 3) out.push({ level: 'info', text: 'Şimdilik idare ediyorsunuz. Kış 11. gün başlıyor; o zamana soba ve yakıt hazır olsun.' });
   const rank = { crit: 0, warn: 1, info: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level]).slice(0, 3);
+}
+
+/** İlk günlerin yol haritası: tek seferde tek somut adım, oyuncu yaptıkça bir sonrakine geçer. */
+export function firstDays(s: GameState): Advice[] {
+  if (s.day > 10) return [];
+  const crew = alive(s);
+  const building = (id: keyof typeof STRUCTURES) => crew.some((p) => p.job.kind === 'build' && p.job.target === id);
+  const step = (text: string): Advice[] => [{ level: 'info', text }];
+  if (!s.structures.filter && s.day <= 4) {
+    if (building('filter')) return step('İyi başlangıç: filtre yapılıyor. Birkaç gün sürer; bu sırada biri Ev işi yapıp su taşısın.');
+    return step(`İlk adım: su filtresi (${STRUCTURES.filter.parts} parça). Becerisi yüksek birini Yapı işine ver; filtresiz su hastalık getirir.`);
+  }
+  if (!s.structures.stove) {
+    if (building('stove')) return step('Soba yapılıyor. Kışa kadar bitmesi yeter; geceleri yakıt toplamaya başla.');
+    return step(`Sıradaki: soba (${STRUCTURES.stove.parts} parça). Kış ${WINTER_START}. gün geliyor; sobasız bodrumda soğuk öldürür.`);
+  }
+  const store = Math.floor(s.stock.fuel);
+  if (store < 15) return step(`Kış deposu: ${store}/15 bidon yakıt. İlkokul, benzinlik ve tren garı yakıt bakımından zengin.`);
+  return [];
 }
