@@ -115,6 +115,8 @@ export interface PendingEvent {
   id: string;
   /** Olayın bağlamı (ör. hangi komşu, hangi kişi). */
   subject?: string;
+  /** Olayın konusu olan ekip üyesi. */
+  person?: PersonId;
 }
 
 export interface LogEntry {
@@ -128,6 +130,7 @@ export interface Memory {
   eventId: string;
   dueDay: number;
   subject?: string;
+  person?: PersonId;
 }
 
 export interface GameState {

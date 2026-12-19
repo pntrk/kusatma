@@ -5,9 +5,11 @@ import {
   EVENT_CHANCE,
   EVENTS,
   EVENTS_BY_ID,
+  fillName,
   type Choice,
   type Effect,
 } from './events';
+import { ablative, locative } from './ek';
 import {
   CRAFTS,
   DIFFICULTY,
@@ -201,8 +203,9 @@ export function act(prev: GameState, a: Action): GameState {
       if (!choiceAvailable(s, choice)) throw new ActionError('Bunun için yeterli malzeme yok.');
       const rng = new Rng(s.rngState);
       const eff = choice.gamble ? (rng.chance(choice.gamble.p) ? choice.gamble.win : choice.gamble.lose) : choice.effect!;
-      applyEffect(s, eff, rng, s.pendingEvent.subject);
-      log(s, 'event', `${ev.title}: ${eff.text}`);
+      const who = s.pendingEvent.person ? s.people.find((p) => p.id === s.pendingEvent!.person) : undefined;
+      applyEffect(s, eff, rng, s.pendingEvent.subject, who);
+      log(s, 'event', fillName(`${ev.title}: ${eff.text}`, who?.name));
       s.pendingEvent = null;
       s.rngState = rng.currentState;
       return s;
@@ -308,7 +311,7 @@ function addRep(s: GameState, f: keyof GameState['rep'], d: number) {
   s.rep[f] = clamp(s.rep[f] + d, -3, 3);
 }
 
-function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string) {
+function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string, who?: Person) {
   if (e.stock) for (const [k, v] of Object.entries(e.stock)) s.stock[k as Resource] = round2(Math.max(0, s.stock[k as Resource] + (v ?? 0)));
   if (e.weapons) s.gear.weapons = Math.max(0, s.gear.weapons + e.weapons);
   if (e.rep) for (const [k, v] of Object.entries(e.rep)) addRep(s, k as keyof GameState['rep'], v ?? 0);
@@ -318,7 +321,7 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string) {
     if (e.dislikes?.includes(p.id)) m -= 6;
     p.morale = clamp(p.morale + m, 0, 100);
     if (e.health) p.health = clamp(p.health + e.health, 1, 100);
-    if (e.sickChance && rng.chance(s.structures.filter ? e.sickChance / 2 : e.sickChance)) p.sick = true;
+    if (e.sickChance && rng.chance((s.structures.filter ?? 0) > 0 ? e.sickChance / 2 : e.sickChance)) p.sick = true;
   }
   if (e.woundRandom) {
     const ps = alive(s).filter((p) => p.injury < 2);
@@ -334,7 +337,25 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string) {
   }
   if (e.homeNoise) s.noise[HOME_DISTRICT] = clamp(s.noise[HOME_DISTRICT] + e.homeNoise, 0, 10);
   if (e.recruit) recruit(s, rng);
-  if (e.memory) s.memories.push({ eventId: e.memory.eventId, dueDay: s.day + e.memory.inDays, subject });
+  if (e.person && who && who.status === 'ok') {
+    const x = e.person;
+    if (x.morale) who.morale = clamp(who.morale + x.morale, 0, 100);
+    if (x.health) who.health = clamp(who.health + x.health, 1, 100);
+    if (x.sick) who.sick = true;
+    if (x.tired !== undefined) who.tired = x.tired;
+    if (x.wound && who.injury < 2) {
+      who.injury = (who.injury + 1) as 1 | 2;
+      who.health = clamp(who.health - 8, 1, 100);
+    }
+    if (x.xp) gainXp(who, x.xp[0], x.xp[1]);
+    if (x.leaves && alive(s).length > 1) {
+      who.status = 'gone';
+      who.job = { kind: 'rest' };
+      s.night.team = s.night.team.filter((t) => t !== who.id);
+      s.guards = s.guards.filter((t) => t !== who.id);
+    }
+  }
+  if (e.memory) s.memories.push({ eventId: e.memory.eventId, dueDay: s.day + e.memory.inDays, subject, person: who?.id });
   if (e.fortify) s.fortify = { ...e.fortify };
 }
 
@@ -680,15 +701,15 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
     if (def.controller && def.controller !== 'neighbors') addRep(s, def.controller, -1);
     if (def.controller === 'gang' && rng.chance(0.3)) {
       die(s, p, 'violence');
-      log(s, 'night', `${def.name}'da çeteye yakalandılar. ${p.name} geri dönmedi.`);
+      log(s, 'night', `${locative(def.name)} çeteye yakalandılar. ${p.name} geri dönmedi.`);
     } else if (def.controller === 'military') {
       p.injury = 1;
       hurt(dmg, p, 'violence', -10);
-      log(s, 'night', `${def.name}'da askerlere yakalandılar. Sorguladılar, çantaları boşalttılar ve dövüp bıraktılar.`);
+      log(s, 'night', `${locative(def.name)} askerlere yakalandılar. Sorguladılar, çantaları boşalttılar ve dövüp bıraktılar.`);
     } else {
       p.injury = 2;
       hurt(dmg, p, 'violence', -22);
-      log(s, 'night', `${def.name}'da biriyle karşılaştılar. ${p.name} ağır yaralandı, ellerindeki her şeyi bırakıp kaçtılar.`);
+      log(s, 'night', `${locative(def.name)} biriyle karşılaştılar. ${p.name} ağır yaralandı, ellerindeki her şeyi bırakıp kaçtılar.`);
     }
     reveal(s, target.id);
     return;
@@ -709,10 +730,10 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
     hurt(dmg, p, 'violence', -10);
     if (s.laws.arms === 'armedTrips' && s.gear.weapons) s.noise[def.district] = clamp(s.noise[def.district] + 1, 0, 10);
     s.stats.tripsWounded++;
-    log(s, 'night', `${names} ${def.name}'dan ${stockText(loot)} getirdi ama ${p.name} yaralandı.${extra}`);
+    log(s, 'night', `${names} ${ablative(def.name)} ${stockText(loot)} getirdi ama ${p.name} yaralandı.${extra}`);
   } else {
     s.stats.tripsOk++;
-    log(s, 'night', `${names} ${def.name}'dan sessizce döndü: ${stockText(loot)}.${extra}`);
+    log(s, 'night', `${names} ${ablative(def.name)} sessizce döndü: ${stockText(loot)}.${extra}`);
   }
 }
 
@@ -805,17 +826,24 @@ function morning(s: GameState, rng: Rng) {
     s.pendingEvent = { id: cal.id };
   } else if (memIdx >= 0) {
     const m = s.memories.splice(memIdx, 1)[0]!;
-    s.pendingEvent = { id: m.eventId, subject: m.subject };
+    s.pendingEvent = { id: m.eventId, subject: m.subject, person: m.person && s.people.some((p) => p.id === m.person && p.status === 'ok') ? m.person : undefined };
   } else if (!s.pendingLaw && rng.chance(EVENT_CHANCE * (s.laws.door === 'openDoor' ? 1.2 : 1))) {
+    const roll = rng.next();
     const pool = EVENTS.filter(
-      (e) => e.deck && !s.usedEvents.includes(e.id) && (e.minDay ?? 0) <= s.day && (!e.condition || e.condition(s)) && (!e.needsNeighbor || e.needsNeighbor(s)),
+      (e) =>
+        e.deck &&
+        !s.usedEvents.includes(e.id) &&
+        (e.minDay ?? 0) <= s.day &&
+        (!e.condition || e.condition(s)) &&
+        (!e.needsNeighbor || e.needsNeighbor(s)) &&
+        (!e.needsPerson || e.needsPerson(s, roll)),
     );
     if (pool.length) {
       const total = pool.reduce((a, e) => a + (e.weight ?? 1), 0);
       let x = rng.next() * total;
       const ev = pool.find((e) => (x -= e.weight ?? 1) < 0) ?? pool[pool.length - 1]!;
       s.usedEvents.push(ev.id);
-      s.pendingEvent = { id: ev.id, subject: ev.needsNeighbor?.(s)?.id };
+      s.pendingEvent = { id: ev.id, subject: ev.needsNeighbor?.(s)?.id, person: ev.needsPerson?.(s, roll)?.id };
     }
   }
   // Telsiz: büyük olayları önceden duyurur.

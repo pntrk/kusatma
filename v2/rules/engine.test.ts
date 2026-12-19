@@ -134,6 +134,24 @@ describe('olay destesi', () => {
     }
     for (const c of CALENDAR_EVENTS) expect(EVENTS_BY_ID[c.id]).toBeDefined();
   });
+
+  it('{ad} yalnız kişiye özel olaylarda geçer', () => {
+    for (const e of EVENTS) {
+      if (JSON.stringify(e).includes('{ad}') && e.deck) expect(e.needsPerson, e.id).toBeDefined();
+    }
+  });
+
+  it('kişiye özel olay adı doldurur ve "gitmesine izin ver" kişiyi ekipten çıkarır', () => {
+    const s = newGame(5);
+    const who = alive(s)[0]!;
+    s.pendingLaw = null;
+    s.pendingEvent = { id: 'familyRumor', person: who.id };
+    const after = act(s, { type: 'chooseEvent', choice: 0 });
+    expect(after.people.find((p) => p.id === who.id)!.status).toBe('gone');
+    const line = after.log[after.log.length - 1]!.text;
+    expect(line).not.toContain('{ad}');
+    expect(line).toContain(who.name.split(' ')[0]!);
+  });
 });
 
 describe('denge', () => {

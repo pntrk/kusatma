@@ -40,11 +40,20 @@ function effectScore(s: GameState, e: Effect, w: Record<Resource, number>): numb
   for (const r of Object.values(e.rep ?? {})) v += (r ?? 0) * 2.5;
   if (e.recruit) v += alive(s).length < 4 ? 14 : 4;
   if (e.woundRandom) v -= 10;
-  if (e.sickChance) v -= e.sickChance * n * 8 * (s.structures.filter ? 0.5 : 1);
+  if (e.sickChance) v -= e.sickChance * n * 8 * ((s.structures.filter ?? 0) > 0 ? 0.5 : 1);
   if (e.neighborAttitude) v += e.neighborAttitude * 1.5;
   if (e.weapons) v += e.weapons * 6;
   if (e.fortify) v += e.fortify.bonus * 3;
   if (e.homeNoise) v -= e.homeNoise * 1.5;
+  if (e.person) {
+    const x = e.person;
+    v += (x.morale ?? 0) * 0.3 + (x.health ?? 0) * 0.3;
+    if (x.sick) v -= 8;
+    if (x.wound) v -= 10;
+    if (x.tired) v -= 1;
+    if (x.xp) v += x.xp[1] * 0.6;
+    if (x.leaves) v -= alive(s).length <= 3 ? 25 : 12;
+  }
   return v;
 }
 

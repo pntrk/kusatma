@@ -1,5 +1,7 @@
 // Kuşatma v2: ekran akışı. Başlık → sabah → gündüz → akşam → gece → sabah ... → son.
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { musicEnabled, onMusicChange, setMusicEnabled, setMusicMood, type MusicMood } from '../../src/music';
+import { installAudioUnlock, installUiSounds, onSoundChange, play, setSoundEnabled, soundEnabled } from '../../src/sound';
 import { PEOPLE, SEASON_DAYS } from '../rules/content';
 import { score } from '../rules/engine';
 import type { GameState } from '../rules/types';
@@ -7,6 +9,7 @@ import { ART, shelterArt } from './art';
 import { CityMap } from './CityMap';
 import { Morning } from './Morning';
 import { Night } from './Night';
+import { personEpilogue, seasonSummary } from './epilogue';
 import { Portrait } from './parts';
 import { Shelter } from './Shelter';
 import { hasSave, useGame } from './store';
@@ -14,6 +17,17 @@ import { hasSave, useGame } from './store';
 export function App() {
   const g = useGame();
   const { state: s, screen } = g;
+
+  useEffect(() => {
+    const a = installUiSounds();
+    const b = installAudioUnlock();
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+  const mood: MusicMood = screen === 'title' || screen === 'end' || !s || s.over ? 'theme' : screen === 'night' ? 'night' : 'day';
+  useEffect(() => setMusicMood(mood), [mood]);
 
   let body;
   if (screen === 'title' || !s) body = <Title onStart={g.start} onResume={g.resume} canResume={hasSave()} />;
@@ -36,17 +50,21 @@ export function App() {
         dispatch={g.dispatch}
         onBack={() => g.setScreen('day')}
         onNight={() => {
-          if (g.dispatch({ type: 'endDay' })) g.setScreen('night');
+          if (g.dispatch({ type: 'endDay' })) {
+            play('night');
+            g.setScreen('night');
+          }
         }}
       />
     );
-  else if (screen === 'night' && g.nightPrev) body = <Night prev={g.nightPrev} lastNight={g.lastNight} onDone={() => g.setScreen(s.over ? 'end' : 'morning')} />;
+  else if (screen === 'night' && g.nightPrev) body = <Night prev={g.nightPrev} s={s} lastNight={g.lastNight} onDone={() => g.setScreen(s.over ? 'end' : 'morning')} />;
   else body = null;
 
   return (
     <div className="v2-app">
       {body}
       {g.toast && <div className="v2-toast" role="status">{g.toast}</div>}
+      <AudioToggles />
     </div>
   );
 }
@@ -98,20 +116,40 @@ function End({ s, onRestart }: { s: GameState; onRestart: () => void }) {
         <ul className="v2-epilogue">
           {s.people.map((p) => (
             <li key={p.id} className={p.status === 'ok' ? '' : 'is-gone'}>
-              <Portrait p={p} size={48} />
+              <Portrait p={p} size={56} />
               <span>
                 <b>{p.name}</b>
-                <small>
-                  {PEOPLE[p.id].role} ·{' '}
-                  {p.status === 'ok' ? 'hayatta' : p.status === 'gone' ? 'bir gece çekip gitti' : `öldü (${{ hunger: 'açlık', thirst: 'susuzluk', cold: 'soğuk', wound: 'yaralar', sickness: 'hastalık', violence: 'şiddet' }[p.cause ?? 'wound']})`}
-                </small>
+                <small>{PEOPLE[p.id].role}</small>
+                <em>{personEpilogue(s, p)}</em>
               </span>
             </li>
           ))}
         </ul>
+        <div className="v2-summary">
+          {seasonSummary(s).map((l, i) => (
+            <p key={i}>{l}</p>
+          ))}
+        </div>
         <p className="v2-muted">Puan: {score(s)} · Sorunsuz sefer {s.stats.tripsOk} · Püskürtülen baskın {s.stats.raidsRepelled}</p>
         <button className="v2-btn is-primary is-big" onClick={onRestart}>Yeni kuşatma</button>
       </div>
+    </div>
+  );
+}
+
+function AudioToggles() {
+  const music = useSyncExternalStore(onMusicChange, musicEnabled);
+  const sound = useSyncExternalStore((l) => onSoundChange(() => l()), soundEnabled);
+  return (
+    <div className="v2-audio">
+      <button aria-pressed={music} title={music ? 'Müziği kapat' : 'Müziği aç'} onClick={() => setMusicEnabled(!music)}>
+        ♪
+        <span className="v2-sr">Müzik</span>
+      </button>
+      <button aria-pressed={sound} title={sound ? 'Sesleri kapat' : 'Sesleri aç'} onClick={() => setSoundEnabled(!sound)}>
+        {sound ? '🔊' : '🔇'}
+        <span className="v2-sr">Ses</span>
+      </button>
     </div>
   );
 }
