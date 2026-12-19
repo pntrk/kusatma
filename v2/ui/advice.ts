@@ -27,7 +27,7 @@ export function advise(s: GameState): Advice[] {
     const st = STRUCTURES.stove;
     out.push({ level: 'warn', text: `Kışa ${toWinter} gün var ve soba yok (${st.parts} parça, ${st.work} emek). Sobasız bodrumda soğuk öldürür.` });
   }
-  if (toWinter > 0 && toWinter <= 3 && s.stock.fuel < 10) out.push({ level: 'warn', text: `Kış için yakıt az: kışın günde 1,5 bidon yanar (sağlam kapıyla 1,25). 12 günlük kış için en az 15 bidon gerekir.` });
+  if (toWinter > 0 && toWinter <= 3 && s.stock.fuel < 10) out.push({ level: 'warn', text: `Kış için yakıt az: kışın günde 1,5 bidon yanar (sağlam kapıyla 1,25), 12 günlük kış 18 bidon ister (kapıyla 15). Kışın da toplamaya devam edeceksin ama en az 15 bidonla gir.` });
   for (const p of crew) {
     if (p.injury >= 2 && p.job.kind !== 'rest' && !crew.some((o) => o.job.kind === 'care'))
       out.push({ level: 'crit', text: `${first(p.name)} ağır yaralı. Dinlenmeli ya da biri bakmalı.` });

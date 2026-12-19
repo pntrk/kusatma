@@ -172,3 +172,61 @@ describe('denge', () => {
     expect(n).toBeGreaterThan(h);
   });
 });
+
+describe('mantık düzeltmeleri', () => {
+  it('küçük bir hediye komşunun tutumunu değiştirmez, iki öğün değiştirir', () => {
+    let s = newGame(11);
+    const before = s.neighbors.find((n) => n.id === 'kuyu')!.attitude;
+    s = act(s, { type: 'gift', neighbor: 'kuyu', res: 'water', n: 1 });
+    expect(s.neighbors.find((n) => n.id === 'kuyu')!.attitude).toBe(before);
+    s = act(s, { type: 'gift', neighbor: 'kuyu', res: 'food', n: 2 });
+    expect(s.neighbors.find((n) => n.id === 'kuyu')!.attitude).toBe(before + 1);
+  });
+
+  it('zayıf bir geçici destek güçlüsünü silmez (köpek son taarruzun kalaslarını bozmaz)', () => {
+    let s = newGame(12);
+    s.day = 26;
+    s.fortify = { nights: 4, bonus: 3 };
+    s.pendingEvent = { id: 'strayDog' };
+    s.stock.food = 5;
+    s = act(s, { type: 'chooseEvent', choice: 0 });
+    expect(s.fortify).toEqual({ nights: 4, bonus: 3 });
+  });
+
+  it('son taarruzun desteği ateşkes gecesine kadar sürer', () => {
+    const fa = EVENTS_BY_ID.finalAssault!;
+    const day = CALENDAR_EVENTS.find((c) => c.id === 'finalAssault')!.day;
+    for (const c of fa.choices) expect(day + (c.effect!.fortify!.nights) - 1).toBeGreaterThanOrEqual(30);
+  });
+
+  it('gidenin mektubu, kişi gittiyse gelir; öldüyse anı düşer', () => {
+    let s = newGame(13, 'normal', ['doctor', 'veteran', 'athlete']);
+    s.day = 8;
+    s.pendingEvent = { id: 'familyRumor', person: 'athlete' };
+    s = act(s, { type: 'chooseEvent', choice: 0 });
+    expect(s.people.find((p) => p.id === 'athlete')!.status).toBe('gone');
+    const m = s.memories.find((x) => x.eventId === 'familyLetter')!;
+    expect(m.person).toBe('athlete');
+    // Ölü birinin mektubu gelmez.
+    const dead = structuredClone(s);
+    dead.people.find((p) => p.id === 'athlete')!.status = 'dead';
+    dead.memories = [{ ...m, dueDay: dead.day + 1 }];
+    dead.pendingEvent = null;
+    const next = act(dead, { type: 'endDay' });
+    expect(next.pendingEvent?.id).not.toBe('familyLetter');
+    expect(next.memories.some((x) => x.eventId === 'familyLetter')).toBe(false);
+  });
+
+  it('meslek olayları yalnız o kişi aradayken desteye girer', () => {
+    const s = newGame(14, 'normal', ['doctor', 'veteran', 'athlete']);
+    expect(EVENTS_BY_ID.doctorCalled!.needsPerson!(s, 0)?.id).toBe('doctor');
+    expect(EVENTS_BY_ID.cookBones!.needsPerson!(s, 0)).toBeUndefined();
+  });
+
+  it('her olay seçeneği metninde çözülmemiş yer tutucu bırakmaz', () => {
+    for (const e of EVENTS) {
+      const usesName = /\{ad/.test(JSON.stringify(e.choices) + e.title + e.text);
+      if (usesName) expect(!!e.needsPerson || !!e.aboutPerson).toBe(true);
+    }
+  });
+});

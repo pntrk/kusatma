@@ -46,6 +46,8 @@ import type {
   Job,
   LocationId,
   LogEntry,
+  Memory,
+  NeighborShelter,
   Person,
   PersonId,
   Resource,
@@ -249,9 +251,10 @@ export function act(prev: GameState, a: Action): GameState {
       s.stock[a.res] = round2(s.stock[a.res] - a.n);
       if (a.res === 'food') n.food += a.n;
       if (a.res === 'parts') n.parts += a.n;
-      const gain = Math.max(1, Math.floor((a.n * RES_VALUE[a.res]) / 8));
+      // Tutum, hediyenin değeriyle değişir: bir bidon su bir dostluk satın almaz.
+      const gain = Math.floor((a.n * RES_VALUE[a.res]) / 6);
       n.attitude = clamp(n.attitude + gain, -3, 3);
-      log(s, 'info', `${n.name} sığınağına ${a.n} ${RES_NAME[a.res]} gönderdiniz.`);
+      log(s, 'info', `${n.name} sığınağına ${a.n} ${RES_NAME[a.res]} gönderdiniz.${gain ? '' : ' Teşekkür ettiler ama bu kadarı aradaki soğukluğu gidermedi.'}`);
       return s;
     }
     case 'useMeds': {
@@ -356,7 +359,8 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string, who?: 
     }
   }
   if (e.memory) s.memories.push({ eventId: e.memory.eventId, dueDay: s.day + e.memory.inDays, subject, person: who?.id });
-  if (e.fortify) s.fortify = { ...e.fortify };
+  // Geçici destekler birbirini zayıflatmaz: daha güçlüsü sürerken zayıfı onu silmez.
+  if (e.fortify && (!s.fortify || e.fortify.bonus >= s.fortify.bonus)) s.fortify = { ...e.fortify };
 }
 
 function recruit(s: GameState, rng: Rng) {
@@ -474,10 +478,12 @@ function resolveDay(s: GameState): GameState {
   }
 
   // 3. Komşular ve eve baskın.
-  const angry = hostileNeighbor(s);
+  const hostile = hostileNeighbor(s);
   stepNeighbors(s, rng);
+  // Gece açlıktan dağılan bir sığınak kimseye baskın yapamaz.
+  const angry = hostile?.alive ? hostile : undefined;
   const ro = raidOdds(s);
-  if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) resolveRaid(s, rng, dmg, angry?.name);
+  if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) resolveRaid(s, rng, dmg, angry);
 
   // 4. Tüketim ve ihtiyaçlar.
   const now = alive(s);
@@ -746,11 +752,11 @@ export function stockText(st: Stock): string {
   return parts.length ? parts.join(', ') : 'neredeyse hiçbir şey';
 }
 
-function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
+function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: NeighborShelter) {
   const threat = threatOf(s.day);
   const attack = 3 + threat * 1.5 + rng.int(0, 4) + (by ? 1 : 0);
   const defense = homeDefense(s);
-  const who = by ? `${by} sığınağından gelenler` : 'Yağmacılar';
+  const who = by ? `${by.name} sığınağından gelenler` : 'Yağmacılar';
   if (defense >= attack) {
     s.stats.raidsRepelled++;
     const guard = s.guards.map((g) => personOf(s, g)).find((p) => p && p.status === 'ok');
@@ -767,6 +773,11 @@ function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
   for (const r of ['food', 'meds', 'parts', 'fuel'] as Resource[]) {
     lost[r] = round2(s.stock[r] * k);
     s.stock[r] = round2(s.stock[r] - lost[r]);
+  }
+  // Komşu bastıysa aldıkları onların rafına gider: o sığınak bir süre daha ayakta kalır.
+  if (by) {
+    by.food = round2(by.food + lost.food);
+    by.parts = round2(by.parts + lost.parts);
   }
   const victims = alive(s).filter((p) => p.injury < 2);
   if (victims.length) {
@@ -817,16 +828,33 @@ function stepNeighbors(s: GameState, rng: Rng) {
   }
 }
 
+function memoryValid(s: GameState, m: Memory): boolean {
+  const ev = EVENTS_BY_ID[m.eventId];
+  if (!ev) return false;
+  if (ev.condition && !ev.condition(s)) return false;
+  if (m.subject && s.neighbors.some((n) => n.id === m.subject && !n.alive)) return false;
+  if (ev.aboutPerson) {
+    const p = m.person ? personOf(s, m.person) : undefined;
+    if (!p) return false;
+    // 'present': kişi hâlâ aramızda olmalı; 'absent': kişi gitmiş (ölmemiş) olmalı.
+    if (ev.aboutPerson === 'present' && p.status !== 'ok') return false;
+    if (ev.aboutPerson === 'absent' && p.status !== 'gone') return false;
+  }
+  return true;
+}
+
 function morning(s: GameState, rng: Rng) {
   const law = LAW_SCHEDULE.find((l) => l.day === s.day && !s.laws[l.slot]);
   if (law) s.pendingLaw = law.slot;
   const cal = CALENDAR_EVENTS.find((c) => c.day === s.day);
+  // Vadesi gelmiş ama artık anlamı kalmamış anılar düşer (ör. konusu olan kişi öldü).
+  s.memories = s.memories.filter((m) => m.dueDay > s.day || memoryValid(s, m));
   const memIdx = s.memories.findIndex((m) => m.dueDay <= s.day);
   if (cal) {
     s.pendingEvent = { id: cal.id };
   } else if (memIdx >= 0) {
     const m = s.memories.splice(memIdx, 1)[0]!;
-    s.pendingEvent = { id: m.eventId, subject: m.subject, person: m.person && s.people.some((p) => p.id === m.person && p.status === 'ok') ? m.person : undefined };
+    s.pendingEvent = { id: m.eventId, subject: m.subject, person: m.person };
   } else if (!s.pendingLaw && rng.chance(EVENT_CHANCE * (s.laws.door === 'openDoor' ? 1.2 : 1))) {
     const roll = rng.next();
     const pool = EVENTS.filter(
