@@ -147,6 +147,10 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
   const t = prev.night.target;
   const outside = beat.kind === 'approach' || beat.kind === 'trip';
   const home = beat.kind === 'depart' || beat.kind === 'return';
+  // Evde kalanlar: sessiz gecede sobanın başında, baskında kapının önünde.
+  const stayers = prev.people.filter((p) => p.status === 'ok' && !prev.night.team.includes(p.id));
+  const guards = stayers.filter((p) => prev.guards.includes(p.id));
+  const defenders = guards.length ? guards : stayers.slice(0, 2);
   const loot = beat.kind === 'return' ? RESOURCES.filter((r) => (s.lastLoot?.[r] ?? 0) >= 0.5) : [];
   const art = outside ? (t?.kind === 'loc' ? locationArt(t.id) : '/art/locations/shelter.jpg') : shelterArt(prev.day);
   const done = shown >= text.length;
@@ -181,11 +185,37 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
         <div className={`v2-night-walkers is-${beat.kind}`}>
           {team.map((p, k) => (
             <div key={`${i}-${p.id}`} className="v2-night-walker" style={{ animationDelay: `${k * 0.6}s` }}>
-              <Figure person={p} pose="sneak" winter={winter} out gait={beat.outcome === 'wounded' && k === 0 ? 'limp' : winter ? 'shiver' : 'normal'} />
+              <Figure person={p} pose={beat.kind === 'trip' ? (k === 0 ? 'scavenge' : 'crouch') : 'sneak'} winter={winter} out gait={beat.outcome === 'wounded' && k === 0 ? 'limp' : winter ? 'shiver' : 'normal'} />
             </div>
           ))}
         </div>
       )}
+      {beat.kind === 'trip' && <div key={`${i}-beam`} className="v2-night-beam" aria-hidden />}
+      {beat.kind === 'quiet' && (
+        <div className="v2-night-camp">
+          <div className="v2-night-stove" aria-hidden />
+          {stayers.slice(0, 4).map((p, k) => (
+            <div key={p.id} className="v2-night-sleeper" style={{ ['--k' as string]: k }}>
+              <Figure person={p} pose={winter || k % 2 ? 'warm' : 'rest'} winter={winter} />
+            </div>
+          ))}
+        </div>
+      )}
+      {beat.kind === 'raid' && (
+        <div className={`v2-night-siege is-${beat.outcome ?? 'none'}`}>
+          {defenders.map((p, k) => (
+            <div key={p.id} className="v2-night-defender" style={{ ['--k' as string]: k }}>
+              <Figure person={p} pose={guards.length ? 'guard' : 'crouch'} winter={winter} armed={guards.length > 0 && prev.gear.weapons > k} />
+            </div>
+          ))}
+          <div className="v2-night-door" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </div>
+        </div>
+      )}
+      {bad && done && <div className="v2-night-pulse" aria-hidden />}
       {home && (
         <div className={`v2-night-walkers is-${beat.kind}`}>
           {team.map((p, k) => (
