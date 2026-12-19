@@ -166,6 +166,8 @@ export interface GameState {
   /** Telsizin duyurduğu yaklaşan büyük olaylar (gün → id). */
   forecast: { day: number; id: string }[];
   log: LogEntry[];
+  /** Son gece seferinin getirdiği (gece sahnesindeki dönüş için); sefer yoksa null. */
+  lastLoot?: Stock | null;
   stats: { tripsOk: number; tripsWounded: number; tripsCaught: number; raidsRepelled: number; raidsLost: number };
 }
 

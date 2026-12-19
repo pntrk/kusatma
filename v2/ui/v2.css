@@ -2138,3 +2138,149 @@ img {
     font-size: 12px;
   }
 }
+
+/* ---- Gece sinematiği: sinema şeritleri, akşam çıkışı, dönüş ve getirilenler ---- */
+.v2-night-bars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.v2-night-bars::before,
+.v2-night-bars::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6vh;
+  background: #000;
+  animation: v2-bars-in 0.9s ease-out both;
+}
+.v2-night-bars::before {
+  top: 0;
+  transform-origin: top;
+}
+.v2-night-bars::after {
+  bottom: 0;
+  transform-origin: bottom;
+}
+@keyframes v2-bars-in {
+  from {
+    transform: scaleY(0);
+  }
+}
+.v2-night-head,
+.v2-night-clock,
+.v2-night-text,
+.v2-night-stamp,
+.v2-night-loot {
+  z-index: 2;
+}
+.beat-depart .v2-night-art,
+.beat-return .v2-night-art {
+  filter: brightness(0.42) saturate(0.6) sepia(0.2);
+}
+/* Akşam: kapı aralığından sızan sıcak ışık, ekip kapının önünde bekler. */
+.beat-depart .v2-night-dark {
+  background: radial-gradient(ellipse 30% 55% at 72% 58%, rgba(255, 190, 110, 0.18), transparent 70%),
+    radial-gradient(ellipse at 50% 55%, rgba(5, 6, 12, 0.1), rgba(3, 3, 6, 0.85) 75%);
+}
+.v2-night-walkers.is-depart .v2-night-walker {
+  animation: v2-depart 6s ease-in-out both;
+}
+.v2-night-walkers.is-depart .v2-night-walker:nth-child(2) {
+  margin-left: 9vh;
+}
+@keyframes v2-depart {
+  0% {
+    left: 30%;
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  70% {
+    left: 36%;
+  }
+  100% {
+    left: 58%;
+    opacity: 0.15;
+  }
+}
+.v2-night-walkers.is-return .v2-night-walker {
+  animation: v2-return 4.5s ease-out both;
+}
+.v2-night-walkers.is-return .v2-night-walker:nth-child(2) {
+  margin-left: 9vh;
+}
+@keyframes v2-return {
+  from {
+    left: 78%;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  to {
+    left: 34%;
+  }
+}
+.v2-night-loot {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: min(560px, calc(100% - 32px));
+  pointer-events: none;
+}
+.v2-night-loot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 99px;
+  background: rgba(8, 8, 10, 0.78);
+  border: 1px solid rgba(159, 211, 138, 0.45);
+  animation: v2-loot 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.v2-night-loot b {
+  color: #9fd38a;
+  font-size: 17px;
+}
+.v2-night-loot small {
+  color: var(--ink2);
+  font-size: 13px;
+}
+@keyframes v2-loot {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.8);
+  }
+}
+@media (max-width: 720px) {
+  .v2-night-bars::before,
+  .v2-night-bars::after {
+    height: 4vh;
+  }
+  .v2-night-loot {
+    top: 26%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-night-bars::before,
+  .v2-night-bars::after,
+  .v2-night-loot span {
+    animation: none;
+  }
+}
+/* Gece sinematiği ekranı tam kaplar; sayfa altındaki boşluk yüzünden kayıp başlığı kesmesin. */
+.v2-screen.v2-night {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  z-index: 30;
+}

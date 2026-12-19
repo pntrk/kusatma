@@ -401,6 +401,7 @@ function resolveDay(s: GameState): GameState {
   const rested = new Set<PersonId>();
   const crew = alive(s);
   const workBoost = s.laws.share === 'workersFirst' ? 1.25 : 1;
+  s.lastLoot = null;
 
   // 1. Gündüz işleri.
   for (const p of crew) {
@@ -672,6 +673,7 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
       n.food = round2(n.food - loot.food);
       n.parts = round2(n.parts - loot.parts);
       addStock(s.stock, loot);
+      s.lastLoot = { ...loot };
       s.stats.tripsOk++;
       log(s, 'night', `${names} ${n.name} sığınağını bastı: ${stockText(loot)} getirdiler. Kimse bunu konuşmak istemiyor.`);
     } else if (outcome === 'wounded') {
@@ -718,6 +720,7 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
   const loot = takeLoot(ls.pool, carry, s.night.focus);
   for (const r of RESOURCES) ls.pool[r] = round2(ls.pool[r] - loot[r]);
   addStock(s.stock, loot);
+  s.lastLoot = { ...loot };
   let extra = '';
   if (def.weaponChance && rng.chance(def.weaponChance * (outcome === 'ok' ? 1 : 0.5))) {
     s.gear.weapons += 1;

@@ -2,14 +2,16 @@
 // Sesler eski oyunun Web Audio efektlerinden gelir; metin daktiloyla akar.
 import { useEffect, useMemo, useState } from 'react';
 import { LOCATIONS, phaseOf } from '../rules/content';
-import type { GameState, LogEntry } from '../rules/types';
+import { RESOURCES } from '../rules/types';
+import type { GameState, LogEntry, Resource } from '../rules/types';
 import { play, type SoundCue } from '../../src/sound';
 import { locationArt, shelterArt } from './art';
 import { Figure } from './Figure';
+import { ResIcon } from './parts';
 import { Tip } from './guide';
 
 type Outcome = 'ok' | 'wounded' | 'caught' | 'repelled' | 'lost';
-type Beat = { kind: 'approach' | 'trip' | 'raid' | 'quiet'; title: string; clock: string; lines: string[]; outcome?: Outcome; cue?: SoundCue };
+type Beat = { kind: 'depart' | 'approach' | 'trip' | 'return' | 'raid' | 'quiet'; title: string; clock: string; lines: string[]; outcome?: Outcome; cue?: SoundCue };
 
 const STAMP: Record<Outcome, string> = {
   ok: 'Sorunsuz döndüler',
@@ -46,6 +48,39 @@ function approachLines(prev: GameState): string[] {
   return lines;
 }
 
+/** Akşam: kapının önünde hazırlık. Kim çıkıyor, kim nöbette, ne yanlarına alındı. */
+function departLines(prev: GameState): string[] {
+  const team = prev.night.team.map((id) => prev.people.find((p) => p.id === id)!).filter(Boolean);
+  const names = team.map((p) => firstName(p.name)).join(' ve ');
+  const two = team.length > 1;
+  const guards = prev.guards.map((id) => prev.people.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p && p.status === 'ok');
+  const lines: string[] = [];
+  const winter = phaseOf(prev.day) === 'winter';
+  lines.push(
+    winter
+      ? `${names} iki kat kazak giydi, ellerine çorap geçirdi. Boş çantalar sırtta, el feneri bantla kısılmış.`
+      : `${names} boş çantaları ${two ? 'sırtladılar' : 'sırtladı'}. El fenerinin camı bantla kısıldı, ayakkabı bağcıkları iki kez düğümlendi.`,
+  );
+  if (prev.laws.arms === 'armedTrips' && prev.gear.weapons > 0) lines.push('Tabanca da gidiyor. Kimse kullanmak zorunda kalmamayı umuyor.');
+  if (guards.length) lines.push(`${guards.map((p) => firstName(p.name)).join(' ve ')} kapının arkasına sandalye çekti: sabaha kadar nöbet.`);
+  else lines.push('Bu gece kapıda bekleyen yok. İçeridekiler ışığı söndürüp sessizce uzandı.');
+  lines.push('Sürgü arkalarından çekildi. İşaret belli: dönüşte üç kısa vuruş.');
+  return lines;
+}
+
+const LOOT_NAME: Record<Resource, string> = { food: 'yiyecek', water: 'su', fuel: 'yakıt', meds: 'ilaç', parts: 'parça' };
+
+function returnLines(prev: GameState, out: Outcome, loot: Partial<Record<Resource, number>>): string[] {
+  const team = prev.night.team.map((id) => prev.people.find((p) => p.id === id)!).filter(Boolean);
+  const names = team.map((p) => firstName(p.name)).join(' ve ');
+  const total = RESOURCES.reduce((a, r) => a + (loot[r] ?? 0), 0);
+  const lines = ['Kapıya üç kısa vuruş. Sürgü açıldı, soğuk hava içeri doldu.'];
+  if (out === 'wounded') lines.push(`${names} nefes nefese içeri ${team.length > 1 ? 'girdiler' : 'girdi'}. Birinin kolundan kan sızıyordu; çantayı yere bırakıp oturdular.`);
+  else lines.push(`${names} çantaları masaya ${team.length > 1 ? 'boşalttılar' : 'boşalttı'}. Herkes uyanmış, ne geldiğine bakıyordu.`);
+  lines.push(total >= 6 ? 'Bu gece iyi geçti. Birkaç gün daha nefes alınır.' : total > 0 ? 'Az ama boş dönmekten iyi.' : 'Çantalar neredeyse boş döndü.');
+  return lines;
+}
+
 function outcomeOf(prev: GameState, s: GameState): { trip?: Outcome; raid?: Outcome } {
   const a = prev.stats;
   const b = s.stats;
@@ -54,6 +89,8 @@ function outcomeOf(prev: GameState, s: GameState): { trip?: Outcome; raid?: Outc
   const raid: Outcome | undefined = b.raidsLost > a.raidsLost ? 'lost' : b.raidsRepelled > a.raidsRepelled ? 'repelled' : undefined;
   return { trip, raid };
 }
+
+const EYEBROW: Record<Beat['kind'], string> = { depart: 'Kapı kapanmadan', approach: 'Yolda', trip: 'İçeride', return: 'Sığınak', raid: 'Sığınak', quiet: 'Sessiz gece' };
 
 const OUT_CUE: Record<Outcome, SoundCue> = { ok: 'dawn', wounded: 'shots', caught: 'bang', repelled: 'shots', lost: 'bang' };
 
@@ -67,8 +104,11 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
     const fast = prev.night.approach === 'fast';
     const list: Beat[] = [];
     if (tripLines.length) {
+      list.push({ kind: 'depart', title: 'Akşam', clock: fast ? '22:50' : '22:30', lines: departLines(prev), cue: 'lockpick' });
       list.push({ kind: 'approach', title: where, clock: fast ? '23:20' : '01:40', lines: approachLines(prev), cue: 'step' });
       list.push({ kind: 'trip', title: where, clock: fast ? '00:05' : '03:10', lines: tripLines, outcome: out.trip, cue: out.trip ? OUT_CUE[out.trip] : undefined });
+      if (out.trip === 'ok' || out.trip === 'wounded')
+        list.push({ kind: 'return', title: 'Dönüş', clock: fast ? '01:15' : '05:10', lines: returnLines(prev, out.trip, s.lastLoot ?? {}), cue: 'knock' });
     }
     if (raidLines.length) list.push({ kind: 'raid', title: 'Kapıda biri var', clock: '04:30', lines: raidLines, outcome: out.raid, cue: 'knock' });
     if (!list.length)
@@ -106,6 +146,8 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
   const winter = phaseOf(prev.day) === 'winter';
   const t = prev.night.target;
   const outside = beat.kind === 'approach' || beat.kind === 'trip';
+  const home = beat.kind === 'depart' || beat.kind === 'return';
+  const loot = beat.kind === 'return' ? RESOURCES.filter((r) => (s.lastLoot?.[r] ?? 0) >= 0.5) : [];
   const art = outside ? (t?.kind === 'loc' ? locationArt(t.id) : '/art/locations/shelter.jpg') : shelterArt(prev.day);
   const done = shown >= text.length;
   const next = () => {
@@ -122,6 +164,7 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
     <div className={`v2-screen v2-night beat-${beat.kind} ${bad ? 'is-bad' : ''}`} onClick={next}>
       <div key={`${i}-art`} className="v2-night-art" style={{ backgroundImage: `url(${art})` }} />
       <div className="v2-night-dark" />
+      <div className="v2-night-bars" aria-hidden />
       {winter && <div className="v2-night-snow" aria-hidden />}
       {outside && <div className="v2-night-torch" />}
       {(beat.kind === 'raid' || beat.outcome === 'wounded' || beat.outcome === 'caught') && <div key={`${i}-flash`} className="v2-night-flash" />}
@@ -131,7 +174,7 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
         <b>{beat.clock}</b>
       </div>
       <div key={`${i}-head`} className="v2-night-head">
-        <span className="v2-eyebrow">{beat.kind === 'approach' ? 'Yolda' : beat.kind === 'trip' ? 'İçeride' : beat.kind === 'raid' ? 'Sığınak' : 'Sessiz gece'}</span>
+        <span className="v2-eyebrow">{EYEBROW[beat.kind]}</span>
         <h1>{beat.title}</h1>
       </div>
       {outside && (
@@ -140,6 +183,26 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
             <div key={`${i}-${p.id}`} className="v2-night-walker" style={{ animationDelay: `${k * 0.6}s` }}>
               <Figure person={p} pose="sneak" winter={winter} out gait={beat.outcome === 'wounded' && k === 0 ? 'limp' : winter ? 'shiver' : 'normal'} />
             </div>
+          ))}
+        </div>
+      )}
+      {home && (
+        <div className={`v2-night-walkers is-${beat.kind}`}>
+          {team.map((p, k) => (
+            <div key={`${i}-${p.id}`} className="v2-night-walker" style={{ animationDelay: `${k * 0.4}s` }}>
+              <Figure person={p} pose={beat.kind === 'depart' ? 'guard' : 'walk'} winter={winter} out={beat.kind === 'depart'} gait={beat.kind === 'return' && s.people.find((x) => x.id === p.id)?.injury ? 'limp' : 'normal'} />
+            </div>
+          ))}
+        </div>
+      )}
+      {loot.length > 0 && done && (
+        <div className="v2-night-loot" aria-label="Getirilenler">
+          {loot.map((r, k) => (
+            <span key={r} style={{ animationDelay: `${k * 0.18}s` }}>
+              <ResIcon r={r} size={22} />
+              <b>+{Math.round(s.lastLoot![r])}</b>
+              <small>{LOOT_NAME[r]}</small>
+            </span>
           ))}
         </div>
       )}
