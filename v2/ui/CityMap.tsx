@@ -51,7 +51,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             return (
               <button
                 key={id}
-                className={`v2-pin d${def.danger} ${isTarget({ kind: 'loc', id }) ? 'is-target' : ''} ${def.controller ? `ctrl-${def.controller}` : ''}`}
+                className={`v2-pin d${def.danger} ${edge(x)} ${isTarget({ kind: 'loc', id }) ? 'is-target' : ''} ${def.controller ? `ctrl-${def.controller}` : ''}`}
                 style={{ left: `${x}%`, top: `${y}%`, ['--noise' as string]: noise }}
                 onClick={() => setPlan({ target: { kind: 'loc', id } })}
               >
@@ -69,7 +69,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             return (
               <button
                 key={n.id}
-                className={`v2-pin is-neighbor ${n.attitude <= -2 ? 'is-hostile' : n.attitude >= 2 ? 'is-friend' : ''} ${isTarget({ kind: 'shelter', id: n.id }) ? 'is-target' : ''}`}
+                className={`v2-pin is-neighbor ${edge(x)} ${n.attitude <= -2 ? 'is-hostile' : n.attitude >= 2 ? 'is-friend' : ''} ${isTarget({ kind: 'shelter', id: n.id }) ? 'is-target' : ''}`}
                 style={{ left: `${x}%`, top: `${y}%` }}
                 onClick={() => setPlan({ target: { kind: 'shelter', id: n.id } })}
                 title="Komşu sığınak: baskın yapılabilir"
@@ -202,6 +202,9 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
     </div>
   );
 }
+
+/** Harita kenarındaki yerlerin adı ekran dışına taşmasın diye içe doğru yaslanır. */
+const edge = (x: number) => (x < 14 ? 'at-left' : x > 86 ? 'at-right' : '');
 
 function TargetCard({ s, target }: { s: GameState; target: NightTarget }) {
   if (target.kind === 'shelter') {
