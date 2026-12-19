@@ -83,6 +83,30 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
         </div>
 
         <aside className="v2-plan">
+          <section className="v2-panel v2-loclist" aria-label="Gidilecek yer">
+            <h3>Gidilecek yer <small>dokun ve seç</small></h3>
+            <div className="v2-loclist-grid">
+              {LOCATION_IDS.map((id) => {
+                const def = LOCATIONS[id];
+                const known = s.locations[id].knownDay >= 0;
+                return (
+                  <button key={id} className={`v2-loc-row d${def.danger} ${isTarget({ kind: 'loc', id }) ? 'is-on' : ''}`} onClick={() => setPlan({ target: { kind: 'loc', id } })}>
+                    <b>{def.name}</b>
+                    <small>
+                      {'●'.repeat(def.danger)}
+                      {!known && ' · ?'}
+                    </small>
+                  </button>
+                );
+              })}
+              {s.neighbors.filter((n) => n.alive).map((n) => (
+                <button key={n.id} className={`v2-loc-row is-neighbor ${isTarget({ kind: 'shelter', id: n.id }) ? 'is-on' : ''}`} onClick={() => setPlan({ target: { kind: 'shelter', id: n.id } })}>
+                  <b>{n.name}</b>
+                  <small>komşu · {n.people} kişi</small>
+                </button>
+              ))}
+            </div>
+          </section>
           <section className="v2-panel">
             <h3>Bu gece kim çıkacak? <small>en fazla {MAX_TEAM}</small></h3>
             <div className="v2-team">
