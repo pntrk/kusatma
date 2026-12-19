@@ -1955,3 +1955,11 @@ img {
     display: none;
   }
 }
+
+.v2-title-old {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+.v2-title-old a {
+  color: var(--ink3, #8a8178);
+}

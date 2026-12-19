@@ -79,7 +79,7 @@ function Title({ onStart, onResume, canResume }: { onStart: (d: GameState['diffi
     <div className="v2-screen v2-title" style={{ backgroundImage: `url(${shelterArt(1)})` }}>
       <div className="v2-title-veil" />
       <div className="v2-title-box">
-        <span className="v2-eyebrow">Yeni sürüm önizlemesi</span>
+        <span className="v2-eyebrow">Bir bodrum · bir kış · otuz gün</span>
         <h1>KUŞATMA</h1>
         <p className="v2-title-lead">Bir bodrum, bir kış, bir avuç insan. Ateşkese otuz gün var. Her gün kimin ne yapacağına, her gece kimin dışarı çıkacağına sen karar veriyorsun.</p>
         <div className="v2-seg is-diff">
@@ -94,6 +94,9 @@ function Title({ onStart, onResume, canResume }: { onStart: (d: GameState['diffi
           {canResume && <button className="v2-btn is-big" onClick={onResume}>Kaldığın yerden</button>}
         </div>
         <HowTo />
+        <p className="v2-title-old">
+          <a href="/eski.html">Eski sürümü oyna</a>
+        </p>
       </div>
     </div>
   );
