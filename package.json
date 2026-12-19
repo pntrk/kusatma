@@ -9,11 +9,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.v2.json",
     "lint": "npm run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
     "sim": "tsx scripts/sim.ts",
+    "sim:v2": "tsx v2/sim/run.ts",
     "build:static": "VITE_OFFLINE=true vite build --base ./ --outDir dist-static"
   },
   "dependencies": {
