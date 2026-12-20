@@ -10,6 +10,7 @@ import { Figure } from './Figure';
 import { Bar, Portrait, ResIcon, StockLine, TopBar, conditionText, crewOf, fmt } from './parts';
 import { advise } from './advice';
 import { Tip } from './guide';
+import { VowCards } from './vows';
 
 const POSE: Record<Job['kind'], ActorPose> = { rest: 'rest', chores: 'water', care: 'treat', build: 'craft', craft: 'craft', scout: 'walk' };
 const SKILL_NAME = { scav: 'Yağma', fight: 'Dövüş', craft: 'El işi', care: 'Bakım' } as const;
@@ -40,10 +41,20 @@ export function ShelterScene({ s, focus, onPick, pose, out }: {
   const crew = crewOf(s);
   const winter = phaseOf(s.day) === 'winter';
   const placed = new Map<string, number>();
+  // Evin ruh hâli: ortalama moral (açlık ve soğuk morali düşürür). Sahne moral düştükçe solar.
+  const mood = crew.length ? crew.reduce((a, p) => a + p.morale, 0) / crew.length : 0;
   return (
-    <div className="v2-scene" ref={ref} style={{ ['--fig-h' as string]: `${Math.round(h * 0.2)}px` }}>
+    <div
+      className={`v2-scene phase-${phaseOf(s.day)} ${mood < 35 ? 'is-grim' : ''}`}
+      ref={ref}
+      style={{ ['--fig-h' as string]: `${Math.round(h * 0.2)}px`, ['--mood' as string]: mood / 100 }}
+    >
       <img className="v2-scene-art" src={shelterArt(s.day)} alt="Sığınak kesiti" draggable={false} />
+      {/* Dışarısı: mevsime göre yağmur, kar ya da ufukta patlamalar (görselin üst kısmı sokak) */}
+      <div className="v2-scene-weather" aria-hidden />
       <div className="v2-scene-glow" />
+      <div className="v2-scene-dust" aria-hidden />
+      <div className="v2-scene-mood" aria-hidden />
       {h > 0 &&
         crew.map((p) => {
           const pp = pose ? pose(p) : { job: p.job, pose: POSE[p.job.kind] };
@@ -89,6 +100,7 @@ export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a
         </div>
         <aside className="v2-side">
           <Tip id="day" show={s.day <= 3} />
+          <VowCards s={s} onPlan={onEvening} planLabel="Gece planı" />
           <Advisor s={s} />
           <section className="v2-panel">
             <h3>Tayın</h3>

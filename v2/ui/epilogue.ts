@@ -1,5 +1,7 @@
 // Sezon sonu: kişi kişi sonsöz ve kısa sezon özeti. Saf işlevler, test edilebilir.
+import { ARCS } from '../rules/arcs';
 import { LAWS, PEOPLE } from '../rules/content';
+import { fillName } from '../rules/events';
 import type { DeathCause, Faction, GameState, Person, PersonId } from '../rules/types';
 
 const first = (n: string) => (n.startsWith('Dr. ') ? n.split(' ').slice(0, 2).join(' ') : n.split(' ')[0]!);
@@ -38,6 +40,9 @@ export function personEpilogue(s: GameState, p: Person): string {
   if (p.morale < 35) t += low[k % low.length];
   else if (p.morale >= 75) t += high[k % high.length];
   if (p.injury > 0) t += ' Topallaması hiç geçmedi.';
+  const vow = vowOutcome(s, p);
+  if (vow === 'kept') t += ` Kuşatmanın ortasında ${ARCS[p.id].short} için verilen söz tutulmuştu; bunu hiç unutmadı.`;
+  else if (vow === 'broken') t += ` ${ARCS[p.id].short.charAt(0).toLocaleUpperCase('tr') + ARCS[p.id].short.slice(1)} için verilen söz tutulamamıştı. Bunu kimseye söylemedi.`;
   return t;
 }
 
@@ -60,3 +65,12 @@ export function seasonSummary(s: GameState): string[] {
 }
 
 export const roleOf = (p: Person) => PEOPLE[p.id].role;
+
+/** Kişiye verilen söz tutuldu mu, tutulmadı mı (kayıttaki olay başlıklarından). */
+export function vowOutcome(s: GameState, p: Person): 'kept' | 'broken' | null {
+  const a = ARCS[p.id];
+  const has = (title: string) => s.log.some((l) => l.kind === 'event' && l.text.startsWith(`${fillName(title, p.name)}:`));
+  if (has(a.doneTitle)) return 'kept';
+  if (has(a.failTitle)) return 'broken';
+  return null;
+}

@@ -1,5 +1,5 @@
 // Denge ölçümü için sezgisel oyuncu. Oyuncunun gördüğünü görür (olasılıklar, bilinen stoklar).
-import { fuelNeed, LAWS, LAW_SCHEDULE, LOCATION_IDS, PEOPLE, RES_VALUE, STRUCTURES, phaseOf, threatOf } from '../rules/content';
+import { fuelNeed, LAWS, LAW_SCHEDULE, LOCATION_IDS, LOCATIONS, PEOPLE, RES_VALUE, STRUCTURES, phaseOf, threatOf } from '../rules/content';
 import { act, alive, choiceAvailable, dailyNeeds, tryAct } from '../rules/engine';
 import { EVENTS_BY_ID, type Effect } from '../rules/events';
 import { raidOdds, tripOdds } from '../rules/odds';
@@ -45,6 +45,10 @@ function effectScore(s: GameState, e: Effect, w: Record<Resource, number>): numb
   if (e.weapons) v += e.weapons * 6;
   if (e.fortify) v += e.fortify.bonus * 3;
   if (e.homeNoise) v -= e.homeNoise * 1.5;
+  // Söz: gücünün yeteceği bir mekânsa kabul eder (ödül büyük), çok tehlikeliyse etmez.
+  if (e.vow) v += LOCATIONS[e.vow.location].danger <= 3 ? 8 : -6;
+  if (e.tools) v += e.tools * 6;
+  if (e.revealAll) v += 4;
   if (e.person) {
     const x = e.person;
     v += (x.morale ?? 0) * 0.3 + (x.health ?? 0) * 0.3;
@@ -82,6 +86,18 @@ function planNight(s: GameState): NightPlan {
       const ev = o.ok * gain + o.wounded * gain * 0.5 - o.wounded * 14 - o.caught * 40;
       if (!best || ev > best.ev) best = { plan, ev };
     }
+  }
+  // Verilmiş söz: kişi uygunsa sözü veren ve en iyi yoldaşıyla o mekâna gider (ödül beklenen değere eklenir).
+  for (const v of s.vows ?? []) {
+    const who = alive(s).find((p) => p.id === v.person);
+    if (!who || who.injury || who.sick || who.health < 40 || (s.laws.night === 'volunteersOnly' && who.morale < 35)) continue;
+    const mate = pickTeam(s, 2).find((p) => p.id !== who.id);
+    const plan: NightPlan = { team: size >= 2 && mate ? [who.id, mate.id] : [who.id], target: { kind: 'loc', id: v.location }, approach: 'quiet', focus };
+    const o = tripOdds(s, plan);
+    if (!o || o.ok < 0.5) continue;
+    const gain = value(o.expected, w);
+    const ev = o.ok * (gain + 30) + o.wounded * (gain * 0.5 + 30) - o.wounded * 14 - o.caught * 40;
+    if (!best || ev > best.ev) best = { plan, ev };
   }
   const hungry = s.stock.food < crew.length * 0.5;
   if (hungry) {

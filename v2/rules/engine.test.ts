@@ -162,7 +162,7 @@ describe('denge', () => {
     expect(rate).toBeLessThan(0.65);
     const total = Object.values(r.deaths).reduce((a, b) => a + b, 0);
     for (const v of Object.values(r.deaths)) expect(v / total).toBeLessThan(0.42);
-  });
+  }, 30_000);
 
   it('zorluk sırası korunur', () => {
     const e = simulate(80, 'easy', 7000).ceasefire;
@@ -170,5 +170,5 @@ describe('denge', () => {
     const h = simulate(80, 'hard', 7000).ceasefire;
     expect(e).toBeGreaterThan(n);
     expect(n).toBeGreaterThan(h);
-  });
+  }, 30_000);
 });

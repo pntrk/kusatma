@@ -6,6 +6,8 @@ import { RESOURCES } from '../rules/types';
 import { HOME_POS, LOC_POS, NEIGHBOR_POS, RES_LABEL, locationArt, mapArt } from './art';
 import { Portrait, ResIcon, StockLine, TopBar, crewOf, pct } from './parts';
 import { Tip } from './guide';
+import { VowCards, vowAt, vowTitle } from './vows';
+import { portrait } from './art';
 
 const CTRL_NAME = { military: 'Askerlerin elinde', gang: 'Çetenin elinde', neighbors: 'Mahallelinin' } as const;
 
@@ -48,14 +50,16 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             const [x, y] = LOC_POS[id];
             const noise = s.noise[def.district];
             const known = s.locations[id].knownDay >= 0;
+            const vow = vowAt(s, id);
             return (
               <button
                 key={id}
-                className={`v2-pin d${def.danger} ${edge(x)} ${isTarget({ kind: 'loc', id }) ? 'is-target' : ''} ${def.controller ? `ctrl-${def.controller}` : ''}`}
+                className={`v2-pin d${def.danger} ${edge(x)} ${isTarget({ kind: 'loc', id }) ? 'is-target' : ''} ${def.controller ? `ctrl-${def.controller}` : ''} ${vow ? 'is-vow' : ''}`}
                 style={{ left: `${x}%`, top: `${y}%`, ['--noise' as string]: noise }}
                 onClick={() => setPlan({ target: { kind: 'loc', id } })}
               >
                 <i />
+                {vow && <img className="v2-pin-vow" src={portrait(vow.person)} alt="" title={`Söz: ${vowTitle(vow)} · ${vow.left} gece`} />}
                 <b>{def.name}</b>
                 <small>
                   {'●'.repeat(def.danger)}
@@ -83,6 +87,12 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
         </div>
 
         <aside className="v2-plan">
+          <VowCards
+            s={s}
+            compact
+            planLabel="Bu gece git"
+            onPlan={(v) => setPlan({ team: [v.person, ...plan.team.filter((t) => t !== v.person)].slice(0, MAX_TEAM), target: { kind: 'loc', id: v.location }, approach: 'quiet' })}
+          />
           <section className="v2-panel v2-loclist" aria-label="Gidilecek yer">
             <h3>Gidilecek yer <small>dokun ve seç</small></h3>
             <div className="v2-loclist-grid">
@@ -125,7 +135,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             </div>
           </section>
 
-          {target ? <TargetCard s={s} target={target} /> : <p className="v2-hint v2-panel">Haritadan bir yer seç. Uzaklık değil, tehlike ve bölgede bıraktığın iz önemli.</p>}
+          {target ? <TargetCard s={s} target={target} team={plan.team} /> : <p className="v2-hint v2-panel">Haritadan bir yer seç. Uzaklık değil, tehlike ve bölgede bıraktığın iz önemli.</p>}
 
           {target && (
             <section className="v2-panel">
@@ -206,7 +216,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
 /** Harita kenarındaki yerlerin adı ekran dışına taşmasın diye içe doğru yaslanır. */
 const edge = (x: number) => (x < 14 ? 'at-left' : x > 86 ? 'at-right' : '');
 
-function TargetCard({ s, target }: { s: GameState; target: NightTarget }) {
+function TargetCard({ s, target, team }: { s: GameState; target: NightTarget; team: string[] }) {
   if (target.kind === 'shelter') {
     const n = s.neighbors.find((x) => x.id === target.id)!;
     return (
@@ -232,7 +242,20 @@ function TargetCard({ s, target }: { s: GameState; target: NightTarget }) {
           {age != null && <StockLine stock={ls.knownPool} />}
         </p>
         {s.noise[def.district] > 0 && <p className="v2-noise">Bölgede iz: {s.noise[def.district]}/10</p>}
+        <VowNote s={s} id={def.id} team={team} />
       </div>
     </section>
+  );
+}
+
+/** Hedef, verilmiş bir sözün mekânıysa: sözün tutulup tutulmayacağı açıkça yazar. */
+function VowNote({ s, id, team }: { s: GameState; id: LocationId; team: string[] }) {
+  const v = vowAt(s, id);
+  if (!v) return null;
+  const inTeam = team.includes(v.person);
+  return (
+    <p className={`v2-vow-note ${inTeam ? 'is-ok' : ''}`}>
+      {inTeam ? `✓ Söz bu gece tutulabilir: ${v.name} ekipte. Sağ dönmesi yeter.` : `Söz: ${vowTitle(v)}. ${v.name} ekipte değil; sözü tutmak için onu da gönder.`}
+    </p>
   );
 }

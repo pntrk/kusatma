@@ -9,6 +9,7 @@ import {
   type Choice,
   type Effect,
 } from './events';
+import { ARCS } from './arcs';
 import { ablative, locative } from './ek';
 import {
   CRAFTS,
@@ -131,6 +132,7 @@ export function newGame(seed: number, difficulty: GameState['difficulty'] = 'nor
     forecast: [],
     log: [],
     stats: { tripsOk: 0, tripsWounded: 0, tripsCaught: 0, raidsRepelled: 0, raidsLost: 0 },
+    vows: [],
   };
   s.rngState = rng.currentState;
   log(s, 'info', 'Şehir kuşatıldı. Bodrumda üç kişisiniz. Telsizdeki son habere göre ateşkes otuz gün sonra.');
@@ -356,6 +358,9 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string, who?: 
     }
   }
   if (e.memory) s.memories.push({ eventId: e.memory.eventId, dueDay: s.day + e.memory.inDays, subject, person: who?.id });
+  if (e.vow && who && who.status === 'ok') s.vows = [...(s.vows ?? []), { person: who.id, location: e.vow.location, dueDay: s.day + e.vow.nights - 1 }];
+  if (e.tools) s.gear.tools = Math.max(0, s.gear.tools + e.tools);
+  if (e.revealAll) for (const id of LOCATION_IDS) reveal(s, id);
   if (e.fortify) s.fortify = { ...e.fortify };
 }
 
@@ -577,6 +582,16 @@ function resolveDay(s: GameState): GameState {
     for (const r of RESOURCES) ls.pool[r] = round2(Math.min(def.pool[r], ls.pool[r] + def.pool[r] * LOCATION_REGEN));
   }
   for (const p of s.people) p.tired = outTonight.has(p.id) && p.status === 'ok';
+  // Süresi dolan sözler: kişi öldüyse ya da gittiyse sessizce düşer, yoksa ertesi sabah bedeli gelir.
+  if (s.vows?.length) {
+    s.vows = s.vows.filter((v) => {
+      const p = personOf(s, v.person);
+      if (!p || p.status !== 'ok') return false;
+      if (s.day < v.dueDay) return true;
+      s.memories.push({ eventId: `arc_${v.person}_fail`, dueDay: s.day + 1, person: v.person });
+      return false;
+    });
+  }
   if (s.fortify) s.fortify = s.fortify.nights > 1 ? { ...s.fortify, nights: s.fortify.nights - 1 } : null;
   s.night = { team: [], target: null, approach: s.night.approach, focus: null };
   s.guards = s.guards.filter((g) => {
@@ -727,6 +742,14 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
     extra = ' Bir de tabanca buldular.';
   }
   reveal(s, target.id);
+  // Kişisel söz: sözü veren kişi bu mekâna gidip döndüyse ertesi sabah sonucu gelir.
+  const vow = (s.vows ?? []).find((v) => v.location === target.id && team.some((p) => p.id === v.person));
+  if (vow) {
+    s.vows = (s.vows ?? []).filter((v) => v !== vow);
+    s.memories.push({ eventId: `arc_${vow.person}_done`, dueDay: s.day + 1, person: vow.person });
+    const who = team.find((p) => p.id === vow.person)!;
+    extra += ' ' + fillName(ARCS[vow.person].found, who.name);
+  }
   if (outcome === 'wounded') {
     const p = rng.pick(team);
     p.injury = Math.min(2, p.injury + 1) as 1 | 2;

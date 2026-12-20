@@ -1,7 +1,8 @@
 // Olay destesi: sabahları gelen ikilemler ve takvimin büyük olayları.
 // Seçimlerin bedeli "anı" olarak birkaç gün sonra geri dönebilir.
 import { genitive } from './ek';
-import type { Faction, GameState, Person, PersonId, Skill, Stock, StructureId } from './types';
+import { ARC_EVENTS } from './arcs';
+import type { Faction, GameState, LocationId, Person, PersonId, Skill, Stock, StructureId } from './types';
 
 export interface Effect {
   stock?: Partial<Stock>;
@@ -26,6 +27,12 @@ export interface Effect {
   recruit?: boolean;
   /** Birkaç gün sonra geri dönecek olay. */
   memory?: { eventId: string; inDays: number };
+  /** Olayın konusu olan kişi için kişisel söz: N gece içinde bu mekâna gidilmeli. */
+  vow?: { location: LocationId; nights: number };
+  /** Alet (levye ve çanta) kazanılır. */
+  tools?: number;
+  /** Bütün mekânların bugünkü stoku öğrenilir. */
+  revealAll?: boolean;
   /** Sonraki N gece eve baskın savunmasına ek. */
   fortify?: { nights: number; bonus: number };
   /** Olayın konusu olan kişiye etki. */
@@ -485,6 +492,8 @@ export const EVENTS: EventDef[] = [
     ],
   },
 ];
+
+EVENTS.push(...ARC_EVENTS);
 
 export const EVENTS_BY_ID: Record<string, EventDef> = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 

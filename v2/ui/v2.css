@@ -2704,3 +2704,249 @@ img {
     display: none;
   }
 }
+
+/* ---- Kişisel sözler ---- */
+.v2-vow {
+  display: grid;
+  grid-template-columns: 54px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  border-color: rgba(242, 180, 110, 0.35);
+  background: linear-gradient(110deg, rgba(217, 138, 74, 0.14), var(--panel) 55%);
+}
+.v2-vow.is-urgent {
+  border-color: rgba(207, 90, 64, 0.6);
+  background: linear-gradient(110deg, rgba(207, 90, 64, 0.18), var(--panel) 55%);
+  animation: v2-vow-pulse 2.4s ease-in-out infinite;
+}
+@keyframes v2-vow-pulse {
+  50% {
+    box-shadow: 0 0 0 3px rgba(207, 90, 64, 0.18);
+  }
+}
+.v2-vow-face {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), 0 0 0 4px rgba(242, 180, 110, 0.55);
+}
+.v2-vow-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.v2-vow-body b {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 600;
+}
+.v2-vow-body small {
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.v2-vow-nights {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.v2-vow-nights i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffe3b0, var(--amber) 70%);
+  box-shadow: 0 0 6px rgba(242, 180, 110, 0.6);
+}
+.v2-vow-nights i.is-spent {
+  background: rgba(255, 236, 210, 0.12);
+  box-shadow: none;
+}
+.v2-vow-nights em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--amber2);
+}
+.v2-vow.is-urgent .v2-vow-nights em {
+  color: #ef8a73;
+  font-weight: 600;
+}
+.v2-vow.is-compact {
+  grid-template-columns: 42px 1fr auto;
+  padding: 10px 12px;
+}
+.v2-vow.is-compact .v2-vow-face {
+  width: 42px;
+  height: 42px;
+}
+.v2-vow.is-compact .v2-vow-body b {
+  font-size: 16px;
+}
+.v2-pin-vow {
+  position: absolute;
+  top: -26px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px #120c08, 0 0 0 4px var(--amber2), 0 0 14px rgba(242, 180, 110, 0.7);
+  animation: v2-vow-bob 2.2s ease-in-out infinite;
+}
+@keyframes v2-vow-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.v2-pin.is-vow i {
+  background: var(--amber2);
+}
+.v2-vow-note {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(8, 8, 9, 0.75);
+  border-left: 3px solid var(--amber);
+  font-size: 13px;
+  color: #f0dcc0;
+}
+.v2-vow-note.is-ok {
+  border-left-color: var(--green);
+  color: #d4ecc6;
+}
+
+/* ---- Sığınak sahnesi: ruh hâli, mevsim, toz ---- */
+.v2-scene-art {
+  /* Moral düştükçe sahne solar ve kararır */
+  filter: saturate(calc(0.55 + var(--mood, 0.6) * 0.6)) brightness(calc(0.78 + var(--mood, 0.6) * 0.28));
+  transition: filter 1.5s ease;
+}
+.v2-scene.phase-winter .v2-scene-art {
+  filter: saturate(calc(0.45 + var(--mood, 0.6) * 0.5)) brightness(calc(0.78 + var(--mood, 0.6) * 0.26)) hue-rotate(6deg);
+}
+.v2-scene-mood {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 calc((1 - var(--mood, 0.6)) * 160px) rgba(0, 0, 0, 0.85);
+  transition: box-shadow 1.5s ease;
+}
+.v2-scene.phase-winter .v2-scene-mood {
+  /* Kenarlarda don */
+  box-shadow: inset 0 0 calc((1 - var(--mood, 0.6)) * 160px) rgba(0, 0, 0, 0.85), inset 0 0 50px rgba(170, 205, 230, 0.22);
+}
+.v2-scene.is-grim .v2-scene-glow {
+  animation-duration: 2.2s;
+}
+.v2-scene-weather {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40%;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
+  mask-image: linear-gradient(180deg, #000 70%, transparent);
+}
+.v2-scene.phase-autumn .v2-scene-weather {
+  background-image: repeating-linear-gradient(105deg, transparent 0 14px, rgba(190, 205, 220, 0.12) 14px 15px, transparent 15px 34px);
+  background-size: 120px 120px;
+  animation: v2-rain 0.7s linear infinite;
+  opacity: 0.7;
+}
+@keyframes v2-rain {
+  to {
+    background-position: -30px 120px;
+  }
+}
+.v2-scene.phase-winter .v2-scene-weather {
+  background-image: radial-gradient(1.6px 1.6px at 20px 30px, #fff, transparent), radial-gradient(1.2px 1.2px at 90px 80px, #eef, transparent),
+    radial-gradient(2px 2px at 150px 20px, #fff, transparent), radial-gradient(1px 1px at 210px 110px, #fff, transparent);
+  background-size: 240px 140px;
+  animation: v2-snowfall 8s linear infinite;
+  opacity: 0.75;
+}
+@keyframes v2-snowfall {
+  to {
+    background-position: 30px 140px, -20px 140px, 15px 140px, -10px 140px;
+  }
+}
+/* Son baskı: ufukta patlamaların ışığı */
+.v2-scene.phase-final .v2-scene-weather {
+  background: radial-gradient(ellipse 18% 30% at 78% 18%, rgba(255, 130, 50, 0.5), transparent 70%),
+    radial-gradient(ellipse 14% 22% at 22% 10%, rgba(255, 160, 70, 0.4), transparent 70%);
+  animation: v2-shelling 7s steps(1) infinite;
+  mix-blend-mode: screen;
+}
+@keyframes v2-shelling {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  11% {
+    opacity: 0.2;
+  }
+  14% {
+    opacity: 0.7;
+  }
+  20% {
+    opacity: 0;
+  }
+  61% {
+    opacity: 0;
+  }
+  63% {
+    opacity: 0.6;
+  }
+  67% {
+    opacity: 0;
+  }
+}
+/* Lamba ışığında süzülen toz */
+.v2-scene-dust {
+  position: absolute;
+  left: 18%;
+  top: 48%;
+  width: 34%;
+  height: 40%;
+  pointer-events: none;
+  background-image: radial-gradient(1.2px 1.2px at 10px 20px, rgba(255, 220, 170, 0.8), transparent),
+    radial-gradient(1px 1px at 60px 70px, rgba(255, 220, 170, 0.6), transparent), radial-gradient(1.4px 1.4px at 110px 30px, rgba(255, 220, 170, 0.7), transparent),
+    radial-gradient(1px 1px at 150px 90px, rgba(255, 220, 170, 0.5), transparent);
+  background-size: 180px 120px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 30%, transparent 70%);
+  mask-image: radial-gradient(ellipse at 50% 50%, #000 30%, transparent 70%);
+  animation: v2-dust 24s linear infinite;
+  opacity: 0.8;
+}
+@keyframes v2-dust {
+  to {
+    background-position: 40px -120px, -30px -120px, 20px -120px, -15px -120px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-scene-weather,
+  .v2-scene-dust,
+  .v2-vow.is-urgent,
+  .v2-pin-vow {
+    animation: none !important;
+  }
+  .v2-scene.phase-final .v2-scene-weather {
+    opacity: 0.35;
+  }
+}
+/* Dar yan panellerde söz kartı: düğme alt satırda, metin tam genişlikte */
+.v2-vow,
+.v2-vow.is-compact {
+  grid-template-columns: auto 1fr;
+}
+.v2-vow > .v2-btn {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+}
+.v2-vow-nights {
+  flex-wrap: wrap;
+}
