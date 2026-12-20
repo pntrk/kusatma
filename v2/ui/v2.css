@@ -2705,116 +2705,6 @@ img {
   }
 }
 
-/* ---- Kişisel sözler ---- */
-.v2-vow {
-  display: grid;
-  grid-template-columns: 54px 1fr auto;
-  gap: 12px;
-  align-items: center;
-  border-color: rgba(242, 180, 110, 0.35);
-  background: linear-gradient(110deg, rgba(217, 138, 74, 0.14), var(--panel) 55%);
-}
-.v2-vow.is-urgent {
-  border-color: rgba(207, 90, 64, 0.6);
-  background: linear-gradient(110deg, rgba(207, 90, 64, 0.18), var(--panel) 55%);
-  animation: v2-vow-pulse 2.4s ease-in-out infinite;
-}
-@keyframes v2-vow-pulse {
-  50% {
-    box-shadow: 0 0 0 3px rgba(207, 90, 64, 0.18);
-  }
-}
-.v2-vow-face {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  object-fit: cover;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), 0 0 0 4px rgba(242, 180, 110, 0.55);
-}
-.v2-vow-body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.v2-vow-body b {
-  font-family: var(--serif);
-  font-size: 19px;
-  font-weight: 600;
-}
-.v2-vow-body small {
-  color: var(--ink2);
-  font-size: 12.5px;
-}
-.v2-vow-nights {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 4px;
-}
-.v2-vow-nights i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #ffe3b0, var(--amber) 70%);
-  box-shadow: 0 0 6px rgba(242, 180, 110, 0.6);
-}
-.v2-vow-nights i.is-spent {
-  background: rgba(255, 236, 210, 0.12);
-  box-shadow: none;
-}
-.v2-vow-nights em {
-  margin-left: 6px;
-  font-style: normal;
-  font-size: 12px;
-  color: var(--amber2);
-}
-.v2-vow.is-urgent .v2-vow-nights em {
-  color: #ef8a73;
-  font-weight: 600;
-}
-.v2-vow.is-compact {
-  grid-template-columns: 42px 1fr auto;
-  padding: 10px 12px;
-}
-.v2-vow.is-compact .v2-vow-face {
-  width: 42px;
-  height: 42px;
-}
-.v2-vow.is-compact .v2-vow-body b {
-  font-size: 16px;
-}
-.v2-pin-vow {
-  position: absolute;
-  top: -26px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  object-fit: cover;
-  box-shadow: 0 0 0 2px #120c08, 0 0 0 4px var(--amber2), 0 0 14px rgba(242, 180, 110, 0.7);
-  animation: v2-vow-bob 2.2s ease-in-out infinite;
-}
-@keyframes v2-vow-bob {
-  50% {
-    transform: translateY(-3px);
-  }
-}
-.v2-pin.is-vow i {
-  background: var(--amber2);
-}
-.v2-vow-note {
-  margin: 8px 0 0;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(8, 8, 9, 0.75);
-  border-left: 3px solid var(--amber);
-  font-size: 13px;
-  color: #f0dcc0;
-}
-.v2-vow-note.is-ok {
-  border-left-color: var(--green);
-  color: #d4ecc6;
-}
-
 /* ---- Sığınak sahnesi: ruh hâli, mevsim, toz ---- */
 .v2-scene-art {
   /* Moral düştükçe sahne solar ve kararır */
@@ -2929,24 +2819,93 @@ img {
 }
 @media (prefers-reduced-motion: reduce) {
   .v2-scene-weather,
-  .v2-scene-dust,
-  .v2-vow.is-urgent,
-  .v2-pin-vow {
+  .v2-scene-dust {
     animation: none !important;
   }
   .v2-scene.phase-final .v2-scene-weather {
     opacity: 0.35;
   }
 }
-/* Dar yan panellerde söz kartı: düğme alt satırda, metin tam genişlikte */
-.v2-vow,
-.v2-vow.is-compact {
-  grid-template-columns: auto 1fr;
+
+/* ---- Ruh hâli, vicdan, geçmiş ---- */
+.v2-mood {
+  justify-self: start;
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: help;
 }
-.v2-vow > .v2-btn {
-  grid-column: 1 / -1;
-  justify-self: stretch;
+.v2-mood.is-sad {
+  background: rgba(156, 184, 204, 0.16);
+  color: #b9cede;
 }
-.v2-vow-nights {
+.v2-mood.is-depressed {
+  background: rgba(217, 138, 74, 0.18);
+  color: var(--amber2);
+}
+.v2-mood.is-broken {
+  background: rgba(207, 90, 64, 0.22);
+  color: #f0a08e;
+  animation: v2-vow-pulse 2.4s ease-in-out infinite;
+}
+.v2-person.mood-depressed .v2-portrait img,
+.v2-person.mood-broken .v2-portrait img {
+  filter: grayscale(0.7) brightness(0.85);
+}
+.v2-person.mood-broken {
+  border-color: rgba(207, 90, 64, 0.45);
+}
+@keyframes v2-vow-pulse {
+  50% {
+    box-shadow: 0 0 0 3px rgba(207, 90, 64, 0.18);
+  }
+}
+.v2-guilt {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(207, 90, 64, 0.1);
+  border: 1px solid rgba(207, 90, 64, 0.3);
+  font-size: 13px;
+}
+.v2-guilt > span:first-child {
+  color: #f0a08e;
+  font-weight: 600;
+  margin-right: 2px;
+}
+.v2-guilt-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #f0a08e;
+  font-weight: 600;
+}
+.v2-harm {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(8, 8, 9, 0.78);
+  border-left: 3px solid var(--red);
+  font-size: 13px;
+  color: #f2d2c8;
+}
+.v2-bio {
+  margin: 2px 0 4px;
+  font-family: var(--serif);
+  font-style: italic;
+  color: #d9cfc0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-mood.is-broken {
+    animation: none;
+  }
 }

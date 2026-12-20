@@ -1,6 +1,6 @@
 // Gece sinematiğinin sesi: karakterlerin kendi ağızlarından replikler, mekânların atmosferi,
 // sessiz gecelerde soba başı konuşmaları ve kaybedilenlerin anılması. Saf işlevler; test edilebilir.
-import { bondKey, phaseOf } from '../rules/content';
+import { PEOPLE, bondKey, phaseOf } from '../rules/content';
 import type { GameState, LocationId, Person, PersonId } from '../rules/types';
 
 export interface Line {
@@ -27,6 +27,8 @@ interface Voice {
   defend: string[];
   /** Sessiz gecede soba başında (kendinden, anılarından). */
   quiet: string[];
+  /** Savunmasızdan alınan getirilince (vicdan). */
+  guilt: string[];
 }
 
 export const VOICES: Record<PersonId, Voice> = {
@@ -40,10 +42,11 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Elimden gelen bir şey yoktu. Bunu bilmek bile yetmiyor.', 'Saatini yazdım. Biri bir gün soracak.'],
     defend: ['Yaralıları arkaya alın! Ben buradayım.', 'Kimse kapıya yaslanmasın, kurşun tahtayı deler.'],
     quiet: ['Fakültede hocamız derdi ki: "İyileştiremediğin hastanın elini tut." O zaman anlamamıştım.', 'Annemi en son telefonda duydum. Hat kesildi, "yarın ararım" dedim.'],
+    guilt: ['Bunlar o yaşlıların ilacıydı. Biliyorum. Biliyorum.', 'Ben iyileştirmek için okudum. Bu ne şimdi?'],
   },
   mechanic: {
     depart: ['Tornavida, tel, bant. Gerisi oradaki ne çıkarsa.', 'Menteşeler yağlı mı? Yağlı. Gidelim.'],
-    farewell: ['Kapıyı ben gelmeden açma. Vuruşu say, üç.', 'Bir şey kırılırsa bırak, ben yaparım. Sen kırılma.'],
+    farewell: ['Üç vuruşu duymadan kapıyı açmam. Unutmayın.', 'Bir şey kırılırsa bırak, ben yaparım. Sen kırılma.'],
     inside: ['Şu kabloya bak… bakır. Sar sar, ağır ama değer.', 'Sessiz… Paslı vida çığlık atar, yavaş çevir.'],
     relief: ['Çanta ağır. İyi ağır.', 'Bu parçalarla jeneratörü bir hafta daha döndürürüm.'],
     welcome: ['Üç vuruş, saydım. Hoş geldiniz.', 'Sürgüyü ben çekerim, siz oturun.'],
@@ -51,6 +54,7 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Tamir edemediğim tek şey bu.', 'Aletlerini ben saklayacağım. Kimse dokunmasın.'],
     defend: ['Sürgü dayanır, menteşe dayanmaz. Menteşeye yüklenin!', 'Kapının arkasına masayı çekin, çabuk!'],
     quiet: ['Babamın dükkânında ilk tamir ettiğim şey bir radyoydu. Çalınca ağladım.', 'Bu soba üç kez söndü, üç kez yaktım. Dördüncüsü de olur.'],
+    guilt: ['Tamir edilecek bir şey değil bu. Biliyorum.', 'Gözümün önünden gitmiyor o kapı.'],
   },
   cook: {
     depart: ['Un, tuz, ne bulursam. Bir de kibrit.', 'Aç dönmek yok. Boş dönmek de yok.'],
@@ -62,17 +66,19 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Tabağını yine koydum. Elim alışmış.', 'Onun sevdiği yemeği yapacaktım. Malzeme bulmuştum.'],
     defend: ['Kaynar su hazır! Kim gelirse gelsin.', 'Çocukları arkaya! Ben buradayım.'],
     quiet: ['Annemin tarifinde hep "bir tutam" yazardı. Bir tutam neydi, hiç sormadım.', 'Barıştan sonra bir lokanta açacağım. Adını sizin adınızla koyacağım.'],
+    guilt: ['Bu tencereden yemek yiyebilecek miyiz, bilmiyorum.', 'Annem görse… görmesin.'],
   },
   veteran: {
-    depart: ['Konuşma yok. İşaretle. Ben önde.', 'Yirmi dakika içeride, fazlası yok. Saati tutun.'],
-    farewell: ['Kapı kilitli kalacak. Ses gelirse cevap verme.', 'Nöbet iki saatte bir değişir. Uyuklayan olmasın.'],
+    depart: ['Konuşma yok, ayak sesi yok. Gidiyorum.', 'Yirmi dakika içeride, fazlası yok. Saati tutun.'],
+    farewell: ['Rüzgârı arkana al, köpekler kokunu almasın.', 'Gölgeden gölgeye. Açıkta durma.'],
     inside: ['Dur. …Tamam. Devam.', 'Pencereden uzak dur. Gölgen sokağa düşüyor.'],
     relief: ['Kayıp yok. İyi iş.', 'Hepimiz buradayız. Sayın: herkes burada.'],
     welcome: ['Sayım: tamam. Kapıyı kapat.', 'Zamanında döndünüz. Bir dahakine de öyle.'],
     hurt: ['Sıyırdı. Devam edebilirim.', 'Daha kötülerini gördüm. Bastır, sonra konuşuruz.'],
-    mourn: ['Asker gibi gitti. Bunu söyleyin, başka bir şey söylemeyin.', 'Benim nöbetimdeydi. Benim.'],
+    mourn: ['Dik durarak gitti. Bunu söyleyin, başka bir şey söylemeyin.', 'Benim nöbetimdeydi. Benim.'],
     defend: ['Yere yatın! Ateş etmeden önce görün!', 'Kapıdan uzak! Ben söylemeden kimse açmıyor!'],
-    quiet: ['Seksen dokuzda bir köyde kaldık, kış bunun gibiydi. O zaman da çıktık.', 'Madalyamı sattım bir çuval una. Pişman değilim.'],
+    quiet: ['Bir kış dağda tipiye yakalandım, üç gün bir mağarada kaldım. O zaman da çıktım.', 'Kızımın fotoğrafı cüzdanımda. Her gece bakıyorum, sonra kaldırıyorum.'],
+    guilt: ['Açlık vicdan dinlemez. Ama ben dinliyorum işte.', 'Avda bile yavruya ateş edilmez.'],
   },
   engineer: {
     depart: ['Kroki bende. Çıkış yolu iki tane, ikisini de ezberleyin.', 'Statik olarak o bina üç gün daha ayakta. Yeter.'],
@@ -84,6 +90,7 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Bir yol daha vardı. Krokide vardı. Neden göstermedim?', 'Bazı şeyler hesaplanmıyor. Bunu kabul edemiyorum.'],
     defend: ['Kapının sol tarafı zayıf! Sola yüklenin!', 'Sürgü kırk kiloya dayanır. Daha fazlası gelirse dağılın.'],
     quiet: ['Mezuniyet projem bir köprüydü. Geçen hafta onu bombaladılar.', 'Bu bodrumun krokisini çizdim. Bir gün yeniden yaparsak buradan başlarız.'],
+    guilt: ['Hesaplarda bu yoktu. Hiçbir hesapta yok.', 'Kimse bir şey demesin. Lütfen.'],
   },
   merchant: {
     depart: ['İyi mal görürsem bırakmam, haberiniz olsun.', 'Ne bulursak takasta iki katı eder. Gidelim.'],
@@ -95,9 +102,10 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Bana borcu vardı… unut gitsin. Hiçbir borcu yoktu.', 'Dükkânı açınca adını vitrine yazacağım.'],
     defend: ['Bir şey verelim, gitsinler! …Peki, peki, tutuyorum!', 'Kapının ardında ne var bilmiyorlar. Bilmesinler.'],
     quiet: ['Dükkânın anahtarı hâlâ cebimde. Kapısı yok, anahtarı var.', 'Dedem derdi: "Esnaf aç kalmaz, aç bırakmaz." İkincisini şimdi anlıyorum.'],
+    guilt: ['Ticaret böyle bir şey. …Değil, biliyorum.', 'Karnımız doyacak. Başka bir şey düşünmeyeceğim.'],
   },
   athlete: {
-    depart: ['Koşarım, ben yakalanmam. Siz arkamda kalın.', 'Ayakkabılar bağlı. Hadi.'],
+    depart: ['Koşarım, ben yakalanmam. Merak etmeyin.', 'Ayakkabılar bağlı. Hadi.'],
     farewell: ['Gerekirse bırak çantayı, koş. Çanta geri gelir, sen gelmezsin.', 'Nefesini tut, köşeleri sayarak yürü.'],
     inside: ['Çabuk, çabuk. Dolu çanta ağırlaşıyor.', 'Arka kapı açık. Oradan çıkacağız, hatırla.'],
     relief: ['Rekor değil ama… sağ salim.', 'Bacaklarım titriyor. Koşudan değil.'],
@@ -106,6 +114,7 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Ben daha hızlıydım. Ben gitmeliydim.', 'Yarışlarda bitiş çizgisinde beklerdi beni.'],
     defend: ['Ben öndeyim! Kim girerse önce bana çarpar!', 'Omuz verin kapıya! Şimdi!'],
     quiet: ['Olimpiyat elemelerine iki ay vardı. Şimdi koşu bandı bile yok.', 'Her sabah merdivenleri inip çıkıyorum. Alışkanlık. Belki umut.'],
+    guilt: ['Onlar koşamıyordu bile.', 'Bir daha oraya gitmem. Gönderseniz de gitmem.'],
   },
   journalist: {
     depart: ['Defterim bende. Gördüğümüz her şeyi yazacağım.', 'Biri bunu anlatmalı. Önce dönmeliyiz ama.'],
@@ -117,6 +126,7 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Adını yazdım. Soyadını da. Doğum yerini bilmiyorum.', 'Bir haber olmasın istiyorum. Bir insan olsun.'],
     defend: ['Kim olduklarını görmeye çalışıyorum… çok karanlık!', 'Fener! Yüzlerine tutun, kim olduklarını bilelim!'],
     quiet: ['Son yazımın başlığı "Ateşkes yakın" idi. Altı ay önceydi.', 'Defterin son sayfasına sizin adlarınızı yazdım. Dua gibi.'],
+    guilt: ['Bunu da yazacağım. Bunu da yazmak zorundayım.', 'Biz de onlardan biri olduk.'],
   },
   student: {
     depart: ['Korkuyorum. Ama gidiyorum.', 'Bir kitap bulursam onu da alırım, kızmayın.'],
@@ -128,6 +138,7 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Bana kitap okumayı öğretti. Akşamları.', 'Neden o? Neden?'],
     defend: ['Ne yapayım? Söyleyin ne yapayım!', 'Feneri tutuyorum! Tutuyorum!'],
     quiet: ['Sınavım bu ay olacaktı. Komik, en çok onu düşünüyorum.', 'Arkadaşlarımdan haber yok. Hepsine mektup yazdım, gönderemiyorum.'],
+    guilt: ['Babaannem de böyle bir yerde. Ya biri ona da…', 'Midem bulanıyor. Açlıktan değil.'],
   },
   retiree: {
     depart: ['Yaşlıyım ama gözüm keskin. Ben bakarım, siz taşıyın.', 'Gençler önde, tecrübe arkada.'],
@@ -139,6 +150,7 @@ export const VOICES: Record<PersonId, Voice> = {
     mourn: ['Gençler gitmemeli. Biz gitmeliyiz, sırası bizim.', 'Kırk yıl öğretmenlik yaptım. Bunu öğretemem.'],
     defend: ['Korkmayın! Korkan kapıyı kendi açar!', 'Bir arada durun. Bir arada!'],
     quiet: ['Öğrencilerimden biri şimdi cephede. Karnesinde "çok iyi" yazıyordu.', 'Balkonumdaki saksılar… su verecek kimse kalmadı.'],
+    guilt: ['Kırk yıl çocuklara doğruyu öğrettim.', 'Benim yaşımdakilerin ekmeğiydi o.'],
   },
 };
 
@@ -161,7 +173,7 @@ export const LOCATION_MOOD: Record<LocationId, string[]> = {
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const pick = <T,>(list: readonly T[], key: string): T => list[hash(key) % list.length]!;
 
-const firstName = (n: string) => (n.startsWith('Dr. ') ? n.split(' ').slice(0, 2).join(' ') : n.split(' ')[0]!);
+const firstName = (n: string) => n.split(' ')[0]!;
 
 /** Mekânın içeriden görüntüsü (gece ve hedefe göre sabit). */
 export function locationMood(id: LocationId, day: number): string {
@@ -195,6 +207,13 @@ export function insideSay(prev: GameState): Line[] {
   const team = prev.night.team;
   if (!team.length) return [];
   return [voice(team[team.length - 1]!, 'inside', prev.day)];
+}
+
+/** Vicdan: savunmasızdan alınan getirildiyse en vicdanlı kişi konuşur. */
+export function guiltSay(prev: GameState, harm: number): Line[] {
+  if (!harm) return [];
+  const p = alive(prev).sort((a, b) => PEOPLE[b.id].conscience - PEOPLE[a.id].conscience)[0];
+  return p && PEOPLE[p.id].conscience > 0 ? [voice(p.id, 'guilt', prev.day)] : [];
 }
 
 /** Dönüş: yaralı ya da sağ salim; evde kalan biri karşılar. */

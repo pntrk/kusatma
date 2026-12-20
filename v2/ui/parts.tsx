@@ -162,8 +162,6 @@ export function conditionText(p: Person): string {
   else if (p.injury === 1) parts.push('yaralı');
   if (p.sick) parts.push('hasta');
   if (p.tired) parts.push('yorgun');
-  if (p.morale < 20) parts.push('çökmüş');
-  else if (p.morale < 35) parts.push('morali bozuk');
   return parts.join(', ');
 }
 

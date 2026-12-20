@@ -31,6 +31,7 @@ export type Job =
   | { kind: 'rest' }
   | { kind: 'chores' }
   | { kind: 'care' }
+  | { kind: 'comfort' }
   | { kind: 'build'; target: StructureId }
   | { kind: 'craft'; target: CraftId }
   | { kind: 'scout'; target: LocationId };
@@ -125,13 +126,6 @@ export interface LogEntry {
   text: string;
 }
 
-/** Kişisel söz: kişi dueDay gecesine kadar (dahil) bu mekâna gidip sağ dönmeli. */
-export interface Vow {
-  person: PersonId;
-  location: LocationId;
-  dueDay: number;
-}
-
 export interface Memory {
   /** Geri dönecek olayın kimliği. */
   eventId: string;
@@ -173,8 +167,6 @@ export interface GameState {
   /** Telsizin duyurduğu yaklaşan büyük olaylar (gün → id). */
   forecast: { day: number; id: string }[];
   log: LogEntry[];
-  /** Verilmiş kişisel sözler (eski kayıtlarda yok). */
-  vows?: Vow[];
   /** Son gece seferinin getirdiği (gece sahnesindeki dönüş için); sefer yoksa null. */
   lastLoot?: Stock | null;
   stats: { tripsOk: number; tripsWounded: number; tripsCaught: number; raidsRepelled: number; raidsLost: number };

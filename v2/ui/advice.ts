@@ -1,9 +1,8 @@
 // Bodrumun "aklı": o anki durumdan en önemli 3 uyarıyı somut cümleyle çıkarır. Saf işlev.
-import { LOCATIONS, STRUCTURES, WINTER_START } from '../rules/content';
+import { STRUCTURES, WINTER_START, moodOf } from '../rules/content';
 import { alive, dailyNeeds, RES_NAME } from '../rules/engine';
 import { raidOdds } from '../rules/odds';
 import type { GameState, Resource } from '../rules/types';
-import { ARCS, vowNightsLeft } from '../rules/arcs';
 
 export interface Advice {
   level: 'crit' | 'warn' | 'info';
@@ -34,17 +33,12 @@ export function advise(s: GameState): Advice[] {
       out.push({ level: 'crit', text: `${first(p.name)} ağır yaralı. Dinlenmeli ya da biri bakmalı.` });
     else if (p.sick && !crew.some((o) => o.job.kind === 'care') && s.stock.meds < 1)
       out.push({ level: 'warn', text: `${first(p.name)} hasta ve ilaç yok. Biri bakım yapsın.` });
-    if (p.morale <= 20) out.push({ level: 'warn', text: `${first(p.name)} çok umutsuz. Böyle giderse bir gece çekip gidebilir.` });
-  }
-  for (const v of s.vows ?? []) {
-    const p = crew.find((x) => x.id === v.person);
-    if (!p) continue;
-    const left = vowNightsLeft(s, v);
-    if (left <= 2)
-      out.push({
-        level: left === 1 ? 'crit' : 'warn',
-        text: `${first(p.name)} için verilen söz: ${left === 1 ? 'bu gece son gece' : '2 gece kaldı'}. ${LOCATIONS[v.location].name} hedefine ${first(p.name)} gitmeli (${ARCS[v.person].short}).`,
-      });
+    const m = moodOf(p.morale);
+    const comforted = crew.some((o) => o.id !== p.id && o.job.kind === 'comfort');
+    if (m === 'broken' && !comforted)
+      out.push({ level: 'crit', text: `${first(p.name)} kırılmış: çalışmıyor, bir gece çekip gidebilir. Biri bugün onunla konuşsun (Teselli).` });
+    else if (m === 'depressed' && !comforted)
+      out.push({ level: 'warn', text: `${first(p.name)} çökkün; bazı günler hiçbir şey yapmıyor. Teselli edecek biri ya da dinlenmek iyi gelir.` });
   }
   const r = raidOdds(s);
   if (r.chance >= 0.15 && !s.guards.length) out.push({ level: 'warn', text: `Bu gece eve baskın olasılığı %${Math.round(r.chance * 100)}, nöbetçi yok.` });

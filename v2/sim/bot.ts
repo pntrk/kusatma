@@ -1,8 +1,8 @@
 // Denge ölçümü için sezgisel oyuncu. Oyuncunun gördüğünü görür (olasılıklar, bilinen stoklar).
-import { fuelNeed, LAWS, LAW_SCHEDULE, LOCATION_IDS, LOCATIONS, PEOPLE, RES_VALUE, STRUCTURES, phaseOf, threatOf } from '../rules/content';
+import { fuelNeed, LAWS, LAW_SCHEDULE, LOCATION_IDS, PEOPLE, moodOf, RES_VALUE, STRUCTURES, phaseOf, threatOf } from '../rules/content';
 import { act, alive, choiceAvailable, dailyNeeds, tryAct } from '../rules/engine';
 import { EVENTS_BY_ID, type Effect } from '../rules/events';
-import { raidOdds, tripOdds } from '../rules/odds';
+import { guiltOf, raidOdds, tripOdds } from '../rules/odds';
 import type { GameState, Job, NightPlan, Person, Resource, StructureId } from '../rules/types';
 import { RESOURCES } from '../rules/types';
 
@@ -45,10 +45,6 @@ function effectScore(s: GameState, e: Effect, w: Record<Resource, number>): numb
   if (e.weapons) v += e.weapons * 6;
   if (e.fortify) v += e.fortify.bonus * 3;
   if (e.homeNoise) v -= e.homeNoise * 1.5;
-  // Söz: gücünün yeteceği bir mekânsa kabul eder (ödül büyük), çok tehlikeliyse etmez.
-  if (e.vow) v += LOCATIONS[e.vow.location].danger <= 3 ? 8 : -6;
-  if (e.tools) v += e.tools * 6;
-  if (e.revealAll) v += 4;
   if (e.person) {
     const x = e.person;
     v += (x.morale ?? 0) * 0.3 + (x.health ?? 0) * 0.3;
@@ -83,21 +79,10 @@ function planNight(s: GameState): NightPlan {
       const o = tripOdds(s, plan);
       if (!o) continue;
       const gain = value(o.expected, w);
-      const ev = o.ok * gain + o.wounded * gain * 0.5 - o.wounded * 14 - o.caught * 40;
+      const guilt = guiltOf(s, plan).reduce((a, g) => a + g.loss, 0) * (1 - o.caught);
+      const ev = o.ok * gain + o.wounded * gain * 0.5 - o.wounded * 14 - o.caught * 40 - guilt * 0.35;
       if (!best || ev > best.ev) best = { plan, ev };
     }
-  }
-  // Verilmiş söz: kişi uygunsa sözü veren ve en iyi yoldaşıyla o mekâna gider (ödül beklenen değere eklenir).
-  for (const v of s.vows ?? []) {
-    const who = alive(s).find((p) => p.id === v.person);
-    if (!who || who.injury || who.sick || who.health < 40 || (s.laws.night === 'volunteersOnly' && who.morale < 35)) continue;
-    const mate = pickTeam(s, 2).find((p) => p.id !== who.id);
-    const plan: NightPlan = { team: size >= 2 && mate ? [who.id, mate.id] : [who.id], target: { kind: 'loc', id: v.location }, approach: 'quiet', focus };
-    const o = tripOdds(s, plan);
-    if (!o || o.ok < 0.5) continue;
-    const gain = value(o.expected, w);
-    const ev = o.ok * (gain + 30) + o.wounded * (gain * 0.5 + 30) - o.wounded * 14 - o.caught * 40;
-    if (!best || ev > best.ev) best = { plan, ev };
   }
   const hungry = s.stock.food < crew.length * 0.5;
   if (hungry) {
@@ -105,7 +90,8 @@ function planNight(s: GameState): NightPlan {
       const plan: NightPlan = { team, target: { kind: 'shelter', id: n.id }, approach: 'fast', focus: 'food' };
       const o = tripOdds(s, plan);
       if (o && o.ok >= 0.6) {
-        const ev = o.ok * value(o.expected, w) - o.wounded * 14 - o.caught * 60;
+        const guilt = guiltOf(s, plan).reduce((a, g) => a + g.loss, 0);
+        const ev = o.ok * value(o.expected, w) - o.wounded * 14 - o.caught * 60 - guilt * 0.35;
         if (!best || ev > best.ev) best = { plan, ev };
       }
     }
@@ -147,14 +133,21 @@ function assignJobs(s: GameState): GameState {
     if (nurse && (nurse.skills.care >= 1 || patients.some((p) => p.injury >= 2))) set(nurse, { kind: 'care' });
   }
   const free = () => crew.filter((p) => !taken.has(p.id));
+  // Çökkün ya da kırılmış biri varsa en iyi bakım becerisi olan onunla konuşur.
+  const low = crew.filter((p) => moodOf(p.morale) === 'broken' || p.morale < 18);
+  if (low.length) {
+    const p = free().filter((x) => !low.includes(x)).sort((a, b) => b.skills.care - a.skills.care)[0];
+    if (p) set(p, { kind: 'comfort' });
+  }
   const waterLow = s.stock.water < need.water * 2.5;
   if (waterLow || (s.structures.garden && s.day > 10)) {
-    const p = free().sort((a, b) => a.skills.craft - b.skills.craft)[0];
+    // Su taşıyacak kişi dinlenmiş olsun (nöbetten ya da seferden yorgun gelen yarım iş çıkarır).
+    const p = free().sort((a, b) => Number(a.tired) - Number(b.tired) || a.skills.craft - b.skills.craft)[0];
     if (p) set(p, { kind: 'chores' });
   }
   const build = nextBuild(s);
   if (build) {
-    const p = free().sort((a, b) => b.skills.craft - a.skills.craft)[0];
+    const p = free().sort((a, b) => (b.skills.craft + 1) * (b.tired ? 0.5 : 1) - (a.skills.craft + 1) * (a.tired ? 0.5 : 1))[0];
     if (p) set(p, { kind: 'build', target: build });
   }
   if (s.structures.workshop) {

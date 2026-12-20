@@ -1,7 +1,7 @@
 // Gece: kısa bir sinematik. Yaklaşma → sonuç (damgalı) → varsa baskın → sabah.
 // Sesler eski oyunun Web Audio efektlerinden gelir; metin daktiloyla akar.
 import { useEffect, useMemo, useState } from 'react';
-import { LOCATIONS, phaseOf } from '../rules/content';
+import { LOCATIONS, SHELTER_HARM, phaseOf } from '../rules/content';
 import { RESOURCES } from '../rules/types';
 import type { GameState, LogEntry, Resource } from '../rules/types';
 import { play, type SoundCue } from '../../src/sound';
@@ -9,7 +9,7 @@ import { locationArt, portrait, shelterArt } from './art';
 import { Figure } from './Figure';
 import { ResIcon } from './parts';
 import { Tip } from './guide';
-import { departSay, fallenTonight, insideSay, locationMood, mournSay, quietScene, raidSay, returnSay, type Line } from './voices';
+import { departSay, fallenTonight, guiltSay, insideSay, locationMood, mournSay, quietScene, raidSay, returnSay, type Line } from './voices';
 
 type Outcome = 'ok' | 'wounded' | 'caught' | 'repelled' | 'lost';
 type Beat = {
@@ -31,7 +31,7 @@ const STAMP: Record<Outcome, string> = {
   lost: 'Baskın kaybedildi',
 };
 
-const firstName = (n: string) => (n.startsWith('Dr. ') ? n.split(' ').slice(0, 2).join(' ') : n.split(' ')[0]!);
+const firstName = (n: string) => n.split(' ')[0]!;
 
 function approachLines(prev: GameState): string[] {
   const team = prev.night.team.map((id) => prev.people.find((p) => p.id === id)!).filter(Boolean);
@@ -80,6 +80,12 @@ function departLines(prev: GameState): string[] {
 
 const LOOT_NAME: Record<Resource, string> = { food: 'yiyecek', water: 'su', fuel: 'yakıt', meds: 'ilaç', parts: 'parça' };
 
+/** Bu gece kimin elinden alındı: 0 terk edilmiş, 1 yaralılar, 2 savunmasızlar. */
+function harmOf(prev: GameState): number {
+  const t = prev.night.target;
+  return !t ? 0 : t.kind === 'shelter' ? SHELTER_HARM : (LOCATIONS[t.id].harm ?? 0);
+}
+
 function returnLines(prev: GameState, out: Outcome, loot: Partial<Record<Resource, number>>): string[] {
   const team = prev.night.team.map((id) => prev.people.find((p) => p.id === id)!).filter(Boolean);
   const names = team.map((p) => firstName(p.name)).join(' ve ');
@@ -87,7 +93,8 @@ function returnLines(prev: GameState, out: Outcome, loot: Partial<Record<Resourc
   const lines = ['Kapıya üç kısa vuruş. Sürgü açıldı, soğuk hava içeri doldu.'];
   if (out === 'wounded') lines.push(`${names} nefes nefese içeri ${team.length > 1 ? 'girdiler' : 'girdi'}. Birinin kolundan kan sızıyordu; çantayı yere bırakıp oturdular.`);
   else lines.push(`${names} çantaları masaya ${team.length > 1 ? 'boşalttılar' : 'boşalttı'}. Herkes uyanmış, ne geldiğine bakıyordu.`);
-  lines.push(total >= 6 ? 'Bu gece iyi geçti. Birkaç gün daha nefes alınır.' : total > 0 ? 'Az ama boş dönmekten iyi.' : 'Çantalar neredeyse boş döndü.');
+  if (harmOf(prev) && total > 0) lines.push('Kimse sevinmedi. Çantalardan çıkanlara bakıp sonra başlarını çevirdiler.');
+  else lines.push(total >= 6 ? 'Bu gece iyi geçti. Birkaç gün daha nefes alınır.' : total > 0 ? 'Az ama boş dönmekten iyi.' : 'Çantalar neredeyse boş döndü.');
   return lines;
 }
 
@@ -122,7 +129,7 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
       const tripSay = out.trip === 'caught' ? (fallen.length ? mournSay(prev, s) : []) : insideSay(prev);
       list.push({ kind: 'trip', title: where, clock: fast ? '00:05' : '03:10', lines: [...mood, ...tripLines], outcome: out.trip, cue: out.trip ? OUT_CUE[out.trip] : undefined, say: tripSay });
       if (out.trip === 'ok' || out.trip === 'wounded')
-        list.push({ kind: 'return', title: 'Dönüş', clock: fast ? '01:15' : '05:10', lines: returnLines(prev, out.trip, s.lastLoot ?? {}), cue: 'knock', say: returnSay(prev, s, out.trip === 'wounded') });
+        list.push({ kind: 'return', title: 'Dönüş', clock: fast ? '01:15' : '05:10', lines: returnLines(prev, out.trip, s.lastLoot ?? {}), cue: 'knock', say: (harmOf(prev) && guiltSay(prev, harmOf(prev)).length ? guiltSay(prev, harmOf(prev)) : returnSay(prev, s, out.trip === 'wounded')) });
     }
     if (raidLines.length) {
       const stay = prev.people.filter((p) => p.status === 'ok' && !prev.night.team.includes(p.id));

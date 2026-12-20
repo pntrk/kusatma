@@ -68,6 +68,8 @@ export function spotFor(job: Job | 'guard' | 'out'): [number, number] {
       return [13, 80];
     case 'care':
       return [27, 80];
+    case 'comfort':
+      return [33, 80];
     case 'scout':
       return [62.5, 55];
   }
@@ -77,6 +79,7 @@ export const JOB_LABEL: Record<Job['kind'], string> = {
   rest: 'Dinlen',
   chores: 'Ev işi',
   care: 'Bakım',
+  comfort: 'Teselli',
   build: 'Yapı',
   craft: 'Atölye',
   scout: 'Keşif',
@@ -85,6 +88,7 @@ export const JOB_HINT: Record<Job['kind'], string> = {
   rest: 'Sağlık +7, moral +5. Yaralar daha hızlı kapanır.',
   chores: 'Su taşır (+2, filtreyle +3); bahçe varsa +1 yiyecek.',
   care: 'Yaralıyı ve hastayı iyileştirir; herkese biraz sağlık.',
+  comfort: 'En umutsuz kişiyle bütün gün konuşur: onun morali +6 (bakım becerisi başına +4 daha), aralarındaki bağ güçlenir.',
   build: 'Bir yapıya emek verir. Bitince parça harcanır.',
   craft: 'Atölyede ilaç, silah ya da alet yapar.',
   scout: 'Bir mekânın şimdiki stoklarını öğrenir.',

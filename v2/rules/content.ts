@@ -63,6 +63,10 @@ export interface PersonDef {
   id: PersonId;
   name: string;
   role: string;
+  /** Neden burada: kuşatmaya nasıl yakalandığı (tek cümle, oyunun içinde anlatılır). */
+  bio: string;
+  /** Vicdan: savunmasızdan alınan her şey bu kişiyi ne kadar yaralar (0 hiç, 2 derinden). */
+  conscience: 0 | 1 | 2;
   skills: Record<Skill, number>;
   perk: Perk;
   perkText: string;
@@ -71,8 +75,10 @@ export interface PersonDef {
 export const PEOPLE: Record<PersonId, PersonDef> = {
   doctor: {
     id: 'doctor',
-    name: 'Dr. Elif Karaca',
-    role: 'Doktor',
+    name: 'Elif Karaca',
+    role: 'Veteriner',
+    bio: 'Mahallenin veterineriydi. Kliniği ilk gece yıkıldı; insan yarası sarmayı şimdi zorunluluktan öğreniyor.',
+    conscience: 2,
     skills: { scav: 1, fight: 0, craft: 0, care: 3 },
     perk: 'medic',
     perkText: 'Bakarken hastalığı da iyileştirir; ilaç iki kat işe yarar.',
@@ -80,7 +86,9 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
   mechanic: {
     id: 'mechanic',
     name: 'Mert Ustaoğlu',
-    role: 'Tamirci',
+    role: 'Oto tamircisi',
+    bio: 'Bir kulağı doğuştan duymuyor; ordu onu almadı. Dükkânı yandığından beri elleri boş kalmasın diye her şeyi tamir ediyor.',
+    conscience: 1,
     skills: { scav: 1, fight: 1, craft: 3, care: 0 },
     perk: 'builder',
     perkText: 'Yapı işinde fazladan 1 iş gücü.',
@@ -89,6 +97,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     id: 'cook',
     name: 'Sevgi Demir',
     role: 'Aşçı',
+    bio: 'Çarşıdaki lokantanın aşçısıydı. Lokanta vurulduğunda mutfaktaydı; bir tek o çıktı.',
+    conscience: 1,
     skills: { scav: 1, fight: 0, craft: 1, care: 1 },
     perk: 'cook',
     perkText: 'Ayaktayken evin yiyecek tüketimi %20 azalır.',
@@ -96,7 +106,9 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
   veteran: {
     id: 'veteran',
     name: 'Tuna Bozkurt',
-    role: 'Emekli astsubay',
+    role: 'Avcı',
+    bio: 'Ömrü dağda tüfekle geçmiş, 63 yaşında. Kızını görmeye geldiği şehirde kuşatmaya yakalandı; kızından haber yok.',
+    conscience: 0,
     skills: { scav: 1, fight: 3, craft: 0, care: 0 },
     perk: 'soldier',
     perkText: 'Nöbette savunmaya +2 katar.',
@@ -104,7 +116,9 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
   engineer: {
     id: 'engineer',
     name: 'Defne Yalçın',
-    role: 'Mühendis',
+    role: 'İnşaat mühendisi',
+    bio: 'Hangi binanın ayakta kalacağını, hangisinin çökeceğini herkesten iyi bilir. Kendi çizdiği köprü geçen hafta vuruldu.',
+    conscience: 1,
     skills: { scav: 1, fight: 0, craft: 2, care: 0 },
     perk: 'tinker',
     perkText: 'Atölyede iş gücü iki katı.',
@@ -113,6 +127,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     id: 'merchant',
     name: 'Kerem Çelik',
     role: 'Esnaf',
+    bio: 'Çarşıda hırdavat dükkânı vardı. 52 yaşında, şeker hastası. Pazarlıksız yaşamayı bilmez.',
+    conscience: 0,
     skills: { scav: 2, fight: 0, craft: 0, care: 0 },
     perk: 'trader',
     perkText: 'Komşularla takasta bir birim fazla alır.',
@@ -120,7 +136,9 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
   athlete: {
     id: 'athlete',
     name: 'Burak Kaya',
-    role: 'Sporcu',
+    role: 'Liseli sporcu',
+    bio: '17 yaşında, okulun atletizm takımının yıldızı. Ailesi kuşatmanın ilk günü köyde kaldı.',
+    conscience: 1,
     skills: { scav: 2, fight: 2, craft: 0, care: 0 },
     perk: 'runner',
     perkText: 'Hızlı girişte fazladan risk almaz.',
@@ -129,6 +147,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     id: 'journalist',
     name: 'Zeynep Aksoy',
     role: 'Gazeteci',
+    bio: 'Yerel gazetenin muhabiri. Gazete binası ilk hafta vuruldu; o hâlâ her gün not tutuyor.',
+    conscience: 2,
     skills: { scav: 2, fight: 0, craft: 0, care: 1 },
     perk: 'informant',
     perkText: 'Keşifte bir mekân daha öğrenir; telsiz olmadan da yarını sezer.',
@@ -136,7 +156,9 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
   student: {
     id: 'student',
     name: 'İrem Sönmez',
-    role: 'Öğrenci',
+    role: 'Üniversite öğrencisi',
+    bio: 'Yurdu boşaltılınca gidecek yeri kalmadı. Sınavları bu ay olacaktı.',
+    conscience: 2,
     skills: { scav: 1, fight: 0, craft: 1, care: 1 },
     perk: 'quick',
     perkText: 'İki kat hızlı öğrenir.',
@@ -145,6 +167,8 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     id: 'retiree',
     name: 'Hasan Erdem',
     role: 'Emekli öğretmen',
+    bio: 'Kırk yıl ilkokul öğretmenliği yaptı, 71 yaşında. Bodrumdaki herkesin adını ilk gün ezberledi.',
+    conscience: 2,
     skills: { scav: 0, fight: 0, craft: 1, care: 1 },
     perk: 'wise',
     perkText: 'Ayaktayken herkesin morali her gün +2.',
@@ -189,6 +213,10 @@ export interface LocationDef {
   pool: Stock;
   /** Kontrol noktasında silah bulma olasılığı gibi özel ganimet. */
   weaponChance?: number;
+  /** Buradan alınan kimin elinden alınıyor: 0 terk edilmiş/silahlılar, 1 yaralılar, 2 savunmasızlar. */
+  harm?: 0 | 1 | 2;
+  /** Vicdan satırında: "yaşlıların erzağı" gibi. */
+  harmText?: string;
 }
 
 const S = (p: Partial<Stock>): Stock => ({ food: 0, water: 0, fuel: 0, meds: 0, parts: 0, ...p });
@@ -196,18 +224,41 @@ const S = (p: Partial<Stock>): Stock => ({ food: 0, water: 0, fuel: 0, meds: 0, 
 export const LOCATIONS: Record<LocationId, LocationDef> = {
   apartment: { id: 'apartment', name: 'Yıkık apartman', district: 'oldQuarter', danger: 1, controller: null, pool: S({ food: 4, water: 3, fuel: 4, meds: 1, parts: 5 }) },
   school: { id: 'school', name: 'İlkokul', district: 'oldQuarter', danger: 1, controller: null, pool: S({ food: 3, water: 2, fuel: 6, meds: 1, parts: 4 }) },
-  elderly: { id: 'elderly', name: 'Huzurevi', district: 'oldQuarter', danger: 1, controller: 'neighbors', pool: S({ food: 4, water: 2, meds: 5 }) },
+  elderly: { id: 'elderly', name: 'Huzurevi', district: 'oldQuarter', danger: 1, controller: 'neighbors', pool: S({ food: 4, water: 2, meds: 5 }), harm: 2, harmText: 'yaşlıların erzağı' },
   bakery: { id: 'bakery', name: 'Fırın', district: 'marketSq', danger: 2, controller: null, pool: S({ food: 10, fuel: 4, water: 2 }) },
   pharmacy: { id: 'pharmacy', name: 'Eczane', district: 'marketSq', danger: 3, controller: 'gang', pool: S({ meds: 9, parts: 1, water: 2 }) },
   hardware: { id: 'hardware', name: 'Hırdavatçı', district: 'marketSq', danger: 2, controller: null, pool: S({ parts: 10, fuel: 3 }) },
   supermarket: { id: 'supermarket', name: 'Market', district: 'centralBlvd', danger: 3, controller: 'gang', pool: S({ food: 16, water: 8, meds: 2 }) },
   gasStation: { id: 'gasStation', name: 'Benzinlik', district: 'centralBlvd', danger: 2, controller: null, pool: S({ fuel: 12, food: 3, water: 2 }) },
-  hospital: { id: 'hospital', name: 'Devlet hastanesi', district: 'riverbank', danger: 4, controller: 'military', pool: S({ meds: 16, parts: 4, water: 3 }) },
+  hospital: { id: 'hospital', name: 'Devlet hastanesi', district: 'riverbank', danger: 4, controller: 'military', pool: S({ meds: 16, parts: 4, water: 3 }), harm: 1, harmText: 'yaralıların ilacı' },
   factory: { id: 'factory', name: 'Tekstil fabrikası', district: 'industrial', danger: 3, controller: null, pool: S({ parts: 16, fuel: 5 }) },
   railyard: { id: 'railyard', name: 'Tren garı', district: 'industrial', danger: 3, controller: 'gang', pool: S({ fuel: 14, parts: 7, food: 2 }) },
   checkpoint: { id: 'checkpoint', name: 'Kontrol noktası', district: 'riverbank', danger: 5, controller: 'military', pool: S({ food: 10, meds: 6, parts: 4, water: 4 }), weaponChance: 0.4 },
 };
 export const LOCATION_IDS = Object.keys(LOCATIONS) as LocationId[];
+
+/** Komşu sığınağı basmak: savunmasız insanlardan almaktır. */
+export const SHELTER_HARM = 2;
+
+/**
+ * Ruh hâli: moral eşiklerine göre adı ve bedeli olan haller.
+ * Üzgün iş verimini düşürür, çökkün bazı günler hiç çalışmaz, kırılmış hiç çalışmaz ve gidebilir.
+ */
+export type Mood = 'steady' | 'sad' | 'depressed' | 'broken';
+export function moodOf(morale: number): Mood {
+  if (morale < 10) return 'broken';
+  if (morale < 25) return 'depressed';
+  if (morale < 45) return 'sad';
+  return 'steady';
+}
+export const MOOD: Record<Mood, { name: string; work: number; refuse: number; text: string }> = {
+  steady: { name: 'Ayakta', work: 1, refuse: 0, text: '' },
+  sad: { name: 'Üzgün', work: 0.9, refuse: 0, text: 'İş verimi %10 düşük.' },
+  depressed: { name: 'Çökkün', work: 0.7, refuse: 0.25, text: 'İş verimi %30 düşük; bazı günler hiçbir şey yapmaz.' },
+  broken: { name: 'Kırılmış', work: 0, refuse: 1, text: 'Çalışmaz; bir gece çekip gidebilir. Biri onunla konuşmalı.' },
+};
+/** Teselli: en umutsuz kişiyle bütün gün konuşmak. */
+export const COMFORT = { base: 6, perCare: 4, self: 2, bond: 0.25 };
 /** Mekân stoklarının günlük yenilenmesi (başlangıç stokunun oranı). */
 export const LOCATION_REGEN = 0.04;
 

@@ -1,7 +1,7 @@
 // Gündüz: sığınak kesiti, herkes işinin başında; altta ekip kartları, yanda ev durumu.
 import { useEffect, useRef, useState } from 'react';
 import type { ActorPose } from '../../src/components/LivingActors';
-import { CRAFTS, DISTRICTS, LOCATIONS, LOCATION_IDS, PEOPLE, STRUCTURES, STRUCTURE_IDS, phaseOf } from '../rules/content';
+import { CRAFTS, DISTRICTS, LOCATIONS, LOCATION_IDS, PEOPLE, STRUCTURES, STRUCTURE_IDS, phaseOf, MOOD, moodOf } from '../rules/content';
 import { dailyNeeds } from '../rules/engine';
 import type { Action, CraftId, GameState, Job, LocationId, Person, StructureId } from '../rules/types';
 import { FACTIONS, SKILLS } from '../rules/types';
@@ -10,9 +10,8 @@ import { Figure } from './Figure';
 import { Bar, Portrait, ResIcon, StockLine, TopBar, conditionText, crewOf, fmt } from './parts';
 import { advise } from './advice';
 import { Tip } from './guide';
-import { VowCards } from './vows';
 
-const POSE: Record<Job['kind'], ActorPose> = { rest: 'rest', chores: 'water', care: 'treat', build: 'craft', craft: 'craft', scout: 'walk' };
+const POSE: Record<Job['kind'], ActorPose> = { rest: 'rest', chores: 'water', care: 'treat', comfort: 'chat', build: 'craft', craft: 'craft', scout: 'walk' };
 const SKILL_NAME = { scav: 'Yağma', fight: 'Dövüş', craft: 'El işi', care: 'Bakım' } as const;
 const FACTION_NAME = { military: 'Asker', gang: 'Çete', neighbors: 'Mahalleli' } as const;
 
@@ -100,7 +99,6 @@ export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a
         </div>
         <aside className="v2-side">
           <Tip id="day" show={s.day <= 3} />
-          <VowCards s={s} onPlan={onEvening} planLabel="Gece planı" />
           <Advisor s={s} />
           <section className="v2-panel">
             <h3>Tayın</h3>
@@ -202,14 +200,20 @@ function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Perso
   const cond = conditionText(p);
   const assign = (job: Job) => dispatch({ type: 'assign', person: p.id, job });
   const firstBuild = STRUCTURE_IDS.find((id) => !s.structures[id]);
-  const kinds: Job['kind'][] = ['rest', 'chores', 'care', 'build', 'craft', 'scout'];
+  const kinds: Job['kind'][] = ['rest', 'chores', 'care', 'comfort', 'build', 'craft', 'scout'];
+  const mood = moodOf(p.morale);
   return (
-    <article id={`card-${p.id}`} className={`v2-person ${focus ? 'is-focus' : ''}`} onClick={onFocus}>
-      <header>
+    <article id={`card-${p.id}`} className={`v2-person mood-${mood} ${focus ? 'is-focus' : ''}`} onClick={onFocus}>
+      <header title={def.bio}>
         <Portrait p={p} size={58} />
         <div className="v2-person-id">
           <b>{p.name}</b>
           <small>{def.role}{cond ? ` · ${cond}` : ''}</small>
+          {mood !== 'steady' && (
+            <span className={`v2-mood is-${mood}`} title={MOOD[mood].text}>
+              {MOOD[mood].name}
+            </span>
+          )}
           <span className="v2-bars"><Bar value={p.health} kind="health" /><Bar value={p.morale} kind="morale" /></span>
         </div>
       </header>

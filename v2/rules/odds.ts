@@ -1,6 +1,6 @@
 // Görünür risk: gece seferinin ve eve baskının olasılıkları.
 // Arayüz bu sayıları olduğu gibi gösterir; motor aynı sayılarla zar atar.
-import { DIFFICULTY, LOCATIONS, PEOPLE, bondKey, threatOf, HOME_DISTRICT } from './content';
+import { DIFFICULTY, LOCATIONS, PEOPLE, SHELTER_HARM, bondKey, threatOf, HOME_DISTRICT } from './content';
 import type { GameState, NightPlan, Person, Resource, Stock } from './types';
 import { RESOURCES } from './types';
 
@@ -180,4 +180,23 @@ export function raidOdds(s: GameState): RaidOdds {
   if (s.laws.door === 'openDoor') c *= 1.15;
   c *= DIFFICULTY[s.difficulty].raid;
   return { chance: round2(clamp(c, 0.01, 0.6)), defense: homeDefense(s), attack: round2(3 + threat * 1.5 + 2), factors };
+}
+
+/**
+ * Vicdan bedeli: savunmasızlardan (komşu sığınak, huzurevi) ya da yaralılardan (hastane) alınan her şey
+ * vicdanı olanların moralini götürür; dışarı çıkanlar daha ağır taşır. Terk edilmiş yerler ve silahlılar bedelsiz.
+ */
+export function guiltOf(s: GameState, plan: NightPlan): { id: Person['id']; loss: number }[] {
+  if (!plan.target || !plan.team.length) return [];
+  const harm = plan.target.kind === 'shelter' ? SHELTER_HARM : (LOCATIONS[plan.target.id].harm ?? 0);
+  if (!harm) return [];
+  const team = new Set(teamOf(s, plan).map((p) => p.id));
+  return s.people
+    .filter((p) => p.status === 'ok')
+    .map((p) => {
+      const c = PEOPLE[p.id].conscience;
+      return { id: p.id, loss: c ? harm * c * 3 + (team.has(p.id) ? 3 : 0) : 0 };
+    })
+    .filter((g) => g.loss > 0)
+    .sort((a, b) => b.loss - a.loss);
 }

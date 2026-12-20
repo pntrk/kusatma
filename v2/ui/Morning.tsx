@@ -60,6 +60,7 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
                     <div>
                       <strong>{PEOPLE[p.id].name}</strong>
                       <span className="v2-muted"> · {PEOPLE[p.id].role}</span>
+                      <p className="v2-bio">{PEOPLE[p.id].bio}</p>
                       <p>{PEOPLE[p.id].perkText}</p>
                     </div>
                   </li>

@@ -1,20 +1,18 @@
 // Sezon sonu: kişi kişi sonsöz ve kısa sezon özeti. Saf işlevler, test edilebilir.
-import { ARCS } from '../rules/arcs';
 import { LAWS, PEOPLE } from '../rules/content';
-import { fillName } from '../rules/events';
 import type { DeathCause, Faction, GameState, Person, PersonId } from '../rules/types';
 
 const first = (n: string) => (n.startsWith('Dr. ') ? n.split(' ').slice(0, 2).join(' ') : n.split(' ')[0]!);
 
 /** Ateşkesi görenlerin sonrası: mesleğine göre somut bir sahne. */
 const AFTER: Record<PersonId, string> = {
-  doctor: '{ad} ateşkesin üçüncü günü devlet hastanesinin acil servisinde nöbete başladı. İlk hastası yan sokaktan bir çocuktu.',
+  doctor: '{ad} ateşkesin üçüncü günü kliniğinin enkazından eski masasını çıkardı. Kapıya gelen ilk hasta bir köpek değil, yan sokaktan bir çocuktu.',
   mechanic: '{ad} mahallenin ilk çalışan jeneratörünü kurdu. Bir hafta boyunca kimse ondan para almasına izin vermedi.',
   cook: '{ad} ateşkes sabahı bodrumdaki son unla pişi yaptı. Kokusu bütün merdiven boşluğunu sardı.',
-  veteran: '{ad} silahını temizleyip teslim etti. Kontrol noktasındaki genç askerin omzuna dokunup bir şey söylemeden yürüdü.',
+  veteran: '{ad} ateşkesin ilk sabahı tüfeğini bodrumda bıraktı ve kızının oturduğu sokağa yürüdü. Kapıyı çaldı ve bekledi.',
   engineer: '{ad} çöken binaların listesini çıkaran ekibe katıldı. Defterine sığınağın krokisini de çizdi.',
   merchant: '{ad} çarşıdaki dükkânının kepengini kaldırdı. Rafları boştu ama kapıya "Açığız" yazdı.',
-  athlete: '{ad} ateşkesten sonraki ilk sabah boş caddede koştu. Nefesi tükenene kadar durmadı.',
+  athlete: '{ad} ateşkesten sonraki ilk sabah köye giden yolda koştu. Ailesini görünce durdu; nefesi değil, sesi tükenmişti.',
   journalist: '{ad} bodrumda tuttuğu notları bir gazeteye gönderdi. Yazının başlığı "Otuz gün" oldu.',
   student: '{ad} okulun yıkık duvarının önünde sınıf arkadaşlarını saydı. Eksik olanların adlarını tek tek yazdı.',
   retiree: '{ad} balkonundaki saksılara su verdi. Biri, sadece biri, yeniden filiz vermişti.',
@@ -40,9 +38,6 @@ export function personEpilogue(s: GameState, p: Person): string {
   if (p.morale < 35) t += low[k % low.length];
   else if (p.morale >= 75) t += high[k % high.length];
   if (p.injury > 0) t += ' Topallaması hiç geçmedi.';
-  const vow = vowOutcome(s, p);
-  if (vow === 'kept') t += ` Kuşatmanın ortasında ${ARCS[p.id].short} için verilen söz tutulmuştu; bunu hiç unutmadı.`;
-  else if (vow === 'broken') t += ` ${ARCS[p.id].short.charAt(0).toLocaleUpperCase('tr') + ARCS[p.id].short.slice(1)} için verilen söz tutulamamıştı. Bunu kimseye söylemedi.`;
   return t;
 }
 
@@ -66,11 +61,3 @@ export function seasonSummary(s: GameState): string[] {
 
 export const roleOf = (p: Person) => PEOPLE[p.id].role;
 
-/** Kişiye verilen söz tutuldu mu, tutulmadı mı (kayıttaki olay başlıklarından). */
-export function vowOutcome(s: GameState, p: Person): 'kept' | 'broken' | null {
-  const a = ARCS[p.id];
-  const has = (title: string) => s.log.some((l) => l.kind === 'event' && l.text.startsWith(`${fillName(title, p.name)}:`));
-  if (has(a.doneTitle)) return 'kept';
-  if (has(a.failTitle)) return 'broken';
-  return null;
-}
