@@ -13,6 +13,8 @@ import { ARCHETYPE_PORTRAITS, CHAPTER_IMAGES, ENDING_IMAGES } from '../art';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { storySceneSpec } from '../scene/prologueScene';
 import type { StoryMood } from '../stories';
+import { resolveActorGait } from './LivingActors';
+import { SurvivorActorFigure } from './SurvivorFigure';
 
 const ENDING_MOODS: Record<EndingId, StoryMood> = {
   hope: 'rain',
@@ -133,7 +135,37 @@ export function EndingCinema({
             />
           </div>
           <SceneCanvas spec={spec} className="pl-fx" />
+          <div className="pl-grain" aria-hidden="true" />
           <div className="ending-scrim" aria-hidden="true" />
+          {survivors.length > 0 && (
+            <div
+              className={`ending-survivors-row ${
+                ending.id === 'hope'
+                  ? 'lit-warm'
+                  : ending.id === 'ironFist'
+                    ? 'lit-fire-night'
+                    : ending.id === 'silence'
+                      ? 'lit-cold'
+                      : 'lit-dark'
+              }`}
+              aria-hidden="true"
+            >
+              {survivors.slice(0, 4).map((c, idx) => (
+                <div
+                  key={c.id}
+                  className={`ending-survivor-slot ${idx % 2 === 1 ? 'facing-left' : ''}`}
+                  style={{ ['--enter-delay' as string]: `${220 + idx * 140}ms` }}
+                >
+                  <SurvivorActorFigure
+                    character={c}
+                    pose={ending.id === 'ironFist' ? 'guard' : idx === 1 ? 'chat' : 'rest'}
+                    gait={resolveActorGait(c)}
+                    winter={ending.id === 'silence'}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
           <div className="ending-headline">
             <span className="gameover-eyebrow mono">{ending.eyebrow}</span>
             <h2>{ending.title}</h2>

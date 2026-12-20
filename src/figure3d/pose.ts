@@ -302,18 +302,44 @@ export function computePose(inp: PoseInput): Joints {
     }
     case 'craft': {
       contrapposto(j, t, seed, 0.6);
-      // Çekiç: yavaş kaldır, hızlı vur
-      const u = frac(t * 1.05 + seed * 0.2);
-      const raise = u < 0.68 ? smooth(u / 0.68) : 1 - smooth((u - 0.68) / 0.12);
-      j.spine = [0.2, 0, 0];
-      j.chest = [0.1, -0.1, 0];
-      j.head = [0.38, 0.05, 0];
-      j.shR = [-0.55 - 0.95 * raise, 0, 0.18];
-      j.elR = -0.55 - 1.15 * raise;
-      j.wrR = [0.3 - 0.6 * raise, 0, 0];
-      j.shL = [-0.65, 0.7, 0.05];
-      j.elL = -1.0;
-      j.wrL = [0.2, 0, 0];
+      // Çekiç: yerçekimine karşı kontrollü kaldır, tepe noktasından hızla indir ve örsten hafif sektir
+      const u = frac(t * 0.96 + seed * 0.2);
+      let raise = 0;
+      let wrist = 0.3;
+      let impact = 0;
+      if (u < 0.54) {
+        const p = u / 0.54;
+        raise = smooth(p);
+        wrist = 0.32 - 0.62 * Math.pow(p, 1.35);
+      } else if (u < 0.62) {
+        const p = (u - 0.54) / 0.08;
+        raise = 1 - 0.03 * p * p;
+        wrist = -0.3 - 0.04 * Math.sin(p * Math.PI);
+      } else if (u < 0.74) {
+        const p = (u - 0.62) / 0.12;
+        raise = 0.97 * (1 - Math.pow(p, 2.25));
+        wrist = -0.3 + 0.64 * Math.pow(p, 1.7);
+        impact = p > 0.88 ? (p - 0.88) / 0.12 : 0;
+      } else if (u < 0.88) {
+        const p = (u - 0.74) / 0.14;
+        const bounce = 4 * p * (1 - p);
+        raise = 0.13 * bounce;
+        wrist = 0.34 - 0.14 * bounce;
+        impact = 1 - p;
+      } else {
+        const p = (u - 0.88) / 0.12;
+        raise = 0;
+        wrist = 0.34 - 0.02 * p;
+      }
+      j.spine = [0.18 + 0.05 * (1 - raise) + 0.03 * impact, 0, 0];
+      j.chest = [0.08 + 0.03 * (1 - raise), -0.08, 0];
+      j.head = [0.35 + 0.04 * (1 - raise), 0.05, 0];
+      j.shR = [-0.46 - 0.72 * raise, 0, 0.16];
+      j.elR = -0.52 - 0.86 * raise;
+      j.wrR = [wrist, 0, 0];
+      j.shL = [-0.62, 0.68, 0.05];
+      j.elL = -0.96 - 0.04 * impact;
+      j.wrL = [0.18, 0, 0];
       j.yaw = side * 0.85;
       break;
     }

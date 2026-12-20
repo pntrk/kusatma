@@ -804,11 +804,50 @@
     radial-gradient(ellipse at 50% 35%, transparent 25%, rgba(8, 7, 6, 0.72) 100%),
     linear-gradient(180deg, rgba(8, 7, 6, 0.2) 0%, rgba(12, 10, 9, 0.62) 55%, #12100e 100%);
 }
+.ending-survivors-row {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 0.75rem;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.15rem;
+  pointer-events: none;
+}
+.ending-survivor-slot {
+  position: relative;
+  animation: pl-rise 0.85s var(--enter-delay, 220ms) ease both;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.86));
+}
+.ending-survivor-slot::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 38px;
+  height: 9px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(4, 3, 3, 0.78) 0%, transparent 74%);
+}
+.ending-survivor-slot.facing-left .actor-svg:not(canvas) {
+  transform: scaleX(-1);
+}
+.ending-survivor-slot .actor-svg {
+  display: block;
+  width: 52px;
+  height: 86px;
+}
+.ending-survivor-slot canvas.actor-3d {
+  width: 61px;
+  height: 101px;
+  filter: sepia(0.14) saturate(0.92) contrast(1.06);
+}
 .ending-headline {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   left: 1.5rem;
-  right: 1.5rem;
+  right: 14.5rem;
   bottom: 1.1rem;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
 }
@@ -919,6 +958,9 @@
 @media (max-width: 600px) {
   .ending-backdrop {
     padding: 0.5rem;
+  }
+  .ending-survivors-row {
+    display: none;
   }
   .ending-headline {
     left: 1rem;

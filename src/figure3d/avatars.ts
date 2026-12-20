@@ -118,15 +118,16 @@ export function clipForPose(
     case 'guard':
       return { name: 'idle_look_around', speed: 0.9 };
     case 'craft':
-      // Çekiç vuruşu kodla işlenir (applyWork): durgun bekleyiş üstüne kol kalkar, dikey iner
-      return { name: 'idle_breathe', speed: 0.7 };
-    case 'cook':
-    case 'treat':
-    case 'garden':
     case 'water':
     case 'clearPanels':
+    case 'garden':
+      // Bu görevlerin kol/gövde fiziği durgun nefes kaydı üstüne gerçekçi biyomekanikle işlenir (applyWork)
+      return { name: 'idle_breathe', speed: 0.76 * slow };
     case 'scavenge':
-      return { name: 'work_table', speed: pose === 'scavenge' ? 1.15 : 1 };
+      return { name: 'search_mid', speed: 1.05 * slow };
+    case 'cook':
+    case 'treat':
+      return { name: 'work_table', speed: slow };
     case 'rest':
     default: {
       const idles: ClipName[] = ['idle_breathe', 'idle', 'idle_look_around'];
@@ -348,6 +349,44 @@ function scaleClip(clip: THREE.AnimationClip, scale: number): THREE.AnimationCli
 }
 
 /**
+ * Gerçekçi çekiç vuruş fiziği (0..1 döngü, saf ve sürekli):
+ * 1) 0.00..0.54: Yerçekimine karşı kontrollü kaldırma (bilek hafif geriden gelir - kamçı gecikmesi)
+ * 2) 0.54..0.62: Tepe noktasında kısa duraksama (hız sıfırlanır)
+ * 3) 0.62..0.74: Yerçekimi + kas kuvvetiyle ivmelenen hızlı iniş (vuruş anında maksimum hız!)
+ * 4) 0.74..0.88: Örsten/ahşaptan doğal elastik sekme (restitüsyon)
+ * 5) 0.88..1.00: Kısa oturma ve yeni vuruşa hazırlık
+ */
+export function hammerProfile(u0: number): { raise: number; wrist: number; impact: number } {
+  const u = u0 - Math.floor(u0);
+  const smooth01 = (x: number) => {
+    const c = Math.max(0, Math.min(1, x));
+    return c * c * (3 - 2 * c);
+  };
+  if (u < 0.54) {
+    const p = u / 0.54;
+    const raise = smooth01(p);
+    const whip = Math.pow(p, 1.35);
+    return { raise, wrist: 0.95 - 1.5 * whip, impact: 0 };
+  }
+  if (u < 0.62) {
+    const p = (u - 0.54) / 0.08;
+    return { raise: 1 - 0.03 * p * p, wrist: -0.55 - 0.05 * Math.sin(p * Math.PI), impact: 0 };
+  }
+  if (u < 0.74) {
+    const p = (u - 0.62) / 0.12;
+    const accel = Math.pow(p, 2.25);
+    return { raise: 0.97 * (1 - accel), wrist: -0.55 + 1.55 * Math.pow(p, 1.7), impact: p > 0.88 ? (p - 0.88) / 0.12 : 0 };
+  }
+  if (u < 0.88) {
+    const p = (u - 0.74) / 0.14;
+    const bounce = 4 * p * (1 - p);
+    return { raise: 0.13 * bounce, wrist: 1.0 - 0.22 * bounce, impact: 1 - p };
+  }
+  const p = (u - 0.88) / 0.12;
+  return { raise: 0, wrist: 1.0 - 0.05 * p, impact: 0 };
+}
+
+/**
  * Yumrukta kavranan sapın eksenleri (saf, test edilir). f: ön kol yönü (dirsekten bileğe), side: figürün
  * sağ-sol ekseni, fwd: baktığı yön, wrist: bileğin öne kırılması. Sap (Z) ön kola dik ve başparmak
  * yönünde başlar, bilek kırıldıkça ön kol doğrultusuna döner; Y (çekiç başı) sapa dik, yukarı yanda.
@@ -429,6 +468,21 @@ export class AvatarInstance {
   readonly propR = new THREE.Group();
   readonly propL = new THREE.Group();
   private pack: THREE.Group | null = null;
+  /**
+   * Karıştırıcının (AnimationMixer) her karede güncellemediği (sabit değerli) kemik izlerinde
+   * prosedürel dönüşlerin üst üste binip 360° fırıldak gibi dönmesini önleyen temiz kare yedeği.
+   */
+  private readonly savedQuats = new Map<THREE.Object3D, THREE.Quaternion>();
+
+  /** Bir önceki karede kodla döndürülmüş kemikleri karıştırıcının saf duruşuna geri yükler. */
+  restoreProcedural(): void {
+    for (const [bone, quat] of this.savedQuats) {
+      bone.quaternion.copy(quat);
+    }
+    this.savedQuats.clear();
+    this.model.position.y = 0;
+    this.wrist = null;
+  }
 
   /**
    * Sırt çantası: yağmaya çıkan kişinin sırtında. Modelin dinlenme duruşunda gövde boyuna göre ölçülür
@@ -444,6 +498,7 @@ export class AvatarInstance {
   }
 
   private buildPack(): THREE.Group | null {
+    this.restoreProcedural();
     const spine = this.bone('Bip01_Spine2') ?? this.bone('Bip01_Spine1') ?? this.bone('Bip01_Spine');
     const neck = this.bone('Bip01_Neck');
     const pelvis = this.bone('Bip01_Pelvis');
@@ -531,6 +586,7 @@ export class AvatarInstance {
   }
 
   update(dt: number): void {
+    this.restoreProcedural();
     this.mixer.update(dt);
   }
 
@@ -541,10 +597,14 @@ export class AvatarInstance {
     return this.bones[name]!;
   }
 
-  /** Kemiği dünya ekseni etrafında döndürür (karıştırıcının bu karede verdiği duruşun üstüne). */
+  /** Kemiği dünya ekseni etrafında döndürür (önce saf karıştırıcı kuaterniyonunu yedekler, birikim yapmaz). */
   private turn(name: string, axis: THREE.Vector3, angle: number): void {
     const b = this.bone(name);
-    if (!b?.parent || Math.abs(angle) < 1e-4) return;
+    if (!b?.parent) return;
+    if (!this.savedQuats.has(b)) {
+      this.savedQuats.set(b, b.quaternion.clone());
+    }
+    if (Math.abs(angle) < 1e-4) return;
     const qw = b.getWorldQuaternion(TMP_QA);
     const qp = b.parent.getWorldQuaternion(TMP_QB);
     TMP_QC.setFromAxisAngle(axis, angle).multiply(qw);
@@ -562,31 +622,89 @@ export class AvatarInstance {
   }
 
   /**
-   * İş hareketleri (kayıtta olmayanlar). craft: sağ kol çekici omuz hizasına kaldırır, hızla dikey
-   * indirir (~1 vuruş/sn); sol el iş parçasını tutar, gövde tezgâha eğilir, baş vurulan yere bakar.
-   * Çekicin bilekteki açısı da vuruşa göre değişir (kalkarken geri, vururken öne).
+   * Görev ve yorgunluk/soğuk biyomekaniği (anatomik eklem sınırları içinde, birikimsiz):
+   * - craft: yerçekimi ivmeli çekiç vuruşu ve elastik örs sekmesi; dirsek fizyolojik sınırı aşmaz.
+   * - clearPanels: iki elle koordineli süpürme ve gövde rotasyonu.
+   * - water: sağ elde 20L ağır su bidonu taşırken gövdenin sola denge yatışı ve sol kol açıklığı.
+   * - garden: hafif diz kırıp öne eğilerek sulama kabını yatırma.
+   * - gait (slouch / shiver / limp): üşüme titremesi, yorgun kamburluk ve yaralı bacak yük aktarma.
    */
-  applyWork(pose: ActorPose, t: number): void {
+  applyWork(pose: ActorPose, t: number, gait: ActorGait = 'normal'): void {
     this.wrist = null;
-    if (pose !== 'craft') return;
     this.root.updateMatrixWorld(true);
     const rq = this.root.getWorldQuaternion(TMP_QD);
     const side = TMP_VC.set(1, 0, 0).applyQuaternion(rq).normalize();
-    const u = t * 1.0 - Math.floor(t * 1.0);
-    const ease = (x: number) => {
-      const c = Math.max(0, Math.min(1, x));
-      return c * c * (3 - 2 * c);
-    };
-    // Yavaş kaldır (0,62 sn), hızlı indir (0,1 sn), örste kısa bekle
-    const raise = u < 0.62 ? ease(u / 0.62) : 1 - ease((u - 0.62) / 0.1);
-    this.turn('Bip01_Spine', side, 0.2);
-    this.turn('Bip01_Head', side, 0.38);
-    // Vuruş anında el bel hizasında (tezgâh ~90 cm), çekiç sapı yatay, baş dik
-    this.turn('Bip01_R_UpperArm', side, -(0.15 + 1.1 * raise));
-    this.turn('Bip01_R_Forearm', side, -(0.85 + 0.95 * raise));
-    this.turn('Bip01_L_UpperArm', side, -0.3);
-    this.turn('Bip01_L_Forearm', side, -0.95);
-    this.wrist = 1.0 - 1.6 * raise;
+    const fwd = TMP_VD.set(0, 0, 1).applyQuaternion(rq).normalize();
+    const up = TMP_VI.set(0, 1, 0);
+
+    if (pose === 'craft') {
+      const { raise, wrist, impact } = hammerProfile(t * 0.96);
+      this.turn('Bip01_Spine', side, 0.17 + 0.05 * (1 - raise) + 0.03 * impact);
+      this.turn('Bip01_Head', side, 0.32 + 0.04 * (1 - raise));
+      // Sağ kol: omuz en çok ~52° kalkar, dirsek ~80° bükülür (başın arkasına veya 360° dönmez)
+      this.turn('Bip01_R_UpperArm', side, -(0.24 + 0.66 * raise));
+      this.turn('Bip01_R_Forearm', side, -(0.46 + 0.54 * raise));
+      // Sol el: tezgâhtaki iş parçasını sabitler
+      this.turn('Bip01_L_UpperArm', side, -0.44);
+      this.turn('Bip01_L_UpperArm', fwd, -0.16);
+      this.turn('Bip01_L_Forearm', side, -0.74 - 0.04 * impact);
+      this.wrist = wrist;
+    } else if (pose === 'clearPanels') {
+      const s = Math.sin(t * 2.4);
+      this.turn('Bip01_Spine', side, 0.24);
+      this.turn('Bip01_Spine1', up, 0.19 * s);
+      this.turn('Bip01_Head', side, 0.28);
+      this.turn('Bip01_Head', up, 0.1 * s);
+      this.turn('Bip01_R_UpperArm', side, -0.56 + 0.22 * s);
+      this.turn('Bip01_R_Forearm', side, -0.52);
+      this.turn('Bip01_L_UpperArm', side, -0.78 + 0.24 * s);
+      this.turn('Bip01_L_UpperArm', fwd, -0.34);
+      this.turn('Bip01_L_Forearm', side, -0.48);
+    } else if (pose === 'water') {
+      // Sağ elde ~20 kg su bidonu: gövde sola (-fwd açısı +X'e yatırır) dengelenir, sol kol açılır
+      const heave = Math.sin(t * 1.7);
+      this.turn('Bip01_Spine', fwd, -0.09);
+      this.turn('Bip01_Spine', side, 0.05);
+      this.turn('Bip01_Head', fwd, 0.05);
+      this.turn('Bip01_R_UpperArm', fwd, -0.1);
+      this.turn('Bip01_R_UpperArm', side, -0.06 + 0.03 * heave);
+      this.turn('Bip01_R_Forearm', side, -0.14);
+      this.turn('Bip01_L_UpperArm', fwd, 0.26 + 0.03 * heave);
+      this.turn('Bip01_L_Forearm', side, -0.22);
+    } else if (pose === 'garden') {
+      const pour = Math.max(0, Math.sin(t * 0.9));
+      const tip = pour * pour;
+      this.turn('Bip01_L_Thigh', side, -0.2);
+      this.turn('Bip01_L_Calf', side, 0.38);
+      this.turn('Bip01_R_Thigh', side, -0.24);
+      this.turn('Bip01_R_Calf', side, 0.44);
+      this.model.position.y = -0.038;
+      this.turn('Bip01_Spine', side, 0.25 + 0.05 * tip);
+      this.turn('Bip01_Head', side, 0.28);
+      this.turn('Bip01_R_UpperArm', side, -0.62 - 0.08 * tip);
+      this.turn('Bip01_R_Forearm', side, -0.44 + 0.1 * tip);
+      this.turn('Bip01_L_UpperArm', side, -0.22);
+      this.turn('Bip01_L_Forearm', side, -0.45);
+    }
+
+    // Yorgunluk, soğuk titremesi ve yaralı duruş katmanı
+    if (pose !== 'climb' && pose !== 'walk' && pose !== 'run') {
+      if (gait === 'slouch') {
+        this.turn('Bip01_Spine', side, 0.11);
+        this.turn('Bip01_Head', side, 0.08);
+      } else if (gait === 'limp') {
+        this.turn('Bip01_Spine', fwd, -0.05);
+      }
+    }
+    if (gait === 'shiver' && pose !== 'climb') {
+      const burst = Math.pow(Math.max(0, Math.sin(t * 1.15)), 4);
+      const tr = burst * (Math.sin(t * 43) * 0.016 + Math.sin(t * 31) * 0.01);
+      this.turn('Bip01_Spine', side, 0.06);
+      if (Math.abs(tr) > 1e-4) {
+        this.turn('Bip01_Spine1', up, tr);
+        this.turn('Bip01_Head', up, tr * 0.65);
+      }
+    }
   }
 
   /** Bu karede çekicin bilek açısı (applyWork verir). */
@@ -602,7 +720,7 @@ export class AvatarInstance {
    * Eşyaları dünyada gerçekçi tutar (el kemiğinin kayıttaki dönüşünden bağımsız):
    * bardak ve şişe dik (ağza gelince eğilir), sap yumrukta ön kola dik, süpürge yere basar.
    */
-  orientProps(props: PropSet | null, t: number): void {
+  orientProps(props: PropSet | null, t: number, pose?: ActorPose): void {
     const hands: [THREE.Group, THREE.Object3D | null, PropMode, 'R' | 'L'][] = props
       ? [
           [this.propR, this.handR, props.rightMode, 'R'],
@@ -662,9 +780,10 @@ export class AvatarInstance {
         const { X, Y, Z } = fistAxes(f, side, fwd, this.wrist ?? mode.wrist);
         Q.setFromRotationMatrix(TMP_M.makeBasis(X, Y, Z));
       } else {
-        // Süpürge: elden figürün ~60 cm önündeki yere
+        // Süpürge: elden figürün ~60 cm önündeki yere (panel temizlerken fırça yatayda kar süpürür)
+        const sweep = pose === 'clearPanels' ? 0.24 * Math.sin(t * 2.4) : 0;
         const root = this.root.getWorldPosition(TMP_VH);
-        const G = root.addScaledVector(fwd, 0.62).addScaledVector(side, s === 'R' ? 0.08 : -0.08);
+        const G = root.addScaledVector(fwd, 0.62).addScaledVector(side, (s === 'R' ? 0.08 : -0.08) + sweep);
         G.y = 0.035;
         const d = G.sub(P);
         len = d.length();

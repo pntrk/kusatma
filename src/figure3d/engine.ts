@@ -425,20 +425,21 @@ class FigureEngine {
     const c = e.canvas;
     const rect = c.getBoundingClientRect();
     if (!e.studio) {
-      e.facingLeft = !!c.closest('.facing-left');
+      e.facingLeft = !!c.closest('.facing-left, .nsh-flip.left');
       const litEl = c.closest('[class*="lit-"]');
       const cls = litEl?.className ?? '';
+      const cinOverlay = c.closest('.cinematic-overlay')?.className ?? '';
       const nightish = !!c.closest('.nsh-stage, .night-mode');
-      e.lit = /lit-fire-night/.test(cls)
+      e.lit = /lit-fire-night/.test(cls) || /grade-raidRed/.test(cinOverlay)
         ? 'fire'
-        : /lit-dark/.test(cls) || nightish
+        : /lit-dark/.test(cls) || /grade-memorialMono/.test(cinOverlay) || nightish
           ? 'dark'
-          : /lit-warm/.test(cls)
+          : /lit-warm/.test(cls) || /grade-warmAmber/.test(cinOverlay)
             ? 'warm'
-            : /lit-cold/.test(cls)
+            : /lit-cold/.test(cls) || /grade-coldBlue/.test(cinOverlay)
               ? 'cold'
               : 'ambient';
-      const cover = c.closest('.shelter-2d-cover');
+      const cover = c.closest('.shelter-2d-cover, .cinematic-scene-cover:not(.is-outdoor-scene)');
       e.lamp = null;
       if (cover && e.lit !== 'cold') {
         const cr = cover.getBoundingClientRect();
@@ -668,8 +669,8 @@ class FigureEngine {
         av.update(motion === 'off' ? 0 : dt);
         av.root.rotation.y = e.joints.yaw;
         av.applyClimb(climb, t + e.seed);
-        av.applyWork(pose, t + e.seed);
-        av.orientProps(e.props, t + e.seed);
+        av.applyWork(pose, t + e.seed, e.params.gait);
+        av.orientProps(e.props, t + e.seed, pose);
         const cane = e.propKey.endsWith('|1') ? e.props?.right : null;
         if (cane?.parent) {
           // Baston dünyada dik durur ve ucu yere değer (el hangi açıda olursa olsun)

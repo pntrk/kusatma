@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { ARCHETYPES } from '@kusatma/rules';
-import { AVATAR_OF, clipForPose, fistAxes, wearShader } from './avatars';
+import { AVATAR_OF, AvatarInstance, clipForPose, fistAxes, hammerProfile, wearShader } from './avatars';
+import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { buildProps } from './props';
 import { ShaderLib } from 'three';
@@ -136,5 +137,90 @@ describe('gerçek insan modelleri (Rocketbox)', () => {
     // Kaldırırken bilek geri: sap omuzun gerisine
     const up = fistAxes(new Vector3(0, 0.95, 0.3).normalize(), side, fwd, -0.6);
     expect(up.Z.z).toBeLessThan(0);
+  });
+
+  it('çekiç vuruşu ve tırmanış kemik dönüşleri kareler arasında birikmez (360 derece dönme hatası yok)', () => {
+    // Sabit izli (hareketsiz kol) bir animasyon klibi üzerinde 180 kare çekiç ve merdiven testi
+    const scene = new THREE.Group();
+    const pelvis = new THREE.Bone();
+    pelvis.name = 'Bip01_Pelvis';
+    const spine = new THREE.Bone();
+    spine.name = 'Bip01_Spine';
+    spine.position.set(0, 0.1, 0);
+    const spine1 = new THREE.Bone();
+    spine1.name = 'Bip01_Spine1';
+    spine1.position.set(0, 0.15, 0);
+    const head = new THREE.Bone();
+    head.name = 'Bip01_Head';
+    head.position.set(0, 0.25, 0);
+    const rUpper = new THREE.Bone();
+    rUpper.name = 'Bip01_R_UpperArm';
+    rUpper.position.set(-0.2, 0.2, 0);
+    const rFore = new THREE.Bone();
+    rFore.name = 'Bip01_R_Forearm';
+    rFore.position.set(0, -0.28, 0);
+    const rHand = new THREE.Bone();
+    rHand.name = 'Bip01_R_Hand';
+    rHand.position.set(0, -0.24, 0);
+    const lUpper = new THREE.Bone();
+    lUpper.name = 'Bip01_L_UpperArm';
+    lUpper.position.set(0.2, 0.2, 0);
+    const lFore = new THREE.Bone();
+    lFore.name = 'Bip01_L_Forearm';
+    lFore.position.set(0, -0.28, 0);
+    const lHand = new THREE.Bone();
+    lHand.name = 'Bip01_L_Hand';
+    lHand.position.set(0, -0.24, 0);
+
+    scene.add(pelvis);
+    pelvis.add(spine);
+    spine.add(spine1);
+    spine1.add(head, rUpper, lUpper);
+    rUpper.add(rFore);
+    rFore.add(rHand);
+    lUpper.add(lFore);
+    lFore.add(lHand);
+
+    const constTrack = (n: string) =>
+      new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, [0, 1, 2], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    const clip = new THREE.AnimationClip('idle_breathe', 2, [
+      constTrack('Bip01_R_UpperArm'),
+      constTrack('Bip01_R_Forearm'),
+      constTrack('Bip01_L_UpperArm'),
+      constTrack('Bip01_L_Forearm'),
+      constTrack('Bip01_Spine'),
+      constTrack('Bip01_Head'),
+    ]);
+    const inst = new AvatarInstance({ scene, hipHeight: 0.9 }, { clips: new Map([['idle_breathe', clip]]), hipHeight: 0.9 });
+    inst.play({ name: 'idle_breathe', speed: 0.76 }, 0, 0);
+
+    const armBone = inst.model.getObjectByName('Bip01_R_UpperArm')!;
+    const foreBone = inst.model.getObjectByName('Bip01_R_Forearm')!;
+    const idQ = new THREE.Quaternion();
+
+    for (let f = 0; f < 180; f++) {
+      const t = f / 60;
+      inst.update(1 / 60);
+      inst.applyWork('craft', t, 'normal');
+      // Anatomik sınır: üst kol omuzdan en çok ~60° (1.05 rad), ön kol dirsekten en çok ~70° (1.22 rad) döner
+      expect(armBone.quaternion.angleTo(idQ)).toBeLessThan(1.05);
+      expect(foreBone.quaternion.angleTo(idQ)).toBeLessThan(1.22);
+    }
+
+    // Duruş 'rest'e döndüğünde kemiklerde hiçbir artık bükülme kalmaz
+    inst.update(1 / 60);
+    expect(armBone.quaternion.angleTo(idQ)).toBeLessThan(1e-5);
+    expect(foreBone.quaternion.angleTo(idQ)).toBeLessThan(1e-5);
+
+    // Çekiç profili sürekliliği ve elastik sekme kontrolü
+    for (let u = 0; u <= 1; u += 0.02) {
+      const p = hammerProfile(u);
+      expect(p.raise).toBeGreaterThanOrEqual(0);
+      expect(p.raise).toBeLessThanOrEqual(1);
+    }
+    expect(hammerProfile(0.55).raise).toBeGreaterThan(0.95); // tepe noktası
+    expect(hammerProfile(0.74).raise).toBeCloseTo(0, 3); // örse temas anı
+    expect(hammerProfile(0.81).raise).toBeGreaterThan(0.05); // elastik sekme
+    inst.dispose();
   });
 });

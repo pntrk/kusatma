@@ -338,6 +338,22 @@
   z-index: 6;
   pointer-events: auto;
 }
+/* 3B ve 2B figürleri sığınak zeminine optik olarak bağlayan yumuşak temas gölgesi */
+.shelter-2d-actor-wrap::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4.5%;
+  width: calc(42px * var(--figk, 0.96));
+  height: calc(10px * var(--figk, 0.96));
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(5, 4, 3, 0.72) 0%, rgba(5, 4, 3, 0.28) 54%, transparent 78%);
+  pointer-events: none;
+}
+.shelter-2d-actor-wrap.pose-climb::before {
+  opacity: 0.18;
+}
 /* Eşya veya tezgâh arkasında duran figürler ön plan eşyasının (z-index: 5) gerisinde yer alır */
 .shelter-2d-actor-wrap.behind-prop {
   z-index: 4;
@@ -412,7 +428,7 @@
 .shelter-2d-actor-wrap.selected .actor-svg {
   filter: drop-shadow(0 0 5px rgba(240, 162, 88, 0.58));
 }
-.shelter-2d-actor-btn.facing-left .actor-svg {
+.shelter-2d-actor-btn.facing-left .actor-svg:not(canvas) {
   transform: scaleX(-1);
 }
 
@@ -607,81 +623,111 @@
 }
 
 .actor-svg.gait-slouch .actor-torso,
-.actor-svg.age-old:not(.pose-walk) .actor-torso {
-  transform: rotate(5deg);
+.actor-svg.age-old:not(.pose-walk):not(.pose-climb) .actor-torso {
+  transform: rotate(4.5deg);
 }
 .actor-svg.gait-slouch .actor-head {
-  transform: rotate(5deg) translate(0.8px, 1px);
+  transform: rotate(2.8deg);
 }
 
-/* 3. İstasyonlarda iki eklemli (omuz + dirsek + gövde + baş) canlı görev hareketleri */
-/* Atölyede çekiç/anahtar vuruşu, ön kol ivmesi ve kıvılcım */
+/* 3. İstasyonlarda iki eklemli (omuz + dirsek + gövde + baş) gerçekçi fiziksel görev hareketleri */
+/* Atölyede çekiç vuruşu: yerçekimine karşı kontrollü kaldırma (%0->54), tepe duraksaması (%54->62),
+   ivmeli sert iniş (%62->74), örs sekmesi (%74->88) ve kıvılcım senkronu */
 .actor-svg.pose-craft .actor-arm-front {
-  animation: actor-hammer-swing 0.92s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+  animation: actor-hammer-swing 0.96s linear infinite;
   animation-delay: var(--actor-phase, 0s);
 }
 .actor-svg.pose-craft .actor-arm-front .actor-forearm {
-  animation: actor-hammer-wrist 0.92s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+  animation: actor-hammer-wrist 0.96s linear infinite;
   animation-delay: var(--actor-phase, 0s);
 }
 .actor-svg.pose-craft .actor-torso {
-  animation: actor-craft-lean 0.92s ease-in-out infinite;
+  animation: actor-craft-lean 0.96s linear infinite;
   animation-delay: var(--actor-phase, 0s);
 }
 .actor-svg.pose-craft .actor-head {
-  animation: actor-head-work 1.84s ease-in-out infinite alternate;
+  animation: actor-head-work 1.92s ease-in-out infinite alternate;
   animation-delay: var(--actor-phase, 0s);
 }
 .actor-svg.pose-craft .actor-sparks {
-  animation: actor-spark-burst 0.92s ease-out infinite;
+  animation: actor-spark-burst 0.96s ease-out infinite;
   animation-delay: var(--actor-phase, 0s);
 }
 @keyframes actor-hammer-swing {
   0%,
   100% {
-    transform: rotate(-18deg);
+    transform: rotate(7deg);
   }
-  48% {
-    transform: rotate(10deg);
+  54% {
+    transform: rotate(-22deg);
+    animation-timing-function: ease-out;
   }
   62% {
-    transform: rotate(6deg);
+    transform: rotate(-21deg);
+    animation-timing-function: cubic-bezier(0.55, 0.04, 0.92, 0.44);
+  }
+  74% {
+    transform: rotate(10deg);
+  }
+  82% {
+    transform: rotate(5deg);
+  }
+  90% {
+    transform: rotate(7.5deg);
   }
 }
 @keyframes actor-hammer-wrist {
   0%,
   100% {
-    transform: rotate(-18deg);
+    transform: rotate(6deg);
   }
-  48% {
-    transform: rotate(12deg);
+  54% {
+    transform: rotate(-20deg);
+    animation-timing-function: ease-out;
   }
   62% {
-    transform: rotate(4deg);
+    transform: rotate(-22deg);
+    animation-timing-function: cubic-bezier(0.6, 0.05, 0.95, 0.5);
+  }
+  74% {
+    transform: rotate(13deg);
+  }
+  82% {
+    transform: rotate(5deg);
+  }
+  90% {
+    transform: rotate(6.5deg);
   }
 }
 @keyframes actor-craft-lean {
   0%,
   100% {
-    transform: rotate(1.5deg);
+    transform: rotate(2.8deg);
   }
-  48% {
-    transform: rotate(4.2deg);
+  58% {
+    transform: rotate(1.2deg);
+  }
+  74% {
+    transform: rotate(4.6deg);
+  }
+  84% {
+    transform: rotate(3.1deg);
   }
 }
 @keyframes actor-spark-burst {
   0%,
-  42% {
+  70% {
     opacity: 0;
-    transform: scale(0.4);
+    transform: scale(0.35);
   }
-  52% {
+  75% {
     opacity: 1;
-    transform: scale(1.25);
+    transform: scale(1.3);
   }
+  98%,
   100% {
     opacity: 0;
-    transform: translate(5px, -5px) scale(0.7);
+    transform: translate(5.5px, -5px) scale(0.65);
   }
 }
 
@@ -938,10 +984,6 @@
 }
 .actor-svg.pose-warm .actor-arm-front .actor-forearm {
   animation: actor-warm-forearm 2.4s ease-in-out infinite alternate;
-  animation-delay: var(--actor-phase, 0s);
-}
-.actor-svg:not(.pose-walk):not(.pose-climb) .actor-body-root {
-  animation: actor-idle-breathe 3.1s ease-in-out infinite alternate;
   animation-delay: var(--actor-phase, 0s);
 }
 @keyframes actor-chat-gesture {

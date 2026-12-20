@@ -273,8 +273,10 @@ function CinematicBackdropLighting({ beat }: { beat: CinematicSceneBeat }) {
 }
 
 /**
- * Ön plan hafif parçacık katmanı (kar taneleri dış mekânda, ince kül/toz iç mekânda).
- * Karakterlerin üzerine tarama çizgisi veya havada süzülen fener konisi çizmez.
+ * Çok katmanlı sinematik atmosfer tuvali:
+ * - Hacimsel ışık huzmeleri (şafak sızıntısı, soba parıltısı veya ayaz gökyüzü huzmesi)
+ * - 3 derinlik düzlemli (uzak keskin, orta süzülen, yakın bokeh) kar/kül parçacıkları
+ * - Soba veya baskın ateşinde yukarı yükselen kor kıvılcımları
  */
 function CinematicParticlesCanvas({ beat }: { beat: CinematicSceneBeat }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -288,41 +290,129 @@ function CinematicParticlesCanvas({ beat }: { beat: CinematicSceneBeat }) {
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     const isOutdoor = beat.kind === 'winterPhaseChange' || beat.kind === 'seasonEnd';
     const isSnowing = isOutdoor && (beat.snowCm > 0 || beat.outdoorTemp <= 0 || beat.kind === 'winterPhaseChange');
-    const particleCount = isSnowing ? (isMobile ? 36 : 64) : isMobile ? 16 : 28;
+    const hasEmbers = beat.heaterLit || beat.grade === 'raidRed';
+    const particleCount = isSnowing ? (isMobile ? 46 : 84) : isMobile ? 20 : 36;
+    const emberCount = hasEmbers ? (isMobile ? 10 : 20) : 0;
     const w = (canvas.width = isMobile ? 640 : 960);
     const h = (canvas.height = isMobile ? 360 : 520);
 
-    const flakes = Array.from({ length: particleCount }, (_, i) => ({
-      x: ((i * 73) % 100) * (w / 100),
-      y: ((i * 41) % 100) * (h / 100),
-      r: isSnowing ? 1 + (i % 3) * 0.95 : 0.8 + (i % 2) * 0.7,
-      vx: isSnowing ? 0.75 + (i % 4) * 0.35 : 0.14 + (i % 3) * 0.08,
-      vy: isSnowing ? 0.95 + (i % 3) * 0.45 : beat.heaterLit ? -0.26 - (i % 2) * 0.14 : 0.12 + (i % 2) * 0.08,
-      alpha: isSnowing ? 0.22 + (i % 4) * 0.1 : 0.14 + (i % 3) * 0.08,
+    const flakes = Array.from({ length: particleCount }, (_, i) => {
+      const layer = i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0; // 0: uzak, 1: orta, 2: yakın bokeh
+      const rBase = isSnowing
+        ? layer === 2
+          ? 3.8 + (i % 3) * 1.1
+          : layer === 1
+            ? 1.8 + (i % 2) * 0.65
+            : 0.95 + (i % 2) * 0.45
+        : layer === 2
+          ? 2.2
+          : 0.85 + (i % 2) * 0.55;
+      return {
+        x: ((i * 73) % 100) * (w / 100),
+        y: ((i * 41) % 100) * (h / 100),
+        r: rBase,
+        layer,
+        vx: isSnowing
+          ? (0.55 + layer * 0.42) + (i % 4) * 0.22
+          : 0.1 + (i % 3) * 0.06,
+        vy: isSnowing
+          ? (0.75 + layer * 0.55) + (i % 3) * 0.32
+          : 0.1 + (i % 2) * 0.07,
+        alpha: isSnowing
+          ? layer === 2
+            ? 0.13 + (i % 3) * 0.04
+            : 0.24 + (i % 4) * 0.1
+          : 0.13 + (i % 3) * 0.06,
+      };
+    });
+
+    const embers = Array.from({ length: emberCount }, (_, i) => ({
+      x: w * (beat.grade === 'raidRed' ? 0.16 + ((i * 19) % 30) * 0.01 : 0.38 + ((i * 17) % 22) * 0.01),
+      y: h * (0.55 + ((i * 29) % 40) * 0.01),
+      r: 0.9 + (i % 3) * 0.55,
+      vy: -0.38 - (i % 4) * 0.16,
+      phase: i * 1.37,
+      alpha: 0.32 + (i % 4) * 0.14,
     }));
 
     let frameId = 0;
     let t = 0;
 
     const draw = () => {
-      t += 0.022;
+      t += 0.02;
       ctx.clearRect(0, 0, w, h);
 
-      for (const f of flakes) {
-        f.x += f.vx + Math.sin(t + f.y * 0.02) * (isSnowing ? 0.3 : 0.12);
-        f.y += f.vy;
-        if (f.x > w) f.x = 0;
-        if (f.x < 0) f.x = w;
-        if (f.y > h) f.y = 0;
-        if (f.y < 0) f.y = h;
-
+      // Yumuşak hacimsel ışık huzmesi (nefes alan atmosferik derinlik)
+      const pulse = 0.86 + 0.14 * Math.sin(t * 0.85);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      if (isOutdoor) {
+        const beam = ctx.createLinearGradient(w * 0.18, 0, w * 0.62, h * 0.92);
+        const col = beat.grade === 'warmAmber' ? '255, 214, 156' : '168, 206, 248';
+        beam.addColorStop(0, `rgba(${col}, ${0.09 * pulse})`);
+        beam.addColorStop(0.55, `rgba(${col}, ${0.035 * pulse})`);
+        beam.addColorStop(1, `rgba(${col}, 0)`);
+        ctx.fillStyle = beam;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = isSnowing
-          ? `rgba(225, 238, 255, ${f.alpha})`
-          : beat.heaterLit
-            ? `rgba(255, 185, 110, ${f.alpha})`
-            : `rgba(210, 222, 238, ${f.alpha * 0.85})`;
+        ctx.moveTo(w * 0.08, 0);
+        ctx.lineTo(w * 0.44, 0);
+        ctx.lineTo(w * 0.78, h);
+        ctx.lineTo(w * 0.28, h);
+        ctx.closePath();
+        ctx.fill();
+      } else if (beat.heaterLit || beat.grade === 'raidRed') {
+        const srcX = beat.grade === 'raidRed' ? w * 0.24 : w * 0.46;
+        const srcY = beat.grade === 'raidRed' ? h * 0.64 : h * 0.74;
+        const glow = ctx.createRadialGradient(srcX, srcY, 8, srcX, srcY, w * 0.32);
+        const col = beat.grade === 'raidRed' ? '255, 96, 62' : '255, 168, 78';
+        glow.addColorStop(0, `rgba(${col}, ${0.11 * pulse})`);
+        glow.addColorStop(0.5, `rgba(${col}, ${0.04 * pulse})`);
+        glow.addColorStop(1, `rgba(${col}, 0)`);
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.restore();
+
+      for (const f of flakes) {
+        f.x += f.vx + Math.sin(t + f.y * 0.018) * (isSnowing ? 0.32 : 0.11);
+        f.y += f.vy;
+        if (f.x > w + 8) f.x = -8;
+        if (f.x < -8) f.x = w + 8;
+        if (f.y > h + 8) f.y = -8;
+        if (f.y < -8) f.y = h + 8;
+
+        if (f.layer === 2) {
+          const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+          const c = isSnowing ? '230, 242, 255' : '220, 212, 200';
+          g.addColorStop(0, `rgba(${c}, ${f.alpha})`);
+          g.addColorStop(1, `rgba(${c}, 0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = isSnowing
+            ? `rgba(228, 240, 255, ${f.alpha})`
+            : `rgba(214, 222, 234, ${f.alpha * 0.85})`;
+          ctx.fill();
+        }
+      }
+
+      for (const e of embers) {
+        e.y += e.vy;
+        e.x += Math.sin(t * 1.9 + e.phase) * 0.28;
+        if (e.y < h * 0.24) {
+          e.y = h * (0.74 + ((e.phase * 13) % 14) * 0.01);
+        }
+        const flicker = 0.65 + 0.35 * Math.sin(t * 4.2 + e.phase);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        ctx.fillStyle =
+          beat.grade === 'raidRed'
+            ? `rgba(255, 118, 68, ${e.alpha * flicker})`
+            : `rgba(255, 184, 92, ${e.alpha * flicker})`;
         ctx.fill();
       }
 
@@ -354,55 +444,63 @@ function resolveStageSlots(beat: CinematicSceneBeat): ActorStageSlot[] {
   const isOutdoor = beat.kind === 'winterPhaseChange' || beat.kind === 'seasonEnd';
 
   if (isOutdoor) {
-    const xs = n === 1 ? [50] : n === 2 ? [43, 57] : n === 3 ? [38, 50, 62] : [34, 44.5, 55.5, 66];
+    const xs = n === 1 ? [50] : n === 2 ? [42.5, 57.5] : n === 3 ? [37.5, 50, 62.5] : [33.5, 44.5, 55.5, 66.5];
+    const ys = [80.2, 78.8, 80.6, 79.2];
+    const scales = [1.0, 0.94, 0.99, 0.95];
     return xs.slice(0, n).map((x, idx) => ({
       xPct: x,
-      yPct: 79.5,
+      yPct: ys[idx] ?? 79.5,
       facingLeft: idx > 0 && idx === n - 1,
-      scale: 0.96,
+      scale: scales[idx] ?? 0.96,
     }));
   }
 
   if (beat.kind === 'raidOutcome') {
-    // Savunmacılar sol giriş kapısına (x ≈ 16%) dönük, giriş/orta kemer zemininde durur
-    const xs = n === 1 ? [34] : n === 2 ? [29, 39] : [26, 35, 44];
+    // Savunmacılar sol giriş kapısına (x ≈ 16%) dönük, kademeli derinlik düzleminde durur
+    const xs = n === 1 ? [34] : n === 2 ? [28.5, 39.5] : [25.5, 35, 44.5];
+    const ys = [84.1, 83.1, 83.8];
+    const scales = [1.03, 0.96, 0.99];
     return xs.slice(0, n).map((x, idx) => ({
       xPct: x,
-      yPct: 83.6,
+      yPct: ys[idx] ?? 83.6,
       facingLeft: true,
-      scale: idx === 0 ? 1.02 : 0.98,
+      scale: scales[idx] ?? 0.98,
     }));
   }
 
   if (beat.kind === 'morningReturn' && beat.hasReturningScouts) {
-    // Keşiften dönenler sol giriş kemerinden orta odaya doğru yürüyerek girer
-    const xs = n === 1 ? [40] : n === 2 ? [36, 46] : [32, 41, 50];
+    // Keşiften dönenler sol giriş kemerinden orta odaya doğru doğal derinlik farkıyla yürüyerek girer
+    const xs = n === 1 ? [40] : n === 2 ? [44, 34.5] : [48, 39.5, 31];
+    const ys = [84.0, 83.1, 83.8];
+    const scales = [1.03, 0.97, 0.99];
     return xs.slice(0, n).map((x, idx) => ({
       xPct: x,
-      yPct: 83.6,
+      yPct: ys[idx] ?? 83.6,
       facingLeft: false,
-      scale: idx === 0 ? 1.02 : 0.98,
+      scale: scales[idx] ?? 0.98,
     }));
   }
 
   if (beat.kind === 'structureBuilt') {
-    // Atölye / kurulum sahnesi: orta-sağ kemerde tezgâh/soba yanında
-    const xs = n === 1 ? [44] : [39, 49];
+    // Atölye / kurulum sahnesi: usta önde çalışır, ekip arkadaşı karşısında inceler
+    const xs = n === 1 ? [44] : [39.5, 50];
+    const ys = [84.0, 83.2];
     return xs.slice(0, n).map((x, idx) => ({
       xPct: x,
-      yPct: 83.6,
+      yPct: ys[idx] ?? 83.6,
       facingLeft: idx === 1,
-      scale: 1,
+      scale: idx === 0 ? 1.02 : 0.97,
     }));
   }
 
-  // Sakin ev içi sabah veya anma sahnesi: orta kemer zemininde soba ve rafların önünde
+  // Sakin ev içi sabah veya anma sahnesi: orta kemer zemininde soba ve rafların önünde yarım daire dizilim
   const xs = n === 1 ? [44] : n === 2 ? [38.5, 49.5] : [35.5, 44.5, 53.5];
+  const ys = n === 3 ? [84.0, 82.9, 84.0] : [83.9, 83.2];
   return xs.slice(0, n).map((x, idx) => ({
     xPct: x,
-    yPct: 83.6,
+    yPct: ys[idx] ?? 83.6,
     facingLeft: n === 2 ? idx === 1 : idx === n - 1 && n > 1,
-    scale: idx === 1 ? 0.97 : 1,
+    scale: n === 3 && idx === 1 ? 0.95 : idx === 1 ? 0.98 : 1.01,
   }));
 }
 
@@ -516,7 +614,7 @@ export function CinematicPlayer({
           {/* Çizim ve karakterler aynı 1280×714 oranlı kapta hizalanır; karakter ayakları zeminden asla kaymaz */}
           <div
             ref={coverRef}
-            className="cinematic-scene-cover"
+            className={`cinematic-scene-cover ${isOutdoor ? 'is-outdoor-scene' : ''}`}
             style={{ ['--cin-figk' as string]: figK }}
           >
             <img
@@ -553,13 +651,13 @@ export function CinematicPlayer({
 
                 let pose: ActorPose;
                 if (beat.kind === 'raidOutcome') {
-                  pose = 'guard';
+                  pose = !beat.raidSuccess && idx > 0 && isHurt ? 'rest' : 'guard';
                 } else if (walkingIn) {
                   pose = 'walk';
                 } else if (isScoutReturn) {
-                  pose = lootEntries.length > 0 ? 'scavenge' : 'rest';
+                  pose = idx === 0 && lootEntries.length > 0 ? 'scavenge' : beat.heaterLit ? 'warm' : 'rest';
                 } else if (beat.kind === 'structureBuilt') {
-                  pose = 'craft';
+                  pose = idx === 0 ? 'craft' : beat.structureId === 'heater' ? 'warm' : 'chat';
                 } else if (beat.kind === 'characterLost') {
                   pose = 'rest';
                 } else if (beat.heaterLit) {
@@ -576,17 +674,29 @@ export function CinematicPlayer({
                       ? 'slouch'
                       : 'normal';
 
+                const lightClass =
+                  beat.grade === 'raidRed'
+                    ? 'lit-fire-night'
+                    : beat.grade === 'memorialMono'
+                      ? 'lit-dark'
+                      : beat.heaterLit && !isOutdoor
+                        ? 'lit-warm'
+                        : isCold
+                          ? 'lit-cold'
+                          : 'lit-ambient';
+
                 return (
                   <div
                     key={`${beat.id}_${c.id}`}
-                    className={`cinematic-actor-anchor ${isScoutReturn ? 'enter-walk-in' : 'enter-settled'} ${
-                      isHurt ? 'is-limping' : ''
-                    }`}
+                    className={`cinematic-actor-anchor ${lightClass} ${
+                      isScoutReturn ? 'enter-walk-in' : 'enter-settled'
+                    } ${isHurt ? 'is-limping' : ''}`}
                     style={{
                       left: `${slot.xPct}%`,
                       top: `${slot.yPct}%`,
+                      zIndex: Math.round(slot.yPct * 10),
                       ['--actor-scale' as string]: slot.scale,
-                      ['--enter-delay' as string]: `${idx * 140}ms`,
+                      ['--enter-delay' as string]: `${idx * 150}ms`,
                     }}
                   >
                     <div className="cinematic-actor-tag">
@@ -614,8 +724,9 @@ export function CinematicPlayer({
         {/* Hafif Kar / Kül Parçacıkları (karakterlerin önüne tarama çizgisi veya yapay fener konisi çizmez) */}
         <CinematicParticlesCanvas beat={beat} />
 
-        {/* Vinyet */}
+        {/* Vinyet ve ince film dokusu */}
         <div className="cinematic-vignette" aria-hidden="true" />
+        <div className="cinematic-film-grain" aria-hidden="true" />
 
         {/* Üst Bilgi: Sahne Sırası ve Geç Tuşları */}
         <header className="cinematic-topbar">
@@ -639,7 +750,7 @@ export function CinematicPlayer({
         </header>
 
         {/* Alt Hikâye Bandı & Taşınan Gerçek Ganimet */}
-        <footer className="cinematic-caption-dock">
+        <footer key={`cap_${beat.id}`} className="cinematic-caption-dock">
           <div className="cinematic-caption-text">
             <h2>{beat.title}</h2>
             <p>{beat.subtitle}</p>

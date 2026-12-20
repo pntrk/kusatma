@@ -754,7 +754,7 @@ function Torso({
   const frontEdge = b.cx + 3.1;
 
   return (
-    <g className="actor-torso" style={jointStyle(b.cx, 55)}>
+    <g className="actor-torso-mesh">
       {/* Sırtta çapraz asılı uzun namlulu silah */}
       {slungLongGun && (
         <g className="actor-slung-gun">
@@ -1604,52 +1604,55 @@ function SurvivorActorFigureSvg({
       <ellipse className="actor-floor-shadow" cx="35" cy="103.0" rx="9.8" ry="1.9" fill="rgba(4, 3, 2, 0.78)" />
 
       <g className="actor-body-root" filter={`url(#${volFilterId})`} style={jointStyle(35, 99)}>
-        {pack && (
-          <g className="actor-backpack">
-            <path
-              d={`M${b.shL - 6.8} 33.2 Q${b.shL - 7.4} 31.0 ${b.shL - 4.2} 31.0 L${b.shL + 0.8} 31.0 L${b.shL + 0.8} 55.8 L${b.shL - 5.8} 55.8 Q${b.shL - 7.5} 55.8 ${b.shL - 7.2} 52.8 Z`}
-              fill="#423b32"
-              stroke={SOFT_EDGE}
-              strokeWidth="0.4"
-            />
-            <path d={`M${b.shL - 5.9} 43.6 h5.5 v7.2 h-5.5 Z`} fill="#322c25" stroke={SOFT_EDGE} strokeWidth="0.32" />
-            <rect x={b.shL - 4.2} y="46.0" width="1.35" height="1.7" rx="0.2" fill="#8b8173" />
-            {warm && (
-              <g>
-                <rect
-                  x={b.shL - 6.9}
-                  y="28.3"
-                  width="7.7"
-                  height="3.2"
-                  rx="1.15"
-                  fill="#61584d"
-                  stroke={SOFT_EDGE}
-                  strokeWidth="0.32"
-                />
-                <path d={`M${b.shL - 4.7} 28.3 v3.2 M${b.shL - 1.5} 28.3 v3.2`} stroke="#25201b" strokeWidth="0.5" />
-              </g>
-            )}
-          </g>
-        )}
-
-        <Arm look={look} front={false} hold={false} warm={warm} coatGradId={coatGradId} />
         <Leg look={look} x={b.cx - 3.3} back wound={false} winter={winter} pantsGradId={pantsGradId} bootGradId={bootGradId} />
         <Leg look={look} x={b.cx + 3.3} back={false} wound={character.wound > 0} winter={winter} pantsGradId={pantsGradId} bootGradId={bootGradId} />
-        <Torso look={look} armor={armor} warm={warm} slungLongGun={longGun && pose !== 'guard'} coatGradId={coatGradId} />
 
-        <g transform="translate(35.0 28.4) scale(0.92) translate(-35.0 -28.4)">
-          <Head
-            look={look}
-            pose={pose}
-            mood={mood}
-            coldBreath={coldBreath}
-            headBandage={character.wound >= 2}
-            ill={character.illness > 0}
-            skinGradId={skinGradId}
-          />
-        </g>
+        {/* Hiyerarşik üst gövde (bel eklemi pivotu): gövde eğildiğinde çanta, omuzlar, kollar ve boyun/baş birlikte hareket eder */}
+        <g className="actor-torso" style={jointStyle(b.cx, 55)}>
+          {pack && (
+            <g className="actor-backpack">
+              <path
+                d={`M${b.shL - 6.8} 33.2 Q${b.shL - 7.4} 31.0 ${b.shL - 4.2} 31.0 L${b.shL + 0.8} 31.0 L${b.shL + 0.8} 55.8 L${b.shL - 5.8} 55.8 Q${b.shL - 7.5} 55.8 ${b.shL - 7.2} 52.8 Z`}
+                fill="#423b32"
+                stroke={SOFT_EDGE}
+                strokeWidth="0.4"
+              />
+              <path d={`M${b.shL - 5.9} 43.6 h5.5 v7.2 h-5.5 Z`} fill="#322c25" stroke={SOFT_EDGE} strokeWidth="0.32" />
+              <rect x={b.shL - 4.2} y="46.0" width="1.35" height="1.7" rx="0.2" fill="#8b8173" />
+              {warm && (
+                <g>
+                  <rect
+                    x={b.shL - 6.9}
+                    y="28.3"
+                    width="7.7"
+                    height="3.2"
+                    rx="1.15"
+                    fill="#61584d"
+                    stroke={SOFT_EDGE}
+                    strokeWidth="0.32"
+                  />
+                  <path d={`M${b.shL - 4.7} 28.3 v3.2 M${b.shL - 1.5} 28.3 v3.2`} stroke="#25201b" strokeWidth="0.5" />
+                </g>
+              )}
+            </g>
+          )}
 
-        <Arm look={look} front hold={hold} warm={warm} coatGradId={coatGradId}>
+          <Arm look={look} front={false} hold={false} warm={warm} coatGradId={coatGradId} />
+          <Torso look={look} armor={armor} warm={warm} slungLongGun={longGun && pose !== 'guard'} coatGradId={coatGradId} />
+
+          <g transform="translate(35.0 28.4) scale(0.92) translate(-35.0 -28.4)">
+            <Head
+              look={look}
+              pose={pose}
+              mood={mood}
+              coldBreath={coldBreath}
+              headBandage={character.wound >= 2}
+              ill={character.illness > 0}
+              skinGradId={skinGradId}
+            />
+          </g>
+
+          <Arm look={look} front hold={hold} warm={warm} coatGradId={coatGradId}>
           {cane && (
             <g className="actor-prop-cane">
               <path
@@ -1834,6 +1837,7 @@ function SurvivorActorFigureSvg({
             )}
           </g>
         </Arm>
+        </g>
       </g>
     </svg>
   );

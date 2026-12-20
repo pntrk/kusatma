@@ -154,6 +154,16 @@ export function NightShelterStage({
   const nowOf = (c: Character) => after.characters.find((x) => x.id === c.id) ?? c;
 
   const [beat, setBeat] = useState<RaidBeat>('none');
+  const [patrolPhase, setPatrolPhase] = useState<0 | 1>(0);
+
+  useEffect(() => {
+    if (guards.length === 0) return;
+    const id = window.setInterval(() => {
+      setPatrolPhase((p) => (p === 0 ? 1 : 0));
+    }, 3600 / speed);
+    return () => window.clearInterval(id);
+  }, [guards.length, speed]);
+
   useEffect(() => {
     if (!raid) return;
     if (hourIdx === RAID_HOUR_IDX - 1) setBeat('approach');
@@ -271,6 +281,8 @@ export function NightShelterStage({
         >
           <span className="nsh-room-shade" />
           <span className="nsh-lamp" />
+          <span className="nsh-lamp-beam" />
+          {winter && <span className="nsh-frost-rim" />}
         </div>
         <div className="nsh-street">
           <span className="nsh-streetlamp" />
@@ -293,26 +305,28 @@ export function NightShelterStage({
             );
           })}
 
-        {/* Nöbetçiler fenerle volta atar; baskında kapıya koşar */}
+        {/* Nöbetçiler fenerle volta atar (gerçek yürüyüş döngüsü ve 3B dönüş ile); baskında kapıya koşar */}
         {guards.map((c, i) => {
           const fight = raidOn && beat !== 'approach';
           const hurt = showHurt && hurtIds.has(c.id);
+          const patrolLeft = !fight && (patrolPhase + i) % 2 === 1;
           return (
             <div
               key={c.id}
-              className={`nsh-actor nsh-guard ${fight ? 'fight' : 'patrol'} ${hurt ? 'hurt' : ''}`}
+              className={`nsh-actor nsh-guard ${fight ? 'fight lit-fire-night' : 'patrol lit-warm'} ${
+                patrolLeft ? 'is-heading-left' : 'is-heading-right'
+              } ${hurt ? 'hurt' : ''}`}
               style={{
                 left: fight ? `${DOOR_X - 9 - i * 6}%` : `${46 + i * 7}%`,
-                animationDelay: `${-i * 1.7}s`,
               }}
             >
-              <div className="nsh-flip">
+              <div className={`nsh-flip ${patrolLeft ? 'left facing-left' : ''}`}>
                 <SurvivorActorFigure
                   character={hurt ? nowOf(c) : c}
-                  pose="guard"
+                  pose={fight ? 'guard' : 'walk'}
                   gait={hurt ? 'limp' : 'normal'}
                   winter={winter}
-                  indoorCalm
+                  indoorCalm={!fight}
                 />
               </div>
               <span className="nsh-name">{firstName(c)}</span>
@@ -345,7 +359,7 @@ export function NightShelterStage({
                   className={`nsh-actor nsh-scout back ${home ? '' : 'gone'} ${now.health < c.health - 4 ? 'hurt-soft' : ''}`}
                   style={{ left: home ? `${44 + i * 6}%` : '98%', transitionDelay: `${i * 160}ms` }}
                 >
-                  <div className="nsh-flip left">
+                  <div className="nsh-flip left facing-left">
                     <SurvivorActorFigure character={now} pose="walk" gait={resolveActorGait(now)} winter={winter} />
                   </div>
                   {home && <span className="nsh-name">{firstName(c)}</span>}

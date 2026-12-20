@@ -14,17 +14,17 @@
 }
 
 /* Rahat duruş: ağırlık ön bacakta, arka diz hafif kırık (dimdik manken duruşu yerine). */
-.actor-svg:not(.pose-walk) .actor-leg-back .actor-shin {
-  transform: rotate(7deg);
+.actor-svg:not(.pose-walk):not(.pose-climb) .actor-leg-back .actor-shin {
+  transform: rotate(6deg);
 }
-.actor-svg:not(.pose-walk) .actor-leg-back {
-  transform: rotate(5deg);
+.actor-svg:not(.pose-walk):not(.pose-climb) .actor-leg-back {
+  transform: rotate(4deg);
 }
-.actor-svg:not(.pose-walk) .actor-leg-front {
-  transform: rotate(-4deg);
-}
-.actor-svg:not(.pose-walk) .actor-leg-front .actor-foot {
+.actor-svg:not(.pose-walk):not(.pose-climb) .actor-leg-front {
   transform: rotate(-3deg);
+}
+.actor-svg:not(.pose-walk):not(.pose-climb) .actor-leg-front .actor-foot {
+  transform: rotate(-2deg);
 }
 
 /* ---- Yürüyüş ---- */
@@ -205,19 +205,20 @@
 .actor-svg.pose-warm .actor-arm-back .actor-forearm {
   transform: rotate(-12deg);
 }
-.actor-svg:not(.pose-walk) .actor-body-root {
-  animation: fig-idle 7s ease-in-out infinite;
+.actor-svg:not(.pose-walk):not(.pose-climb) .actor-body-root {
+  animation: fig-idle 6.4s ease-in-out infinite;
+  animation-delay: var(--actor-phase, 0s);
 }
 @keyframes fig-idle {
-  0%, 100% { transform: translate(0, 0) rotate(0.6deg) scaleY(1); }
-  25% { transform: translate(0.25px, -0.9px) rotate(0.2deg) scaleY(1.006); }
-  50% { transform: translate(0.5px, 0) rotate(-0.4deg) scaleY(1); }
-  75% { transform: translate(0.25px, -0.9px) rotate(0.1deg) scaleY(1.006); }
+  0%, 100% { transform: translate(0, 0) rotate(0.4deg) scaleY(1); }
+  25% { transform: translate(0.2px, -0.75px) rotate(0.1deg) scaleY(1.005); }
+  50% { transform: translate(0.4px, 0) rotate(-0.3deg) scaleY(1); }
+  75% { transform: translate(0.2px, -0.75px) rotate(0.1deg) scaleY(1.005); }
 }
 .actor-svg.pose-warm .actor-head,
-.actor-svg.pose-rest .actor-head,
-.actor-svg.pose-scavenge .actor-head {
+.actor-svg.pose-rest .actor-head {
   animation: fig-glance 11s ease-in-out infinite;
+  animation-delay: var(--actor-phase, 0s);
 }
 @keyframes fig-glance {
   0%, 55%, 100% { transform: rotate(0deg); }
@@ -236,7 +237,8 @@ canvas.actor-3d {
   height: 102px;
 }
 /* Yön modelin içinde (model döner): CSS aynalaması ışığı ters çevireceği için uygulanmaz */
-.facing-left canvas.actor-3d {
+.facing-left canvas.actor-3d,
+.nsh-flip.left canvas.actor-3d {
   transform: none !important;
 }
 /* Sığınak kesitinde 3B figür: boya süzgeci (#prop-paint) kenarları tırtıklı ve kirli gösteriyordu;
