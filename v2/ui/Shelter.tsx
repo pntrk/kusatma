@@ -1,82 +1,17 @@
 // Gündüz: sığınak kesiti, herkes işinin başında; altta ekip kartları, yanda ev durumu.
-import { useEffect, useRef, useState } from 'react';
-import type { ActorPose } from '../../src/components/LivingActors';
-import { CRAFTS, DISTRICTS, LOCATIONS, LOCATION_IDS, PEOPLE, STRUCTURES, STRUCTURE_IDS, phaseOf, MOOD, moodOf } from '../rules/content';
+import { useState } from 'react';
+import { CRAFTS, DISTRICTS, LOCATIONS, LOCATION_IDS, PEOPLE, STRUCTURES, STRUCTURE_IDS, MOOD, moodOf } from '../rules/content';
 import { dailyNeeds } from '../rules/engine';
 import type { Action, CraftId, GameState, Job, LocationId, Person, StructureId } from '../rules/types';
 import { FACTIONS, SKILLS } from '../rules/types';
-import { JOB_HINT, JOB_LABEL, STRUCTURE_ART, shelterArt, spotFor } from './art';
-import { Figure } from './Figure';
+import { JOB_HINT, JOB_LABEL, STRUCTURE_ART } from './art';
+import { ShelterScene } from './ShelterStage';
 import { Bar, Portrait, ResIcon, StockLine, TopBar, conditionText, crewOf, fmt } from './parts';
 import { advise } from './advice';
 import { Tip } from './guide';
 
-const POSE: Record<Job['kind'], ActorPose> = { rest: 'rest', chores: 'water', care: 'treat', comfort: 'chat', build: 'craft', craft: 'craft', scout: 'walk' };
 const SKILL_NAME = { scav: 'Yağma', fight: 'Dövüş', craft: 'El işi', care: 'Bakım' } as const;
 const FACTION_NAME = { military: 'Asker', gang: 'Çete', neighbors: 'Mahalleli' } as const;
-
-export function useSceneSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setH(el.clientHeight));
-    ro.observe(el);
-    setH(el.clientHeight);
-    return () => ro.disconnect();
-  }, []);
-  return { ref, h };
-}
-
-export function ShelterScene({ s, focus, onPick, pose, out }: {
-  s: GameState;
-  focus?: string | null;
-  onPick?: (id: string) => void;
-  pose?: (p: Person) => { job: Job | 'guard' | 'out'; pose: ActorPose };
-  out?: boolean;
-}) {
-  const { ref, h } = useSceneSize<HTMLDivElement>();
-  const crew = crewOf(s);
-  const winter = phaseOf(s.day) === 'winter';
-  const placed = new Map<string, number>();
-  // Evin ruh hâli: ortalama moral (açlık ve soğuk morali düşürür). Sahne moral düştükçe solar.
-  const mood = crew.length ? crew.reduce((a, p) => a + p.morale, 0) / crew.length : 0;
-  return (
-    <div
-      className={`v2-scene phase-${phaseOf(s.day)} ${mood < 35 ? 'is-grim' : ''}`}
-      ref={ref}
-      style={{ ['--fig-h' as string]: `${Math.round(h * 0.2)}px`, ['--mood' as string]: mood / 100 }}
-    >
-      <img className="v2-scene-art" src={shelterArt(s.day)} alt="Sığınak kesiti" draggable={false} />
-      {/* Dışarısı: mevsime göre yağmur, kar ya da ufukta patlamalar (görselin üst kısmı sokak) */}
-      <div className="v2-scene-weather" aria-hidden />
-      <div className="v2-scene-glow" />
-      <div className="v2-scene-dust" aria-hidden />
-      <div className="v2-scene-mood" aria-hidden />
-      {h > 0 &&
-        crew.map((p) => {
-          const pp = pose ? pose(p) : { job: p.job, pose: POSE[p.job.kind] };
-          const [x, y] = spotFor(pp.job);
-          const key = `${x}:${y}`;
-          const n = placed.get(key) ?? 0;
-          placed.set(key, n + 1);
-          return (
-            <button
-              key={p.id}
-              className={`v2-actor ${focus === p.id ? 'is-focus' : ''}`}
-              style={{ left: `${x + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 4.2}%`, top: `${y}%` }}
-              onClick={() => onPick?.(p.id)}
-              aria-label={p.name}
-            >
-              <Figure person={p} pose={pp.pose} winter={winter} out={out && pp.job === 'out'} />
-              <span className="v2-actor-tag">{p.name.split(' ').slice(-2, -1)[0] ?? p.name}</span>
-            </button>
-          );
-        })}
-    </div>
-  );
-}
 
 export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a: Action) => boolean; onEvening: () => void }) {
   const [focus, setFocus] = useState<string | null>(null);

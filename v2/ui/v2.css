@@ -732,7 +732,7 @@ img {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse 22% 26% at 31% 72%, rgba(255, 170, 90, 0.16), transparent 70%),
+  background: radial-gradient(ellipse 20% 24% at 43.6% 73%, rgba(255, 170, 90, 0.18), transparent 70%),
     linear-gradient(180deg, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.25));
   animation: v2-flicker 5s infinite;
 }
@@ -760,13 +760,14 @@ img {
   cursor: pointer;
   display: grid;
   justify-items: center;
-  transition: left 0.6s ease, top 0.6s ease;
+  transition: opacity 0.3s ease;
 }
+/* Boyu odanın ölçeğinden (--ch, ShelterStage yazar); ışığı odanın lambasından (--light) */
 .v2-scene canvas.actor-3d,
 .v2-scene svg.actor-svg {
-  height: var(--fig-h, 100px);
-  width: calc(var(--fig-h, 100px) * 0.62);
-  filter: sepia(0.12) saturate(0.92) contrast(1.05) drop-shadow(0 0 0.6px rgba(14, 11, 9, 0.9));
+  height: var(--ch, 120px);
+  width: calc(var(--ch, 120px) * 0.61);
+  filter: var(--light, none) contrast(1.06) drop-shadow(0 0 0.6px rgba(14, 11, 9, 0.9));
 }
 .v2-actor-tag {
   position: absolute;
@@ -785,7 +786,7 @@ img {
   opacity: 1;
 }
 .v2-actor.is-focus canvas.actor-3d {
-  filter: sepia(0.12) drop-shadow(0 0 6px rgba(242, 180, 110, 0.7));
+  filter: var(--light, none) drop-shadow(0 0 6px rgba(242, 180, 110, 0.7));
 }
 .v2-crew {
   display: grid;
@@ -2908,4 +2909,32 @@ img {
   .v2-mood.is-broken {
     animation: none;
   }
+}
+
+/* ---- Sığınak sahnesi: figürler görselin içinde ---- */
+/* Temas gölgesi: ayakların altında, odanın ışığı kadar koyu */
+.v2-actor-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: var(--shadow-w, 40px);
+  height: calc(var(--shadow-w, 40px) * 0.22);
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, var(--shadow-a, 0.6)), rgba(0, 0, 0, 0) 70%);
+  pointer-events: none;
+}
+/* Önde kalan sıralar ve direkler: figürün önünden geçer */
+.v2-scene-occ {
+  pointer-events: none;
+}
+/* Lamba parıltısı, toz, hava ve karanlık figürlerin de üstünde: aynı ışık herkese düşer */
+.v2-scene-weather,
+.v2-scene-glow,
+.v2-scene-dust,
+.v2-scene-mood {
+  z-index: 1000;
+}
+.v2-actor-tag {
+  z-index: 1;
 }

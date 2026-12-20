@@ -54,27 +54,6 @@ export const NEIGHBOR_POS: Record<NeighborShelter['id'], [number, number]> = {
   kuyu: [82, 72],
 };
 
-/** Sığınak kesitinde işe göre durulan yer (görselin yüzdesi; y = ayak hizası). */
-export function spotFor(job: Job | 'guard' | 'out'): [number, number] {
-  if (job === 'guard') return [58, 79];
-  if (job === 'out') return [62.5, 55];
-  switch (job.kind) {
-    case 'rest':
-      return [67, 80];
-    case 'chores':
-      return [84, 79];
-    case 'build':
-    case 'craft':
-      return [13, 80];
-    case 'care':
-      return [27, 80];
-    case 'comfort':
-      return [33, 80];
-    case 'scout':
-      return [62.5, 55];
-  }
-}
-
 export const JOB_LABEL: Record<Job['kind'], string> = {
   rest: 'Dinlen',
   chores: 'Ev işi',
