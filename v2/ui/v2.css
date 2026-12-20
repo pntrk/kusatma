@@ -2938,3 +2938,196 @@ img {
 .v2-actor-tag {
   z-index: 1;
 }
+
+/* ---- Strateji panelleri: erzak, tüccar, savunma ---- */
+.v2-supply-row {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.v2-supply-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 236, 210, 0.08);
+  overflow: hidden;
+}
+.v2-supply-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--green);
+  transition: width 0.4s ease;
+}
+.v2-supply-row.is-warn .v2-supply-bar i {
+  background: var(--amber);
+}
+.v2-supply-row.is-crit .v2-supply-bar i {
+  background: var(--red);
+}
+.v2-supply-text {
+  white-space: nowrap;
+  text-align: right;
+}
+.v2-supply-text small {
+  color: var(--ink2);
+}
+.v2-supply-row.is-crit .v2-supply-text {
+  color: #f0a08e;
+}
+.v2-market:not(.is-closed) {
+  border-color: rgba(242, 180, 110, 0.4);
+  background: linear-gradient(160deg, rgba(217, 138, 74, 0.12), var(--panel) 60%);
+}
+.v2-market-goods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.v2-market-goods li {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.v2-market-goods li.is-out {
+  opacity: 0.4;
+}
+.v2-market-goods em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.v2-market-goods em.is-cheap {
+  color: var(--green);
+}
+.v2-market-goods em.is-dear {
+  color: #ef8a73;
+}
+.v2-market-deal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  align-items: center;
+}
+.v2-market-label {
+  font-size: 12px;
+  color: var(--ink2);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.v2-market-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.v2-market-pick button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+.v2-market-pick button.is-on {
+  border-color: var(--amber2);
+  box-shadow: 0 0 0 2px rgba(242, 180, 110, 0.25);
+}
+.v2-market-pick button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.v2-market-amount {
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.v2-market-amount button {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--ink);
+  cursor: pointer;
+}
+.v2-market-amount b {
+  min-width: 22px;
+  text-align: center;
+}
+.v2-market-quote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.v2-market-quote small {
+  color: #ef8a73;
+}
+.v2-ally {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--green);
+}
+.v2-defense {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line);
+}
+.v2-defense-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.v2-defense-head b.is-ok {
+  color: var(--green);
+}
+.v2-defense-head b.is-warn {
+  color: var(--amber2);
+}
+.v2-defense-head b.is-crit {
+  color: #ef8a73;
+}
+.v2-defense-head small {
+  color: var(--ink2);
+}
+.v2-defense-parts {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+.v2-defense-parts li {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  color: var(--ink2);
+}
+.v2-defense-parts b {
+  color: var(--green);
+}

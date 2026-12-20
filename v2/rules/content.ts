@@ -289,7 +289,30 @@ export const CRAFTS: Record<CraftId, CraftDef> = {
   meds: { id: 'meds', name: 'Sargı ve merhem', parts: 2, work: 2 },
   weapon: { id: 'weapon', name: 'El yapımı silah', parts: 4, work: 3 },
   tool: { id: 'tool', name: 'Levye ve çanta', parts: 3, work: 2 },
+  trap: { id: 'trap', name: 'Kapı tuzağı', parts: 2, work: 1 },
 };
+
+/** Tuzak: tek kullanımlık; bir sonraki baskında savunmaya eklenir, sonra harcanır. */
+export const TRAP_DEFENSE = 2;
+export const MAX_TRAPS = 3;
+/** Dost komşu (tutumu ≥2): baskının sesini duyunca yardıma koşar. */
+export const ALLY_DEFENSE = 1.5;
+export const ALLY_ATTITUDE = 2;
+
+/**
+ * Seyyar tüccar: dört günde bir sabah gelir (çete ona düşmansa gelmez). Elindeki mal sınırlıdır;
+ * fiyatlar mevsime göre değişir: yakıt sonbaharda ucuz, kışın pahalı; son baskıda ilaç pahalı, parça ucuz.
+ */
+export const MARKET_EVERY = 4;
+export type MarketItem = Resource | 'weapon' | 'tool';
+export const ITEM_VALUE: Record<'weapon' | 'tool', number> = { weapon: 12, tool: 7 };
+export const SEASON_PRICE: Record<SeasonPhase, Record<Resource, number>> = {
+  autumn: { food: 1, water: 1, fuel: 0.7, meds: 1, parts: 1 },
+  winter: { food: 1.3, water: 0.8, fuel: 1.8, meds: 1.2, parts: 1 },
+  final: { food: 1.2, water: 1, fuel: 1, meds: 1.5, parts: 0.7 },
+};
+/** Tüccar satarken pahalı, alırken ucuz: ara fark onun kazancı. */
+export const MARKET_SPREAD = { buy: 1.25, sell: 0.8 };
 
 export interface LawDef {
   id: LawId;

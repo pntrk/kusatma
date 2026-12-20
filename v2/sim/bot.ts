@@ -1,6 +1,6 @@
 // Denge ölçümü için sezgisel oyuncu. Oyuncunun gördüğünü görür (olasılıklar, bilinen stoklar).
 import { fuelNeed, LAWS, LAW_SCHEDULE, LOCATION_IDS, PEOPLE, moodOf, RES_VALUE, STRUCTURES, phaseOf, threatOf } from '../rules/content';
-import { act, alive, choiceAvailable, dailyNeeds, tryAct } from '../rules/engine';
+import { act, alive, choiceAvailable, dailyNeeds, marketOpen, marketQuote, tryAct } from '../rules/engine';
 import { EVENTS_BY_ID, type Effect } from '../rules/events';
 import { guiltOf, raidOdds, tripOdds } from '../rules/odds';
 import type { GameState, Job, NightPlan, Person, Resource, StructureId } from '../rules/types';
@@ -151,7 +151,8 @@ function assignJobs(s: GameState): GameState {
     if (p) set(p, { kind: 'build', target: build });
   }
   if (s.structures.workshop) {
-    const target = s.stock.meds < 2 ? 'meds' : s.gear.weapons < 1 && s.day > 10 ? 'weapon' : s.gear.tools < 1 ? 'tool' : null;
+    const trapNeed = (phaseOf(s.day) === 'final' || raidOdds(s).chance >= 0.1) && (s.gear.traps ?? 0) < 2;
+    const target = s.stock.meds < 2 ? 'meds' : trapNeed ? 'trap' : s.gear.weapons < 1 && s.day > 10 ? 'weapon' : s.gear.tools < 1 ? 'tool' : null;
     const p = free().sort((a, b) => b.skills.craft - a.skills.craft)[0];
     if (target && p && s.stock.parts >= 3) set(p, { kind: 'craft', target });
   }
@@ -199,6 +200,32 @@ export function botDay(s0: GameState): GameState {
     if (!n.alive || n.attitude <= -2) continue;
     if (s.stock.food < alive(s).length * 2 && s.stock.parts > 8 && n.food > 4) {
       const r = tryAct(s, { type: 'trade', neighbor: n.id, give: 'parts', giveN: 4, get: 'food' });
+      if (r.ok) s = r.state;
+    }
+  }
+  // Seyyar tüccar: kışa yakıt, yaralı varsa ilaç; fazla sudan ve parçadan öder.
+  if (marketOpen(s) && s.market) {
+    const want: Resource[] = [];
+    if (s.day <= 22 && s.stock.fuel < 14) want.push('fuel');
+    if (alive(s).some((p) => p.injury || p.sick) && s.stock.meds < 2) want.push('meds');
+    for (const get of want) {
+      for (const give of ['water', 'parts', 'food'] as Resource[]) {
+        const spare = give === 'water' ? s.stock.water - dailyNeeds(s).water * 3 : give === 'parts' ? s.stock.parts - 8 : s.stock.food - alive(s).length * 4;
+        const n = Math.floor(spare);
+        if (n < 2) continue;
+        if (marketQuote(s, give, n, get) < 1) continue;
+        const r = tryAct(s, { type: 'market', give, giveN: n, get });
+        if (r.ok) {
+          s = r.state;
+          break;
+        }
+      }
+    }
+  }
+  // Bolluk varsa dost olmaya yakın komşuyu ittifaka taşı (baskında yardıma gelir).
+  for (const n of s.neighbors) {
+    if (n.alive && n.attitude === 1 && s.stock.food > alive(s).length * 5) {
+      const r = tryAct(s, { type: 'gift', neighbor: n.id, res: 'food', n: 2 });
       if (r.ok) s = r.state;
     }
   }

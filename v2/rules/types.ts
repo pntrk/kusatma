@@ -23,7 +23,7 @@ export type Faction = 'military' | 'gang' | 'neighbors';
 export const FACTIONS: readonly Faction[] = ['military', 'gang', 'neighbors'];
 
 export type StructureId = 'stove' | 'filter' | 'door' | 'garden' | 'workshop' | 'radio';
-export type CraftId = 'meds' | 'weapon' | 'tool';
+export type CraftId = 'meds' | 'weapon' | 'tool' | 'trap';
 
 export type DeathCause = 'hunger' | 'thirst' | 'cold' | 'wound' | 'sickness' | 'violence';
 
@@ -141,7 +141,8 @@ export interface GameState {
   difficulty: 'easy' | 'normal' | 'hard';
   over: null | 'ceasefire' | 'wiped';
   stock: Stock;
-  gear: { weapons: number; tools: number };
+  /** traps: kurulu kapı tuzakları (eski kayıtlarda yok). */
+  gear: { weapons: number; tools: number; traps?: number };
   people: Person[];
   /** Çift anahtarı "a|b" (alfabetik) → -2..+2. */
   bonds: Record<string, number>;
@@ -167,6 +168,8 @@ export interface GameState {
   /** Telsizin duyurduğu yaklaşan büyük olaylar (gün → id). */
   forecast: { day: number; id: string }[];
   log: LogEntry[];
+  /** Seyyar tüccarın bugünkü malı (geldiği gün kurulur). */
+  market?: { day: number; stock: Record<'food' | 'water' | 'fuel' | 'meds' | 'parts' | 'weapon' | 'tool', number> } | null;
   /** Son gece seferinin getirdiği (gece sahnesindeki dönüş için); sefer yoksa null. */
   lastLoot?: Stock | null;
   stats: { tripsOk: number; tripsWounded: number; tripsCaught: number; raidsRepelled: number; raidsLost: number };
@@ -182,4 +185,5 @@ export type Action =
   | { type: 'trade'; neighbor: NeighborShelter['id']; give: Resource; giveN: number; get: Resource }
   | { type: 'gift'; neighbor: NeighborShelter['id']; res: Resource; n: number }
   | { type: 'useMeds'; person: PersonId }
+  | { type: 'market'; give: Resource; giveN: number; get: Resource | 'weapon' | 'tool' }
   | { type: 'endDay' };

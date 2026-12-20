@@ -24,3 +24,8 @@ Denge hedefi: normal zorlukta sezonların %40–55'i ateşkese ulaşır, hiçbir
 - **Ruh hâli:** moral eşikleri adlı hallere dönüşür: Üzgün (iş %10 düşük), Çökkün (iş %30 düşük, bazı günler hiç çalışmaz), Kırılmış (çalışmaz, gidebilir).
 - **Teselli:** gündüz işi; en umutsuz kişiyle konuşmak onun moralini yükseltir ve bağı güçlendirir. Emek ile moral arasında seçim.
 - **Hikâye oyunun içinde:** karakterlerin neden sığınakta olduğu tanışmada anlatılır; kararların sonucu gece sinematiğinde ve sabah raporunda karakterlerin kendi tepkileriyle görülür.
+- **Savunma hesaplanabilir:** akşam planında baskın olursa püskürtme şansı kesin olarak (motorun zarıyla aynı) ve savunmanın kalemleri görünür: nöbetçi, silah, sağlam kapı, kalaslar, kapı tuzağı, dost komşu.
+- **Kapı tuzağı:** atölyede yapılır (2 parça), en çok 3 kurulur; bir baskında +2 savunma, sonra harcanır.
+- **Komşu ittifakı:** tutumu ≥2 olan komşu baskının sesini duyup yardıma gelir (+1,5 savunma). Hediye ve takas artık bir savunma yatırımıdır.
+- **Seyyar tüccar:** dört günde bir sabah gelir (çete size kin tutuyorsa gelmez); malı sınırlı, fiyatı mevsime göre: yakıt sonbaharda ucuz kışın pahalı, son baskıda ilaç pahalı parça ucuz. Çeteyle aran iyiyse %10 cömert.
+- **Erzak tablosu:** yiyecek, su ve yakıt bugünkü tüketimle kaç gün yeter ve ateşkese kadar ne kadar lazım (yakıt kışa göre artar).

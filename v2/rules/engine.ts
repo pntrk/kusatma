@@ -13,6 +13,12 @@ import { ablative, locative } from './ek';
 import {
   COMFORT,
   CRAFTS,
+  ITEM_VALUE,
+  MARKET_EVERY,
+  MARKET_SPREAD,
+  MAX_TRAPS,
+  SEASON_PRICE,
+  type MarketItem,
   DIFFICULTY,
   MOOD,
   moodOf,
@@ -40,7 +46,7 @@ import {
   phaseOf,
   threatOf,
 } from './content';
-import { guiltOf, homeDefense, hostileNeighbor, raidOdds, round2, takeLoot, teamOf, tripOdds } from './odds';
+import { allies, guiltOf, homeDefense, hostileNeighbor, raidAttackBase, raidOdds, round2, takeLoot, teamOf, tripOdds } from './odds';
 import { Rng } from './rng';
 import type {
   Action,
@@ -112,7 +118,8 @@ export function newGame(seed: number, difficulty: GameState['difficulty'] = 'nor
     difficulty,
     over: null,
     stock,
-    gear: { weapons: 0, tools: 0 },
+    gear: { weapons: 0, tools: 0, traps: 0 },
+    market: null,
     people: ids.map((id) => makePerson(id, rng)),
     bonds,
     structures: { stove: 0, filter: 0, door: 0, garden: 0, workshop: 0, radio: 0 },
@@ -270,6 +277,21 @@ export function act(prev: GameState, a: Action): GameState {
       p.health = clamp(p.health + (medic ? 12 : 6), 0, 100);
       return s;
     }
+    case 'market': {
+      if (!marketOpen(s) || !s.market) throw new ActionError('Tüccar bugün yok.');
+      if (a.giveN <= 0 || s.stock[a.give] < a.giveN) throw new ActionError('Verecek kadar yok.');
+      if (a.give === a.get) throw new ActionError('Aynı şeyi takas edemezsin.');
+      const got = marketQuote(s, a.give, a.giveN, a.get);
+      if (got <= 0) throw new ActionError('Bu kadarına bir şey vermez.');
+      if (s.market.stock[a.get] < got) throw new ActionError('Tüccarın elinde o kadar yok.');
+      s.stock[a.give] = round2(s.stock[a.give] - a.giveN);
+      s.market.stock[a.get] -= got;
+      if (a.get === 'weapon') s.gear.weapons += got;
+      else if (a.get === 'tool') s.gear.tools += got;
+      else s.stock[a.get] = round2(s.stock[a.get] + got);
+      log(s, 'info', `Tüccarla takas: ${a.giveN} ${RES_NAME[a.give]} verip ${got} ${ITEM_NAME[a.get]} aldınız.`);
+      return s;
+    }
     case 'endDay':
       if (s.pendingEvent) throw new ActionError('Önce sabahki olaya karar ver.');
       if (s.pendingLaw) throw new ActionError('Önce ev kuralını seç.');
@@ -278,6 +300,48 @@ export function act(prev: GameState, a: Action): GameState {
 }
 
 export const RES_NAME: Record<Resource, string> = { food: 'yiyecek', water: 'su', fuel: 'yakıt', meds: 'ilaç', parts: 'parça' };
+export const ITEM_NAME: Record<MarketItem, string> = { ...RES_NAME, weapon: 'tabanca', tool: 'levye ve çanta' };
+
+// ---------- Seyyar tüccar ----------
+
+/** Tüccar bugün mü geldi? Dört günde bir; çete size kin tutuyorsa (itibar ≤ -2) uğramaz. */
+export function marketOpen(s: GameState): boolean {
+  return !s.over && s.day % MARKET_EVERY === 0 && s.rep.gang > -2;
+}
+/** Tüccarın bir sonraki gelişine kaç gün var (bugünse 0). */
+export function marketIn(s: GameState): number {
+  return (MARKET_EVERY - (s.day % MARKET_EVERY)) % MARKET_EVERY;
+}
+/** Tohuma ve güne bağlı küçük oynama (zar akışını bozmaz): 0..1. */
+function wobble(s: GameState, salt: string): number {
+  let h = s.seed >>> 0;
+  for (const ch of `${s.day}:${salt}`) h = Math.imul(h ^ ch.charCodeAt(0), 2654435761) >>> 0;
+  return ((h >>> 8) % 1000) / 1000;
+}
+/** Bir şeyin bugünkü değeri: mevsim çarpanı × ±%15 oynama. */
+export function marketPrice(s: GameState, item: MarketItem): number {
+  const base = item === 'weapon' || item === 'tool' ? ITEM_VALUE[item] : RES_VALUE[item] * SEASON_PRICE[phaseOf(s.day)][item];
+  return round2(base * (0.85 + 0.3 * wobble(s, item)));
+}
+/** Verdiğine karşılık alacağın (tam sayı). Çeteyle aran iyiyse (≥1) tüccar %10 daha cömert. */
+export function marketQuote(s: GameState, give: Resource, giveN: number, get: MarketItem): number {
+  const friend = s.rep.gang >= 1 ? 1.1 : 1;
+  return Math.floor((giveN * marketPrice(s, give) * MARKET_SPREAD.sell * friend) / (marketPrice(s, get) * MARKET_SPREAD.buy) + 1e-9);
+}
+/** Tüccarın getirdiği mal: kışın yakıtı az, son baskıda ilacı az. */
+function marketStock(s: GameState): NonNullable<GameState['market']>['stock'] {
+  const ph = phaseOf(s.day);
+  const n = (lo: number, hi: number, salt: string) => lo + Math.floor(wobble(s, `stock-${salt}`) * (hi - lo + 1));
+  return {
+    food: n(3, 7, 'food'),
+    water: n(4, 8, 'water'),
+    fuel: ph === 'winter' ? n(1, 3, 'fuel') : n(4, 8, 'fuel'),
+    meds: ph === 'final' ? n(0, 2, 'meds') : n(1, 3, 'meds'),
+    parts: n(3, 7, 'parts'),
+    weapon: wobble(s, 'gun') < 0.45 ? 1 : 0,
+    tool: wobble(s, 'tool') < 0.55 ? 1 : 0,
+  };
+}
 
 function livingPerson(s: GameState, id: PersonId): Person {
   const p = personOf(s, id);
@@ -685,12 +749,13 @@ function finishProjects(s: GameState) {
   for (const [id, prog] of Object.entries(s.craftProgress) as [keyof typeof CRAFTS, number][]) {
     const def = CRAFTS[id];
     let p = prog;
-    while (p >= def.work && s.stock.parts >= def.parts) {
+    while (p >= def.work && s.stock.parts >= def.parts && !(id === 'trap' && (s.gear.traps ?? 0) >= MAX_TRAPS)) {
       p -= def.work;
       s.stock.parts = round2(s.stock.parts - def.parts);
       if (id === 'meds') s.stock.meds += 1;
       if (id === 'weapon') s.gear.weapons += 1;
       if (id === 'tool') s.gear.tools += 1;
+      if (id === 'trap') s.gear.traps = (s.gear.traps ?? 0) + 1;
       log(s, 'build', `Atölyede ${def.name.toLocaleLowerCase('tr')} yapıldı.`);
     }
     s.craftProgress[id] = round2(Math.min(p, def.work));
@@ -815,17 +880,22 @@ export function stockText(st: Stock): string {
 
 function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
   const threat = threatOf(s.day);
-  const attack = 3 + threat * 1.5 + rng.int(0, 4) + (by ? 1 : 0);
+  const attack = raidAttackBase(threat, !!by) + rng.int(0, 4);
   const defense = homeDefense(s);
   const who = by ? `${by} sığınağından gelenler` : 'Yağmacılar';
+  // Kurulu tuzaklardan biri bu baskında harcanır; dost komşular sesi duyup gelir
+  const trapped = (s.gear.traps ?? 0) > 0;
+  if (trapped) s.gear.traps = (s.gear.traps ?? 0) - 1;
+  const helpers = allies(s).filter((n) => n.name !== by);
+  const extra = `${trapped ? ' Kapının önündeki tuzak ilk gireni yere serdi.' : ''}${helpers.length ? ` ${helpers.map((n) => n.name).join(' ve ')} sesi duyup yardıma koştu.` : ''}`;
   if (defense >= attack) {
     s.stats.raidsRepelled++;
     const guard = s.guards.map((g) => personOf(s, g)).find((p) => p && p.status === 'ok');
     if (guard && rng.chance(0.2)) {
       guard.injury = Math.min(2, guard.injury + 1) as 1 | 2;
       hurt(dmg, guard, 'violence', -8);
-      log(s, 'raid', `${who} gece kapıyı zorladı ama geri püskürtüldü. ${guard.name} hafif yaralandı.`);
-    } else log(s, 'raid', `${who} gece kapıyı zorladı ama geri püskürtüldü.`);
+      log(s, 'raid', `${who} gece kapıyı zorladı ama geri püskürtüldü.${extra} ${guard.name} hafif yaralandı.`);
+    } else log(s, 'raid', `${who} gece kapıyı zorladı ama geri püskürtüldü.${extra}`);
     return;
   }
   s.stats.raidsLost++;
@@ -885,6 +955,7 @@ function stepNeighbors(s: GameState, rng: Rng) {
 }
 
 function morning(s: GameState, rng: Rng) {
+  s.market = marketOpen(s) ? { day: s.day, stock: marketStock(s) } : null;
   const law = LAW_SCHEDULE.find((l) => l.day === s.day && !s.laws[l.slot]);
   if (law) s.pendingLaw = law.slot;
   const cal = CALENDAR_EVENTS.find((c) => c.day === s.day);

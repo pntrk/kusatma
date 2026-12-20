@@ -69,6 +69,6 @@ export const JOB_HINT: Record<Job['kind'], string> = {
   care: 'Yaralıyı ve hastayı iyileştirir; herkese biraz sağlık.',
   comfort: 'En umutsuz kişiyle bütün gün konuşur: onun morali +6 (bakım becerisi başına +4 daha), aralarındaki bağ güçlenir.',
   build: 'Bir yapıya emek verir. Bitince parça harcanır.',
-  craft: 'Atölyede ilaç, silah ya da alet yapar.',
+  craft: 'Atölyede ilaç, silah, alet ya da kapı tuzağı (bir baskında +2 savunma) yapar.',
   scout: 'Bir mekânın şimdiki stoklarını öğrenir.',
 };

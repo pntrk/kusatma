@@ -6,6 +6,7 @@ import { RESOURCES } from '../rules/types';
 import { HOME_POS, LOC_POS, NEIGHBOR_POS, RES_LABEL, locationArt, mapArt } from './art';
 import { Portrait, ResIcon, StockLine, TopBar, crewOf, pct } from './parts';
 import { Tip } from './guide';
+import { DefenseBreakdown } from './strategy';
 
 const CTRL_NAME = { military: 'Askerlerin elinde', gang: 'Çetenin elinde', neighbors: 'Mahallelinin' } as const;
 
@@ -199,8 +200,9 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
               ))}
             </div>
             <p className="v2-hint">
-              Nöbet tutan uyumaz: yarın yorgun olur (iş yarım). Eve baskın olasılığı <b className={raid.chance >= 0.15 ? 'v2-crit' : ''}>{pct(raid.chance)}</b> · savunma {String(raid.defense).replace('.', ',')}, ortalama saldırı {String(raid.attack).replace('.', ',')}
+              Bu gece eve baskın olasılığı <b className={raid.chance >= 0.15 ? 'v2-crit' : ''}>{pct(raid.chance)}</b>. Nöbet tutan uyumaz: yarın yorgun olur (iş yarım).
             </p>
+            <DefenseBreakdown s={s} />
           </section>
 
           <div className="v2-plan-actions">

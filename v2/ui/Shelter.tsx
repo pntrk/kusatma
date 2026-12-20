@@ -6,6 +6,7 @@ import type { Action, CraftId, GameState, Job, LocationId, Person, StructureId }
 import { FACTIONS, SKILLS } from '../rules/types';
 import { JOB_HINT, JOB_LABEL, STRUCTURE_ART } from './art';
 import { ShelterScene } from './ShelterStage';
+import { MarketPanel, SupplyPanel } from './strategy';
 import { Bar, Portrait, ResIcon, StockLine, TopBar, conditionText, crewOf, fmt } from './parts';
 import { advise } from './advice';
 import { Tip } from './guide';
@@ -35,6 +36,8 @@ export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a
         <aside className="v2-side">
           <Tip id="day" show={s.day <= 3} />
           <Advisor s={s} />
+          <MarketPanel s={s} dispatch={dispatch} />
+          <SupplyPanel s={s} />
           <section className="v2-panel">
             <h3>Tayın</h3>
             <div className="v2-seg">
@@ -74,6 +77,7 @@ export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a
                   <span>
                     <b>{n.name}</b>
                     <small>{DISTRICTS[n.district].name} · {n.alive ? `${n.people} kişi` : 'ses gelmiyor'}</small>
+                    {n.alive && n.attitude >= 2 && <em className="v2-ally">dost: baskında yardıma gelir</em>}
                   </span>
                   {n.alive && <RepMeter v={n.attitude} />}
                   {n.alive && <NeighborActions s={s} n={n} dispatch={dispatch} />}

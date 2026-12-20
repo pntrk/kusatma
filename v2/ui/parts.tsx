@@ -107,11 +107,17 @@ export function TopBar({ s, right }: { s: GameState; right?: ReactNode }) {
             </span>
           );
         })}
-        <span className="v2-stock-pill is-gear" title="Silah ve alet">
+        <span className="v2-stock-pill is-gear" title="Silah, alet ve kapı tuzağı">
           <img className="v2-res-icon" src="/art/items/pistol.jpg" alt="" width={22} height={22} />
           <b>{s.gear.weapons}</b>
           <img className="v2-res-icon" src="/art/items/crowbar.jpg" alt="" width={22} height={22} />
           <b>{s.gear.tools}</b>
+          {(s.gear.traps ?? 0) > 0 && (
+            <>
+              <img className="v2-res-icon" src="/art/items/bearTrap.jpg" alt="" width={22} height={22} />
+              <b>{s.gear.traps}</b>
+            </>
+          )}
         </span>
       </div>
       <div className="v2-topbar-right">
