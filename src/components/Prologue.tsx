@@ -7,6 +7,8 @@ import { SceneCanvas } from '../scene/SceneCanvas';
 import { prologueSceneSpec } from '../scene/prologueScene';
 import { shelterInput, shelterSceneSpec } from '../scene/shelterScene';
 import { CHARACTER_STORIES, PROLOGUE, type PrologueScene } from '../stories';
+import { resolveActorGait } from './LivingActors';
+import { SurvivorActorFigure } from './SurvivorFigure';
 import { ArtDefs, PrologueArt } from './prologueArt';
 
 const KEY = 'kusatma/prologue-seen';
@@ -41,11 +43,41 @@ function Stage({ scene, state, shake }: { scene: PrologueScene; state: GameState
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scene.id],
   );
+  const crew = useMemo(() => (scene.id === 'shelter' ? activeCharacters(state).slice(0, 4) : []), [scene.id, state]);
+  const slots = [
+    { x: 56, y: 83.8, left: false, pose: 'warm' as const },
+    { x: 65, y: 82.9, left: true, pose: 'chat' as const },
+    { x: 74, y: 84.1, left: true, pose: 'rest' as const },
+    { x: 82, y: 83.2, left: true, pose: 'guard' as const },
+  ];
   return (
     <>
       <div className="pl-kenburns">
         {scene.id === 'shelter' ? (
-          <img className="pl-photo" src={SCENE_ILLUSTRATIONS.shelterCutawayBackdrop} alt="" />
+          <>
+            <img className="pl-photo" src={SCENE_ILLUSTRATIONS.shelterCutawayBackdrop} alt="" />
+            {crew.length > 0 && (
+              <div className="pl-shelter-actors lit-warm" aria-hidden="true">
+                {crew.map((c, idx) => {
+                  const s = slots[idx] ?? slots[0]!;
+                  return (
+                    <div
+                      key={c.id}
+                      className={`pl-shelter-actor ${s.left ? 'facing-left' : ''}`}
+                      style={{
+                        left: `${s.x}%`,
+                        top: `${s.y}%`,
+                        zIndex: Math.round(s.y * 10),
+                        ['--enter-delay' as string]: `${350 + idx * 180}ms`,
+                      }}
+                    >
+                      <SurvivorActorFigure character={c} pose={s.pose} gait={resolveActorGait(c)} winter={false} indoorCalm />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         ) : (
           <svg className="pl-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             <ArtDefs />
@@ -62,6 +94,7 @@ export function Prologue({ state, onDone }: { state: GameState; onDone: () => vo
   const [index, setIndex] = useState(0);
   const [leaving, setLeaving] = useState<number | null>(null);
   const [closing, setClosing] = useState(false);
+  const [par, setPar] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const shake = useRef<HTMLDivElement | null>(null);
   const scene = PROLOGUE[index]!;
   const last = index === PROLOGUE.length - 1;
@@ -116,7 +149,20 @@ export function Prologue({ state, onDone }: { state: GameState; onDone: () => vo
   const shown = leaving !== null ? [leaving, index] : [index];
 
   return (
-    <div className={`prologue ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Önsöz: şehir kuşatma altında">
+    <div
+      className={`prologue ${closing ? 'is-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Önsöz: şehir kuşatma altında"
+      onPointerMove={(e) => {
+        const w = window.innerWidth || 1;
+        const h = window.innerHeight || 1;
+        setPar({ x: (e.clientX / w - 0.5) * 2, y: (e.clientY / h - 0.5) * 2 });
+      }}
+      style={{ ['--pl-px' as string]: par.x.toFixed(3), ['--pl-py' as string]: par.y.toFixed(3) }}
+    >
+      <div className="pl-letterbox top" aria-hidden="true" />
+      <div className="pl-letterbox bottom" aria-hidden="true" />
       <div className="pl-stage" ref={shake} onClick={next} data-scene={scene.id}>
         {shown.map((i) => (
           <div key={PROLOGUE[i]!.id} className={`pl-scene ${i === index ? 'is-in' : 'is-out'}`} data-kb={i % 3}>

@@ -468,6 +468,8 @@ export class AvatarInstance {
   readonly propR = new THREE.Group();
   readonly propL = new THREE.Group();
   private pack: THREE.Group | null = null;
+  private gearNodes: THREE.Group[] = [];
+  private gearKey = '';
   /**
    * Karıştırıcının (AnimationMixer) her karede güncellemediği (sabit değerli) kemik izlerinde
    * prosedürel dönüşlerin üst üste binip 360° fırıldak gibi dönmesini önleyen temiz kare yedeği.
@@ -562,6 +564,287 @@ export class AvatarInstance {
     return g;
   }
 
+  private clearSimGear(): void {
+    for (const g of this.gearNodes) {
+      g.removeFromParent();
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry.dispose();
+          (m.material as THREE.Material).dispose();
+        }
+      });
+    }
+    this.gearNodes = [];
+  }
+
+  /**
+   * Sim karakter tiplemesi ve canlı durum donanımı:
+   * - 10 arketipin her birine özgü mesleki aksesuarlar (stetoskop/kol bandı, kafa feneri, önlük,
+   *   alet kemeri, hücum yeleği, basın kartı, dağcı ipi, yün atkı, takas çantası)
+   * - Kuşanılmış zırh plakası, sırta asılı uzun silah ve yaralanma durumunda saha sargıları.
+   * Yalnızca durum anahtarı değiştiğinde dinlenme duruşunda kemiklere bağlanır.
+   */
+  setSimGear(opts: { archetype: ArchetypeId; armor: boolean; backGun: boolean; wound: number }): void {
+    const key = `${opts.archetype}|${opts.armor ? 1 : 0}|${opts.backGun ? 1 : 0}|${Math.min(2, Math.max(0, opts.wound))}`;
+    if (key === this.gearKey) return;
+    this.gearKey = key;
+    this.clearSimGear();
+
+    this.restoreProcedural();
+    const spine2 = this.bone('Bip01_Spine2') ?? this.bone('Bip01_Spine1') ?? this.bone('Bip01_Spine');
+    const spine1 = this.bone('Bip01_Spine1') ?? spine2;
+    const neck = this.bone('Bip01_Neck') ?? spine2;
+    const head = this.bone('Bip01_Head');
+    const pelvis = this.bone('Bip01_Pelvis');
+    const armL = this.bone('Bip01_L_UpperArm');
+    const foreL = this.bone('Bip01_L_Forearm');
+    const foot = this.bone('Bip01_L_Foot');
+    const toe = this.bone('Bip01_L_Toe0');
+    if (!spine2 || !pelvis) return;
+
+    const yaw = this.root.rotation.y;
+    this.root.rotation.y = 0;
+    this.mixer.stopAllAction();
+    const skinned: THREE.SkinnedMesh[] = [];
+    this.model.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh);
+    });
+    skinned[0]?.skeleton.pose();
+    this.root.updateMatrixWorld(true);
+
+    const pS2 = spine2.getWorldPosition(new THREE.Vector3());
+    const pS1 = (spine1 ?? spine2).getWorldPosition(new THREE.Vector3());
+    const pN = (neck ?? spine2).getWorldPosition(new THREE.Vector3());
+    const pP = pelvis.getWorldPosition(new THREE.Vector3());
+    const torso = Math.max(0.38, pN.distanceTo(pP));
+
+    const fwd = new THREE.Vector3(0, 0, 1);
+    if (foot && toe) {
+      const d = toe.getWorldPosition(new THREE.Vector3()).sub(foot.getWorldPosition(new THREE.Vector3()));
+      d.y = 0;
+      if (d.lengthSq() > 1e-8) fwd.copy(d.normalize());
+    }
+    const leftDir = new THREE.Vector3(0, 1, 0).cross(fwd).normalize(); // +X (karakterin solu)
+
+    const mat = (color: string, rough = 0.85, metal = 0, emissive?: string) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+      if (emissive) {
+        m.emissive = new THREE.Color(emissive);
+        m.emissiveIntensity = 1.4;
+      }
+      return m;
+    };
+
+    const mountTo = (bone: THREE.Object3D, worldOrigin: THREE.Vector3, build: (g: THREE.Group) => void) => {
+      const g = new THREE.Group();
+      g.position.copy(worldOrigin);
+      g.lookAt(worldOrigin.clone().add(fwd));
+      build(g);
+      g.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+      });
+      this.root.add(g);
+      bone.attach(g);
+      this.gearNodes.push(g);
+    };
+
+    // 1) Arketip meslek imzası
+    switch (opts.archetype) {
+      case 'doctor': {
+        // Göğüste stetoskop halkası + sol kolda kızılhaç saha kol bandı
+        mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.24), (g) => {
+          const tube = new THREE.Mesh(
+            new THREE.TorusGeometry(torso * 0.16, 0.008, 6, 14, Math.PI * 1.15),
+            mat('#24272b', 0.55),
+          );
+          tube.rotation.z = Math.PI * 0.92;
+          tube.position.set(0, torso * 0.12, 0.01);
+          const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 10).rotateX(Math.PI / 2), mat('#adb4bc', 0.35, 0.65));
+          bell.position.set(torso * 0.07, -torso * 0.04, 0.016);
+          g.add(tube, bell);
+        });
+        if (armL) {
+          const pA = armL.getWorldPosition(new THREE.Vector3());
+          mountTo(armL, pA.clone().add(new THREE.Vector3(0, -0.09, 0)), (g) => {
+            const band = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.054, 0.062, 12), mat('#dfd9ce', 0.85));
+            const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.036, 0.012), mat('#9e2a22', 0.7));
+            c1.position.set(0.052, 0, 0);
+            const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.036), mat('#9e2a22', 0.7));
+            c2.position.set(0.052, 0, 0);
+            g.add(band, c1, c2);
+          });
+        }
+        break;
+      }
+      case 'engineer': {
+        // Başta elastik kayışlı LED kafa feneri + belde saha telsizi
+        if (head) {
+          const pH = head.getWorldPosition(new THREE.Vector3());
+          mountTo(head, pH.clone().add(new THREE.Vector3(0, 0.12, 0)), (g) => {
+            const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.104, 0.022, 16, 1, true), mat('#2d3136', 0.8));
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.028, 0.028), mat('#3a3f46', 0.5, 0.3));
+            box.position.set(0, 0, 0.105);
+            const led = new THREE.Mesh(new THREE.CircleGeometry(0.011, 10), mat('#fff6d6', 0.2, 0, '#ffe4a0'));
+            led.position.set(0, 0, 0.121);
+            g.add(strap, box, led);
+          });
+        }
+        mountTo(pelvis, pP.clone().addScaledVector(leftDir, -torso * 0.32), (g) => {
+          const radio = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.085, 0.032), mat('#25282a', 0.55));
+          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.004, 0.11, 5), mat('#181a1b', 0.5));
+          ant.position.set(0, 0.09, 0);
+          g.add(radio, ant);
+        });
+        break;
+      }
+      case 'cook': {
+        // Gövde önünde yıpranmış keten aşçı önlüğü
+        mountTo(spine1 ?? spine2, pS1.clone().addScaledVector(fwd, torso * 0.24), (g) => {
+          const apron = new THREE.Mesh(new THREE.BoxGeometry(torso * 0.46, torso * 0.68, 0.018), mat('#9e9280', 0.92));
+          apron.position.set(0, -torso * 0.12, 0);
+          const pocket = new THREE.Mesh(new THREE.BoxGeometry(torso * 0.28, torso * 0.18, 0.022), mat('#857a6a', 0.92));
+          pocket.position.set(0, -torso * 0.2, 0.005);
+          g.add(apron, pocket);
+        });
+        break;
+      }
+      case 'veteran': {
+        // Haki taktik hücum cepleri ve omuz apoleti
+        mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.25), (g) => {
+          for (const sx of [-1, 1]) {
+            const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.088, 0.038), mat('#464e3d', 0.88));
+            pouch.position.set(sx * 0.075, -0.05, 0);
+            g.add(pouch);
+          }
+        });
+        break;
+      }
+      case 'mechanic': {
+        // Belde deri alet kemeri, metal İngiliz anahtarı ve yağ bezi
+        mountTo(pelvis, pP.clone(), (g) => {
+          const belt = new THREE.Mesh(new THREE.CylinderGeometry(torso * 0.34, torso * 0.34, 0.042, 14), mat('#3d2c1e', 0.82));
+          belt.position.set(0, 0.03, 0);
+          const wrench = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.16, 0.024), mat('#85898e', 0.38, 0.72));
+          wrench.position.set(-torso * 0.34, -0.03, 0.02);
+          const rag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.11, 0.045), mat('#8c352b', 0.92));
+          rag.position.set(torso * 0.33, -0.03, 0.03);
+          rag.rotation.z = 0.18;
+          g.add(belt, wrench, rag);
+        });
+        break;
+      }
+      case 'journalist': {
+        // Göğüste mavi PRESS basın kartı ve çapraz muhabir çantası askısı
+        mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.25), (g) => {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.028, torso * 0.72, 0.018), mat('#3b2e24', 0.85));
+          strap.rotation.z = 0.56;
+          const badge = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.064, 0.008), mat('#2d5a88', 0.55));
+          badge.position.set(0.075, 0.04, 0.012);
+          g.add(strap, badge);
+        });
+        break;
+      }
+      case 'merchant': {
+        // Boyunda koyu yün atkı + kalçada deri takas çantası
+        mountTo(neck ?? spine2, pN.clone(), (g) => {
+          const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.028, 8, 14), mat('#3d3530', 0.92));
+          scarf.rotation.x = Math.PI / 2;
+          scarf.position.set(0, -0.02, 0.01);
+          g.add(scarf);
+        });
+        mountTo(pelvis, pP.clone().addScaledVector(leftDir, torso * 0.34), (g) => {
+          const bag = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.17, 0.19), mat('#4b3626', 0.82));
+          bag.position.set(0, -0.04, 0);
+          g.add(bag);
+        });
+        break;
+      }
+      case 'athlete': {
+        // Kalçada sarılı dağcı ipi halkası
+        mountTo(pelvis, pP.clone().addScaledVector(leftDir, -torso * 0.34), (g) => {
+          const rope = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 7, 14), mat('#b8743b', 0.88));
+          rope.rotation.y = Math.PI / 2;
+          rope.position.set(0, -0.03, -0.02);
+          g.add(rope);
+        });
+        break;
+      }
+      case 'student': {
+        // Çapraz kanvas defter/numune çantası askısı
+        mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.24), (g) => {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.026, torso * 0.7, 0.016), mat('#565246', 0.9));
+          strap.rotation.z = -0.54;
+          g.add(strap);
+        });
+        break;
+      }
+      case 'retiree': {
+        // Boynu saran sıcak bordo-kahve örgü atkı
+        mountTo(neck ?? spine2, pN.clone(), (g) => {
+          const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.032, 8, 14), mat('#6b342e', 0.94));
+          scarf.rotation.x = Math.PI / 2;
+          scarf.position.set(0, -0.02, 0.012);
+          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.16, 0.018), mat('#6b342e', 0.94));
+          tail.position.set(0.02, -0.1, 0.095);
+          g.add(scarf, tail);
+        });
+        break;
+      }
+    }
+
+    // 2) Kuşanılmış zırh yeleği (armorVest / riotGear)
+    if (opts.armor) {
+      mountTo(spine2, pS2.clone(), (g) => {
+        const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(torso * 0.5, torso * 0.44, 0.035), mat('#24272b', 0.65, 0.2));
+        frontPlate.position.set(0, 0, torso * 0.23);
+        const backPlate = new THREE.Mesh(new THREE.BoxGeometry(torso * 0.48, torso * 0.42, 0.03), mat('#24272b', 0.65, 0.2));
+        backPlate.position.set(0, 0, -torso * 0.21);
+        g.add(frontPlate, backPlate);
+      });
+    }
+
+    // 3) Sırtta çapraz uzun silah (elde taşınmadığı anlarda)
+    if (opts.backGun) {
+      mountTo(spine2, pS2.clone().addScaledVector(fwd, -torso * 0.26), (g) => {
+        const rifle = new THREE.Group();
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.26, 0.052), mat('#4b3524', 0.72));
+        stock.position.set(0, -0.2, 0);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.22, 0.048), mat('#2b2a28', 0.5, 0.45));
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.44, 8), mat('#222120', 0.4, 0.6));
+        barrel.position.set(0, 0.3, 0);
+        rifle.add(stock, body, barrel);
+        rifle.rotation.z = 0.46;
+        rifle.position.set(0.04, 0.05, -0.03);
+        g.add(rifle);
+      });
+    }
+
+    // 4) Canlı yaralanma sargıları (sığınakta ve sinematikte yaralı sim hemen seçilir)
+    if (opts.wound >= 1 && foreL) {
+      const pF = foreL.getWorldPosition(new THREE.Vector3());
+      mountTo(foreL, pF.clone().add(new THREE.Vector3(0, -0.09, 0)), (g) => {
+        const gauze = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.041, 0.085, 12), mat('#ded6c6', 0.92));
+        const stain = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.038, 0.014), mat('#7d2620', 0.88));
+        stain.position.set(0.038, 0, 0.01);
+        g.add(gauze, stain);
+      });
+    }
+    if (opts.wound >= 2 && head) {
+      const pH = head.getWorldPosition(new THREE.Vector3());
+      mountTo(head, pH.clone().add(new THREE.Vector3(0, 0.115, 0)), (g) => {
+        const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.106, 0.105, 0.038, 16), mat('#dfd7c8', 0.92));
+        wrap.rotation.z = 0.08;
+        const spot = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.022, 0.01), mat('#822720', 0.88));
+        spot.position.set(-0.045, 0, 0.103);
+        g.add(wrap, spot);
+      });
+    }
+
+    this.current?.play();
+    this.root.rotation.y = yaw;
+  }
+
   /** Hareketi yumuşak geçişle değiştirir; aynı hareketse yalnız hızını ayarlar. */
   play(choice: ClipChoice, fade = 0.45, phase = 0): void {
     let action = this.actions.get(choice.name);
@@ -629,7 +912,7 @@ export class AvatarInstance {
    * - garden: hafif diz kırıp öne eğilerek sulama kabını yatırma.
    * - gait (slouch / shiver / limp): üşüme titremesi, yorgun kamburluk ve yaralı bacak yük aktarma.
    */
-  applyWork(pose: ActorPose, t: number, gait: ActorGait = 'normal'): void {
+  applyWork(pose: ActorPose, t: number, gait: ActorGait = 'normal', archetype?: ArchetypeId): void {
     this.wrist = null;
     this.root.updateMatrixWorld(true);
     const rq = this.root.getWorldQuaternion(TMP_QD);
@@ -685,6 +968,41 @@ export class AvatarInstance {
       this.turn('Bip01_R_Forearm', side, -0.44 + 0.1 * tip);
       this.turn('Bip01_L_UpperArm', side, -0.22);
       this.turn('Bip01_L_Forearm', side, -0.45);
+    } else if (
+      pose === 'chat' ||
+      pose === 'warm' ||
+      pose === 'rest' ||
+      pose === 'guard' ||
+      pose === 'radio' ||
+      pose === 'cook'
+    ) {
+      // Doğal mikro bakış ve dikkat salınımı: sinematiklerde ve sığınakta figürler mekanik döngü yerine canlı görünür
+      const tempo = archetype === 'retiree' ? 0.72 : archetype === 'veteran' || archetype === 'athlete' ? 1.12 : 1;
+      const amp = pose === 'guard' || archetype === 'veteran' || archetype === 'journalist' ? 0.115 : 0.075;
+      const gazeYaw = amp * Math.sin(t * 0.67 * tempo) + 0.035 * Math.sin(t * 1.53 * tempo + 0.8);
+      const gazePitch = 0.035 * Math.sin(t * 0.51 * tempo + 1.4);
+      this.turn('Bip01_Neck', up, gazeYaw * 0.4);
+      this.turn('Bip01_Head', up, gazeYaw * 0.6);
+      this.turn('Bip01_Head', side, gazePitch);
+    }
+
+    // Arketip beden dili ve mizaç postürü (tırmanma dışında tüm duruşlara ince karakteristik duruş katar)
+    if (pose !== 'climb') {
+      if (archetype === 'veteran') {
+        // Askerî dik duruş ve açık göğüs
+        this.turn('Bip01_Spine1', side, -0.045);
+      } else if (archetype === 'retiree') {
+        // Yaşa uygun hafif omurga eğimi
+        this.turn('Bip01_Spine', side, 0.08);
+        this.turn('Bip01_Head', side, 0.035);
+      } else if (archetype === 'student') {
+        // Genç, temkinli hafif içe çekik duruş
+        this.turn('Bip01_Spine1', side, 0.035);
+        this.turn('Bip01_Head', side, 0.03);
+      } else if (archetype === 'doctor' || archetype === 'engineer') {
+        // Odaklı, gözlemci hafif baş eğimi
+        this.turn('Bip01_Head', fwd, 0.032);
+      }
     }
 
     // Yorgunluk, soğuk titremesi ve yaralı duruş katmanı
@@ -873,6 +1191,7 @@ export class AvatarInstance {
   }
 
   dispose(): void {
+    this.clearSimGear();
     this.pack?.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {

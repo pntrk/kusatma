@@ -221,6 +221,13 @@ describe('gerçek insan modelleri (Rocketbox)', () => {
     expect(hammerProfile(0.55).raise).toBeGreaterThan(0.95); // tepe noktası
     expect(hammerProfile(0.74).raise).toBeCloseTo(0, 3); // örse temas anı
     expect(hammerProfile(0.81).raise).toBeGreaterThan(0.05); // elastik sekme
+
+    // 10 arketipin tamamı için meslek aksesuarı, zırh, sırt tüfeği, yara sargıları ve mizaç postürü hatasız kurulur
+    for (const arch of Object.keys(ARCHETYPES) as (keyof typeof AVATAR_OF)[]) {
+      inst.setSimGear({ archetype: arch, armor: true, backGun: true, wound: 2 });
+      inst.update(1 / 60);
+      inst.applyWork('chat', 1.5, 'normal', arch);
+    }
     inst.dispose();
   });
 });

@@ -9,6 +9,7 @@ import {
   activeCharacters,
   canAssignMission,
   count,
+  describeSimMood,
   isBroken,
   missionOf,
   simulateNightDefense,
@@ -171,15 +172,24 @@ function CrewRow({
   ].filter(Boolean) as string[];
   const bestFood = pickBestFoodInStock(state);
   const bestWater = pickBestWaterInStock(state);
+  const simMood = describeSimMood(c, state);
 
   return (
     <li className={`crew-row ${selected ? 'selected' : ''}`}>
-      <button type="button" className={`crew-id ${mood}`} onClick={onOpen} title="Ayrıntılar, ekipman ve tayın">
+      <button
+        type="button"
+        className={`crew-id ${mood}`}
+        onClick={onOpen}
+        title={`${simMood.temperament} — “${simMood.thought}”`}
+      >
         <span className="crew-portrait">
           <img src={ARCHETYPE_PORTRAITS[c.archetype]} alt="" />
         </span>
         <span className="crew-name">
-          <strong>{c.name}</strong>
+          <strong>
+            {c.name}{' '}
+            <b className={`sim-mood-tag tone-${simMood.tone}`}>{simMood.label}</b>
+          </strong>
           <span>
             {ARCHETYPES[c.archetype].name}
             {(() => {

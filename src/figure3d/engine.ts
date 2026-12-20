@@ -13,7 +13,7 @@ import { buildProps, type PropSet } from './props';
 import { blendJoints, computePose, groundDrop, type Joints, type V3 } from './pose';
 import { getMotion } from '../scene/motion';
 import { dominantShelterLight, type LampLight } from './lighting';
-import { AVATAR_OF, clipForPose, createAvatar, type AvatarInstance } from './avatars';
+import { AVATAR_OF, clipForPose, createAvatar, hammerProfile, type AvatarInstance } from './avatars';
 import type { ClimbKind } from '../scene/walkers';
 
 export interface FigureParams {
@@ -39,6 +39,7 @@ interface Entry {
   seed: number;
   visible: boolean;
   facingLeft: boolean;
+  cinematic: boolean;
   lit: LitMode;
   lamp: LampLight | null;
   w: number;
@@ -65,6 +66,7 @@ const STUDIO_VIEW_H = 1.98;
 const FOV = 16;
 // Geliştirme için büyük önizleme: window.__figMaxW
 const SCENE_MAX_W = ((globalThis as { __figMaxW?: number }).__figMaxW ?? 260) | 0;
+const CINEMATIC_MAX_W = 420;
 const STUDIO_MAX_W = 720;
 
 function hashSeed(id: string): number {
@@ -259,67 +261,82 @@ class FigureEngine {
     cam.updateProjectionMatrix();
   }
 
-  setLight(mode: LitMode) {
+  setLight(mode: LitMode, t = 0) {
     const { hemi, key, fill, rim } = this;
     key.position.set(-2.2, 3.2, 2.6);
     rim.position.set(2.5, 2.2, -2.5);
+    // Doğal alev/soba titremesi: sıcak ve yangın sahnelerinde ışık canlı nefes alır
+    const flicker = 1 + 0.09 * Math.sin(t * 7.3) + 0.05 * Math.sin(t * 13.7 + 1.1);
+    const softPulse = 1 + 0.04 * Math.sin(t * 3.1);
     let env = 0.14;
+    let exposure = 1.18;
     switch (mode) {
       case 'warm':
-        env = 0.14;
+        env = 0.15;
+        exposure = 1.2;
         hemi.color.set(0xe0c09a);
         hemi.groundColor.set(0x3a2617);
         hemi.intensity = 0.8;
         key.color.set(0xffc58a);
-        key.intensity = 2.5;
-        fill.intensity = 2.2;
+        key.intensity = 2.55 * softPulse;
+        fill.color.set(0xff9a4a);
+        fill.intensity = 2.35 * flicker;
         rim.color.set(0xffc9a0);
-        rim.intensity = 0.6;
+        rim.intensity = 0.68;
         break;
       case 'fire':
-        env = 0.06;
+        env = 0.08;
+        exposure = 1.1;
         hemi.color.set(0x6d5444);
         hemi.groundColor.set(0x1a120d);
-        hemi.intensity = 0.45;
+        hemi.intensity = 0.48;
         key.color.set(0xff9c55);
-        key.intensity = 1.6;
-        fill.intensity = 3.4;
+        key.intensity = 1.7 * flicker;
+        fill.color.set(0xff6b35);
+        fill.intensity = 3.6 * flicker;
         rim.color.set(0xff9c55);
-        rim.intensity = 0.4;
+        rim.intensity = 0.58 * softPulse;
         break;
       case 'cold':
-        env = 0.18;
-        hemi.color.set(0xb8c4d0);
-        hemi.groundColor.set(0x23252a);
-        hemi.intensity = 0.85;
-        key.color.set(0xe8eef6);
-        key.intensity = 2.2;
-        fill.intensity = 0;
-        rim.color.set(0xbfd3ff);
-        rim.intensity = 0.85;
+        env = 0.2;
+        exposure = 1.16;
+        hemi.color.set(0xb8c8d8);
+        hemi.groundColor.set(0x232830);
+        hemi.intensity = 0.88;
+        key.color.set(0xe8f0fa);
+        key.intensity = 2.28;
+        fill.color.set(0x8fb4e6);
+        fill.intensity = 0.55;
+        rim.color.set(0xc6dcff);
+        rim.intensity = 1.05;
         break;
       case 'dark':
-        env = 0.07;
-        hemi.color.set(0x66708a);
-        hemi.groundColor.set(0x16161a);
-        hemi.intensity = 0.85;
-        key.color.set(0xc4cee4);
-        key.intensity = 1.5;
-        fill.intensity = 0;
-        rim.color.set(0xbfd3ff);
-        rim.intensity = 0.9;
+        env = 0.08;
+        exposure = 1.12;
+        hemi.color.set(0x667490);
+        hemi.groundColor.set(0x16181d);
+        hemi.intensity = 0.82;
+        key.color.set(0xc4d0e8);
+        key.intensity = 1.55;
+        fill.color.set(0x526b94);
+        fill.intensity = 0.35;
+        rim.color.set(0xbfd6ff);
+        rim.intensity = 1.08;
         break;
       default:
         env = 0.14;
+        exposure = 1.18;
         hemi.color.set(0xcfbfa4);
         hemi.groundColor.set(0x211912);
-        hemi.intensity = 0.62;
+        hemi.intensity = 0.64;
         key.color.set(0xffd6a0);
         key.intensity = 3.0;
-        fill.intensity = 0.5;
+        fill.color.set(0xffc288);
+        fill.intensity = 0.55;
         rim.color.set(0xd8c8ff);
-        rim.intensity = 0.7;
+        rim.intensity = 0.72;
     }
+    this.renderer.toneMappingExposure = exposure;
     this.scene.environmentIntensity = env;
   }
 
@@ -368,6 +385,7 @@ class FigureEngine {
       seed: hashSeed(params.character.id),
       visible: true,
       facingLeft: false,
+      cinematic: false,
       lit: 'ambient',
       lamp: null,
       w: 0,
@@ -426,10 +444,11 @@ class FigureEngine {
     const rect = c.getBoundingClientRect();
     if (!e.studio) {
       e.facingLeft = !!c.closest('.facing-left, .nsh-flip.left');
+      e.cinematic = !!c.closest('.cinematic-overlay, .nf, .prologue, .ending-stage');
       const litEl = c.closest('[class*="lit-"]');
       const cls = litEl?.className ?? '';
       const cinOverlay = c.closest('.cinematic-overlay')?.className ?? '';
-      const nightish = !!c.closest('.nsh-stage, .night-mode');
+      const nightish = !!c.closest('.nsh-stage, .night-mode, .nf-stage');
       e.lit = /lit-fire-night/.test(cls) || /grade-raidRed/.test(cinOverlay)
         ? 'fire'
         : /lit-dark/.test(cls) || /grade-memorialMono/.test(cinOverlay) || nightish
@@ -454,7 +473,7 @@ class FigureEngine {
     }
     // Masaüstünde 1x ekranda da 1,5 kat çözünürlükte çizilir (küçük figürde yüz ve el seçilsin)
     const dpr = this.phone ? Math.min(window.devicePixelRatio || 1, 2) : Math.min(Math.max(1.5, window.devicePixelRatio || 1), 2.5);
-    const maxW = e.studio ? STUDIO_MAX_W : SCENE_MAX_W;
+    const maxW = e.studio ? STUDIO_MAX_W : e.cinematic && !this.phone ? CINEMATIC_MAX_W : SCENE_MAX_W;
     let w = Math.round(rect.width * dpr);
     let h = Math.round(rect.height * dpr);
     if (w > maxW) {
@@ -569,7 +588,7 @@ class FigureEngine {
     e.props = buildProps(e.params.pose, longGun, cane);
     for (const p of [e.props.right, e.props.left]) {
       p?.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+        if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) o.castShadow = true;
       });
     }
     if (e.props.right) rig.propR.add(e.props.right);
@@ -593,7 +612,7 @@ class FigureEngine {
     e.props = buildProps(e.params.pose, longGun, cane);
     for (const p of [e.props.right, e.props.left]) {
       p?.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+        if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) o.castShadow = true;
       });
     }
     if (e.props.right) av.propR.add(e.props.right);
@@ -664,12 +683,20 @@ class FigureEngine {
       if (av) {
         // Gerçek hareket kaydı: poza uygun klip, yumuşak geçiş; hareket kapalıysa ilk karede durur
         const choice = clipForPose(pose, e.params.gait, t, e.seed, climb);
+        const heavyArmor = c.equipment.armor === 'armorVest' || c.equipment.armor === 'riotGear';
+        const showBackGun = !e.params.indoorCalm && isLongGun(c) && !(pose === 'guard' && isLongGun(c));
         av.setPack(wantsPack(e.params));
+        av.setSimGear({
+          archetype: c.archetype,
+          armor: !e.params.indoorCalm && heavyArmor,
+          backGun: showBackGun,
+          wound: c.wound,
+        });
         av.play(choice, motion === 'off' ? 0 : 0.45, e.seed * 3.1);
         av.update(motion === 'off' ? 0 : dt);
         av.root.rotation.y = e.joints.yaw;
         av.applyClimb(climb, t + e.seed);
-        av.applyWork(pose, t + e.seed, e.params.gait);
+        av.applyWork(pose, t + e.seed, e.params.gait, c.archetype);
         av.orientProps(e.props, t + e.seed, pose);
         const cane = e.propKey.endsWith('|1') ? e.props?.right : null;
         if (cane?.parent) {
@@ -691,15 +718,17 @@ class FigureEngine {
       if (e.studio) {
         this.setCamera(e.w / e.h, STUDIO_VIEW_H, STUDIO_FOOT, 8);
         this.setStudioLight();
+        this.renderer.toneMappingExposure = 1.2;
+        this.key.shadow.radius = 4;
         (this.ground.material as THREE.ShadowMaterial).opacity = 0.5;
       } else {
-        this.setCamera(SCENE_ASPECT, SCENE_VIEW_H, SCENE_FOOT, 5);
-        this.setLight(e.lit);
-        this.fill.color.set(0xff9a4a);
+        this.setCamera(SCENE_ASPECT, SCENE_VIEW_H, SCENE_FOOT, e.cinematic ? 4.2 : 5);
+        this.setLight(e.lit, t + e.seed);
         this.fill.position.set(e.facingLeft ? -1.6 : 1.6, 0.9, 1.2);
         if (e.lamp) this.applyLamp(e.lamp);
+        this.key.shadow.radius = e.cinematic && !this.phone ? 4 : this.phone ? 2 : 3;
         // El merdiveninde ayak zemine basmaz: yer gölgesi yok
-        (this.ground.material as THREE.ShadowMaterial).opacity = onLadder ? 0 : e.lit === 'dark' ? 0.28 : 0.4;
+        (this.ground.material as THREE.ShadowMaterial).opacity = onLadder ? 0 : e.lit === 'dark' ? 0.28 : 0.42;
       }
 
       const w = e.w;
@@ -728,6 +757,78 @@ class FigureEngine {
         g.restore();
       }
       g.drawImage(r.domElement, 0, this.rh - h, w, h, 0, 0, w, h);
+
+      // Kış ve dondurucu soğukta 3B figürün yüz hizasından yumuşak nefes buğusu
+      if (!e.studio && !onLadder && e.params.winter && motion !== 'off') {
+        const cycle = ((t + e.seed * 1.7) % 3.4) / 3.4;
+        if (cycle < 0.42) {
+          const p = cycle / 0.42;
+          const alpha = Math.sin(p * Math.PI) * (e.cinematic ? 0.24 : 0.16);
+          const dir = e.facingLeft ? -1 : 1;
+          const bx = w * 0.5 + dir * (w * 0.045 + p * w * 0.11);
+          const by = h * 0.22 - p * h * 0.045;
+          const br = w * (0.032 + p * 0.075);
+          const puff = g.createRadialGradient(bx, by, 0, bx, by, br);
+          puff.addColorStop(0, `rgba(226, 238, 250, ${alpha})`);
+          puff.addColorStop(0.55, `rgba(205, 224, 244, ${alpha * 0.42})`);
+          puff.addColorStop(1, 'rgba(205, 224, 244, 0)');
+          g.fillStyle = puff;
+          g.beginPath();
+          g.arc(bx, by, br, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+
+      // 3B çekiç darbesi anında örs kıvılcımları ve sıcak içecek/ocak buharı
+      if (!e.studio && !onLadder && motion !== 'off') {
+        const dir = e.facingLeft ? -1 : 1;
+        if (pose === 'craft') {
+          const { impact } = hammerProfile((t + e.seed) * 0.96);
+          if (impact > 0.08) {
+            const sx = w * 0.5 + dir * w * 0.22;
+            const sy = h * 0.52;
+            const glow = g.createRadialGradient(sx, sy, 0, sx, sy, w * 0.12 * impact);
+            glow.addColorStop(0, `rgba(255, 232, 168, ${0.55 * impact})`);
+            glow.addColorStop(0.5, `rgba(255, 148, 52, ${0.28 * impact})`);
+            glow.addColorStop(1, 'rgba(255, 120, 30, 0)');
+            g.fillStyle = glow;
+            g.beginPath();
+            g.arc(sx, sy, w * 0.12 * impact, 0, Math.PI * 2);
+            g.fill();
+            g.save();
+            g.strokeStyle = `rgba(255, 216, 124, ${0.82 * impact})`;
+            g.lineWidth = Math.max(1, w * 0.011);
+            g.lineCap = 'round';
+            for (let si = 0; si < 4; si++) {
+              const ang = -0.35 - si * 0.52 + (dir < 0 ? Math.PI * 0.55 : 0);
+              const d0 = w * 0.018 * (1 - impact * 0.4);
+              const d1 = d0 + w * (0.045 + (si % 2) * 0.025) * (1.15 - impact * 0.35);
+              g.beginPath();
+              g.moveTo(sx + Math.cos(ang) * d0, sy + Math.sin(ang) * d0);
+              g.lineTo(sx + Math.cos(ang) * d1, sy + Math.sin(ang) * d1 + (1 - impact) * h * 0.018);
+              g.stroke();
+            }
+            g.restore();
+          }
+        } else if (pose === 'warm' || pose === 'cook') {
+          const wx = w * 0.5 + dir * w * (pose === 'cook' ? 0.2 : 0.13);
+          const wy = h * (pose === 'cook' ? 0.5 : 0.42);
+          for (let wi = 0; wi < 2; wi++) {
+            const ph = ((t * 0.55 + e.seed + wi * 0.5) % 1);
+            const a = Math.sin(ph * Math.PI) * 0.18;
+            const px = wx + Math.sin(t * 2.1 + wi * 2.2) * w * 0.025;
+            const py = wy - ph * h * 0.11;
+            const pr = w * (0.026 + ph * 0.05);
+            const st = g.createRadialGradient(px, py, 0, px, py, pr);
+            st.addColorStop(0, `rgba(242, 236, 226, ${a})`);
+            st.addColorStop(1, 'rgba(242, 236, 226, 0)');
+            g.fillStyle = st;
+            g.beginPath();
+            g.arc(px, py, pr, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+      }
     }
     r.setScissorTest(false);
   }

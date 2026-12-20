@@ -9,6 +9,7 @@ import {
   count,
   craftBlocker,
   dailyPowerBalance,
+  describeSimMood,
   doorVisitorForDay,
   isBroken,
   isSolarClearedToday,
@@ -1439,6 +1440,7 @@ export function Shelter3DScene({
                   <div className="dock-character-info">
                     {(() => {
                       const sInfo = backpackSlotBreakdown(selectedChar, state);
+                      const simMood = describeSimMood(selectedChar, state);
                       const pInfo = characterPowerBreakdown(
                         selectedChar,
                         selectedChar.equipment.weapon,
@@ -1467,11 +1469,17 @@ export function Shelter3DScene({
                             />
                             <strong className="dock-char-name">{selectedChar.name}</strong>
                             <span className="archetype-tag">{ARCHETYPES[selectedChar.archetype].name}</span>
+                            <span className={`chip ${simMood.tone}`} title={simMood.temperament}>
+                              {simMood.label}
+                            </span>
                             <span className="chip good">
                               Güç {pInfo.equippedPower10} <span className="muted">/ {pInfo.basePower10}</span>
                             </span>
                             <span className="chip warn">Çanta {sInfo.totalSlots} yer</span>
                           </div>
+                          <p className="dock-sim-thought small">
+                            <span className="mono muted">{simMood.temperament}:</span> <em>“{simMood.thought}”</em>
+                          </p>
                           <div className="dock-vitals" role="list" aria-label="Durum">
                             {bars.map((b) => (
                               <div key={b.label} className={`dock-vital tone-${b.tone}`} role="listitem">

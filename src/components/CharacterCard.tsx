@@ -14,14 +14,17 @@ import {
   SPECIAL_CONDITION_LABELS,
   TRAITS,
   WOUND_LABELS,
+  activeCharacters,
   backpackSlotBreakdown,
   characterPowerBreakdown,
   count,
+  describeSimMood,
   fatigueLabel,
   healthLabel,
   hungerLabel,
   thirstLabel,
   isBroken,
+  isWinter,
   itemDurability,
   moraleLabel,
   riskLabel,
@@ -44,14 +47,18 @@ import {
   ammoOf,
   type ItemId,
 } from '@kusatma/rules';
+import { useState } from 'react';
 import { ARCHETYPE_PORTRAITS, ITEM_IMAGES, LOCATION_IMAGES } from '../art';
 import { ARMOR_IDS, weaponHint, weaponOptions } from '../weaponsUi';
 import type { Dispatch } from '../store';
+import { CHARACTER_STORIES } from '../stories';
 import { StatIcon } from './icons';
 import { ItemThumb } from './ItemMedia';
+import { resolveActorGait, resolveActorPose, type ActorPose } from './LivingActors';
 import { MissionPicker } from './MissionPicker';
 import { SearchFocusPicker } from './SearchFocusPicker';
 import { useStory } from './CharacterStory';
+import { SurvivorShowcase } from './SurvivorFigure';
 import { retargetForMission } from '../plan';
 import { Chip, Meter, Segmented } from './ui';
 
@@ -88,8 +95,40 @@ export function CharacterCard({
 }) {
   const night = c.orders.night;
   const story = useStory();
+  const [show3D, setShow3D] = useState(false);
+  const [studioPose, setStudioPose] = useState<'auto' | 'guard' | 'craft'>('auto');
   const inv = state.inventory;
   const broken = isBroken(c);
+  const simMood = describeSimMood(c, state);
+  const keepsake = CHARACTER_STORIES[c.archetype]?.keepsake;
+  const activeMates = activeCharacters(state).filter((m) => m.id !== c.id);
+  const mateBonds = activeMates
+    .map((mate) => {
+      const rel = state.relationships.find(
+        (r) => (r.charA === c.id && r.charB === mate.id) || (r.charA === mate.id && r.charB === c.id),
+      );
+      if (!rel) return null;
+      const statusLabel =
+        rel.status === 'bonded'
+          ? 'Kenetlenmiş'
+          : rel.status === 'tense'
+            ? 'Gergin'
+            : rel.status === 'conflicted'
+              ? 'Çatışmalı'
+              : rel.affinity >= 20
+                ? 'Güveniyor'
+                : 'Mesafeli';
+      const tone: 'good' | 'warn' | 'bad' =
+        rel.status === 'bonded' || rel.affinity >= 20
+          ? 'good'
+          : rel.status === 'conflicted'
+            ? 'bad'
+            : rel.status === 'tense'
+              ? 'warn'
+              : 'good';
+      return { id: mate.id, name: mate.name.replace(/^Dr\. /, '').split(' ')[0]!, statusLabel, tone };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
   const activeWeapon: WeaponChoice =
     night.kind === 'scavenge' || night.kind === 'raidPlayer'
       ? night.weapon
@@ -289,12 +328,95 @@ export function CharacterCard({
         </div>
       </div>
 
+      <div className="sim-persona-card" aria-label="Sim kişilik ve ruh hali">
+        <div className="sim-persona-head">
+          <span className="sim-temperament mono small">{simMood.temperament}</span>
+          <Chip tone={simMood.tone}>{simMood.label}</Chip>
+        </div>
+        <p className="sim-thought">“{simMood.thought}”</p>
+        <div className="sim-persona-foot small muted">
+          {keepsake && (
+            <span className="sim-keepsake" title="Sığınağa gelirken yanında getirdiği kişisel yadigâr">
+              ✦ Yadigâr: <strong>{keepsake}</strong>
+            </span>
+          )}
+          {mateBonds.length > 0 && (
+            <span className="sim-bonds">
+              Bağlar:{' '}
+              {mateBonds.map((b) => (
+                <em key={b.id} className={`sim-bond-pill tone-${b.tone}`}>
+                  {b.name}: {b.statusLabel}
+                </em>
+              ))}
+            </span>
+          )}
+        </div>
+      </div>
+
       <div className="backstory-row">
         <blockquote className="backstory">“{c.backstory}”</blockquote>
-        <button type="button" className="small story-open" onClick={() => story.open(c)}>
-          <span aria-hidden="true">✎</span> Hikâyesi
-        </button>
+        <div className="dossier-story-btns">
+          <button
+            type="button"
+            className={`small ${show3D ? 'primary' : ''}`}
+            onClick={() => setShow3D((v) => !v)}
+            aria-expanded={show3D}
+          >
+            {show3D ? '3B Kapat' : '⟲ 3B Vitrin'}
+          </button>
+          <button type="button" className="small story-open" onClick={() => story.open(c)}>
+            <span aria-hidden="true">✎</span> Hikâyesi
+          </button>
+        </div>
       </div>
+      {show3D && (
+        <div className="dossier-3d-stage">
+          <SurvivorShowcase
+            key={`${c.id}_${studioPose}`}
+            className="dossier-showcase"
+            character={c}
+            pose={
+              studioPose === 'guard'
+                ? 'guard'
+                : studioPose === 'craft'
+                  ? 'craft'
+                  : (() => {
+                      const rp = resolveActorPose(c, false, false, state);
+                      return (rp === 'walk' || rp === 'climb' ? 'rest' : rp) as ActorPose;
+                    })()
+            }
+            gait={resolveActorGait(c)}
+            winter={isWinter(state)}
+            fallback={<img src={ARCHETYPE_PORTRAITS[c.archetype]} alt={c.name} />}
+          />
+          <div className="dossier-3d-controls">
+            <span className="mono small muted">360° 3B Sim Tiplemesi &amp; Donanım</span>
+            <div className="dossier-pose-pills" role="group" aria-label="3B duruş önizleme">
+              <button
+                type="button"
+                className={`small ${studioPose === 'auto' ? 'primary' : ''}`}
+                onClick={() => setStudioPose('auto')}
+              >
+                Doğal Duruş
+              </button>
+              <button
+                type="button"
+                className={`small ${studioPose === 'craft' ? 'primary' : ''}`}
+                onClick={() => setStudioPose('craft')}
+              >
+                İş / Atölye
+              </button>
+              <button
+                type="button"
+                className={`small ${studioPose === 'guard' ? 'primary' : ''}`}
+                onClick={() => setStudioPose('guard')}
+              >
+                Nöbet / Silah
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {story.node}
 
       <div className="archetype-notes">

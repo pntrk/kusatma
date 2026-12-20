@@ -32,6 +32,7 @@ export function ChapterCinema({
   onDone: () => void;
 }) {
   const [closing, setClosing] = useState(false);
+  const [par, setPar] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const shakeRef = useRef<HTMLDivElement | null>(null);
   const chapter = STORY_CHAPTERS[chapterId];
   const spec = useMemo(() => storySceneSpec(chapter.mood), [chapter.mood]);
@@ -65,7 +66,15 @@ export function ChapterCinema({
       role="dialog"
       aria-modal="true"
       aria-label={chapter.title}
+      onPointerMove={(e) => {
+        const w = window.innerWidth || 1;
+        const h = window.innerHeight || 1;
+        setPar({ x: (e.clientX / w - 0.5) * 2, y: (e.clientY / h - 0.5) * 2 });
+      }}
+      style={{ ['--pl-px' as string]: par.x.toFixed(3), ['--pl-py' as string]: par.y.toFixed(3) }}
     >
+      <div className="pl-letterbox top" aria-hidden="true" />
+      <div className="pl-letterbox bottom" aria-hidden="true" />
       <div className="pl-stage" ref={shakeRef} onClick={finish}>
         <div className="pl-scene is-in" data-kb="0">
           <div className="pl-kenburns">

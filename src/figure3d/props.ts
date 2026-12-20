@@ -150,7 +150,24 @@ export function buildProps(rawPose: ActorPose, longGun: boolean, cane: boolean):
         rightMode = { kind: 'fist', wrist: 0.55 };
       } else {
         add(g, new THREE.CylinderGeometry(0.018, 0.016, 0.17, 10).rotateX(Math.PI / 2), m('#2f2d2b', 0.4, 0.5), 0, -0.01, 0.07);
-        add(g, new THREE.CircleGeometry(0.016, 10), m('#fff3d6', 0.3, 0, '#ffe7b8'), 0, -0.01, 0.156);
+        add(g, new THREE.CircleGeometry(0.016, 12), m('#fff6dc', 0.25, 0, '#ffe8b8'), 0, -0.01, 0.156);
+        // Hacimsel 3B el feneri ışık konisi (yarı saydam toplamsal huzme, gölge düşürmez)
+        const coneGeo = new THREE.ConeGeometry(0.115, 0.56, 16, 1, true);
+        coneGeo.rotateX(-Math.PI / 2);
+        geos.push(coneGeo);
+        const coneMat = new THREE.MeshBasicMaterial({
+          color: '#ffefc2',
+          transparent: true,
+          opacity: 0.13,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        mats.push(coneMat);
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.set(0, -0.01, 0.436);
+        cone.userData.noShadow = true;
+        g.add(cone);
         // El feneri öne ve biraz aşağı, yere ışık tutar
         rightMode = { kind: 'fist', wrist: 0.35 };
       }

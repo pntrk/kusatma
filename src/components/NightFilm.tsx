@@ -7,13 +7,14 @@ import {
   INITIAL_FACTIONS,
   ITEMS,
   LOCATIONS,
+  isWinter,
   type Character,
   type GameState,
   type ItemId,
   type LocationId,
   type NightEncounterKind,
 } from '@kusatma/rules';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ITEM_IMAGES } from '../art';
 import { fakeCharForFigure } from '../figureChar';
 import { FLOOR_Y, RAID_H, RAID_W } from '../scene/raidWorld';
@@ -36,6 +37,8 @@ export interface FilmShot {
   other: { kind: OtherKind; char: Character; hostile: boolean } | null;
   /** Mekânın tehlikesi ve bölgeyi tutan güç (başlık altı). */
   danger: string;
+  /** Kış gecelerinde soğuk nefes buğusu ve kış kıyafeti için. */
+  winter?: boolean;
 }
 
 /** Mekâna göre karşılaşılan kişinin türü: bölgeyi tutan güç ve mekânın tehlikesi. */
@@ -96,6 +99,7 @@ export function filmShots(before: GameState, after: GameState): FilmShot[] {
         clock: clocks[i]!,
         other: showOther ? { kind, char: fakeCharForFigure(look.archetype, look.name, look.weapon), hostile: !!enc } : null,
         danger: `${HOSTILITY_NAMES[def.hostility]}${controller ? ` · ${INITIAL_FACTIONS[controller].name} bölgesi` : ''}`,
+        winter: isWinter(after),
       };
       return shot;
     })
@@ -302,12 +306,21 @@ export function filmFrame(shot: FilmShot, t: number): Frame {
 export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => void }) {
   const [index, setIndex] = useState(0);
   const [t, setT] = useState(0);
-  const startRef = useRef(performance.now());
+  const [paused, setPaused] = useState(false);
+  const elapsedRef = useRef(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const lastFlash = useRef<Frame['flash']>('none');
   const lastLoot = useRef(0);
   const lastMuzzle = useRef(false);
   const shot = shots[index];
+
+  const nextShot = useCallback(() => {
+    play('tick');
+    elapsedRef.current = 0;
+    setT(0);
+    if (index + 1 < shots.length) setIndex((i) => i + 1);
+    else onDone();
+  }, [index, shots.length, onDone]);
 
   // Sahne birimi: figür ve ışık ölçeği (canlı keşifteki gibi)
   useEffect(() => {
@@ -322,17 +335,25 @@ export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => 
   }, []);
 
   useEffect(() => {
-    if (!shot) return;
-    const total = shotDuration(shot);
-    startRef.current = performance.now();
+    elapsedRef.current = 0;
+    setT(0);
     lastLoot.current = 0;
     lastFlash.current = 'none';
+  }, [index]);
+
+  useEffect(() => {
+    if (!shot || paused) return;
+    const total = shotDuration(shot);
+    let last = performance.now();
     let raf = 0;
     const loop = () => {
-      const el = performance.now() - startRef.current;
+      const now = performance.now();
+      elapsedRef.current += now - last;
+      last = now;
+      const el = elapsedRef.current;
       setT(el);
       if (el >= total) {
-        if (index + 1 < shots.length) setIndex(index + 1);
+        if (index + 1 < shots.length) setIndex((i) => i + 1);
         else onDone();
         return;
       }
@@ -340,7 +361,25 @@ export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => 
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [index, shot, shots.length, onDone]);
+  }, [index, shot, shots.length, paused, onDone]);
+
+  // Klavye kısayolları: Space / Enter sonraki sahne, P duraklat, Esc tümünü geç
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onDone();
+      } else if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        nextShot();
+      } else if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        setPaused((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [nextShot, onDone]);
 
   const frame = useMemo(() => (shot ? filmFrame(shot, t) : null), [shot, t]);
 
@@ -363,11 +402,14 @@ export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => 
   const pan = Math.min(0.5, Math.max(0, focus / RAID_W - 0.25)) * 100;
   const shake = frame.flash === 'red' || frame.flash === 'dust' ? 'is-shaking' : '';
   const total = shotDuration(shot);
+  const pct = Math.min(100, (t / total) * 100);
+  const actorLit = frame.muzzle || frame.flash === 'red' ? 'lit-fire-night' : 'lit-dark';
+  const playerTorchOn = frame.pose !== 'search' && frame.pose !== 'listen';
   // Balon iki kişinin arasında, konuşanın baş hizasında (tavana çıkıp kırpılmaz)
   const bubbleX = frame.bubble ? (frame.bubble.who === 'me' ? frame.x + 60 : (frame.other?.x ?? frame.x) - 60) : 0;
 
   return (
-    <div className="nf" role="region" aria-label="Gece filmi" style={{ opacity: frame.fade }}>
+    <div className={`nf ${paused ? 'is-paused' : ''}`} role="region" aria-label="Gece filmi" style={{ opacity: frame.fade }}>
       <div className="nf-bar top" aria-hidden="true" />
       <header className="nf-title">
         <span className="nf-clock mono">{shot.clock}</span>
@@ -379,7 +421,7 @@ export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => 
       <div className={`nf-viewport ${shake}`}>
         <div
           ref={stageRef}
-          className="nf-stage raid-cutaway-stage"
+          className={`nf-stage raid-cutaway-stage ${actorLit}`}
           style={{ transform: `translateX(-${pan}%) scale(${1 + Math.min(1, t / total) * 0.04})` }}
         >
           <svg className="raid-arch-svg" viewBox={`0 0 ${RAID_W} ${RAID_H}`} preserveAspectRatio="none" aria-hidden="true">
@@ -387,22 +429,25 @@ export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => 
           </svg>
           <div className="nf-dust" aria-hidden="true" />
           <div
-            className={`raid-actor-node is-player ${frame.facingLeft ? 'facing-left' : ''}`}
+            className={`raid-actor-node is-player ${actorLit} ${frame.facingLeft ? 'facing-left' : ''}`}
             style={{ left: `${(frame.x / RAID_W) * 100}%`, top: `${(FLOOR / RAID_H) * 100}%` }}
           >
+            {playerTorchOn && <span className={`nf-player-torch ${frame.facingLeft ? 'is-left' : ''}`} aria-hidden="true" />}
             <div className="raid-fig-scale">
               <SurvivorActorFigure
                 character={shot.char}
                 pose={frame.pose}
                 gait={shot.hurt && frame.pose === 'walk' ? 'limp' : 'normal'}
-                winter={false}
+                winter={!!shot.winter}
                 indoorCalm={false}
               />
             </div>
           </div>
           {shot.other && frame.other && (
             <div
-              className={`raid-actor-node is-npc nf-other kind-${shot.other.kind} ${frame.other.facingLeft ? 'facing-left' : ''}`}
+              className={`raid-actor-node is-npc nf-other ${actorLit} kind-${shot.other.kind} ${
+                frame.other.facingLeft ? 'facing-left' : ''
+              }`}
               style={{ left: `${(frame.other.x / RAID_W) * 100}%`, top: `${(FLOOR / RAID_H) * 100}%` }}
             >
               {shot.other.kind === 'soldier' && <span className="nf-torch" aria-hidden="true" />}
@@ -412,7 +457,7 @@ export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => 
                   character={shot.other.char}
                   pose={frame.other.pose}
                   gait="normal"
-                  winter={false}
+                  winter={!!shot.winter}
                   indoorCalm={false}
                 />
               </div>
@@ -457,18 +502,25 @@ export function NightFilm({ shots, onDone }: { shots: FilmShot[]; onDone: () => 
       </div>
 
       <p className="nf-caption">{frame.caption}</p>
-      <div className="nf-bar bottom" aria-hidden="true" />
+      <div className="nf-bar bottom" aria-hidden="true">
+        <div className="nf-progress-track">
+          <div className="nf-progress-fill" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
       <div className="nf-controls">
         <span className="small muted mono">
           {index + 1}/{shots.length}
         </span>
+        <button type="button" className="small" onClick={() => setPaused((v) => !v)} aria-pressed={paused}>
+          {paused ? 'Devam (P)' : 'Duraklat (P)'}
+        </button>
         {index + 1 < shots.length && (
-          <button type="button" className="small" onClick={() => setIndex(index + 1)}>
-            Sonraki →
+          <button type="button" className="small" onClick={nextShot}>
+            Sonraki (Space) →
           </button>
         )}
         <button type="button" className="small" onClick={onDone}>
-          Atla
+          Atla (Esc)
         </button>
       </div>
     </div>

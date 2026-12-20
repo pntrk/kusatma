@@ -11,9 +11,29 @@
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8);
 }
 .nf-bar {
+  position: relative;
   height: clamp(18px, 4vw, 44px);
   background: #000;
   flex: none;
+}
+.nf-bar.top {
+  border-bottom: 1px solid rgba(217, 148, 86, 0.16);
+}
+.nf-bar.bottom {
+  border-top: 1px solid rgba(217, 148, 86, 0.16);
+}
+.nf-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.nf-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2d9fb8, #63e6ff);
+  box-shadow: 0 0 8px rgba(99, 230, 255, 0.55);
 }
 .nf-title {
   position: absolute;
@@ -78,6 +98,25 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+.nf-dust {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0.34;
+  background-image:
+    radial-gradient(1.5px 1.5px at 18% 42%, rgba(255, 240, 210, 0.65) 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 46% 68%, rgba(215, 230, 250, 0.55) 50%, transparent 52%),
+    radial-gradient(1.6px 1.6px at 74% 36%, rgba(255, 236, 200, 0.6) 50%, transparent 52%),
+    radial-gradient(1.1px 1.1px at 88% 72%, rgba(220, 232, 248, 0.5) 50%, transparent 52%);
+  background-size: 180px 140px;
+  animation: nf-dust-drift 9s linear infinite;
+}
+@keyframes nf-dust-drift {
+  to {
+    background-position: 60px -45px, -50px -35px, 40px -55px, -45px -30px;
+  }
 }
 /* Film sahnesinde figür sahne biriminden ölçeklenir; sahne 2 kat geniş olduğundan birim yüksekliğe göre */
 .nf-stage .raid-actor-node {
@@ -375,7 +414,29 @@
   }
 }
 
-/* Karşıdaki kişi: askerin fener ışığı ve namlu alevi */
+/* Keşifçinin ve karşıdaki askerin hacimsel fener huzmesi + namlu alevi */
+.nf-player-torch {
+  position: absolute;
+  left: 56%;
+  bottom: 56%;
+  width: calc(var(--raid-unit, 1) * 235px);
+  height: calc(var(--raid-unit, 1) * 66px);
+  transform: translateY(50%) rotate(5deg);
+  transform-origin: 0% 50%;
+  background: radial-gradient(ellipse at 0% 50%, rgba(255, 238, 192, 0.36), rgba(255, 238, 192, 0) 74%);
+  clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 39;
+}
+.nf-player-torch.is-left {
+  left: auto;
+  right: 56%;
+  transform: translateY(50%) rotate(-5deg);
+  transform-origin: 100% 50%;
+  background: radial-gradient(ellipse at 100% 50%, rgba(255, 238, 192, 0.36), rgba(255, 238, 192, 0) 74%);
+  clip-path: polygon(100% 45%, 0 0, 0 100%, 100% 55%);
+}
 .nf-other {
   z-index: 13;
 }

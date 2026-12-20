@@ -1,6 +1,6 @@
 // Hikâye Bölüm Sinematikleri, Dallanan Çoklu Sonlar ve Sığınak İçi Canlı Diyalog Motoru
 import { HOME_DISTRICT } from './content';
-import { activeCharacters, isWinter } from './helpers';
+import { activeCharacters, count, isBroken, isWinter } from './helpers';
 import { neighbors } from './territory';
 import type { ArchetypeId, Character, GameState } from './types';
 
@@ -279,6 +279,252 @@ export function computeBranchingEnding(state: GameState): BranchingEnding {
   };
 }
 
+/** Her arketipin sığınak simülasyonundaki mizaç etiketi ve mesleki/insani iç ses bankası */
+export const ARCHETYPE_TEMPERAMENTS: Record<ArchetypeId, string> = {
+  doctor: 'Klinik Soğukkanlı · Şefkatli Hekim',
+  mechanic: 'Pratik Zanaatkâr · Ağır İş Ustası',
+  cook: 'Anaç Sofra Kurucu · İdareli',
+  veteran: 'Disiplinli İstihkâmcı · Tetikte',
+  engineer: 'Analitik Sistemci · Çözüm Odaklı',
+  merchant: 'Pazarlıkçı Tedarikçi · Sokak Bilen',
+  athlete: 'Çevik Arama-Kurtarmacı · Dayanıklı',
+  journalist: 'Tanık Muhabir · Meraklı Gözlemci',
+  student: 'Genç Kimyager · Hızlı Öğrenen',
+  retiree: 'Bilge Ziraatçi · Sabırlı Dayanak',
+};
+
+const ARCHETYPE_VOICES: Record<
+  ArchetypeId,
+  { calm: readonly string[]; winter: readonly string[]; strained: readonly string[] }
+> = {
+  doctor: {
+    calm: [
+      'Sargı bezlerini kaynar suda steril ettim; enfeksiyon kurşundan daha sinsi ilerler.',
+      'Ekibin nabzını ve solunumunu gözlüyorum, yorgunluk bağışıklığı düşürmemeli.',
+    ],
+    winter: [
+      'Soğuk parmak uçlarındaki dolaşımı yavaşlatıyor; eldivensiz kimse dışarı çıkmasın.',
+    ],
+    strained: [
+      'Hastane koridorunda bıraktığım hastalar hâlâ rüyama giriyor… burada kimseyi kaybetmemeliyim.',
+    ],
+  },
+  mechanic: {
+    calm: [
+      'Menteşeleri yağlayıp soba borusunun ek yerini sıktım; duman kaçırmaz artık.',
+      'Hurda yığını dedikleri şey doğru anahtarla çalışan bir makinedir.',
+    ],
+    winter: [
+      'Sobanın hava klapesini yarım kıstım; köz sabaha kadar sönmeden dayanır.',
+    ],
+    strained: [
+      'Ellerimdeki kurum çıkmıyor, oğlumdan haber alamadıkça çekiç bile ağır geliyor…',
+    ],
+  },
+  cook: {
+    calm: [
+      'Bir tutam kuru ot bile kaynar suyu çorbaya çevirir; sıcak lokma insanın içini tutar.',
+      'Kavanozları nemden uzağa dizdim, tek kırıntıyı bile ziyan etmeyiz.',
+    ],
+    winter: [
+      'Tencerenin buharı hem mutfağı yumuşatıyor hem ekibin yüzüne kan getiriyor.',
+    ],
+    strained: [
+      'Tencerenin dibi göründüğünde kimseye belli etmemek en zoruymuş…',
+    ],
+  },
+  veteran: {
+    calm: [
+      'Giriş kemerinin görüş açısını kontrol ettim; kör nokta bırakmamamız lazım.',
+      'Panik mermiden hızlı öldürür; nefesinizi ve nöbet sıranızı koruyun.',
+    ],
+    winter: [
+      'Karda bırakılan ayak izi devriyeyi doğrudan kapıya getirir, eşiği süpürmeliyiz.',
+    ],
+    strained: [
+      'Köprünün uçurulduğu o geceki uğultu kulaklarımdan hiç çekilmiyor…',
+    ],
+  },
+  engineer: {
+    calm: [
+      'Akü kutup başlarını zımparaladım, voltaj kaybını en aza indirdik.',
+      'Telsiz bobinindeki paraziti süzersem doğu yakasını daha net duyarız.',
+    ],
+    winter: [
+      'Ayazda batarya kapasitesi düşer; gece tüketimini akıllı yönetmeliyiz.',
+    ],
+    strained: [
+      'Şebeke çöktüğünde bütün şehir bir anda karardı… aynı karanlığa gömülmeyelim.',
+    ],
+  },
+  merchant: {
+    calm: [
+      'Kuşatmada paranın hükmü kalmaz; bir kutu ilaçla iki paket kahve her kapıyı açar.',
+      'Zulayı kuru köşede tutalım, yarın karaborsada neyin kıymete bineceğini iyi biliyorum.',
+    ],
+    winter: [
+      'Kış bastırınca çarşıda bir çuval kömür altına eşdeğer olur, yakıtı sıkı tutalım.',
+    ],
+    strained: [
+      'Eski dükkânımın kepengi kırılmış diyorlar… yılların emeği bir gecede kül oldu.',
+    ],
+  },
+  athlete: {
+    calm: [
+      'Omuzlarımı esnettim; arka sokaktaki yıkık duvarı tek hamlede aşabilirim.',
+      'Ağır yükü bana bırakın, dar geçitlerden hızla sıyrılmak benim işim.',
+    ],
+    winter: [
+      'Buz tutmuş molozda taban kayar; adımı kısa ve dengeli atmak şart.',
+    ],
+    strained: [
+      'Enkaz altından çıkardığım insanların yüzü aklımda… durursam düşerim.',
+    ],
+  },
+  journalist: {
+    calm: [
+      'Deftere bugünün tarihini ve duyduğumuz frekansları not düştüm; hafıza silinmemeli.',
+      'Radyodaki her cızırtının arkasında şehrin öbür ucunda bekleyen birileri var.',
+    ],
+    winter: [
+      'Mürekkep soğuktan donmasın diye not defterini paltomun iç cebinde taşıyorum.',
+    ],
+    strained: [
+      'Karşı yakadan hâlâ ses yok… Ece’nin iyi olduğunu bilsem nefes alacağım.',
+    ],
+  },
+  student: {
+    calm: [
+      'Kareli defterimdeki aktif karbon oranıyla suyu çok daha berrak süzebiliriz.',
+      'Burada her gün laboratuvarda öğrendiğimden daha gerçek bir sınav veriyoruz.',
+    ],
+    winter: [
+      'Camdaki buz kristalleri çok güzel görünürdü… eğer bu kadar üşümeseydik.',
+    ],
+    strained: [
+      'Annemlere yazdığım mektupları çantamda saklıyorum; bir gün okuyacaklarına inanmak istiyorum.',
+    ],
+  },
+  retiree: {
+    calm: [
+      'Tohum zarflarını nemden korudum; toprak sabredene mutlaka karşılığını verir.',
+      'Gençlerin omuzundaki yük ağır, bir çift sakin söz bazen ekmek kadar lazımdır.',
+    ],
+    winter: [
+      'Eski kışları bilirim; ocağın közünü külle örtersen sabaha diri kalır.',
+    ],
+    strained: [
+      'Kemiklerim sızlıyor ama gençlerin önünde yıkılmaya niyetim yok.',
+    ],
+  },
+};
+
+function traitLinesFor(char: Character, state: GameState, winter: boolean): string[] {
+  const out: string[] = [];
+  const inv = state.inventory;
+  if (char.traits.includes('smoker')) {
+    if (count(inv, 'cigarettes') <= 0) {
+      out.push('Ceplerimi üç kez yokladım… tek dal sigara kalmamış, elim ayağım durmuyor.');
+    } else {
+      out.push('Merdiven başında iki nefes tütün çeksem zihnim durulacak.');
+    }
+  }
+  if (char.traits.includes('coffeeAddict')) {
+    if (count(inv, 'coffee') <= 0) {
+      out.push('Bir yudum acı kahve olmayınca şakaklarım zonkluyor, gözümü açamıyorum.');
+    } else {
+      out.push('Cezvede bir fincan kahve kaynatsak yorgunluğum dağılır.');
+    }
+  }
+  if (char.traits.includes('diabetic')) {
+    if (count(inv, 'insulin') <= 0) {
+      out.push('İnsülin kalmadı… başım dönüyor, bir an önce eczane ya da hastaneye bakmalıyız.');
+    } else {
+      out.push('İnsülin dozumu saatinde ayarlamalıyım, şekerim şakaya gelmez.');
+    }
+  }
+  if (char.traits.includes('asthma')) {
+    if ((state.structures.airPurifier ?? 0) > 0 && state.powerStorage > 0) {
+      out.push('Hava filtresi çalıştığından beri göğsümdeki hırıltı epey hafifledi.');
+    } else if (winter || state.heaterMode !== 'off') {
+      out.push('Bodrumun isli soğuğu ciğerime oturuyor, nefesim daralmaya başladı…');
+    }
+  }
+  if (char.traits.includes('insomniac') && char.fatigue >= 45) {
+    out.push('Ne kadar yorulsam da gözümü kapattığım an uyku kaçıyor.');
+  }
+  if (char.traits.includes('optimist') && char.morale >= 40) {
+    out.push('En karanlık gecenin bile bir sabahı var; dayanacağız.');
+  }
+  if (char.traits.includes('cynic')) {
+    out.push('Ateşkes söylentilerine hemen bel bağlamayın, önce kileri dolu tutalım.');
+  }
+  if (char.traits.includes('empathetic')) {
+    const hungryMate = activeCharacters(state).find((o) => o.id !== char.id && o.hunger >= 60);
+    if (hungryMate) {
+      const mateName = hungryMate.name.replace(/^Dr\. /, '').split(' ')[0]!;
+      out.push(`${mateName} benden daha bitkin görünüyor, payımın yarısını ona ayırayım.`);
+    }
+  }
+  if (char.traits.includes('selfish') && (char.hunger >= 45 || count(inv, 'canned') <= 2)) {
+    out.push('Erzak suyunu çekiyor… herkes önce kendi başının çaresine bakmayı bilmeli.');
+  }
+  if (char.traits.includes('brave') && (state.nightLog?.homeRaid || char.orders.night.kind !== 'sleep')) {
+    out.push('Gelsinler bakalım, bu eşiği kolay kolay kimseye çiğnetmem.');
+  }
+  if (char.traits.includes('coward') && char.orders.night.kind === 'scavenge') {
+    out.push('Dışarıdaki karanlığı düşündükçe dizlerimin bağı çözülüyor…');
+  }
+  if (char.traits.includes('resourceful') && char.orders.day.kind === 'craft') {
+    out.push('Eğri çivileri bile düzeltip ayırdım, bu atölyede hiçbir parça çöp değildir.');
+  }
+  return out;
+}
+
+export interface SimMoodSummary {
+  label: string;
+  tone: 'good' | 'warn' | 'bad';
+  temperament: string;
+  thought: string;
+}
+
+/** Karakterin anlık fiziksel, psikolojik ve mizaç durumunu tek bakışta özetler. */
+export function describeSimMood(char: Character, state: GameState, tick = state.day): SimMoodSummary {
+  const temperament = ARCHETYPE_TEMPERAMENTS[char.archetype];
+  const thought = pickShelterBubble(char, state, tick);
+  if (isBroken(char)) {
+    return { label: 'Ruhsal Çöküş', tone: 'bad', temperament, thought };
+  }
+  if (char.specialCondition === 'diabeticCrisis') {
+    return { label: 'Diyabet Krizi!', tone: 'bad', temperament, thought };
+  }
+  if (char.specialCondition === 'hypothermia' || char.specialCondition === 'frostbite') {
+    return { label: 'Donma Tehlikesi', tone: 'bad', temperament, thought };
+  }
+  if (char.wound >= 2 || char.health <= 35) {
+    return { label: 'Ağır Yaralı & Acı İçinde', tone: 'bad', temperament, thought };
+  }
+  if (char.hunger >= 75 || char.thirst >= 75) {
+    return { label: char.thirst >= char.hunger ? 'Kurumuş & Bitkin' : 'Açlıktan Sarsılmış', tone: 'bad', temperament, thought };
+  }
+  if (char.traits.includes('smoker') && count(state.inventory, 'cigarettes') <= 0) {
+    return { label: 'Nikotin Yoksunluğu', tone: 'warn', temperament, thought };
+  }
+  if (char.traits.includes('coffeeAddict') && count(state.inventory, 'coffee') <= 0) {
+    return { label: 'Kafein Yoksunluğu', tone: 'warn', temperament, thought };
+  }
+  if (char.wound === 1 || char.illness > 0) {
+    return { label: char.wound > 0 ? 'Yaralı ama Direniyor' : 'Ateşli & Halsiz', tone: 'warn', temperament, thought };
+  }
+  if (char.morale <= 38 || char.fatigue >= 72) {
+    return { label: char.morale <= 38 ? 'Kaygılı & Yıpranmış' : 'Uykusuz & Yorgun', tone: 'warn', temperament, thought };
+  }
+  if (char.morale >= 72 && char.fatigue < 50) {
+    return { label: 'Odaklı & Kararlı', tone: 'good', temperament, thought };
+  }
+  return { label: 'Dengeli & Tetikte', tone: 'good', temperament, thought };
+}
+
 /** Sığınak içi karakter konuşma balonu ve bağlamsal fısıltı seçici (sayısız, ikonsuz, doğal 1. tekil insan cümleleri) */
 export function pickShelterBubble(char: Character, state: GameState, tick: number): string {
   if (char.lastPoseAction?.label) {
@@ -286,6 +532,7 @@ export function pickShelterBubble(char: Character, state: GameState, tick: numbe
   }
 
   const winter = isWinter(state);
+  const voice = ARCHETYPE_VOICES[char.archetype];
   const lines: string[] = [];
 
   if (char.traumaNote) {
@@ -293,40 +540,45 @@ export function pickShelterBubble(char: Character, state: GameState, tick: numbe
   }
   if (char.morale <= 20) {
     lines.push(
+      ...voice.strained,
       'Artık dayanamıyorum… biriyle konuşmaya ihtiyacım var.',
-      'Her şey anlamsız geliyor, nefes almak bile ağır.',
       'Gözümü kapatsam o sesler gitmiyor…',
     );
   } else if (char.morale <= 42) {
     lines.push(
+      ...voice.strained,
       'İçim daralıyor, bu kuşatma hiç bitmeyecekmiş gibi.',
-      'Biraz dertleşecek biri olsa belki kafam dağılır.',
-      'Ellerim titriyor, kendimi toparlamam lazım…',
     );
+  }
+
+  // Bağımlılık ve belirgin kişilik özellikleri (sigara/kahve/insülin yokluğu vb.)
+  const traitLines = traitLinesFor(char, state, winter);
+  if (
+    (char.traits.includes('diabetic') && count(state.inventory, 'insulin') <= 0) ||
+    (char.traits.includes('smoker') && count(state.inventory, 'cigarettes') <= 0) ||
+    (char.traits.includes('coffeeAddict') && count(state.inventory, 'coffee') <= 0)
+  ) {
+    lines.push(...traitLines);
   }
 
   if (char.thirst >= 70 && char.thirst >= char.hunger) {
     lines.push(
       'Boğazım kurudu, bir yudum su iyi gelirdi…',
       'Dilim damağım kurudu, mataramda tek damla kalmadı.',
-      'Çok susadım, bir bardak temiz su olsa kendime gelirdim.',
     );
   } else if (char.hunger >= 70) {
     lines.push(
       'Karnım kazınıyor, açlıktan başım dönmeye başladı.',
       'Midem zil çalıyor, sıcak bir lokma olsa keşke.',
-      'Açlık fena bastırdı, bir şeyler atıştırmam lazım.',
     );
   } else if (char.thirst >= 50 && char.thirst >= char.hunger) {
     lines.push(
       'Susadım, ağzım kuruyor…',
-      'Bir bardak su içsem iyi olacak.',
       'Su fıçısında biraz temiz su kaldı mı acaba?',
     );
   } else if (char.hunger >= 50) {
     lines.push(
       'Karnım acıktı, mutfakta yiyecek bir şey kaldı mı?',
-      'Biraz acıktım, bir iki lokma bir şey yesem iyi gelir.',
       'Ocakta sıcak bir şey kaynatsak hepimize iyi gelir.',
     );
   }
@@ -338,7 +590,6 @@ export function pickShelterBubble(char: Character, state: GameState, tick: numbe
   if (state.powerStorage <= 0) {
     lines.push(
       'Akü tamamen boşaldı, kameralar ve alarm devre dışı kaldı.',
-      'Zifiri karanlıkta oturmak sinirlerimi bozuyor, aküyü şarj etmeliyiz.',
     );
   } else if (!(state.powerSwitches?.nightLights ?? true)) {
     lines.push('Akü bitmesin diye lambaları kapattık ama karanlık içimi daraltıyor.');
@@ -347,30 +598,27 @@ export function pickShelterBubble(char: Character, state: GameState, tick: numbe
   }
 
   if (lines.length === 0) {
+    // Mesleki mizaç, özellikler ve görev durumu birlikte konuşur
+    lines.push(...voice.calm);
+    if (winter) lines.push(...voice.winter);
+    lines.push(...traitLines);
+
     if (char.orders.night.kind === 'guard') {
-      lines.push('Kapıda gözüm açık, rahat uyuyun.', 'Barikatın takozunu bir kez daha kontrol edeyim.');
+      lines.push('Kapıda gözüm açık, rahat uyuyun.');
     } else if (char.orders.night.kind === 'scavenge') {
-      lines.push('Çantayı hazırladım, hava kararsın çıkacağım.', 'Bu gece sessiz girip çıkmam gerek.');
+      lines.push('Çantayı hazırladım, hava kararsın çıkacağım.');
     } else if (char.orders.day.kind === 'craft') {
-      lines.push('Şu parçayı yerine oturtursam tamamdır.', 'Tezgâhta elden geçecek çok iş var.');
+      lines.push('Şu parçayı yerine oturtursam tamamdır.');
     } else if (char.orders.day.kind === 'garden') {
-      lines.push('Filizler ışığı sevdi, yakında toparlar.', 'Toprak nemini koruyor, tohumlar tuttu.');
+      lines.push('Filizler ışığı sevdi, yakında toparlar.');
     } else if (char.orders.day.kind === 'radio') {
-      lines.push('Doğu yakasından zayıf bir sinyal geliyor.', 'Frekans şimdilik temiz, dinlemedeyim.');
+      lines.push('Doğu yakasından zayıf bir sinyal geliyor.');
     } else if (char.orders.day.kind === 'treat') {
-      lines.push('Sargılar temiz, enfeksiyona izin vermeyelim.', 'Ateşin düşüyor, biraz daha dinlen.');
-    } else if ((state.structures.stove ?? 0) > 0 && char.archetype === 'cook') {
-      lines.push('Tencerenin altını kısayım da dibi tutmasın.', 'Elimizdeki erzağı idareli kullanırsak kışı çıkarırız.');
-    } else {
-      const rel = state.relationships.find((r) => r.charA === char.id || r.charB === char.id);
-      if (rel?.lastDialogue) {
-        lines.push(rel.lastDialogue.length > 58 ? `${rel.lastDialogue.slice(0, 55)}…` : rel.lastDialogue);
-      }
-      if (char.morale >= 65) {
-        lines.push('Birlikte kalırsak bu kışı da atlatırız.', 'Çay demlenecek sakin günler de gelecek.');
-      } else {
-        lines.push('Duvardaki çentikler her gün biraz daha uzuyor…', 'Dışarıda yine derinden top sesleri geliyor.');
-      }
+      lines.push('Sargılar temiz, enfeksiyona izin vermeyelim.');
+    }
+    const rel = state.relationships.find((r) => r.charA === char.id || r.charB === char.id);
+    if (rel?.lastDialogue) {
+      lines.push(rel.lastDialogue.length > 58 ? `${rel.lastDialogue.slice(0, 55)}…` : rel.lastDialogue);
     }
   }
 
@@ -433,6 +681,47 @@ export function pickPairDialogue(
     pairs.push({
       lineA: 'Erzak hesabını tekrar kontrol ettim, payları dikkatli dağıtalım.',
       lineB: 'Herkes kendi nöbetini aksatmasın yeter.',
+    });
+  }
+
+  // Arketip ikililerine özgü mesleki ve insani diyalog kimyası
+  const pairSet = new Set<ArchetypeId>([charA.archetype, charB.archetype]);
+  if (pairSet.has('doctor') && pairSet.has('veteran')) {
+    pairs.push({
+      lineA: charA.archetype === 'doctor' ? 'Nöbette hiç uyumadın, gözlerin kan çanağı olmuş.' : 'Kapı sağlam durdukça revire iş düşmez doktor.',
+      lineB: charA.archetype === 'doctor' ? 'Kapı sağlam durdukça yorgunluk geçer doktor.' : 'Sen yine de yarım saat uzan, ayakta düşersen kim tutacak kapıyı?',
+    });
+  }
+  if (pairSet.has('mechanic') && pairSet.has('engineer')) {
+    pairs.push({
+      lineA: charA.archetype === 'mechanic' ? 'Dinamonun dişlisini taşladım, sürtünme yarıya indi.' : 'Şarj regülatörünü lehimledim, aküye artık temiz akım gidiyor.',
+      lineB: charA.archetype === 'mechanic' ? 'Harika, regülatör devresiyle birleştirirsek akü kaybı biter.' : 'Eline sağlık, dişliyi de sıkınca taş gibi çalışacak.',
+    });
+  }
+  if (pairSet.has('cook') && pairSet.has('athlete')) {
+    pairs.push({
+      lineA: charA.archetype === 'cook' ? `${firstB}, bütün gece yük taşıdın; sıcak çorbadan bir kepçe daha koydum.` : 'Ocaktan gelen koku sokağın başından bile içimi ısıttı.',
+      lineB: charA.archetype === 'cook' ? 'Hakkını nasıl öderim bilmiyorum, bu çorba can kurtarıyor.' : 'Yeter ki sağ salim dön, tencerenin dibinde payın hazır.',
+    });
+  }
+  if (pairSet.has('retiree') && pairSet.has('student')) {
+    pairs.push({
+      lineA: charA.archetype === 'retiree' ? 'Defterindeki su süzme formülü fidelerin toprağına da yaradı kızım.' : 'Tohumları bu soğukta nasıl çimlendirdiniz hocam?',
+      lineB: charA.archetype === 'retiree' ? 'Sizin tecrübeniz olmasa kâğıt üstünde kalırdı hocam.' : 'Toprağı soba külüyle ılıttım; bilimle sabır yan yana gelince olur.',
+    });
+  }
+  if (pairSet.has('journalist') && pairSet.has('merchant')) {
+    pairs.push({
+      lineA: charA.archetype === 'journalist' ? 'Çarşı tarafında kaçakçılar ne konuşuyor, karşı yakadan haber var mı?' : 'Radyoda doğu mahallesinden yeni bir sinyal yakaladın mı?',
+      lineB: charA.archetype === 'journalist' ? 'Köprü civarında devriye değişmiş diyorlar, kulağım delik.' : 'Gece yarısı kısa bir anons geçti, haritaya işaretledim.',
+    });
+  }
+
+  // Özellik etkileşimi: iyimser ↔ kinik / korkak destekleşmesi
+  if (charA.traits.includes('optimist') && (charB.traits.includes('cynic') || charB.traits.includes('coward'))) {
+    pairs.push({
+      lineA: `${firstB}, yüzün yine asılmış; bak bir günü daha sağ çıkardık.`,
+      lineB: 'Senin şu inadın olmasa bu bodrum çekilmezdi zaten.',
     });
   }
 

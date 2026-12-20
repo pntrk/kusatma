@@ -513,6 +513,9 @@ export function CinematicPlayer({
 }) {
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [parallax, setParallax] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const elapsedRef = useRef(0);
   const coverRef = useRef<HTMLDivElement | null>(null);
   const [figK, setFigK] = useState(0.92);
   const beat = scenes[index];
@@ -533,6 +536,7 @@ export function CinematicPlayer({
 
   const advance = useCallback(() => {
     play('tick');
+    elapsedRef.current = 0;
     if (index + 1 < scenes.length) {
       setIndex((i) => i + 1);
       setProgress(0);
@@ -540,6 +544,26 @@ export function CinematicPlayer({
       onDone();
     }
   }, [index, scenes.length, onDone]);
+
+  const jumpTo = useCallback((idx: number) => {
+    if (idx < 0 || idx >= scenes.length) return;
+    play('tick');
+    elapsedRef.current = 0;
+    setIndex(idx);
+    setProgress(0);
+  }, [scenes.length]);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    setParallax({ x: Math.max(-1, Math.min(1, nx)), y: Math.max(-1, Math.min(1, ny)) });
+  }, []);
+
+  const handlePointerLeave = useCallback(() => {
+    setParallax({ x: 0, y: 0 });
+  }, []);
 
   // Ses vuruşu: sahne açıldığında uygun atmosfer sesini tetikle
   useEffect(() => {
@@ -550,33 +574,39 @@ export function CinematicPlayer({
     else play('night');
   }, [beat]);
 
-  // Otomatik ilerleme sayacı (5–8 sn)
+  // Otomatik ilerleme sayacı (5–8 sn, duraklatma destekli)
   useEffect(() => {
     if (!beat) {
       onDone();
       return;
     }
-    const start = performance.now();
+    if (paused) return;
+    let last = performance.now();
     const dur = beat.durationMs;
     const id = window.setInterval(() => {
-      const elapsed = performance.now() - start;
-      const pct = Math.min(100, (elapsed / dur) * 100);
+      const now = performance.now();
+      elapsedRef.current += now - last;
+      last = now;
+      const pct = Math.min(100, (elapsedRef.current / dur) * 100);
       setProgress(pct);
-      if (elapsed >= dur) {
+      if (elapsedRef.current >= dur) {
         window.clearInterval(id);
         advance();
       }
     }, 60);
     return () => window.clearInterval(id);
-  }, [beat, advance, onDone]);
+  }, [beat, paused, advance, onDone]);
 
-  // Space / Esc ile "Geç"
+  // Space / Enter / Esc / P kısayolları
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         if (e.key === 'Escape') onDone();
         else advance();
+      } else if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        setPaused((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -599,16 +629,31 @@ export function CinematicPlayer({
 
   const isScoutReturn = beat.kind === 'morningReturn' && Boolean(beat.hasReturningScouts);
   const walkingIn = isScoutReturn && progress < 34;
+  const isFreezing = beat.outdoorTemp <= -2 || beat.snowCm >= 8 || beat.roomTemp <= 4;
+  const isRaidImpact = beat.kind === 'raidOutcome' && beat.raidSuccess === false;
 
   return (
     <div
-      className={`cinematic-overlay grade-${beat.grade}`}
+      className={`cinematic-overlay grade-${beat.grade} ${paused ? 'is-paused' : ''} ${
+        isFreezing ? 'is-freezing' : ''
+      } ${isRaidImpact ? 'is-raid-impact' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={beat.title}
       data-testid="cinematic-player"
     >
-      <div className="cinematic-stage">
+      <div
+        className="cinematic-stage"
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        style={{
+          ['--par-x' as string]: parallax.x.toFixed(3),
+          ['--par-y' as string]: parallax.y.toFixed(3),
+        }}
+      >
+        {/* Anamorfik sinema şeritleri */}
+        <div className="cinematic-letterbox top" aria-hidden="true" />
+        <div className="cinematic-letterbox bottom" aria-hidden="true" />
         {/* Kamera Dolly/Pan Sahne Katmanı */}
         <div key={beat.id} className={`cinematic-camera-rig move-${beat.cameraMove}`}>
           {/* Çizim ve karakterler aynı 1280×714 oranlı kapta hizalanır; karakter ayakları zeminden asla kaymaz */}
@@ -724,13 +769,29 @@ export function CinematicPlayer({
         {/* Hafif Kar / Kül Parçacıkları (karakterlerin önüne tarama çizgisi veya yapay fener konisi çizmez) */}
         <CinematicParticlesCanvas beat={beat} />
 
-        {/* Vinyet ve ince film dokusu */}
+        {/* Vinyet, buzlanma kenarı ve ince film dokusu */}
         <div className="cinematic-vignette" aria-hidden="true" />
+        {isFreezing && <div className="cinematic-frost-frame" aria-hidden="true" />}
         <div className="cinematic-film-grain" aria-hidden="true" />
 
-        {/* Üst Bilgi: Sahne Sırası ve Geç Tuşları */}
+        {/* Üst Bilgi: Sahne Sırası, Nokta Göstergesi ve Geç / Duraklat Tuşları */}
         <header className="cinematic-topbar">
           <div className="cinematic-scene-counter">
+            {scenes.length > 1 && (
+              <div className="cinematic-dots" role="tablist" aria-label="Sahne seçici">
+                {scenes.map((s, i) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === index}
+                    aria-label={`${i + 1}. sahne: ${s.title}`}
+                    className={`cinematic-dot ${i === index ? 'active' : i < index ? 'done' : ''}`}
+                    onClick={() => jumpTo(i)}
+                  />
+                ))}
+              </div>
+            )}
             <span>
               Sahne {index + 1} / {scenes.length}
             </span>
@@ -738,6 +799,14 @@ export function CinematicPlayer({
             <span>{beat.eyebrow}</span>
           </div>
           <div className="cinematic-controls">
+            <button
+              type="button"
+              className="cinematic-pause-btn"
+              onClick={() => setPaused((v) => !v)}
+              aria-pressed={paused}
+            >
+              {paused ? 'Devam Et (P)' : 'Duraklat (P)'}
+            </button>
             <button type="button" className="cinematic-skip-btn" onClick={advance}>
               {index + 1 < scenes.length ? 'Sonraki Sahne (Space)' : 'Sabah Raporuna Geç (Space)'}
             </button>

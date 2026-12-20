@@ -30,6 +30,79 @@
   inset: 0;
   cursor: pointer;
   overflow: hidden;
+  transform: translate3d(calc(var(--pl-px, 0) * -8px), calc(var(--pl-py, 0) * -5px), 0) scale(1.018);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pl-letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(14px, 2.6vh, 28px);
+  background: #030202;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0.88;
+}
+.pl-letterbox.top {
+  top: 0;
+  border-bottom: 1px solid rgba(217, 148, 86, 0.14);
+}
+.pl-letterbox.bottom {
+  bottom: 0;
+  border-top: 1px solid rgba(217, 148, 86, 0.14);
+}
+.pl-shelter-actors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  transform: translate3d(calc(var(--pl-px, 0) * 12px), calc(var(--pl-py, 0) * 6px), 0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pl-shelter-actor {
+  position: absolute;
+  transform: translate(-50%, -92.5%);
+  animation: pl-actor-in 0.85s var(--enter-delay, 350ms) ease both;
+  filter: drop-shadow(-1px 0 4px rgba(255, 166, 82, 0.24)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.85));
+}
+@keyframes pl-actor-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-92.5% + 6px));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -92.5%);
+  }
+}
+.pl-shelter-actor::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4.5%;
+  width: 52px;
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(4, 3, 3, 0.8) 0%, transparent 74%);
+}
+.pl-shelter-actor.facing-left .actor-svg:not(canvas) {
+  transform: scaleX(-1);
+}
+.pl-shelter-actor .actor-svg {
+  display: block;
+  width: clamp(56px, 5.2vw, 76px);
+  height: clamp(92px, 8.6vw, 125px);
+}
+.pl-shelter-actor canvas.actor-3d {
+  width: clamp(66px, 6.1vw, 90px);
+  height: clamp(109px, 10.1vw, 148px);
+  filter: sepia(0.13) saturate(0.92) contrast(1.06);
+}
+@media (max-width: 780px) {
+  .pl-shelter-actors {
+    display: none;
+  }
 }
 .pl-scene {
   position: absolute;
