@@ -5,13 +5,23 @@ import { LOCATIONS, phaseOf } from '../rules/content';
 import { RESOURCES } from '../rules/types';
 import type { GameState, LogEntry, Resource } from '../rules/types';
 import { play, type SoundCue } from '../../src/sound';
-import { locationArt, shelterArt } from './art';
+import { locationArt, portrait, shelterArt } from './art';
 import { Figure } from './Figure';
 import { ResIcon } from './parts';
 import { Tip } from './guide';
+import { departSay, fallenTonight, insideSay, locationMood, mournSay, quietScene, raidSay, returnSay, type Line } from './voices';
 
 type Outcome = 'ok' | 'wounded' | 'caught' | 'repelled' | 'lost';
-type Beat = { kind: 'depart' | 'approach' | 'trip' | 'return' | 'raid' | 'quiet'; title: string; clock: string; lines: string[]; outcome?: Outcome; cue?: SoundCue };
+type Beat = {
+  kind: 'depart' | 'approach' | 'trip' | 'return' | 'raid' | 'quiet';
+  title: string;
+  clock: string;
+  lines: string[];
+  outcome?: Outcome;
+  cue?: SoundCue;
+  /** Anlatıdan sonra karakterlerin kendi ağzından replikler. */
+  say?: Line[];
+};
 
 const STAMP: Record<Outcome, string> = {
   ok: 'Sorunsuz döndüler',
@@ -103,32 +113,41 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
     const where = t?.kind === 'loc' ? LOCATIONS[t.id].name : t ? (prev.neighbors.find((n) => n.id === t.id)?.name ?? '') : '';
     const fast = prev.night.approach === 'fast';
     const list: Beat[] = [];
+    const fallen = fallenTonight(prev, s);
     if (tripLines.length) {
-      list.push({ kind: 'depart', title: 'Akşam', clock: fast ? '22:50' : '22:30', lines: departLines(prev), cue: 'lockpick' });
+      list.push({ kind: 'depart', title: 'Akşam', clock: fast ? '22:50' : '22:30', lines: departLines(prev), cue: 'lockpick', say: departSay(prev) });
       list.push({ kind: 'approach', title: where, clock: fast ? '23:20' : '01:40', lines: approachLines(prev), cue: 'step' });
-      list.push({ kind: 'trip', title: where, clock: fast ? '00:05' : '03:10', lines: tripLines, outcome: out.trip, cue: out.trip ? OUT_CUE[out.trip] : undefined });
+      // İçeride: önce mekânın kendisi (ne görüyorlar), sonra olan biten
+      const mood = t?.kind === 'loc' ? [locationMood(t.id, prev.day)] : [];
+      const tripSay = out.trip === 'caught' ? (fallen.length ? mournSay(prev, s) : []) : insideSay(prev);
+      list.push({ kind: 'trip', title: where, clock: fast ? '00:05' : '03:10', lines: [...mood, ...tripLines], outcome: out.trip, cue: out.trip ? OUT_CUE[out.trip] : undefined, say: tripSay });
       if (out.trip === 'ok' || out.trip === 'wounded')
-        list.push({ kind: 'return', title: 'Dönüş', clock: fast ? '01:15' : '05:10', lines: returnLines(prev, out.trip, s.lastLoot ?? {}), cue: 'knock' });
+        list.push({ kind: 'return', title: 'Dönüş', clock: fast ? '01:15' : '05:10', lines: returnLines(prev, out.trip, s.lastLoot ?? {}), cue: 'knock', say: returnSay(prev, s, out.trip === 'wounded') });
     }
-    if (raidLines.length) list.push({ kind: 'raid', title: 'Kapıda biri var', clock: '04:30', lines: raidLines, outcome: out.raid, cue: 'knock' });
-    if (!list.length)
-      list.push({
-        kind: 'quiet',
-        title: 'Bodrum',
-        clock: '02:00',
-        lines: [phaseOf(prev.day) === 'winter' ? 'Soba çıtırdadı, rüzgâr kapının altından ıslık çaldı. Herkes battaniyesine gömüldü.' : 'Gece uzun ve soğuktu. Uzaktan top sesleri geldi, sonra sustu.'],
-        cue: 'distant',
-      });
+    if (raidLines.length) {
+      const stay = prev.people.filter((p) => p.status === 'ok' && !prev.night.team.includes(p.id));
+      const g = stay.filter((p) => prev.guards.includes(p.id));
+      const say = raidSay(prev, g.length ? g : stay.slice(0, 2), out.raid === 'lost');
+      if (out.raid === 'lost' && fallen.length && !tripLines.length) say.push(...mournSay(prev, s));
+      list.push({ kind: 'raid', title: 'Kapıda biri var', clock: '04:30', lines: raidLines, outcome: out.raid, cue: 'knock', say });
+    }
+    if (!list.length) {
+      const q = quietScene(prev);
+      list.push({ kind: 'quiet', title: 'Bodrum', clock: '02:00', lines: q.lines, cue: 'distant', say: q.say });
+    }
     return list;
   }, [prev, s, lastNight]);
 
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(0);
+  /** Anlatı bitti, sıra karakterlerin sözlerinde (anlatının yerini alır). */
+  const [talk, setTalk] = useState(false);
   const beat = beats[i]!;
   const text = beat.lines.join(' ');
 
   useEffect(() => {
     setShown(0);
+    setTalk(false);
     if (beat.cue) play(beat.cue);
     if (beat.kind === 'raid' && beat.outcome) {
       const t = window.setTimeout(() => play(OUT_CUE[beat.outcome!]), 1400);
@@ -138,7 +157,9 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
   }, [i, beat]);
   useEffect(() => {
     if (shown >= text.length) return;
-    const t = window.setTimeout(() => setShown((n) => Math.min(text.length, n + 2)), 24);
+    // İlk harf sahne kararmadan açılınca gelir (hareket azaltılmışsa beklemeden)
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const t = window.setTimeout(() => setShown((n) => Math.min(text.length, n + 2)), shown === 0 && !reduced ? 850 : 24);
     return () => window.clearTimeout(t);
   }, [shown, text]);
 
@@ -151,11 +172,14 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
   const stayers = prev.people.filter((p) => p.status === 'ok' && !prev.night.team.includes(p.id));
   const guards = stayers.filter((p) => prev.guards.includes(p.id));
   const defenders = guards.length ? guards : stayers.slice(0, 2);
+  // Akşam kapıda nöbetçi (yoksa evde kalan biri) uğurlar; dönüşte de o karşılar.
+  const homeFigure = beat.kind === 'depart' ? (guards[0] ?? stayers[0]) : stayers.find((p) => s.people.find((x) => x.id === p.id)?.status === 'ok');
   const loot = beat.kind === 'return' ? RESOURCES.filter((r) => (s.lastLoot?.[r] ?? 0) >= 0.5) : [];
   const art = outside ? (t?.kind === 'loc' ? locationArt(t.id) : '/art/locations/shelter.jpg') : shelterArt(prev.day);
   const done = shown >= text.length;
   const next = () => {
     if (!done) return setShown(text.length);
+    if (beat.say?.length && !talk) return setTalk(true);
     if (i < beats.length - 1) setI(i + 1);
     else {
       play('dawn');
@@ -225,6 +249,12 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
           ))}
         </div>
       )}
+      {/* Kapıda kalan: akşam uğurlar, dönüşte karşılar */}
+      {home && homeFigure && (
+        <div key={`${i}-home`} className={`v2-night-host is-${beat.kind}`}>
+          <Figure person={homeFigure} pose={beat.kind === 'depart' && guards.length ? 'guard' : 'chat'} winter={winter} />
+        </div>
+      )}
       {loot.length > 0 && done && (
         <div className="v2-night-loot" aria-label="Getirilenler">
           {loot.map((r, k) => (
@@ -237,11 +267,34 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
         </div>
       )}
       {beat.outcome && done && <div className={`v2-night-stamp is-${beat.outcome}`}>{STAMP[beat.outcome]}</div>}
+      {/* Sahne geçişi: kararma ve saat */}
+      <div key={`${i}-cut`} className="v2-night-cut" aria-hidden>
+        <b>{beat.clock}</b>
+      </div>
       <div className="v2-night-text">
-        <p>
-          {text.slice(0, shown)}
-          <span className="v2-caret" />
-        </p>
+        {!talk && (
+          <p>
+            {text.slice(0, shown)}
+            <span className="v2-caret" />
+          </p>
+        )}
+        {talk && beat.say && beat.say.length > 0 && (
+          <div key={`${i}-say`} className="v2-night-say">
+            {beat.say.map((l, k) => {
+              const p = prev.people.find((x) => x.id === l.who);
+              return (
+                <figure key={k} style={{ animationDelay: `${0.1 + k * 1.2}s` }}>
+                  <img src={portrait(l.who)} alt="" />
+                  <figcaption>
+                    <b>{p ? firstName(p.name) : ''}</b>
+                    <q>{l.text}</q>
+                  </figcaption>
+                </figure>
+              );
+            })}
+          </div>
+        )}
+
         <div className="v2-night-foot">
           <span className="v2-night-dots">
             {beats.map((_, k) => (
@@ -255,7 +308,7 @@ export function Night({ prev, s, lastNight, onDone }: { prev: GameState; s: Game
               next();
             }}
           >
-            {!done ? 'Geç' : i < beats.length - 1 ? 'Devam' : 'Sabah oldu'}
+            {!done ? 'Geç' : beat.say?.length && !talk ? 'Devam' : i < beats.length - 1 ? 'Devam' : 'Sabah oldu'}
           </button>
         </div>
       </div>
