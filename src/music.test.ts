@@ -61,3 +61,75 @@ describe('tema müziği', () => {
     expect(mtof(57)).toBeCloseTo(220);
   });
 });
+
+describe('ses ve müzik açma/kapama kontrolleri', () => {
+  it('müzik düğmesi durumu, dinleyici bildirimi ve localStorage kaydını senkronize eder', async () => {
+    const store = new Map<string, string>();
+    const prevStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    try {
+      const musicMod = await import('./music');
+      const events: boolean[] = [];
+      const unsub = musicMod.onMusicChange(() => events.push(musicMod.musicEnabled()));
+
+      musicMod.setMusicEnabled(false);
+      expect(musicMod.musicEnabled()).toBe(false);
+      expect(store.get('kusatma/music')).toBe('off');
+
+      musicMod.setMusicEnabled(true);
+      expect(musicMod.musicEnabled()).toBe(true);
+      expect(store.get('kusatma/music')).toBe('on');
+      expect(events).toContain(false);
+      expect(events).toContain(true);
+      unsub();
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+    }
+  });
+
+  it('ses efekti düğmesi durumu, dinleyici bildirimi ve localStorage kaydını senkronize eder', async () => {
+    const store = new Map<string, string>();
+    const prevStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    try {
+      const soundMod = await import('./sound');
+      const events: boolean[] = [];
+      const unsub = soundMod.onSoundChange((on) => events.push(on));
+
+      soundMod.setSoundEnabled(false);
+      expect(soundMod.soundEnabled()).toBe(false);
+      expect(store.get('kusatma/sound')).toBe('off');
+
+      soundMod.setSoundEnabled(true);
+      expect(soundMod.soundEnabled()).toBe(true);
+      expect(store.get('kusatma/sound')).toBe('on');
+      expect(events).toEqual([false, true]);
+      unsub();
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+    }
+  });
+});
+

@@ -62,6 +62,12 @@ export function soundEnabled(): boolean {
 export function setSoundEnabled(on: boolean): void {
   enabled = on;
   writeSetting(KEY, on ? 'on' : 'off');
+  if (sfxBus && ctx) {
+    const now = ctx.currentTime;
+    sfxBus.gain.cancelScheduledValues(now);
+    sfxBus.gain.setValueAtTime(sfxBus.gain.value, now);
+    sfxBus.gain.linearRampToValueAtTime(on ? volume : 0, now + 0.025);
+  }
   listeners.forEach((l) => l(on));
   if (on) play('toggle');
 }
@@ -73,7 +79,12 @@ export function soundVolume(): number {
 export function setSoundVolume(v: number): void {
   volume = Math.min(1, Math.max(0, v));
   writeSetting(VOLUME_KEY, String(Math.round(volume * 100) / 100));
-  if (sfxBus && ctx) sfxBus.gain.setTargetAtTime(volume, ctx.currentTime, 0.03);
+  if (sfxBus && ctx) {
+    const now = ctx.currentTime;
+    sfxBus.gain.cancelScheduledValues(now);
+    sfxBus.gain.setValueAtTime(sfxBus.gain.value, now);
+    sfxBus.gain.linearRampToValueAtTime(enabled ? volume : 0, now + 0.04);
+  }
   listeners.forEach((l) => l(enabled));
 }
 
@@ -83,7 +94,7 @@ export function onSoundChange(l: (on: boolean) => void): () => void {
 }
 
 /**
- * Ortak ses bağlamı (efektler ve müzik). Tarayıcılar otomatik oynatmayı
+ * Ortak ses bağlamı (efektler). Tarayıcılar otomatik oynatmayı
  * engellediği için yalnızca bir kullanıcı etkileşiminden sonra oluşturulur.
  */
 export function audioContext(): AudioContext | null {
@@ -93,7 +104,7 @@ export function audioContext(): AudioContext | null {
   if (!ctx) {
     ctx = new Ctor();
     sfxBus = ctx.createGain();
-    sfxBus.gain.value = volume;
+    sfxBus.gain.value = enabled ? volume : 0;
     sfxBus.connect(ctx.destination);
   }
   if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
@@ -108,27 +119,37 @@ export function onAudioUnlock(l: (ac: AudioContext) => void): () => void {
 }
 
 let unlocked = false;
-/** İlk dokunuş/tuşta ses bağlamını açar; sekme gizlenince sesi askıya alır. */
+/** İlk dokunuş/tıklama/tuşta ses bağlamını açar; askıda kalırsa sonraki etkileşimde yeniden dener. */
 export function installAudioUnlock(): () => void {
   const unlock = () => {
     const ac = audioContext();
     if (!ac) return;
-    if (!unlocked) {
-      unlocked = true;
+    if (ac.state === 'suspended' && !document.hidden) {
+      void ac.resume().then(() => {
+        unlocked = ac.state === 'running';
+        unlockListeners.forEach((l) => l(ac));
+      });
+    }
+    if (!unlocked || ac.state !== 'running') {
+      if (ac.state === 'running') unlocked = true;
       unlockListeners.forEach((l) => l(ac));
     }
   };
   const onVisibility = () => {
     if (!ctx) return;
     if (document.hidden) void ctx.suspend();
-    else void ctx.resume();
+    else if (enabled) void ctx.resume();
   };
   const opts = { capture: true } as const;
   window.addEventListener('pointerdown', unlock, opts);
+  window.addEventListener('click', unlock, opts);
+  window.addEventListener('touchend', unlock, opts);
   window.addEventListener('keydown', unlock, opts);
   document.addEventListener('visibilitychange', onVisibility);
   return () => {
     window.removeEventListener('pointerdown', unlock, opts);
+    window.removeEventListener('click', unlock, opts);
+    window.removeEventListener('touchend', unlock, opts);
     window.removeEventListener('keydown', unlock, opts);
     document.removeEventListener('visibilitychange', onVisibility);
   };
@@ -175,10 +196,8 @@ function tone(ac: AudioContext, at: number, freq: number, dur: number, gain: num
   osc.stop(at + dur + 0.05);
 }
 
-export function play(cue: SoundCue): void {
+function playNow(ac: AudioContext, cue: SoundCue): void {
   if (!enabled || volume <= 0) return;
-  const ac = audio();
-  if (!ac) return;
   const t = ac.currentTime + 0.005;
   switch (cue) {
     case 'tick':
@@ -249,6 +268,19 @@ export function play(cue: SoundCue): void {
   }
 }
 
+export function play(cue: SoundCue): void {
+  if (!enabled || volume <= 0) return;
+  const ac = audio();
+  if (!ac) return;
+  if (ac.state === 'suspended') {
+    void ac.resume().then(() => {
+      if (ac.state === 'running') playNow(ac, cue);
+    });
+    return;
+  }
+  playNow(ac, cue);
+}
+
 /** Kısa titreşim (destekleyen telefonlarda): yalnızca önemli eylemlerde */
 export function buzz(ms = 12): void {
   if (!enabled) return;
@@ -264,11 +296,12 @@ export function installUiSounds(): () => void {
   const onClick = (e: MouseEvent) => {
     const el = (e.target as HTMLElement | null)?.closest('button, [role="tab"], summary');
     if (!el || (el as HTMLButtonElement).disabled) return;
+    if (el.matches('[data-audio-toggle="sound"]')) return; // ses anahtarı kendi açılış sesini çalar, kapatırken susar
     if (el.matches('.tb-end')) {
       buzz(18);
       return; // gece sesi NightSequence açılınca çalar
     }
-    if (el.matches('.primary, .ns-start')) play('confirm');
+    if (el.matches('.primary, .is-primary, .ns-start')) play('confirm');
     else if (el.matches('[aria-pressed], .toggle, summary')) play('toggle');
     else play('tick');
   };

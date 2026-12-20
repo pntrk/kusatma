@@ -28,6 +28,9 @@
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         if (window.self !== window.top) {
           navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+          if ('caches' in window) {
+            caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
+          }
         } else {
           window.addEventListener('load', () => {
             navigator.serviceWorker.register('/sw.js').catch(() => {});

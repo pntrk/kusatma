@@ -1,23 +1,25 @@
 // Strateji panelleri: seyyar tüccar, erzak dayanma tablosu ve baskın savunması dökümü.
 import { useState } from 'react';
-import { SEASON_DAYS, SEASON_PRICE, fuelNeed, phaseOf, type MarketItem } from '../rules/content';
+import { SEASON_DAYS, SEASON_PRICE, fuelNeed, isBlizzardDay, phaseOf, type MarketItem } from '../rules/content';
 import { ITEM_NAME, RES_NAME, dailyNeeds, marketIn, marketOpen, marketPrice, marketQuote } from '../rules/engine';
 import { raidOdds } from '../rules/odds';
 import type { Action, GameState, Resource } from '../rules/types';
 import { RESOURCES } from '../rules/types';
+import { ITEM_ART } from './art';
 import { ResIcon, pct } from './parts';
 
 const ITEMS: MarketItem[] = ['food', 'water', 'fuel', 'meds', 'parts', 'weapon', 'tool'];
-const ITEM_IMG: Record<'weapon' | 'tool', string> = { weapon: '/art/items/pistol.jpg', tool: '/art/items/crowbar.jpg' };
 
 function ItemIcon({ item, size = 20 }: { item: MarketItem; size?: number }) {
-  if (item === 'weapon' || item === 'tool') return <img className="v2-res-icon" src={ITEM_IMG[item]} alt="" width={size} height={size} />;
+  if (item === 'weapon' || item === 'tool') {
+    return <img className="v2-res-icon" src={ITEM_ART[item]} alt="" width={size} height={size} referrerPolicy="no-referrer" />;
+  }
   return <ResIcon r={item} size={size} />;
 }
 
 const cap = (t: string) => t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
 
-/** Erzak ne kadar yeter: bugünkü tüketimle kaç gün, sezon sonuna kadar ne kadar gerek (yakıt kışa göre artar). */
+/** Erzak ne kadar yeter: bugünkü tüketimle kaç gün, sezon sonuna kadar ne kadar gerek (yakıt kışa ve tipiye göre artar). */
 export function supplyForecast(s: GameState): { r: Resource; have: number; days: number; needToEnd: number }[] {
   const need = dailyNeeds(s);
   const left = SEASON_DAYS - s.day + 1;
@@ -26,13 +28,14 @@ export function supplyForecast(s: GameState): { r: Resource; have: number; days:
     const per = need[r];
     out.push({ r, have: s.stock[r], days: per > 0 ? s.stock[r] / per : Infinity, needToEnd: per * left });
   }
-  // Yakıt: her günün ihtiyacı farklı (sonbahar serinliği, kış, son baskı); soba yoksa yakıt yanmaz ama soğuk vurur
-  const door = s.structures.door > 0;
+  // Yakıt: her günün ihtiyacı farklı (sonbahar serinliği, kış, tipi, son baskı); soba Sv.2 tasarruf sağlar
+  const door = s.structures.door > 0 && !s.damaged?.door;
+  const stoveLvl = s.damaged?.stove ? 0 : s.structures.stove;
   let stock = s.stock.fuel;
   let days = 0;
   let needToEnd = 0;
   for (let d = s.day; d <= SEASON_DAYS; d++) {
-    const n = fuelNeed(d, door);
+    const n = fuelNeed(d, door, stoveLvl, isBlizzardDay(d));
     needToEnd += n;
     if (stock >= n) {
       stock -= n;

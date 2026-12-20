@@ -10,6 +10,14 @@ import type { ArchetypeId } from '@kusatma/rules';
 import type { ActorGait, ActorPose } from '../components/LivingActors';
 import type { ClimbKind } from '../scene/walkers';
 import type { PropMode, PropSet } from './props';
+import {
+  CHARACTER_LIKENESS,
+  buildCollarLikenessGroup,
+  buildGradeGlsl,
+  buildHeadLikenessGroup,
+  extractFaceFrame,
+  type MaterialGrade,
+} from './likeness';
 
 export type ClipSkeleton = 'female' | 'male';
 export type AvatarLod = 'low' | 'mid';
@@ -185,12 +193,18 @@ function measureHip(root: THREE.Object3D): number {
  * dizlerde ve dirseklerde lekeler. Doku değişmez; gölgelendiriciye dünya yüksekliğine bağlı kir eklenir
  * (ayak 0 m, baş ~1,75 m). strength: sahnede 1, vitrinde daha az.
  */
-export function wearShader(shader: { vertexShader: string; fragmentShader: string }, strength: number, part: 'body' | 'head'): void {
+export function wearShader(
+  shader: { vertexShader: string; fragmentShader: string },
+  strength: number,
+  part: 'body' | 'head',
+  grade?: MaterialGrade,
+): void {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vWearPos;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvWearPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   const k = strength.toFixed(3);
   const body = part === 'body' ? '1.0' : '0.0';
+  const gradeGlsl = buildGradeGlsl(part, grade);
   shader.fragmentShader = shader.fragmentShader
     .replace(
       '#include <common>',
@@ -211,7 +225,8 @@ float wearNoise(vec3 p) {
   float k = ${k};
   float isBody = ${body};
   vec3 c = diffuseColor.rgb;
-  float luma = dot(c, vec3(0.299, 0.587, 0.114));
+  float luma = dot(c, vec3(0.299, 0.587, 0.114));${gradeGlsl}
+  luma = dot(c, vec3(0.299, 0.587, 0.114));
   // Soluk, yıkanmamış kumaş: doygunluk düşer, renk sıcak toza kayar
   c = mix(vec3(luma), c, 1.0 - 0.34 * k);
   c *= mix(vec3(1.0), vec3(0.95, 0.91, 0.84), k);
@@ -228,7 +243,7 @@ float wearNoise(vec3 p) {
 }
 
 /** Saç, kirpik ve gözlük gibi yarı saydam kartlar: arkadakini kesmesin, gövdeden sonra çizilsin. */
-function prepareMaterials(root: THREE.Object3D, wear = 1): void {
+function prepareMaterials(root: THREE.Object3D, wear = 1, grade?: MaterialGrade, gradeKey = 'base'): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
@@ -242,14 +257,17 @@ function prepareMaterials(root: THREE.Object3D, wear = 1): void {
         sm.alphaTest = 0.02;
         sm.depthWrite = false;
         m.castShadow = false;
+        if (grade?.hairOpacityTint && /_opacity$/i.test(sm.name)) {
+          sm.color.set(grade.hairOpacityTint);
+        }
       }
       // Kaynak dokular parlaklık haritasından üretildi: deri ve kumaş fazla parlamasın
       if ('roughness' in sm) sm.roughness = Math.max(sm.roughness, 0.7);
       if (!sm.transparent && wear > 0 && sm.map) {
         const part = /_head$/i.test(sm.name) ? 'head' : 'body';
         const strength = part === 'head' ? wear * 0.45 : wear;
-        sm.onBeforeCompile = (shader) => wearShader(shader, strength, part);
-        sm.customProgramCacheKey = () => `wear-${part}-${strength.toFixed(2)}`;
+        sm.onBeforeCompile = (shader) => wearShader(shader, strength, part, grade);
+        sm.customProgramCacheKey = () => `wear-${part}-${strength.toFixed(2)}-${gradeKey}`;
       }
       if (sm.map) sm.map.anisotropy = 4;
       sm.needsUpdate = true;
@@ -258,19 +276,21 @@ function prepareMaterials(root: THREE.Object3D, wear = 1): void {
 }
 
 const sources = new Map<string, Promise<AvatarSource | null>>();
-export function loadAvatarSource(def: AvatarDef, lod: AvatarLod): Promise<AvatarSource | null> {
+export function loadAvatarSource(def: AvatarDef, lod: AvatarLod, archetype?: ArchetypeId): Promise<AvatarSource | null> {
   const url = `${baseUrl()}${def.file}.${lod}.glb`;
-  let p = sources.get(url);
+  const cacheKey = `${url}|${archetype ?? ''}`;
+  let p = sources.get(cacheKey);
   if (!p) {
+    const grade = archetype ? CHARACTER_LIKENESS[archetype]?.grade : undefined;
     p = gltfLoader()
       .loadAsync(url)
       .then((gltf) => {
         const k = (globalThis as { __wear?: number }).__wear ?? 1;
-        prepareMaterials(gltf.scene, (lod === 'low' ? 1 : 0.6) * k);
+        prepareMaterials(gltf.scene, (lod === 'low' ? 1 : 0.6) * k, grade, archetype ?? 'base');
         return { scene: gltf.scene, hipHeight: measureHip(gltf.scene) };
       })
       .catch(() => null);
-    sources.set(url, p);
+    sources.set(cacheKey, p);
   }
   return p;
 }
@@ -565,23 +585,27 @@ export class AvatarInstance {
   }
 
   private clearSimGear(): void {
+    const mats = new Set<THREE.Material>();
     for (const g of this.gearNodes) {
       g.removeFromParent();
       g.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
           m.geometry.dispose();
-          (m.material as THREE.Material).dispose();
+          if (Array.isArray(m.material)) m.material.forEach((mm) => mats.add(mm));
+          else if (m.material) mats.add(m.material);
         }
       });
     }
+    mats.forEach((mm) => mm.dispose());
     this.gearNodes = [];
   }
 
   /**
    * Sim karakter tiplemesi ve canlı durum donanımı:
-   * - 10 arketipin her birine özgü mesleki aksesuarlar (stetoskop/kol bandı, kafa feneri, önlük,
-   *   alet kemeri, hücum yeleği, basın kartı, dağcı ipi, yün atkı, takas çantası)
+   * - 10 portreye birebir uyan yüz/saç/sakal/gözlük/kasket/yaka tiplemesi (likeness.ts)
+   * - 10 arketipin her birine özgü mesleki aksesuarlar (stetoskop/kol bandı, kafa feneri/telsiz,
+   *   önlük, alet kemeri, hücum cepleri/apolet, basın kartı, dağcı ipi, takas çantası)
    * - Kuşanılmış zırh plakası, sırta asılı uzun silah ve yaralanma durumunda saha sargıları.
    * Yalnızca durum anahtarı değiştiğinde dinlenme duruşunda kemiklere bağlanır.
    */
@@ -598,6 +622,7 @@ export class AvatarInstance {
     const head = this.bone('Bip01_Head');
     const pelvis = this.bone('Bip01_Pelvis');
     const armL = this.bone('Bip01_L_UpperArm');
+    const armR = this.bone('Bip01_R_UpperArm');
     const foreL = this.bone('Bip01_L_Forearm');
     const foot = this.bone('Bip01_L_Foot');
     const toe = this.bone('Bip01_L_Toe0');
@@ -649,19 +674,40 @@ export class AvatarInstance {
       this.gearNodes.push(g);
     };
 
+    // 0) Portre-uyumlu yüz, sakal, bıyık, gözlük, saç, kasket/kafa feneri ve yaka tiplemesi
+    const likenessSpec = CHARACTER_LIKENESS[opts.archetype];
+    if (head && likenessSpec) {
+      const pH = head.getWorldPosition(new THREE.Vector3());
+      const frame = extractFaceFrame(pH, fwd, leftDir, likenessSpec.sex, (n) => this.bone(n));
+      const headLike = buildHeadLikenessGroup(opts.archetype, frame);
+      if (headLike.children.length > 0) {
+        mountTo(head, pH, (g) => {
+          g.add(headLike);
+        });
+      }
+    }
+    if (likenessSpec) {
+      const collarLike = buildCollarLikenessGroup(opts.archetype, torso);
+      if (collarLike) {
+        mountTo(neck ?? spine2, pN.clone(), (g) => {
+          g.add(collarLike);
+        });
+      }
+    }
+
     // 1) Arketip meslek imzası
     switch (opts.archetype) {
       case 'doctor': {
         // Göğüste stetoskop halkası + sol kolda kızılhaç saha kol bandı
         mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.24), (g) => {
           const tube = new THREE.Mesh(
-            new THREE.TorusGeometry(torso * 0.16, 0.008, 6, 14, Math.PI * 1.15),
+            new THREE.TorusGeometry(torso * 0.16, 0.008, 6, 16, Math.PI * 1.15),
             mat('#24272b', 0.55),
           );
           tube.rotation.z = Math.PI * 0.92;
-          tube.position.set(0, torso * 0.12, 0.01);
+          tube.position.set(0, torso * 0.12, 0.014);
           const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 10).rotateX(Math.PI / 2), mat('#adb4bc', 0.35, 0.65));
-          bell.position.set(torso * 0.07, -torso * 0.04, 0.016);
+          bell.position.set(torso * 0.07, -torso * 0.04, 0.02);
           g.add(tube, bell);
         });
         if (armL) {
@@ -678,44 +724,57 @@ export class AvatarInstance {
         break;
       }
       case 'engineer': {
-        // Başta elastik kayışlı LED kafa feneri + belde saha telsizi
-        if (head) {
-          const pH = head.getWorldPosition(new THREE.Vector3());
-          mountTo(head, pH.clone().add(new THREE.Vector3(0, 0.12, 0)), (g) => {
-            const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.104, 0.022, 16, 1, true), mat('#2d3136', 0.8));
-            const box = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.028, 0.028), mat('#3a3f46', 0.5, 0.3));
-            box.position.set(0, 0, 0.105);
-            const led = new THREE.Mesh(new THREE.CircleGeometry(0.011, 10), mat('#fff6d6', 0.2, 0, '#ffe4a0'));
-            led.position.set(0, 0, 0.121);
-            g.add(strap, box, led);
-          });
-        }
-        mountTo(pelvis, pP.clone().addScaledVector(leftDir, -torso * 0.32), (g) => {
-          const radio = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.085, 0.032), mat('#25282a', 0.55));
-          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.004, 0.11, 5), mat('#181a1b', 0.5));
-          ant.position.set(0, 0.09, 0);
-          g.add(radio, ant);
+        // Portredeki gibi sol göğüs cebinde antenli el telsizi (gözlük, kafa feneri ve parka kapüşonu likeness'tan)
+        mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.24), (g) => {
+          const radio = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.076, 0.028), mat('#26292c', 0.55, 0.2));
+          radio.position.set(0.078, 0.015, 0.012);
+          const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.012, 8), mat('#4b4f54', 0.45, 0.4));
+          knob.position.set(0.09, 0.058, 0.012);
+          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.004, 0.125, 6), mat('#181a1b', 0.45, 0.35));
+          ant.position.set(0.066, 0.112, 0.012);
+          g.add(radio, knob, ant);
         });
         break;
       }
       case 'cook': {
-        // Gövde önünde yıpranmış keten aşçı önlüğü
-        mountTo(spine1 ?? spine2, pS1.clone().addScaledVector(fwd, torso * 0.24), (g) => {
-          const apron = new THREE.Mesh(new THREE.BoxGeometry(torso * 0.46, torso * 0.68, 0.018), mat('#9e9280', 0.92));
-          apron.position.set(0, -torso * 0.12, 0);
-          const pocket = new THREE.Mesh(new THREE.BoxGeometry(torso * 0.28, torso * 0.18, 0.022), mat('#857a6a', 0.92));
-          pocket.position.set(0, -torso * 0.2, 0.005);
+        // Gövdeye oturan kavisli keten mutfak önlüğü + omuz askıları + dikişli ön cep
+        mountTo(spine1 ?? spine2, pS1.clone().addScaledVector(fwd, torso * 0.23), (g) => {
+          const apronMat = mat('#988c7a', 0.93);
+          apronMat.side = THREE.DoubleSide;
+          const apron = new THREE.Mesh(
+            new THREE.CylinderGeometry(torso * 0.36, torso * 0.41, torso * 0.72, 14, 1, true, -Math.PI * 0.36, Math.PI * 0.72),
+            apronMat,
+          );
+          apron.position.set(0, -torso * 0.14, -torso * 0.34);
+          const pocket = new THREE.Mesh(new THREE.BoxGeometry(torso * 0.27, torso * 0.16, 0.016), mat('#807566', 0.94));
+          pocket.position.set(0, -torso * 0.22, 0.02);
           g.add(apron, pocket);
+          for (const sx of [-1, 1]) {
+            const strap = new THREE.Mesh(new THREE.BoxGeometry(0.024, torso * 0.32, 0.01), mat('#807566', 0.94));
+            strap.position.set(sx * 0.088, torso * 0.22, -0.018);
+            strap.rotation.x = 0.22;
+            g.add(strap);
+          }
         });
         break;
       }
       case 'veteran': {
-        // Haki taktik hücum cepleri ve omuz apoleti
+        // Haki taktik hücum cepleri + portredeki düğmeli omuz apoletleri
         mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.25), (g) => {
           for (const sx of [-1, 1]) {
-            const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.088, 0.038), mat('#464e3d', 0.88));
+            const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.088, 0.034), mat('#464e3d', 0.88));
             pouch.position.set(sx * 0.075, -0.05, 0);
             g.add(pouch);
+          }
+        });
+        mountTo(spine2, pS2.clone().add(new THREE.Vector3(0, torso * 0.26, 0)), (g) => {
+          for (const sx of [-1, 1]) {
+            const ep = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.012, 0.042), mat('#3e4636', 0.9));
+            ep.position.set(sx * 0.145, 0.02, 0);
+            ep.rotation.z = sx * -0.18;
+            const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.008, 8), mat('#8e7f5a', 0.4, 0.65));
+            btn.position.set(sx * 0.118, 0.032, 0);
+            g.add(ep, btn);
           }
         });
         break;
@@ -735,23 +794,30 @@ export class AvatarInstance {
         break;
       }
       case 'journalist': {
-        // Göğüste mavi PRESS basın kartı ve çapraz muhabir çantası askısı
+        // Göğüste mavi PRESS basın kartı, not defteri ve tokalı çapraz muhabir çantası askısı
         mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.25), (g) => {
-          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.028, torso * 0.72, 0.018), mat('#3b2e24', 0.85));
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.028, torso * 0.74, 0.016), mat('#3b2e24', 0.85));
           strap.rotation.z = 0.56;
-          const badge = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.064, 0.008), mat('#2d5a88', 0.55));
-          badge.position.set(0.075, 0.04, 0.012);
-          g.add(strap, badge);
+          const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.03, 0.02), mat('#8b8d90', 0.38, 0.68));
+          clasp.position.set(-0.045, 0.075, 0.004);
+          clasp.rotation.z = 0.56;
+          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.068, 0.01), mat('#d3cab8', 0.82));
+          pad.position.set(0.074, 0.035, 0.01);
+          const badge = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.026, 0.008), mat('#2d5a88', 0.55));
+          badge.position.set(0.074, 0.052, 0.016);
+          g.add(strap, clasp, pad, badge);
         });
         break;
       }
       case 'merchant': {
-        // Boyunda koyu yün atkı + kalçada deri takas çantası
-        mountTo(neck ?? spine2, pN.clone(), (g) => {
-          const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.028, 8, 14), mat('#3d3530', 0.92));
-          scarf.rotation.x = Math.PI / 2;
-          scarf.position.set(0, -0.02, 0.01);
-          g.add(scarf);
+        // Portredeki çapraz tokalı deri çanta kayışı + kalçada deri takas çantası (kasket, sakal ve atkı likeness'tan)
+        mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.25), (g) => {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.034, torso * 0.78, 0.016), mat('#3f2c1f', 0.82));
+          strap.rotation.z = -0.58;
+          const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.048, 0.022), mat('#8d7c60', 0.38, 0.68));
+          buckle.position.set(0.035, -0.025, 0.006);
+          buckle.rotation.z = -0.58;
+          g.add(strap, buckle);
         });
         mountTo(pelvis, pP.clone().addScaledVector(leftDir, torso * 0.34), (g) => {
           const bag = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.17, 0.19), mat('#4b3626', 0.82));
@@ -761,34 +827,48 @@ export class AvatarInstance {
         break;
       }
       case 'athlete': {
-        // Kalçada sarılı dağcı ipi halkası
+        // Kalçada sarılı dağcı ipi + portredeki çift spor kol şeritleri
         mountTo(pelvis, pP.clone().addScaledVector(leftDir, -torso * 0.34), (g) => {
           const rope = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 7, 14), mat('#b8743b', 0.88));
           rope.rotation.y = Math.PI / 2;
           rope.position.set(0, -0.03, -0.02);
           g.add(rope);
         });
+        for (const [arm, sx] of [
+          [armL, 1],
+          [armR, -1],
+        ] as const) {
+          if (!arm) continue;
+          const pA = arm.getWorldPosition(new THREE.Vector3());
+          mountTo(arm, pA.clone().add(new THREE.Vector3(0, -0.1, 0)), (g) => {
+            for (const dz of [-0.014, 0.014]) {
+              const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.16, 0.01), mat('#9e9c94', 0.88));
+              stripe.position.set(sx * 0.056, 0, dz);
+              g.add(stripe);
+            }
+          });
+        }
         break;
       }
       case 'student': {
-        // Çapraz kanvas defter/numune çantası askısı
+        // Çapraz kanvas defter/numune çantası askısı + portredeki sol kol yaması
         mountTo(spine2, pS2.clone().addScaledVector(fwd, torso * 0.24), (g) => {
           const strap = new THREE.Mesh(new THREE.BoxGeometry(0.026, torso * 0.7, 0.016), mat('#565246', 0.9));
           strap.rotation.z = -0.54;
           g.add(strap);
         });
+        if (armL) {
+          const pA = armL.getWorldPosition(new THREE.Vector3());
+          mountTo(armL, pA.clone().add(new THREE.Vector3(0, -0.1, 0)), (g) => {
+            const patch = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.054, 0.048), mat('#6e6250', 0.94));
+            patch.position.set(0.048, 0, 0);
+            g.add(patch);
+          });
+        }
         break;
       }
       case 'retiree': {
-        // Boynu saran sıcak bordo-kahve örgü atkı
-        mountTo(neck ?? spine2, pN.clone(), (g) => {
-          const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.032, 8, 14), mat('#6b342e', 0.94));
-          scarf.rotation.x = Math.PI / 2;
-          scarf.position.set(0, -0.02, 0.012);
-          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.16, 0.018), mat('#6b342e', 0.94));
-          tail.position.set(0.02, -0.1, 0.095);
-          g.add(scarf, tail);
-        });
+        // Hasan'ın ak sakalı, gümüş saçı, kalın örgü şal yakası ve ekose atkısı likeness katmanından kurulur
         break;
       }
     }
@@ -1209,7 +1289,7 @@ export class AvatarInstance {
 export async function createAvatar(archetype: ArchetypeId, lod: AvatarLod): Promise<AvatarInstance | null> {
   const def = AVATAR_OF[archetype];
   if (!def) return null;
-  const [src, clips] = await Promise.all([loadAvatarSource(def, lod), loadClipSet(def.skeleton)]);
+  const [src, clips] = await Promise.all([loadAvatarSource(def, lod, archetype), loadClipSet(def.skeleton)]);
   if (!src || !clips) return null;
   return new AvatarInstance(src, clips);
 }

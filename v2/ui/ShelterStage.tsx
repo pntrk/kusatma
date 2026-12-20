@@ -31,7 +31,7 @@ const HEADROOM = 1.18;
 /** Yürüme hızı (görsel pikseli/sn): ~1,1 m/sn. */
 const WALK_PX = 70;
 
-const POSE: Record<Job['kind'], ActorPose> = { rest: 'rest', chores: 'water', care: 'treat', comfort: 'chat', build: 'craft', craft: 'craft', scout: 'walk' };
+const POSE: Record<Job['kind'], ActorPose> = { rest: 'rest', chores: 'water', care: 'treat', comfort: 'chat', build: 'craft', repair: 'craft', craft: 'craft', scout: 'walk', spy: 'sneak' };
 
 export function useSceneSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);

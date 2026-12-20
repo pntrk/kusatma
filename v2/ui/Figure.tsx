@@ -3,6 +3,7 @@ import type { Character } from '@kusatma/rules';
 import { useMemo } from 'react';
 import { SurvivorActorFigure } from '../../src/components/SurvivorFigure';
 import type { ActorGait, ActorPose } from '../../src/components/LivingActors';
+import { CHARACTER_LIKENESS } from '../../src/figure3d/likeness';
 import type { Person } from '../rules/types';
 
 function shim(p: Person, opts: { out?: boolean; armed?: boolean }): Character {
@@ -10,7 +11,7 @@ function shim(p: Person, opts: { out?: boolean; armed?: boolean }): Character {
     id: p.id,
     name: p.name,
     archetype: p.id,
-    age: 40,
+    age: CHARACTER_LIKENESS[p.id]?.age ?? 40,
     joinedDay: 1,
     status: 'active',
     traits: [],

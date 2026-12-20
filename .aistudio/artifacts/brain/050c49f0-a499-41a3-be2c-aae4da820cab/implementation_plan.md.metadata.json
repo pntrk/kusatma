@@ -1,6 +1,6 @@
 {
-  "summary":  "60 FPS gerçek zamanlı 2D yan kesit gece yağması (WASD + tıkla-yürü, çömelerek gizlenme, saklanma nişleri, ses dalgaları, anlık çatışma/pusu, canlı çok oyunculu hareket senkronu) ve sığınakta doğrudan karakter yürütme uygulama planı.",
-  "updatedAt":  "2026-12-12T17:36:18.365993260Z",
-  "requestFeedback":  true,
-  "userFacing":  true
+  "summary": "Kuşatma v2 için üç aşamalı büyük strateji geliştirme planı: yapay zeka rakiplerle çok oyunculu ortak şehir provası (diplomasi, ittifak, istihbarat ve gizli ihanet), oda oda etkileşimli gece keşfi ve aynı mekânda rakip karşılaşmaları, yükseltilebilir sığınak yapıları ile bireysel ihtiyaç ve kış baskısı yönetimi.",
+  "updatedAt": "2026-12-20T09:28:58.643751772Z",
+  "requestFeedback": true,
+  "userFacing": true
 }

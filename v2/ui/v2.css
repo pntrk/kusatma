@@ -3131,3 +3131,715 @@ img {
 .v2-defense-parts b {
   color: var(--green);
 }
+
+/* ---------- Faz 1: İklim (Tipi), bireysel ihtiyaçlar ve yapı Sv.2 / hasar ---------- */
+.v2-blizzard-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(156, 184, 204, 0.16), rgba(22, 26, 32, 0.92));
+  border: 1px solid rgba(156, 184, 204, 0.38);
+  font-size: 13px;
+  color: var(--ink);
+}
+.v2-blizzard-bar strong {
+  color: var(--frost);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 11.5px;
+}
+.v2-blizzard-card {
+  border-color: rgba(156, 184, 204, 0.42);
+  background: linear-gradient(135deg, rgba(156, 184, 204, 0.14), rgba(22, 21, 19, 0.94));
+}
+.v2-emergency-heat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.v2-emergency-heat .v2-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.v2-person-needs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 8px 0 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--line);
+}
+.v2-mini-ration {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.v2-mini-label {
+  font-size: 11px;
+  color: var(--ink2);
+  margin-right: 2px;
+}
+.v2-mini-ration button {
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.v2-mini-ration button.is-on {
+  border-color: rgba(217, 138, 74, 0.65);
+  background: rgba(217, 138, 74, 0.18);
+  color: var(--ink);
+}
+.v2-bed-btn {
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.v2-bed-btn.is-on {
+  border-color: rgba(217, 138, 74, 0.72);
+  background: rgba(217, 138, 74, 0.2);
+  color: var(--amber2);
+}
+.v2-bed-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.v2-structure > img {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  filter: grayscale(0.5) brightness(0.75);
+}
+.v2-structure.is-built > img {
+  filter: none;
+}
+.v2-structure.is-upgraded {
+  border-color: rgba(217, 138, 74, 0.52);
+  box-shadow: inset 0 0 0 1px rgba(217, 138, 74, 0.2);
+}
+.v2-structure.is-damaged {
+  border-color: rgba(207, 90, 64, 0.68);
+  background: rgba(207, 90, 64, 0.08);
+}
+.v2-structure-state.is-crit {
+  color: #ef8a73;
+}
+
+/* ---------- Diplomasi, rakip sığınaklar, telsiz akışı ve sabah teklifleri ---------- */
+.v2-diplo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.v2-diplo-head h3 {
+  margin: 0;
+}
+.v2-rep-tag {
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  color: var(--ink2);
+  font-weight: 600;
+}
+.v2-rep-tag.is-trusted {
+  color: var(--green);
+}
+.v2-rep-tag.is-feared {
+  color: var(--amber2);
+}
+.v2-rep-tag.is-betrayer {
+  color: #ef8a73;
+}
+.v2-rivals {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v2-rival {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.26);
+  border: 1px solid var(--line);
+}
+.v2-rival.has-pact {
+  border-color: rgba(134, 168, 115, 0.45);
+}
+.v2-rival.is-gone {
+  opacity: 0.55;
+}
+.v2-rival-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.v2-rival-id b {
+  display: block;
+  font-size: 13.5px;
+}
+.v2-rival-id small {
+  color: var(--ink2);
+  font-size: 11.5px;
+}
+.v2-rival-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.v2-pact-line {
+  color: var(--green);
+  font-weight: 500;
+}
+.v2-link-btn {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  color: var(--amber2);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.v2-intel-line {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.v2-intel-line.is-fog {
+  font-style: italic;
+  opacity: 0.72;
+}
+.v2-rival-drawer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.v2-rival-btns,
+.v2-rival-pacts,
+.v2-radio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.v2-rival-btns .v2-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.v2-btn.is-danger {
+  border-color: rgba(207, 90, 64, 0.55);
+  color: #f3a18d;
+  background: rgba(207, 90, 64, 0.12);
+}
+.v2-btn.is-danger:hover:not(:disabled) {
+  background: rgba(207, 90, 64, 0.24);
+}
+.v2-radio-panel .v2-radio-actions {
+  margin-bottom: 8px;
+}
+.v2-radio-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.v2-radio-feed li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.24);
+  color: var(--ink2);
+}
+.v2-radio-feed li.is-betrayal,
+.v2-radio-feed li.is-warning {
+  border-left: 2px solid var(--red);
+  color: var(--ink);
+}
+.v2-radio-feed li.is-pact {
+  border-left: 2px solid var(--green);
+}
+.v2-radio-day {
+  font-family: 'Courier Prime', monospace;
+  font-size: 11px;
+  color: var(--amber);
+}
+
+.v2-morning-city {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.v2-offers .v2-offer-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v2-offers li {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line);
+}
+.v2-offers li p {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+}
+.v2-offer-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- Etkileşimli oda oda gece keşfi (NightRaid) ---------- */
+.v2-raid {
+  min-height: 100vh;
+  padding: 16px;
+  background:
+    linear-gradient(180deg, rgba(12, 12, 14, 0.88), rgba(12, 12, 14, 0.96)),
+    var(--raid-bg) center / cover no-repeat fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.v2-raid-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(22, 21, 19, 0.94);
+  border: 1px solid var(--line);
+}
+.v2-raid-place h2 {
+  margin: 2px 0 0;
+  font-size: 20px;
+}
+.v2-raid-meters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  font-variant-numeric: tabular-nums;
+}
+.v2-raid-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 112px;
+}
+.v2-raid-meter span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink2);
+}
+.v2-raid-meter b {
+  font-size: 15px;
+  color: var(--ink);
+}
+.v2-raid-meter small {
+  font-size: 11px;
+  color: var(--ink2);
+}
+.v2-raid-meter.is-ok b {
+  color: var(--green);
+}
+.v2-raid-meter.is-warn b {
+  color: var(--amber2);
+}
+.v2-raid-meter.is-crit b {
+  color: #ef8a73;
+}
+.v2-raid-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-top: 2px;
+}
+.v2-raid-bar em {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transition: width 180ms ease;
+}
+.v2-raid-meter.is-crit .v2-raid-bar em {
+  background: var(--red);
+}
+.v2-raid-meter.is-ok .v2-raid-bar em {
+  background: var(--green);
+}
+
+.v2-raid-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(270px, 0.85fr);
+  gap: 14px;
+  align-items: start;
+  max-width: 1260px;
+  width: 100%;
+  margin: 0 auto;
+}
+.v2-raid-main,
+.v2-raid-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.v2-raid-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+.v2-raid-sec-head h3 {
+  margin: 0;
+}
+.v2-raid-sec-head small {
+  color: var(--ink2);
+  font-size: 12px;
+}
+.v2-raid-room-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.v2-raid-room {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  min-height: 82px;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.v2-raid-room:hover:not(:disabled) {
+  border-color: rgba(217, 138, 74, 0.55);
+  background: rgba(217, 138, 74, 0.08);
+}
+.v2-raid-room.is-active {
+  border-color: var(--amber);
+  background: rgba(217, 138, 74, 0.15);
+  box-shadow: 0 0 0 1px rgba(217, 138, 74, 0.35);
+}
+.v2-raid-room.is-searched {
+  border-color: rgba(134, 168, 115, 0.45);
+}
+.v2-raid-room-top {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink2);
+}
+.v2-raid-danger {
+  color: var(--amber);
+  letter-spacing: 1px;
+}
+.v2-raid-room b {
+  font-size: 14px;
+}
+.v2-raid-room-meta {
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+
+.v2-raid-lock {
+  font-size: 12px;
+  color: var(--amber2);
+}
+.v2-raid-desc {
+  margin: 0 0 14px;
+  color: var(--ink2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.v2-raid-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.v2-raid-actions .v2-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  min-height: 54px;
+  text-align: left;
+}
+.v2-raid-actions .v2-btn small {
+  font-size: 11.5px;
+  opacity: 0.8;
+  font-weight: 400;
+}
+
+.v2-raid-loot h4 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.v2-raid-loot h4 small {
+  color: var(--ink2);
+  font-weight: 400;
+}
+.v2-raid-loot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.v2-raid-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line);
+}
+.v2-raid-item.is-weapon {
+  border-color: rgba(217, 138, 74, 0.55);
+}
+.v2-raid-item span {
+  flex: 1;
+  min-width: 0;
+}
+.v2-raid-item b {
+  display: block;
+  font-size: 13px;
+}
+.v2-raid-item small {
+  color: var(--ink2);
+  font-size: 11.5px;
+}
+
+.v2-raid-encounter {
+  border-color: rgba(207, 90, 64, 0.65);
+  background: linear-gradient(160deg, rgba(207, 90, 64, 0.14), rgba(22, 21, 19, 0.96));
+}
+.v2-raid-enc-head h3 {
+  margin: 4px 0 4px;
+}
+.v2-raid-enc-head p,
+.v2-raid-enc-desc {
+  margin: 0 0 10px;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+.v2-raid-enc-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.v2-raid-enc-choices .v2-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  text-align: left;
+  min-height: 76px;
+}
+.v2-raid-enc-choices .v2-btn small {
+  font-size: 11.5px;
+  opacity: 0.82;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.v2-raid-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.v2-raid-summary h3,
+.v2-raid-summary p {
+  margin: 0;
+}
+.v2-raid-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.v2-raid-bag-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.v2-raid-bag-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.v2-raid-bag-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.v2-raid-bag-item em {
+  font-style: normal;
+  color: var(--amber2);
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-raid-crew-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.v2-raid-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.v2-raid-member.is-hurt {
+  border: 1px solid rgba(207, 90, 64, 0.55);
+}
+.v2-raid-member b {
+  display: block;
+  font-size: 13px;
+}
+.v2-raid-member small {
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+
+.v2-raid-log ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.v2-raid-log li {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.v2-raid-log li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+@media (max-width: 860px) {
+  .v2-raid-grid {
+    grid-template-columns: 1fr;
+  }
+  .v2-raid-hud {
+    padding: 10px 12px;
+  }
+}
+
+/* ---- Ses ve müzik açma/kapama düğmeleri ---- */
+.v2-audio button.v2-audio-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: opacity 0.16s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.v2-audio button.v2-audio-btn[aria-pressed='true'] {
+  opacity: 1;
+  color: #f4d39c;
+  border-color: rgba(217, 155, 67, 0.72);
+  background: rgba(217, 155, 67, 0.16);
+  box-shadow: 0 0 0 1px rgba(217, 155, 67, 0.18), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.v2-audio button.v2-audio-btn[aria-pressed='false'] {
+  opacity: 0.62;
+  color: var(--ink3, #8a8178);
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(10, 10, 12, 0.78);
+}
+.v2-audio button.v2-audio-btn[aria-pressed='false']:hover {
+  opacity: 0.88;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.v2-audio button.v2-audio-btn.is-music.is-off::after {
+  content: '';
+  position: absolute;
+  width: 68%;
+  height: 2px;
+  border-radius: 2px;
+  background: #cf5a40;
+  transform: rotate(-42deg);
+  pointer-events: none;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+}
+.v2-raid-exit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .v2-raid-exit .v2-controls {
+    display: none;
+  }
+}

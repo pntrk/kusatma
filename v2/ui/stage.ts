@@ -121,6 +121,10 @@ const SPOTS: Record<Spot, Place[]> = {
     { room: 'hall', x: 556, z: 0.36 },
     { room: 'hall', x: 470, z: 0.55 },
   ],
+  repair: [
+    { room: 'hall', x: 530, z: 0.3 },
+    { room: 'boiler', x: 1120, z: 0.5 },
+  ],
   // Sol tonozdaki raflar ve kasalar (atölye)
   craft: [
     { room: 'store', x: 300, z: 0.4 },
@@ -141,6 +145,10 @@ const SPOTS: Record<Spot, Place[]> = {
   scout: [
     { room: 'stairs', x: 868, z: 0.55 },
     { room: 'stairs', x: 858, z: 0.25 },
+  ],
+  spy: [
+    { room: 'stairs', x: 862, z: 0.4 },
+    { room: 'stairs', x: 854, z: 0.2 },
   ],
   // Nöbet: merdivenin dibinde, sokak kapısına bakar
   guard: [

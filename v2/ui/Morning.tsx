@@ -1,4 +1,4 @@
-// Sabah: dün gecenin raporu, telsiz, ev kuralı ve sabahın olayı.
+// Sabah: dün gecenin raporu, telsiz şehir akışı, diplomatik teklifler, ev kuralı ve sabahın olayı.
 import { LAWS, LAW_SCHEDULE, PEOPLE, WINTER_END, WINTER_START } from '../rules/content';
 import { choiceAvailable } from '../rules/engine';
 import { EVENTS_BY_ID, fillName, type Choice } from '../rules/events';
@@ -10,20 +10,30 @@ import { Portrait, StockLine, crewOf } from './parts';
 const CHAPTERS: Record<number, { img: string; title: string; text: string }> = {
   1: { img: ART.chapterFront, title: 'Birinci gün', text: 'Şehir kuşatıldı. Elektrik yok, su kesik. Ateşkese otuz gün var, diyor telsiz. Bodrumda üç kişisiniz.' },
   [WINTER_START]: { img: ART.chapterWinter, title: 'Kış geldi', text: 'Gece boyunca kar yağdı. Bundan sonra soba yanmazsa bodrum donar.' },
-  [WINTER_END + 1]: { img: ART.chapterRaid, title: 'Son baskı', text: 'Ateşkes yaklaştıkça sokaklar daha tehlikeli. Çeteler son kez ne bulursa almak istiyor.' },
+  [WINTER_END + 1]: { img: ART.chapterRaid, title: 'Son baskı', text: 'Ateşkes yaklaştıkça sokaklar daha tehlikeli. Çeteler ve aç kalan sığınaklar son kez ne bulursa almak istiyor.' },
 };
 
 const KIND_ICON: Partial<Record<LogEntry['kind'], string>> = { night: '☾', raid: '⚠', death: '✝', build: '⚒', morale: '◌', law: '§', event: '✉', info: '·', radio: '📻' };
 
-export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
+export function Morning({
+  s,
+  lastNight,
+  onChooseLaw,
+  onChooseEvent,
+  onRespondOffer,
+  onStart,
+}: {
   s: GameState;
   lastNight: LogEntry[];
   onChooseLaw: (law: keyof typeof LAWS) => void;
   onChooseEvent: (i: number) => void;
+  onRespondOffer: (offerId: string, accept: boolean) => void;
   onStart: () => void;
 }) {
   const chapter = CHAPTERS[s.day];
   const radio = s.log.filter((l) => l.day === s.day && l.kind === 'radio');
+  const cityNews = (s.radioFeed ?? []).filter((r) => r.day >= s.day - 1).slice(-3);
+  const offers = s.offers ?? [];
   const report = lastNight.filter((l) => l.kind !== 'radio' && l.kind !== 'event' && l.kind !== 'law');
   const deaths = report.filter((l) => l.kind === 'death');
   const crew = crewOf(s);
@@ -48,11 +58,18 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
           </section>
         )}
 
+        {s.blizzard && (
+          <section className="v2-card v2-blizzard-card">
+            <span className="v2-eyebrow">Hava durumu · Tipi</span>
+            <p className="v2-report-line">Dışarıda göz gözü görmüyor. Bugün soba fazladan yakıt ister; sıcak yatakları en zayıflara ayır.</p>
+          </section>
+        )}
+
         <section className="v2-card v2-report">
           <h2>{s.day === 1 ? 'Bodrum' : 'Dün gece'}</h2>
           {s.day === 1 && !lastNight.length && (
             <>
-              <p className="v2-report-line">Kapıyı kilitlediniz. Raflarda birkaç konserve, bidonlarda biraz su var. Kim olduğunuzu bilmek işe yarar:</p>
+              <p className="v2-report-line">Kapıyı kilitlediniz. Raflarda birkaç konserve, bidonlarda biraz su var. Şehirde sizin gibi dört sığınak daha hayatta kalmaya çalışıyor:</p>
               <ul className="v2-crew-intro">
                 {crew.map((p) => (
                   <li key={p.id}>
@@ -79,7 +96,40 @@ export function Morning({ s, lastNight, onChooseLaw, onChooseEvent, onStart }: {
           {radio.map((l, i) => (
             <p key={`r${i}`} className="v2-report-line kind-radio">{l.text}</p>
           ))}
+          {cityNews.length > 0 && s.day > 1 && (
+            <div className="v2-morning-city">
+              <span className="v2-eyebrow">Şehirde konuşulanlar</span>
+              {cityNews.map((item, i) => (
+                <p key={i} className={`v2-report-line kind-radio is-${item.kind}`}>{item.text}</p>
+              ))}
+            </div>
+          )}
         </section>
+
+        {offers.length > 0 && (
+          <section className="v2-card v2-offers">
+            <span className="v2-eyebrow">Diplomatik gelen kutusu</span>
+            <h2>Komşu sığınaklardan haber var</h2>
+            <ul className="v2-offer-list">
+              {offers.map((o) => {
+                const canAfford = !o.give || !o.giveN || s.stock[o.give] >= o.giveN;
+                return (
+                  <li key={o.id}>
+                    <p>{o.text}</p>
+                    <div className="v2-offer-actions">
+                      <button className="v2-btn is-primary is-small" disabled={!canAfford} onClick={() => onRespondOffer(o.id, true)}>
+                        {canAfford ? 'Kabul et' : 'Stok yetersiz'}
+                      </button>
+                      <button className="v2-btn is-small" onClick={() => onRespondOffer(o.id, false)}>
+                        Reddet
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         {lawDef && (
           <section className="v2-card v2-decision is-law">

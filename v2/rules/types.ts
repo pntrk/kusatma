@@ -1,4 +1,4 @@
-// Kuşatma v2: oyun durumu ve eylem türleri. Saf veri; davranış engine.ts'te.
+// Kuşatma v2: oyun durumu ve eylem türleri. Saf veri; davranış engine.ts, diplomacy.ts ve nightRaid.ts'te.
 
 export type Resource = 'food' | 'water' | 'fuel' | 'meds' | 'parts';
 export const RESOURCES: readonly Resource[] = ['food', 'water', 'fuel', 'meds', 'parts'];
@@ -27,14 +27,20 @@ export type CraftId = 'meds' | 'weapon' | 'tool' | 'trap';
 
 export type DeathCause = 'hunger' | 'thirst' | 'cold' | 'wound' | 'sickness' | 'violence';
 
+export type NeighborId = 'hilal' | 'nalbant' | 'kuyu' | 'demirhane';
+export type RivalPersona = 'cooperative' | 'trader' | 'opportunist' | 'desperate';
+export type PactKind = 'truce' | 'alliance' | 'supply';
+
 export type Job =
   | { kind: 'rest' }
   | { kind: 'chores' }
   | { kind: 'care' }
   | { kind: 'comfort' }
   | { kind: 'build'; target: StructureId }
+  | { kind: 'repair'; target: StructureId }
   | { kind: 'craft'; target: CraftId }
-  | { kind: 'scout'; target: LocationId };
+  | { kind: 'scout'; target: LocationId }
+  | { kind: 'spy'; target: NeighborId };
 
 export interface Person {
   id: PersonId;
@@ -51,6 +57,10 @@ export interface Person {
   skills: Record<Skill, number>; // 0..3
   xp: Record<Skill, number>;
   job: Job;
+  /** Kişisel tayın önceliği: null/undefined genel tayını izler; 0 yok, 1 yarım, 2 tam. */
+  rationOverride?: 0 | 1 | 2 | null;
+  /** Sıcak yatak / karantina önceliği (en fazla 2 kişi): tipi soğuğundan korur ve iyileşmeyi hızlandırır. */
+  warmBed?: boolean;
 }
 
 export type LocationId =
@@ -76,25 +86,86 @@ export interface LocationState {
   knownPool: Stock;
 }
 
-export interface NeighborShelter {
-  id: 'hilal' | 'nalbant' | 'kuyu';
-  name: string;
-  district: DistrictId;
+export interface RivalIntel {
+  day: number;
   people: number;
   food: number;
   parts: number;
+  defense: number;
+  weapons: number;
+  pact: PactKind | null;
+  nightHint: LocationId | null;
+}
+
+export interface NeighborShelter {
+  id: NeighborId;
+  name: string;
+  district: DistrictId;
+  persona: RivalPersona;
+  people: number;
+  food: number;
+  parts: number;
+  fuel: number;
+  weapons: number;
+  defense: number;
   /** Oyuncuya tutumu: -3 düşman .. +3 dost. */
   attitude: number;
+  /** Rakibin sözünde durma eğilimi (-3..+3). */
+  trust: number;
+  pact: PactKind | null;
+  pactUntil: number;
+  betrayed: boolean;
+  /** Bu gece ortak şehirde gideceği mekân (çok oyunculu provası). */
+  nightTarget: LocationId | 'home' | null;
+  /** Oyuncunun gözetleme ile elde ettiği son istihbarat. */
+  intel: RivalIntel | null;
   alive: boolean;
 }
 
-export type NightTarget = { kind: 'loc'; id: LocationId } | { kind: 'shelter'; id: NeighborShelter['id'] };
+export interface DiplomacyOffer {
+  id: string;
+  from: NeighborId;
+  day: number;
+  kind: 'pact' | 'trade' | 'aid';
+  pact?: PactKind;
+  give?: Resource;
+  giveN?: number;
+  get?: Resource;
+  getN?: number;
+  text: string;
+}
+
+export interface RadioItem {
+  day: number;
+  kind: 'conflict' | 'diplomacy' | 'shortage' | 'weather' | 'rumor';
+  text: string;
+}
+
+export type NightTarget = { kind: 'loc'; id: LocationId } | { kind: 'shelter'; id: NeighborId };
 
 export interface NightPlan {
   team: PersonId[];
   target: NightTarget | null;
   approach: 'quiet' | 'fast';
   focus: Resource | null;
+}
+
+export interface InteractiveEncounterOutcome {
+  shelterId: NeighborId;
+  resolution: 'hid' | 'shared' | 'threatened' | 'ambushed' | 'betrayed_by_rival';
+  note: string;
+}
+
+export interface InteractiveTripResult {
+  targetId: LocationId;
+  outcome: 'ok' | 'wounded' | 'caught';
+  loot: Stock;
+  weaponFound?: boolean;
+  extraNoise: number;
+  woundedId?: PersonId;
+  deadId?: PersonId;
+  summary: string;
+  encounter?: InteractiveEncounterOutcome;
 }
 
 export type LawSlot = 'share' | 'door' | 'night' | 'arms';
@@ -146,8 +217,12 @@ export interface GameState {
   people: Person[];
   /** Çift anahtarı "a|b" (alfabetik) → -2..+2. */
   bonds: Record<string, number>;
-  structures: Record<StructureId, number>; // 0 yok, 1 var
+  /** 0 yok, 1 kurulu, 2 yükseltilmiş. */
+  structures: Record<StructureId, number>;
+  /** Baskın veya tipide hasar görüp tamir bekleyen yapılar. */
+  damaged?: Partial<Record<StructureId, boolean>>;
   buildProgress: Partial<Record<StructureId, number>>;
+  repairProgress?: Partial<Record<StructureId, number>>;
   craftProgress: Partial<Record<CraftId, number>>;
   /** Bahçenin kurulduğu gün (3 gün sonra verim). */
   gardenDay: number | null;
@@ -172,18 +247,37 @@ export interface GameState {
   market?: { day: number; stock: Record<'food' | 'water' | 'fuel' | 'meds' | 'parts' | 'weapon' | 'tool', number> } | null;
   /** Son gece seferinin getirdiği (gece sahnesindeki dönüş için); sefer yoksa null. */
   lastLoot?: Stock | null;
+  /** Şiddetli kış tipisi aktif mi? */
+  blizzard?: boolean;
+  /** Acil parça yakma en son hangi gün kullanıldı. */
+  burnUsedDay?: number;
+  /** Oyuncunun gerçekleştirdiği gizli/açık ihanet sayısı (itibar damgası). */
+  betrayals?: number;
+  /** Sabah gelen diplomatik teklifler. */
+  offers?: DiplomacyOffer[];
+  /** Telsiz şehir akışı. */
+  radioFeed?: RadioItem[];
+  /** Telsiz yayını en son hangi gün yapıldı. */
+  radioUsedDay?: number;
   stats: { tripsOk: number; tripsWounded: number; tripsCaught: number; raidsRepelled: number; raidsLost: number };
 }
 
 export type Action =
   | { type: 'assign'; person: PersonId; job: Job }
   | { type: 'setRation'; level: 0 | 1 | 2 }
+  | { type: 'setPersonRation'; person: PersonId; level: 0 | 1 | 2 | null }
+  | { type: 'toggleWarmBed'; person: PersonId }
+  | { type: 'burnParts' }
   | { type: 'planNight'; plan: NightPlan }
   | { type: 'setGuards'; ids: PersonId[] }
   | { type: 'chooseEvent'; choice: number }
   | { type: 'chooseLaw'; law: LawId }
-  | { type: 'trade'; neighbor: NeighborShelter['id']; give: Resource; giveN: number; get: Resource }
-  | { type: 'gift'; neighbor: NeighborShelter['id']; res: Resource; n: number }
+  | { type: 'trade'; neighbor: NeighborId; give: Resource; giveN: number; get: Resource }
+  | { type: 'gift'; neighbor: NeighborId; res: Resource; n: number }
+  | { type: 'proposePact'; neighbor: NeighborId; pact: PactKind }
+  | { type: 'breakPact'; neighbor: NeighborId }
+  | { type: 'respondOffer'; offerId: string; accept: boolean }
+  | { type: 'broadcastRadio'; kind: 'trade' | 'truce' }
   | { type: 'useMeds'; person: PersonId }
   | { type: 'market'; give: Resource; giveN: number; get: Resource | 'weapon' | 'tool' }
-  | { type: 'endDay' };
+  | { type: 'endDay'; interactive?: InteractiveTripResult };

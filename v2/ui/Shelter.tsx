@@ -1,35 +1,64 @@
-// Gündüz: sığınak kesiti, herkes işinin başında; altta ekip kartları, yanda ev durumu.
+// Gündüz: sığınak kesiti, herkes işinin başında; altta bireysel ihtiyaçlı ekip kartları, yanda yapı/iklim/diplomasi.
 import { useState } from 'react';
-import { CRAFTS, DISTRICTS, LOCATIONS, LOCATION_IDS, PEOPLE, STRUCTURES, STRUCTURE_IDS, MOOD, moodOf } from '../rules/content';
-import { dailyNeeds } from '../rules/engine';
-import type { Action, CraftId, GameState, Job, LocationId, Person, StructureId } from '../rules/types';
-import { FACTIONS, SKILLS } from '../rules/types';
+import {
+  BURN_FUEL_GAIN,
+  BURN_PARTS_COST,
+  CRAFTS,
+  LOCATIONS,
+  LOCATION_IDS,
+  MAX_WARM_BEDS,
+  MOOD,
+  PEOPLE,
+  REPAIR_PARTS,
+  REPAIR_WORK,
+  STRUCTURES,
+  STRUCTURE_IDS,
+  moodOf,
+  phaseOf,
+} from '../rules/content';
+import { activeStructureLevel, dailyNeeds, personRation } from '../rules/engine';
+import type { Action, CraftId, GameState, Job, LocationId, NeighborId, Person, StructureId } from '../rules/types';
+import { SKILLS } from '../rules/types';
 import { JOB_HINT, JOB_LABEL, STRUCTURE_ART } from './art';
+import { advise } from './advice';
+import { DiplomacyPanel } from './DiplomacyPanel';
+import { Tip } from './guide';
+import { Bar, Portrait, ResIcon, StockLine, TopBar, conditionText, crewOf, fmt } from './parts';
 import { ShelterScene } from './ShelterStage';
 import { MarketPanel, SupplyPanel } from './strategy';
-import { Bar, Portrait, ResIcon, StockLine, TopBar, conditionText, crewOf, fmt } from './parts';
-import { advise } from './advice';
-import { Tip } from './guide';
 
 const SKILL_NAME = { scav: 'Yağma', fight: 'Dövüş', craft: 'El işi', care: 'Bakım' } as const;
-const FACTION_NAME = { military: 'Asker', gang: 'Çete', neighbors: 'Mahalleli' } as const;
 
 export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a: Action) => boolean; onEvening: () => void }) {
   const [focus, setFocus] = useState<string | null>(null);
   const crew = crewOf(s);
   const need = dailyNeeds(s);
+  const warmUsed = crew.filter((p) => p.warmBed).length;
+  const coldPhase = phaseOf(s.day) !== 'autumn' || s.day >= 6;
+  const canBurn = coldPhase && s.stock.parts >= BURN_PARTS_COST && s.burnUsedDay !== s.day;
+
   return (
     <div className="v2-screen v2-dayscreen">
       <TopBar s={s} right={<button className="v2-btn is-primary" onClick={onEvening}>Akşam: gece planı</button>} />
       <div className="v2-day-grid">
         <div className="v2-day-main">
-          <ShelterScene s={s} focus={focus} onPick={(id) => {
-            setFocus(id);
-            document.getElementById(`card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-          }} />
+          {s.blizzard && (
+            <div className="v2-blizzard-bar" role="status">
+              <strong>Şiddetli tipi</strong>
+              <span>Yakıt ihtiyacı arttı; sıcak yatak önceliği ({warmUsed}/{MAX_WARM_BEDS}) yaralı ve hastaları donmadan korur.</span>
+            </div>
+          )}
+          <ShelterScene
+            s={s}
+            focus={focus}
+            onPick={(id) => {
+              setFocus(id);
+              document.getElementById(`card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }}
+          />
           <div className="v2-crew">
             {crew.map((p) => (
-              <PersonCard key={p.id} s={s} p={p} focus={focus === p.id} onFocus={() => setFocus(p.id)} dispatch={dispatch} />
+              <PersonCard key={p.id} s={s} p={p} focus={focus === p.id} warmUsed={warmUsed} onFocus={() => setFocus(p.id)} dispatch={dispatch} />
             ))}
           </div>
         </div>
@@ -39,7 +68,7 @@ export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a
           <MarketPanel s={s} dispatch={dispatch} />
           <SupplyPanel s={s} />
           <section className="v2-panel">
-            <h3>Tayın</h3>
+            <h3>Tayın ve ısınma</h3>
             <div className="v2-seg">
               {([0, 1, 2] as const).map((lv) => (
                 <button key={lv} className={s.ration === lv ? 'is-on' : ''} onClick={() => dispatch({ type: 'setRation', level: lv })}>
@@ -48,99 +77,117 @@ export function Shelter({ s, dispatch, onEvening }: { s: GameState; dispatch: (a
               ))}
             </div>
             <p className="v2-hint">
-              {s.ration === 2 ? 'Herkes doyar.' : s.ration === 1 ? 'Günde sağlık −3, moral −2.' : 'Günde sağlık −9, moral −6.'} Bugün giden:{' '}
-              <StockLine stock={{ food: -need.food, water: -need.water, fuel: -need.fuel }} signed dim />
+              {s.ration === 2 ? 'Genel pay tam; kartlardan kişi bazlı değiştirebilirsin.' : s.ration === 1 ? 'Günde sağlık −3, moral −2.' : 'Günde sağlık −9, moral −6.'}{' '}
+              Bugün giden: <StockLine stock={{ food: -need.food, water: -need.water, fuel: -need.fuel }} signed dim />
             </p>
+            {coldPhase && (
+              <div className="v2-emergency-heat">
+                <button
+                  className="v2-btn is-small"
+                  disabled={!canBurn}
+                  onClick={() => dispatch({ type: 'burnParts' })}
+                  title="Acil durumda parça/tahta kırıp soba yakıtı çıkarır (günde bir kez)"
+                >
+                  <ResIcon r="parts" size={14} />−{BURN_PARTS_COST} → <ResIcon r="fuel" size={14} />+{BURN_FUEL_GAIN} Parça yak
+                </button>
+                <small className="v2-muted">
+                  {s.burnUsedDay === s.day ? 'Bugün kullanıldı' : 'Kış acil ısınma'}
+                </small>
+              </div>
+            )}
           </section>
           <section className="v2-panel">
-            <h3>Yapılar</h3>
+            <h3>Yapılar ve yükseltme</h3>
             <div className="v2-structures">
               {STRUCTURE_IDS.map((id) => (
                 <StructureTile key={id} s={s} id={id} />
               ))}
             </div>
           </section>
-          <section className="v2-panel">
-            <h3>Şehirdeki güçler</h3>
-            <div className="v2-reps">
-              {FACTIONS.map((f) => (
-                <span key={f} className="v2-rep">
-                  <span>{FACTION_NAME[f]}</span>
-                  <RepMeter v={s.rep[f]} />
-                </span>
-              ))}
-            </div>
-            <h3 className="v2-sub">Komşu sığınaklar</h3>
-            <ul className="v2-neighbors">
-              {s.neighbors.map((n) => (
-                <li key={n.id} className={n.alive ? '' : 'is-gone'}>
-                  <span>
-                    <b>{n.name}</b>
-                    <small>{DISTRICTS[n.district].name} · {n.alive ? `${n.people} kişi` : 'ses gelmiyor'}</small>
-                    {n.alive && n.attitude >= 2 && <em className="v2-ally">dost: baskında yardıma gelir</em>}
-                  </span>
-                  {n.alive && <RepMeter v={n.attitude} />}
-                  {n.alive && <NeighborActions s={s} n={n} dispatch={dispatch} />}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <DiplomacyPanel s={s} dispatch={dispatch} />
         </aside>
       </div>
     </div>
   );
 }
 
-function RepMeter({ v }: { v: number }) {
-  return (
-    <span className="v2-repmeter" title={`${v > 0 ? '+' : ''}${v}`}>
-      {[-3, -2, -1, 0, 1, 2, 3].map((i) => (
-        <i key={i} className={`${i === 0 ? 'mid' : ''} ${(v < 0 && i < 0 && i >= v) || (v > 0 && i > 0 && i <= v) ? (v < 0 ? 'neg' : 'pos') : ''}`} />
-      ))}
-    </span>
-  );
-}
-
-function NeighborActions({ s, n, dispatch }: { s: GameState; n: GameState['neighbors'][number]; dispatch: (a: Action) => boolean }) {
-  return (
-    <span className="v2-nb-actions">
-      <button className="v2-btn is-small" disabled={s.stock.food < 2} title="2 yiyecek gönder: tutum iyileşir" onClick={() => dispatch({ type: 'gift', neighbor: n.id, res: 'food', n: 2 })}>
-        <ResIcon r="food" size={14} /> Gönder
-      </button>
-      <button className="v2-btn is-small" disabled={s.stock.parts < 3 || n.attitude <= -2} title="3 parçayı yiyecekle değiş" onClick={() => dispatch({ type: 'trade', neighbor: n.id, give: 'parts', giveN: 3, get: 'food' })}>
-        <ResIcon r="parts" size={14} />→<ResIcon r="food" size={14} />
-      </button>
-    </span>
-  );
-}
-
 function StructureTile({ s, id }: { s: GameState; id: StructureId }) {
   const def = STRUCTURES[id];
-  const built = !!s.structures[id];
-  const prog = s.buildProgress[id] ?? 0;
+  const lvl = s.structures[id];
+  const damaged = !!s.damaged?.[id];
+  const prog = damaged ? (s.repairProgress?.[id] ?? 0) : (s.buildProgress[id] ?? 0);
+  const reqWork = damaged ? REPAIR_WORK : lvl === 0 ? def.work : def.upgrade.work;
+  const reqParts = damaged ? REPAIR_PARTS : lvl === 0 ? def.parts : def.upgrade.parts;
+  const titleText = lvl >= 2 ? `${def.upgrade.name}: ${def.upgrade.text}` : lvl === 1 ? `${def.text} · Sv.2 (${def.upgrade.name}): ${def.upgrade.text}` : def.text;
+
   return (
-    <div className={`v2-structure ${built ? 'is-built' : ''}`} title={def.text}>
-      <img src={STRUCTURE_ART[id]} alt="" />
-      <span className="v2-structure-name">{def.name}</span>
-      {built ? (
-        <span className="v2-structure-state">Kurulu</span>
+    <div className={`v2-structure ${lvl >= 1 ? 'is-built' : ''} ${lvl >= 2 ? 'is-upgraded' : ''} ${damaged ? 'is-damaged' : ''}`} title={titleText}>
+      <img src={STRUCTURE_ART[id]} alt={lvl >= 2 ? def.upgrade.name : def.name} referrerPolicy="no-referrer" />
+      <span className="v2-structure-name">{lvl >= 2 ? def.upgrade.name : def.name}</span>
+      {damaged ? (
+        <>
+          <span className="v2-structure-state is-crit">Hasarlı · tamir gerek</span>
+          <span className="v2-progress"><span style={{ width: `${Math.min(100, (prog / reqWork) * 100)}%` }} /></span>
+          <span className="v2-structure-cost"><ResIcon r="parts" size={13} /> {reqParts} · {fmt(prog)}/{reqWork}</span>
+        </>
+      ) : lvl >= 2 ? (
+        <span className="v2-structure-state">Seviye 2</span>
+      ) : lvl === 1 ? (
+        <>
+          <span className="v2-structure-state">Sv.1 · yükseltilebilir</span>
+          {prog > 0 && <span className="v2-progress"><span style={{ width: `${Math.min(100, (prog / reqWork) * 100)}%` }} /></span>}
+          <span className="v2-structure-cost">Sv.2: <ResIcon r="parts" size={13} /> {reqParts} · {fmt(prog)}/{reqWork}</span>
+        </>
       ) : (
         <>
-          <span className="v2-progress"><span style={{ width: `${Math.min(100, (prog / def.work) * 100)}%` }} /></span>
-          <span className="v2-structure-cost"><ResIcon r="parts" size={14} /> {def.parts} · emek {fmt(prog)}/{def.work}</span>
+          <span className="v2-progress"><span style={{ width: `${Math.min(100, (prog / reqWork) * 100)}%` }} /></span>
+          <span className="v2-structure-cost"><ResIcon r="parts" size={13} /> {reqParts} · emek {fmt(prog)}/{reqWork}</span>
         </>
       )}
     </div>
   );
 }
 
-function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Person; focus: boolean; onFocus: () => void; dispatch: (a: Action) => boolean }) {
+function PersonCard({
+  s,
+  p,
+  focus,
+  warmUsed,
+  onFocus,
+  dispatch,
+}: {
+  s: GameState;
+  p: Person;
+  focus: boolean;
+  warmUsed: number;
+  onFocus: () => void;
+  dispatch: (a: Action) => boolean;
+}) {
   const def = PEOPLE[p.id];
   const cond = conditionText(p);
   const assign = (job: Job) => dispatch({ type: 'assign', person: p.id, job });
-  const firstBuild = STRUCTURE_IDS.find((id) => !s.structures[id]);
-  const kinds: Job['kind'][] = ['rest', 'chores', 'care', 'comfort', 'build', 'craft', 'scout'];
+  const buildables = STRUCTURE_IDS.filter((id) => s.structures[id] < 2);
+  const damagedIds = STRUCTURE_IDS.filter((id) => !!s.damaged?.[id]);
+  const aliveRivals = s.neighbors.filter((n) => n.alive);
+  const firstBuild = buildables[0];
+  const firstRepair = damagedIds[0];
+  const firstRival = aliveRivals[0]?.id;
+  const workshopOk = activeStructureLevel(s, 'workshop') >= 1;
+  const kinds: Job['kind'][] = [
+    'rest',
+    'chores',
+    'care',
+    'comfort',
+    'build',
+    ...(damagedIds.length ? (['repair'] as const) : []),
+    'craft',
+    'scout',
+    'spy',
+  ];
   const mood = moodOf(p.morale);
+  const effRation = personRation(s, p);
+  const hasOverride = p.rationOverride === 0 || p.rationOverride === 1 || p.rationOverride === 2;
+
   return (
     <article id={`card-${p.id}`} className={`v2-person mood-${mood} ${focus ? 'is-focus' : ''}`} onClick={onFocus}>
       <header title={def.bio}>
@@ -164,9 +211,44 @@ function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Perso
           </span>
         ))}
       </div>
+
+      {/* Bireysel tayın ve sıcak yatak önceliği */}
+      <div className="v2-person-needs" onClick={(e) => e.stopPropagation()}>
+        <div className="v2-mini-ration" role="group" aria-label={`${p.name} kişisel tayın`}>
+          <span className="v2-mini-label">Pay:</span>
+          {([null, 0, 1, 2] as const).map((lv) => {
+            const active = lv === null ? !hasOverride : p.rationOverride === lv;
+            return (
+              <button
+                key={String(lv)}
+                className={active ? 'is-on' : ''}
+                title={lv === null ? `Genel tayını izle (${['Yok', 'Yarım', 'Tam'][s.ration]})` : `Kişisel pay: ${['Yok', 'Yarım', 'Tam'][lv]}`}
+                onClick={() => dispatch({ type: 'setPersonRation', person: p.id, level: lv })}
+              >
+                {lv === null ? 'Genel' : ['Yok', '½', 'Tam'][lv]}
+              </button>
+            );
+          })}
+          {hasOverride && <small className="v2-muted">({['Yok', 'Yarım', 'Tam'][effRation]})</small>}
+        </div>
+        <button
+          className={`v2-bed-btn ${p.warmBed ? 'is-on' : ''}`}
+          disabled={!p.warmBed && warmUsed >= MAX_WARM_BEDS}
+          title="Sıcak yatak önceliği: soğuk hasarını azaltır ve iyileşmeyi hızlandırır"
+          onClick={() => dispatch({ type: 'toggleWarmBed', person: p.id })}
+        >
+          {p.warmBed ? 'Sıcak yatak ✓' : 'Sıcak yatak'}
+        </button>
+      </div>
+
       <div className="v2-jobs" role="group" aria-label="Bugünkü iş">
         {kinds.map((k) => {
-          const disabled = (p.injury >= 2 && k !== 'rest') || (k === 'craft' && !s.structures.workshop) || (k === 'build' && !firstBuild);
+          const disabled =
+            (p.injury >= 2 && k !== 'rest') ||
+            (k === 'craft' && !workshopOk) ||
+            (k === 'build' && !firstBuild) ||
+            (k === 'repair' && !firstRepair) ||
+            (k === 'spy' && !firstRival);
           return (
             <button
               key={k}
@@ -176,8 +258,10 @@ function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Perso
               onClick={(e) => {
                 e.stopPropagation();
                 if (k === 'build') assign({ kind: 'build', target: (p.job.kind === 'build' ? p.job.target : firstBuild)! });
+                else if (k === 'repair') assign({ kind: 'repair', target: (p.job.kind === 'repair' ? p.job.target : firstRepair)! });
                 else if (k === 'craft') assign({ kind: 'craft', target: p.job.kind === 'craft' ? p.job.target : 'meds' });
                 else if (k === 'scout') assign({ kind: 'scout', target: p.job.kind === 'scout' ? p.job.target : staleLocation(s) });
+                else if (k === 'spy') assign({ kind: 'spy', target: (p.job.kind === 'spy' ? p.job.target : firstRival)! });
                 else assign({ kind: k } as Job);
               }}
             >
@@ -186,10 +270,26 @@ function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Perso
           );
         })}
       </div>
+
       {p.job.kind === 'build' && (
         <select className="v2-select" value={p.job.target} onChange={(e) => assign({ kind: 'build', target: e.target.value as StructureId })}>
-          {STRUCTURE_IDS.filter((id) => !s.structures[id]).map((id) => (
-            <option key={id} value={id}>{STRUCTURES[id].name} ({STRUCTURES[id].parts} parça)</option>
+          {buildables.map((id) => {
+            const lvl = s.structures[id];
+            const defS = STRUCTURES[id];
+            return (
+              <option key={id} value={id}>
+                {lvl === 0 ? `${defS.name} (${defS.parts} parça)` : `Sv.2 ${defS.upgrade.name} (${defS.upgrade.parts} parça)`}
+              </option>
+            );
+          })}
+        </select>
+      )}
+      {p.job.kind === 'repair' && (
+        <select className="v2-select" value={p.job.target} onChange={(e) => assign({ kind: 'repair', target: e.target.value as StructureId })}>
+          {damagedIds.map((id) => (
+            <option key={id} value={id}>
+              Tamir: {STRUCTURES[id].name} ({REPAIR_PARTS} parça)
+            </option>
           ))}
         </select>
       )}
@@ -205,6 +305,15 @@ function PersonCard({ s, p, focus, onFocus, dispatch }: { s: GameState; p: Perso
           {LOCATION_IDS.map((id) => (
             <option key={id} value={id}>
               {LOCATIONS[id].name} ({s.locations[id].knownDay < 0 ? 'bilinmiyor' : `${s.day - s.locations[id].knownDay} gün önce`})
+            </option>
+          ))}
+        </select>
+      )}
+      {p.job.kind === 'spy' && (
+        <select className="v2-select" value={p.job.target} onChange={(e) => assign({ kind: 'spy', target: e.target.value as NeighborId })}>
+          {aliveRivals.map((n) => (
+            <option key={n.id} value={n.id}>
+              {n.name} ({n.intel ? `${s.day - n.intel.day} gün önce` : 'istihbarat yok'})
             </option>
           ))}
         </select>

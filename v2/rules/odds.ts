@@ -1,6 +1,18 @@
 // Görünür risk: gece seferinin ve eve baskının olasılıkları.
 // Arayüz bu sayıları olduğu gibi gösterir; motor aynı sayılarla zar atar.
-import { ALLY_ATTITUDE, ALLY_DEFENSE, DIFFICULTY, LOCATIONS, MAX_TRAPS, PEOPLE, SHELTER_HARM, TRAP_DEFENSE, bondKey, threatOf, HOME_DISTRICT } from './content';
+import {
+  ALLY_ATTITUDE,
+  ALLY_DEFENSE,
+  DIFFICULTY,
+  HOME_DISTRICT,
+  LOCATIONS,
+  MAX_TRAPS,
+  PEOPLE,
+  SHELTER_HARM,
+  TRAP_DEFENSE,
+  bondKey,
+  threatOf,
+} from './content';
 import type { GameState, NightPlan, Person, Resource, Stock } from './types';
 import { RESOURCES } from './types';
 
@@ -68,7 +80,7 @@ export function tripOdds(s: GameState, plan: NightPlan): TripOdds | null {
     const n = s.neighbors.find((x) => x.id === tid);
     if (!n || !n.alive) return null;
     const power = fight * 1.2 + team.length + Math.min(s.gear.weapons, team.length) * 1.5 + (quiet ? 0 : 0.5);
-    const defense = n.people * 0.9 + 1 + threat * 0.3;
+    const defense = Math.max(n.people * 0.9 + 1, (n.defense ?? 4) * 0.85) + threat * 0.3;
     const win = clamp(0.3 + 0.12 * (power - defense), 0.05, 0.85);
     const lose = round2(1 - round2(win));
     factors.push({ label: 'Ekibin gücü', value: round2(power) }, { label: `${n.name} savunması`, value: round2(defense) });
@@ -153,13 +165,13 @@ export function raidAttackBase(threat: number, byNeighbor = false): number {
 }
 export const RAID_SPREAD = [0, 1, 2, 3, 4];
 
-/** Dost komşular: baskının sesini duyunca yardıma gelirler. */
+/** Dost veya müttefik komşular: baskının sesini duyunca yardıma gelirler. */
 export function allies(s: GameState) {
-  return s.neighbors.filter((n) => n.alive && n.attitude >= ALLY_ATTITUDE);
+  return s.neighbors.filter((n) => n.alive && (n.attitude >= ALLY_ATTITUDE || n.pact === 'alliance'));
 }
 
 export function hostileNeighbor(s: GameState) {
-  return s.neighbors.find((n) => n.alive && n.attitude <= -2 && n.food < n.people * 1.5);
+  return s.neighbors.find((n) => n.alive && !n.pact && n.attitude <= -2 && n.food < n.people * 1.5);
 }
 
 export function defenseParts(s: GameState): { label: string; value: number }[] {
@@ -172,12 +184,26 @@ export function defenseParts(s: GameState): { label: string; value: number }[] {
   const weaponUse = guards.length ? Math.min(s.gear.weapons, guards.length + 1) : Math.min(s.gear.weapons, 1) * 0.5;
   const w = weaponUse * (s.laws.arms === 'armsAtHome' ? 2 : 1);
   if (w) parts.push({ label: guards.length ? 'Silahlar' : 'Silah (nöbetçisiz)', value: round2(w) });
-  if (s.structures.door) parts.push({ label: 'Sağlam kapı', value: 4 });
+  if (s.structures.door) {
+    const damaged = !!s.damaged?.door;
+    const base = s.structures.door >= 2 ? 6.5 : 4;
+    const val = damaged ? round2(base * 0.5) : base;
+    parts.push({
+      label: `${s.structures.door >= 2 ? 'Çelik barikat' : 'Sağlam kapı'}${damaged ? ' (hasarlı)' : ''}`,
+      value: val,
+    });
+  }
   if (s.fortify) parts.push({ label: 'Kalaslar', value: s.fortify.bonus });
   const traps = Math.min(MAX_TRAPS, s.gear.traps ?? 0);
   if (traps) parts.push({ label: `Kapı tuzağı (${traps})`, value: TRAP_DEFENSE * traps });
   const al = allies(s);
-  if (al.length) parts.push({ label: al.length > 1 ? `${al.length} dost komşu` : `${al[0]!.name} yardıma gelir`, value: ALLY_DEFENSE * al.length });
+  if (al.length) {
+    const val = round2(al.reduce((sum, n) => sum + (n.pact === 'alliance' ? 2 : ALLY_DEFENSE), 0));
+    parts.push({
+      label: al.length > 1 ? `${al.length} müttefik sığınak` : `${al[0]!.name} yardıma gelir`,
+      value: val,
+    });
+  }
   return parts;
 }
 
@@ -201,6 +227,10 @@ export function raidOdds(s: GameState): RaidOdds {
   if (hostileNeighbor(s)) {
     c += 0.08;
     factors.push({ label: 'Aç ve düşman bir komşu', value: 0.08 });
+  }
+  if ((s.betrayals ?? 0) > 0) {
+    c += 0.05;
+    factors.push({ label: 'İhanet misillemesi riski', value: 0.05 });
   }
   if (s.laws.door === 'closedDoor') c *= 0.75;
   if (s.laws.door === 'openDoor') c *= 1.15;

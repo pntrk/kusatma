@@ -136,9 +136,25 @@ export function onMusicChange(l: () => void): () => void {
 export function setMusicEnabled(on: boolean): void {
   enabled = on;
   writeSetting(ON_KEY, on ? 'on' : 'off');
-  applyLevel(0.4);
-  if (on) ensureRunning();
-  else stopPlayer(1.2);
+  if (on) {
+    const ac = musicContext();
+    if (ac) {
+      if (ac.state === 'suspended' && !document.hidden) {
+        void ac.resume().then(() => ensureRunning(true));
+      }
+      ensureRunning(true);
+    }
+  } else {
+    applyLevel(0.08);
+    stopPlayer(0.12);
+    stopScheduler();
+    const ac = ctx;
+    if (ac && ac.state === 'running') {
+      window.setTimeout(() => {
+        if (!enabled && ctx === ac && ac.state === 'running') void ac.suspend();
+      }, 180);
+    }
+  }
   listeners.forEach((l) => l());
 }
 
@@ -519,7 +535,18 @@ function level(): number {
 
 function applyLevel(time: number): void {
   if (!chain || !ctx) return;
-  chain.output.gain.setTargetAtTime(level(), ctx.currentTime, time);
+  const now = ctx.currentTime;
+  const g = chain.output.gain;
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(level(), now + Math.max(0.02, time));
+}
+
+function stopScheduler(): void {
+  if (timer != null) {
+    window.clearInterval(timer);
+    timer = null;
+  }
 }
 
 function musicContext(): AudioContext | null {
@@ -537,7 +564,9 @@ function musicContext(): AudioContext | null {
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) void ctx.suspend();
-    else void ctx.resume();
+    else if (enabled && currentMood !== 'silence') {
+      void ctx.resume().then(() => ensureRunning(false));
+    }
   });
   return ctx;
 }
@@ -572,35 +601,51 @@ function stopPlayer(fade: number): void {
   g.cancelScheduledValues(now);
   g.setValueAtTime(v, now);
   g.linearRampToValueAtTime(0, now + fade);
-  window.setTimeout(() => bus.disconnect(), (fade + LOOKAHEAD + 6) * 1000);
+  window.setTimeout(() => bus.disconnect(), (fade + LOOKAHEAD + 2) * 1000);
   player = null;
 }
 
-function startPlayer(mood: PlayingMood): void {
+function startPlayer(mood: PlayingMood, fast = false): void {
   if (!ctx || !chain) return;
   const bus = ctx.createGain();
   const now = ctx.currentTime;
   const target = MOOD_GAIN[mood];
-  const fadeTo = now + (mood === 'night' ? 2.5 : 3.5);
+  const fadeDur = fast ? 0.45 : mood === 'night' ? 2.2 : 3.0;
+  const fadeTo = now + fadeDur;
   bus.gain.setValueAtTime(0, now);
   bus.gain.linearRampToValueAtTime(target, fadeTo);
   bus.connect(chain.input);
-  player = { mood, bus, step: 0, nextTime: now + 0.2, nextRumble: now + 6, loop: 0, fadeFrom: now, fadeTo };
+  player = {
+    mood,
+    bus,
+    step: 0,
+    nextTime: now + (fast ? 0.08 : 0.18),
+    nextRumble: now + 6,
+    loop: 0,
+    fadeFrom: now,
+    fadeTo,
+  };
   if (timer == null) timer = window.setInterval(tick, 100);
   tick();
 }
 
-function ensureRunning(): void {
+function ensureRunning(fast = false): void {
   if (!ctx) return;
-  applyLevel(0.5);
   if (!enabled || currentMood === 'silence') {
-    stopPlayer(2);
+    applyLevel(0.12);
+    stopPlayer(0.25);
+    stopScheduler();
     return;
   }
-  if (player?.mood === currentMood) return;
-  // Sahneler arası yumuşak geçiş: eski parça 3 sn'de söner, yenisi yavaşça girer
-  stopPlayer(3);
-  startPlayer(currentMood);
+  applyLevel(fast ? 0.12 : 0.4);
+  if (player?.mood === currentMood) {
+    if (timer == null) timer = window.setInterval(tick, 100);
+    tick();
+    return;
+  }
+  // Sahneler arası yumuşak geçiş: eski parça söner, yenisi girer
+  stopPlayer(fast ? 0.2 : 2.4);
+  startPlayer(currentMood, fast);
 }
 
 /**
@@ -611,23 +656,30 @@ export function setMusicMood(mood: MusicMood): void {
   currentMood = mood;
   if (!hooked) {
     hooked = true;
-    // Dokunuş anında çağrılır: bağlam kullanıcı etkileşimiyle oluşturulup açılır
+    // Dokunuş/tıklama anında çağrılır: bağlam kullanıcı etkileşimiyle oluşturulup açılır
     onAudioUnlock(() => {
+      if (!enabled || currentMood === 'silence') return;
       const ac = musicContext();
       if (!ac) return;
-      if (ac.state === 'suspended' && !document.hidden) void ac.resume().then(ensureRunning);
-      ensureRunning();
+      if (ac.state === 'suspended' && !document.hidden) {
+        void ac.resume().then(() => ensureRunning(false));
+      } else if (ac.state === 'running') {
+        ensureRunning(false);
+      }
     });
   }
-  ensureRunning();
+  ensureRunning(false);
 }
 
 /** Ayar menüsünden: müzik yeniden açılınca hemen duyulsun */
 export function previewMusic(): void {
+  if (!enabled) return;
   const ac = musicContext();
-  if (!ac || !enabled) return;
-  if (ac.state === 'suspended') void ac.resume();
-  ensureRunning();
+  if (!ac) return;
+  if (ac.state === 'suspended' && !document.hidden) {
+    void ac.resume().then(() => ensureRunning(true));
+  }
+  ensureRunning(true);
 }
 
 /** Tanılama ve kayıt testleri için son çıkış düğümü */

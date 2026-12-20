@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kusatma-shell-v2';
+const CACHE_NAME = 'kusatma-shell-v3';
 const SHELL_URLS = ['/', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

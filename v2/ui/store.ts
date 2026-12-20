@@ -1,17 +1,18 @@
-// Oyun durumu: kural motorunu sarar, kaydeder, ekran akışını tutar.
+// Oyun durumu: kural motorunu sarar, kaydeder, ekran ve etkileşimli gece akışını tutar.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { newGame, tryAct } from '../rules/engine';
-import type { Action, GameState, LogEntry } from '../rules/types';
+import { createNightSession, type NightSession } from '../rules/nightRaid';
+import type { Action, GameState, InteractiveTripResult, LogEntry } from '../rules/types';
 
-export type Screen = 'title' | 'morning' | 'day' | 'evening' | 'night' | 'end';
+export type Screen = 'title' | 'morning' | 'day' | 'evening' | 'raid' | 'night' | 'end';
 
 const SAVE_KEY = 'kusatma-v2/save';
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 interface Saved {
   v: number;
   state: GameState;
-  screen: Screen;
+  screen: Exclude<Screen, 'raid'>;
 }
 
 function load(): Saved | null {
@@ -34,16 +35,16 @@ export function useGame() {
   const [state, setState] = useState<GameState | null>(() => load()?.state ?? null);
   const [screen, setScreen] = useState<Screen>('title');
   const [toast, setToast] = useState<string | null>(null);
-  /** Son gecenin kayıtları (gece sahnesi ve sabah raporu bunları gösterir). */
   const [lastNight, setLastNight] = useState<LogEntry[]>([]);
-  /** Gece çözülmeden hemen önceki durum (gece sahnesi kimin çıktığını buradan okur). */
   const [nightPrev, setNightPrev] = useState<GameState | null>(null);
+  const [raidSession, setRaidSession] = useState<NightSession | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    if (!state || screen === 'title') return;
+    if (!state || screen === 'title' || screen === 'raid') return;
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, state, screen: screen === 'night' ? 'morning' : screen } satisfies Saved));
+      const saveScreen: Saved['screen'] = screen === 'night' ? 'morning' : screen;
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, state, screen: saveScreen } satisfies Saved));
     } catch {
       /* depolama dolu ya da kapalı */
     }
@@ -52,7 +53,7 @@ export function useGame() {
   const say = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3400);
   }, []);
 
   const dispatch = useCallback(
@@ -74,11 +75,35 @@ export function useGame() {
     [state, say],
   );
 
+  /** Akşam ekranından etkileşimli oda oda gece keşfini başlatır. */
+  const startInteractiveNight = useCallback((): boolean => {
+    if (!state) return false;
+    const session = createNightSession(state);
+    if (!session) return false;
+    setRaidSession(session);
+    setScreen('raid');
+    return true;
+  }, [state]);
+
+  /** Etkileşimli keşif bittiğinde sonucu ana motora işleyip gece dönüş sahnesine geçer. */
+  const finishInteractiveNight = useCallback(
+    (result: InteractiveTripResult) => {
+      setRaidSession(null);
+      if (dispatch({ type: 'endDay', interactive: result })) {
+        setScreen('night');
+      } else {
+        setScreen('evening');
+      }
+    },
+    [dispatch],
+  );
+
   const start = useCallback((difficulty: GameState['difficulty']) => {
     const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
     const s = newGame(seed, difficulty);
     setState(s);
     setLastNight([]);
+    setRaidSession(null);
     setScreen('morning');
   }, []);
 
@@ -86,8 +111,24 @@ export function useGame() {
     const s = load();
     if (!s) return;
     setState(s.state);
+    setRaidSession(null);
     setScreen(s.state.over ? 'end' : s.screen === 'title' ? 'morning' : s.screen);
   }, []);
 
-  return { state, screen, setScreen, dispatch, toast, say, start, resume, lastNight, nightPrev };
+  return {
+    state,
+    screen,
+    setScreen,
+    toast,
+    say,
+    dispatch,
+    start,
+    resume,
+    lastNight,
+    nightPrev,
+    raidSession,
+    setRaidSession,
+    startInteractiveNight,
+    finishInteractiveNight,
+  };
 }

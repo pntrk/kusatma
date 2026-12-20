@@ -10,6 +10,7 @@ import { ART, shelterArt } from './art';
 import { CityMap } from './CityMap';
 import { Morning } from './Morning';
 import { Night } from './Night';
+import { NightRaid } from './NightRaid';
 import { personEpilogue, seasonSummary } from './epilogue';
 import { Controls } from './controls';
 import { HowTo } from './guide';
@@ -29,7 +30,12 @@ export function App() {
       b();
     };
   }, []);
-  const mood: MusicMood = screen === 'title' || screen === 'end' || !s || s.over ? 'theme' : screen === 'night' ? 'night' : 'day';
+  const mood: MusicMood =
+    screen === 'title' || screen === 'end' || !s || s.over
+      ? 'theme'
+      : screen === 'night' || screen === 'raid'
+        ? 'night'
+        : 'day';
   useEffect(() => setMusicMood(mood), [mood]);
 
   let body;
@@ -42,6 +48,7 @@ export function App() {
         lastNight={g.lastNight}
         onChooseLaw={(law) => g.dispatch({ type: 'chooseLaw', law })}
         onChooseEvent={(choice) => g.dispatch({ type: 'chooseEvent', choice })}
+        onRespondOffer={(offerId, accept) => g.dispatch({ type: 'respondOffer', offerId, accept })}
         onStart={() => g.setScreen('day')}
       />
     );
@@ -58,6 +65,21 @@ export function App() {
             g.setScreen('night');
           }
         }}
+        onInteractiveNight={() => {
+          play('night');
+          if (!g.startInteractiveNight()) {
+            if (g.dispatch({ type: 'endDay' })) g.setScreen('night');
+          }
+        }}
+      />
+    );
+  else if (screen === 'raid' && g.raidSession)
+    body = (
+      <NightRaid
+        session={g.raidSession}
+        state={s}
+        onUpdate={g.setRaidSession}
+        onFinish={g.finishInteractiveNight}
       />
     );
   else if (screen === 'night' && g.nightPrev) body = <Night prev={g.nightPrev} s={s} lastNight={g.lastNight} onDone={() => g.setScreen(s.over ? 'end' : 'morning')} />;
@@ -67,7 +89,7 @@ export function App() {
     <div className="v2-app">
       {body}
       {g.toast && <div className="v2-toast" role="status">{g.toast}</div>}
-      <div className={`v2-corner ${screen === 'day' || screen === 'evening' ? 'is-mobile-only' : ''}`}>
+      <div className={`v2-corner ${screen === 'day' || screen === 'evening' || screen === 'raid' ? 'is-mobile-only' : ''}`}>
         <Controls help={screen !== 'title'} />
       </div>
     </div>

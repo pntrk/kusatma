@@ -1,5 +1,5 @@
 // Akşam: şehir haritasında gece planı. Riskin her kalemi görünür.
-import { DISTRICTS, LOCATIONS, LOCATION_IDS, MAX_TEAM } from '../rules/content';
+import { DISTRICTS, LOCATIONS, LOCATION_IDS, MAX_TEAM, PACT_INFO, PERSONA_INFO } from '../rules/content';
 import { guiltOf, raidOdds, tripOdds } from '../rules/odds';
 import type { Action, GameState, LocationId, NightPlan, NightTarget, Person, Resource } from '../rules/types';
 import { RESOURCES } from '../rules/types';
@@ -10,7 +10,19 @@ import { DefenseBreakdown } from './strategy';
 
 const CTRL_NAME = { military: 'Askerlerin elinde', gang: 'Çetenin elinde', neighbors: 'Mahallelinin' } as const;
 
-export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispatch: (a: Action) => boolean; onBack: () => void; onNight: () => void }) {
+export function CityMap({
+  s,
+  dispatch,
+  onBack,
+  onNight,
+  onInteractiveNight,
+}: {
+  s: GameState;
+  dispatch: (a: Action) => boolean;
+  onBack: () => void;
+  onNight: () => void;
+  onInteractiveNight: () => void;
+}) {
   const plan = s.night;
   const crew = crewOf(s);
   const setPlan = (p: Partial<NightPlan>) => dispatch({ type: 'planNight', plan: { ...plan, ...p } });
@@ -20,6 +32,13 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
   const target = plan.target;
   const targetPos = target ? (target.kind === 'loc' ? LOC_POS[target.id] : NEIGHBOR_POS[target.id]) : null;
   const isTarget = (t: NightTarget) => !!target && target.kind === t.kind && target.id === t.id;
+  const radioSv2 = s.structures.radio >= 2 && !s.damaged?.radio;
+  const rivalAtLoc = (id: LocationId) =>
+    s.neighbors.filter((n) => {
+      if (!n.alive || n.nightTarget !== id) return false;
+      const freshIntel = n.intel && s.day - n.intel.day <= 1;
+      return freshIntel || radioSv2 || n.pact === 'alliance';
+    });
 
   const toggleTeam = (p: Person) => {
     const inTeam = plan.team.includes(p.id);
@@ -50,6 +69,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             const [x, y] = LOC_POS[id];
             const noise = s.noise[def.district];
             const known = s.locations[id].knownDay >= 0;
+            const rivalsHere = rivalAtLoc(id);
             return (
               <button
                 key={id}
@@ -62,6 +82,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
                 <small>
                   {'●'.repeat(def.danger)}
                   {!known && ' · ?'}
+                  {rivalsHere.length > 0 && ` · ${rivalsHere[0]!.name}`}
                 </small>
               </button>
             );
@@ -71,14 +92,14 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             return (
               <button
                 key={n.id}
-                className={`v2-pin is-neighbor ${edge(x)} ${n.attitude <= -2 ? 'is-hostile' : n.attitude >= 2 ? 'is-friend' : ''} ${isTarget({ kind: 'shelter', id: n.id }) ? 'is-target' : ''}`}
+                className={`v2-pin is-neighbor ${edge(x)} ${n.attitude <= -2 ? 'is-hostile' : n.attitude >= 2 || n.pact ? 'is-friend' : ''} ${isTarget({ kind: 'shelter', id: n.id }) ? 'is-target' : ''}`}
                 style={{ left: `${x}%`, top: `${y}%` }}
                 onClick={() => setPlan({ target: { kind: 'shelter', id: n.id } })}
                 title="Komşu sığınak: baskın yapılabilir"
               >
                 <i />
                 <b>{n.name}</b>
-                <small>{n.people} kişi</small>
+                <small>{n.pact ? PACT_INFO[n.pact].name : `${n.people} kişi`}</small>
               </button>
             );
           })}
@@ -91,12 +112,14 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
               {LOCATION_IDS.map((id) => {
                 const def = LOCATIONS[id];
                 const known = s.locations[id].knownDay >= 0;
+                const rivalsHere = rivalAtLoc(id);
                 return (
                   <button key={id} className={`v2-loc-row d${def.danger} ${isTarget({ kind: 'loc', id }) ? 'is-on' : ''}`} onClick={() => setPlan({ target: { kind: 'loc', id } })}>
                     <b>{def.name}</b>
                     <small>
                       {'●'.repeat(def.danger)}
                       {!known && ' · ?'}
+                      {rivalsHere.length > 0 && ` · ${rivalsHere[0]!.name}`}
                     </small>
                   </button>
                 );
@@ -104,7 +127,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
               {s.neighbors.filter((n) => n.alive).map((n) => (
                 <button key={n.id} className={`v2-loc-row is-neighbor ${isTarget({ kind: 'shelter', id: n.id }) ? 'is-on' : ''}`} onClick={() => setPlan({ target: { kind: 'shelter', id: n.id } })}>
                   <b>{n.name}</b>
-                  <small>komşu · {n.people} kişi</small>
+                  <small>{n.pact ? PACT_INFO[n.pact].name : `komşu · ${n.people} kişi`}</small>
                 </button>
               ))}
             </div>
@@ -127,7 +150,7 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             </div>
           </section>
 
-          {target ? <TargetCard s={s} target={target} /> : <p className="v2-hint v2-panel">Haritadan bir yer seç. Uzaklık değil, tehlike ve bölgede bıraktığın iz önemli.</p>}
+          {target ? <TargetCard s={s} target={target} rivalsHere={target.kind === 'loc' ? rivalAtLoc(target.id) : []} /> : <p className="v2-hint v2-panel">Haritadan bir yer seç. Uzaklık değil, tehlike ve bölgede bıraktığın iz önemli.</p>}
 
           {target && (
             <section className="v2-panel">
@@ -209,9 +232,20 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
             {plan.team.length > 0 && (
               <button className="v2-btn" onClick={() => setPlan({ team: [], target: null })}>Kimse çıkmasın</button>
             )}
-            <button className="v2-btn is-primary is-big" onClick={onNight}>
-              {odds ? 'Geceyi başlat' : 'Herkes içeride kalsın'}
-            </button>
+            {odds && target?.kind === 'loc' ? (
+              <>
+                <button className="v2-btn" onClick={onNight} title="Oda oda oynamadan hızlı sonuçlandır">
+                  Hızlı çöz
+                </button>
+                <button className="v2-btn is-primary is-big" onClick={onInteractiveNight}>
+                  Etkileşimli keşfe çık
+                </button>
+              </>
+            ) : (
+              <button className="v2-btn is-primary is-big" onClick={onNight}>
+                {odds ? 'Geceyi başlat' : 'Herkes içeride kalsın'}
+              </button>
+            )}
           </div>
         </aside>
       </div>
@@ -222,15 +256,34 @@ export function CityMap({ s, dispatch, onBack, onNight }: { s: GameState; dispat
 /** Harita kenarındaki yerlerin adı ekran dışına taşmasın diye içe doğru yaslanır. */
 const edge = (x: number) => (x < 14 ? 'at-left' : x > 86 ? 'at-right' : '');
 
-function TargetCard({ s, target }: { s: GameState; target: NightTarget }) {
+function TargetCard({
+  s,
+  target,
+  rivalsHere,
+}: {
+  s: GameState;
+  target: NightTarget;
+  rivalsHere: GameState['neighbors'];
+}) {
   if (target.kind === 'shelter') {
     const n = s.neighbors.find((x) => x.id === target.id)!;
+    const intel = n.intel;
     return (
       <section className="v2-panel v2-target" style={{ backgroundImage: `url(/art/locations/shelter.jpg)` }}>
         <div>
-          <span className="v2-eyebrow">Komşu sığınak</span>
+          <span className="v2-eyebrow">Komşu sığınak · {PERSONA_INFO[n.persona].name}</span>
           <h3>{n.name}</h3>
-          <p>{n.people} kişi; aralarında çocuklar var. Baskın onları düşman yapar, mahallede adın kötüye çıkar ve vicdanı olanlar bunu taşıyamaz.</p>
+          <p>{n.people} kişi; savunma tahmini {intel ? intel.defense : '?'}. Baskın onları düşman yapar ve vicdanı olanlar bunu taşıyamaz.</p>
+          {n.pact && (
+            <p className="v2-harm">
+              Aktif anlaşma: {PACT_INFO[n.pact].name}. Baskın yaparsan ihanet damgası yersin!
+            </p>
+          )}
+          {intel && (
+            <p className="v2-noise">
+              İstihbarat ({s.day - intel.day === 0 ? 'bugün' : `${s.day - intel.day} gün önce`}): yiyecek ~{intel.food}, silah {intel.weapons}
+            </p>
+          )}
         </div>
       </section>
     );
@@ -247,6 +300,11 @@ function TargetCard({ s, target }: { s: GameState; target: NightTarget }) {
           {age == null ? 'Burayı hiç görmediniz; içinde ne olduğu tahmin.' : age === 0 ? 'Bugün görüldü:' : `${age} gün önce görüldü:`}{' '}
           {age != null && <StockLine stock={ls.knownPool} />}
         </p>
+        {rivalsHere.length > 0 && (
+          <p className="v2-noise">
+            Telsiz/Gözcü uyarısı: bu gece {rivalsHere.map((r) => r.name).join(', ')} de buraya yöneliyor!
+          </p>
+        )}
         {s.noise[def.district] > 0 && <p className="v2-noise">Bölgede iz: {s.noise[def.district]}/10</p>}
         {def.harm ? (
           <p className="v2-harm">
@@ -257,4 +315,5 @@ function TargetCard({ s, target }: { s: GameState; target: NightTarget }) {
     </section>
   );
 }
+
 

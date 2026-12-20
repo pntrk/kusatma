@@ -1,4 +1,4 @@
-// Kuşatma v2 kural motoru: yeni oyun, eylemler ve günün çözümü.
+// Kuşatma v2 kural motoru: yeni oyun, eylemler, ortak şehir ve günün çözümü.
 // Saf ve belirlenimci: aynı tohum ve aynı eylemler hep aynı sonucu verir.
 import {
   CALENDAR_EVENTS,
@@ -11,41 +11,57 @@ import {
 } from './events';
 import { ablative, locative } from './ek';
 import {
+  BURN_FUEL_GAIN,
+  BURN_PARTS_COST,
   COMFORT,
   CRAFTS,
-  ITEM_VALUE,
-  MARKET_EVERY,
-  MARKET_SPREAD,
-  MAX_TRAPS,
-  SEASON_PRICE,
-  type MarketItem,
   DIFFICULTY,
-  MOOD,
-  moodOf,
-  type Mood,
   FIXED_BONDS,
   HOME_DISTRICT,
+  ITEM_VALUE,
   LAW_SCHEDULE,
   LAWS,
   LOCATION_IDS,
   LOCATION_REGEN,
   LOCATIONS,
+  MARKET_EVERY,
+  MARKET_SPREAD,
+  MAX_TEAM,
+  MAX_TRAPS,
+  MAX_WARM_BEDS,
+  MOOD,
   NEEDS,
   NEIGHBOR_START,
   PEOPLE,
   PERSON_IDS,
+  REPAIR_PARTS,
+  REPAIR_WORK,
   RES_VALUE,
   SEASON_DAYS,
+  SEASON_PRICE,
   SKILL_XP,
   START_CREW,
   START_STOCK,
   STRUCTURES,
-  MAX_TEAM,
   bondKey,
   fuelNeed,
+  isBlizzardDay,
+  moodOf,
   phaseOf,
   threatOf,
+  type MarketItem,
+  type Mood,
 } from './content';
+import {
+  buildMorningDiplomacy,
+  planRivalNights,
+  pushRadio,
+  resolveDiplomacyOffer,
+  spyShelter,
+  stepRivalCity,
+  triggerBetrayal,
+  tryProposePact,
+} from './diplomacy';
 import { allies, guiltOf, homeDefense, hostileNeighbor, raidAttackBase, raidOdds, round2, takeLoot, teamOf, tripOdds } from './odds';
 import { Rng } from './rng';
 import type {
@@ -53,14 +69,17 @@ import type {
   DeathCause,
   DistrictId,
   GameState,
+  InteractiveTripResult,
   Job,
   LocationId,
   LogEntry,
+  NeighborId,
   Person,
   PersonId,
   Resource,
   Skill,
   Stock,
+  StructureId,
 } from './types';
 import { RESOURCES, SKILLS } from './types';
 
@@ -73,6 +92,18 @@ export const alive = (s: GameState) => s.people.filter((p) => p.status === 'ok')
 export const personOf = (s: GameState, id: PersonId) => s.people.find((p) => p.id === id);
 const hasPerk = (s: GameState, perk: string) =>
   alive(s).some((p) => PEOPLE[p.id].perk === perk && p.injury < 2);
+
+/** Bir yapının çalışır seviyesi (hasarlıysa bir kademe düşer; Sv.1 hasarlıysa 0). */
+export function activeStructureLevel(s: GameState, id: StructureId): number {
+  const lvl = s.structures[id] ?? 0;
+  if (!lvl) return 0;
+  return s.damaged?.[id] ? Math.max(0, lvl - 1) : lvl;
+}
+
+/** Bir karakterin etkin tayını (0 yok, 1 yarım, 2 tam). */
+export function personRation(s: GameState, p: Person): 0 | 1 | 2 {
+  return p.rationOverride === 0 || p.rationOverride === 1 || p.rationOverride === 2 ? p.rationOverride : s.ration;
+}
 
 function makePerson(id: PersonId, rng: Rng): Person {
   const def = PEOPLE[id];
@@ -89,6 +120,8 @@ function makePerson(id: PersonId, rng: Rng): Person {
     skills: { ...def.skills },
     xp,
     job: { kind: 'rest' },
+    rationOverride: null,
+    warmBed: false,
   };
 }
 
@@ -123,7 +156,9 @@ export function newGame(seed: number, difficulty: GameState['difficulty'] = 'nor
     people: ids.map((id) => makePerson(id, rng)),
     bonds,
     structures: { stove: 0, filter: 0, door: 0, garden: 0, workshop: 0, radio: 0 },
+    damaged: {},
     buildProgress: {},
+    repairProgress: {},
     craftProgress: {},
     gardenDay: null,
     fortify: null,
@@ -131,7 +166,7 @@ export function newGame(seed: number, difficulty: GameState['difficulty'] = 'nor
     rep: { military: 0, gang: 0, neighbors: 0 },
     noise: { oldQuarter: 0, marketSq: 0, centralBlvd: 0, riverbank: 0, industrial: 0 },
     locations,
-    neighbors: NEIGHBOR_START.map((n) => ({ ...n })),
+    neighbors: NEIGHBOR_START.map((n) => ({ ...n, intel: null })),
     night: { team: [], target: null, approach: 'quiet', focus: null },
     guards: [],
     laws: {},
@@ -141,8 +176,17 @@ export function newGame(seed: number, difficulty: GameState['difficulty'] = 'nor
     memories: [],
     forecast: [],
     log: [],
+    blizzard: false,
+    burnUsedDay: 0,
+    betrayals: 0,
+    offers: [],
+    radioFeed: [
+      { day: 1, kind: 'diplomacy', text: 'Şehirde dört başka sığınak telsizde duyuldu: Hilal, Nalbant, Kuyu başı ve Demirhane.' },
+    ],
+    radioUsedDay: 0,
     stats: { tripsOk: 0, tripsWounded: 0, tripsCaught: 0, raidsRepelled: 0, raidsLost: 0 },
   };
+  planRivalNights(s, rng);
   s.rngState = rng.currentState;
   log(s, 'info', 'Şehir kuşatıldı. Bodrumda üç kişisiniz. Telsizdeki son habere göre ateşkes otuz gün sonra.');
   return s;
@@ -178,6 +222,31 @@ export function act(prev: GameState, a: Action): GameState {
     case 'setRation':
       s.ration = a.level;
       return s;
+    case 'setPersonRation': {
+      const p = livingPerson(s, a.person);
+      p.rationOverride = a.level;
+      return s;
+    }
+    case 'toggleWarmBed': {
+      const p = livingPerson(s, a.person);
+      if (p.warmBed) {
+        p.warmBed = false;
+        return s;
+      }
+      const used = alive(s).filter((x) => x.warmBed).length;
+      if (used >= MAX_WARM_BEDS) throw new ActionError(`Sıcak yatak en fazla ${MAX_WARM_BEDS} kişiye verilebilir.`);
+      p.warmBed = true;
+      return s;
+    }
+    case 'burnParts': {
+      if (s.burnUsedDay === s.day) throw new ActionError('Bugün zaten yakacak için parça yakıldı.');
+      if (s.stock.parts < BURN_PARTS_COST) throw new ActionError(`Bunun için en az ${BURN_PARTS_COST} parça gerek.`);
+      s.stock.parts = round2(s.stock.parts - BURN_PARTS_COST);
+      s.stock.fuel = round2(s.stock.fuel + BURN_FUEL_GAIN);
+      s.burnUsedDay = s.day;
+      log(s, 'info', `Acil ısınma: ${BURN_PARTS_COST} parça mobilya/tahta soba için kırılıp +${BURN_FUEL_GAIN} yakıt elde edildi.`);
+      return s;
+    }
     case 'planNight': {
       const { plan } = a;
       if (plan.team.length > MAX_TEAM) throw new ActionError(`Gece en fazla ${MAX_TEAM} kişi çıkabilir.`);
@@ -260,9 +329,50 @@ export function act(prev: GameState, a: Action): GameState {
       s.stock[a.res] = round2(s.stock[a.res] - a.n);
       if (a.res === 'food') n.food += a.n;
       if (a.res === 'parts') n.parts += a.n;
+      if (a.res === 'fuel') n.fuel += a.n;
       const gain = Math.max(1, Math.floor((a.n * RES_VALUE[a.res]) / 8));
       n.attitude = clamp(n.attitude + gain, -3, 3);
       log(s, 'info', `${n.name} sığınağına ${a.n} ${RES_NAME[a.res]} gönderdiniz.`);
+      return s;
+    }
+    case 'proposePact': {
+      const r = tryProposePact(s, a.neighbor, a.pact);
+      if (!r.ok) throw new ActionError(r.error);
+      log(s, 'info', r.text);
+      return s;
+    }
+    case 'breakPact': {
+      const n = s.neighbors.find((x) => x.id === a.neighbor);
+      if (!n || !n.alive) throw new ActionError('Bu sığınak artık yok.');
+      if (!n.pact) throw new ActionError('Aktif bir anlaşma yok.');
+      const text = triggerBetrayal(s, n, 'anlaşma tek taraflı bozuldu');
+      log(s, 'morale', text);
+      return s;
+    }
+    case 'respondOffer': {
+      const r = resolveDiplomacyOffer(s, a.offerId, a.accept);
+      if (!r.ok) throw new ActionError(r.error);
+      log(s, 'info', r.text);
+      return s;
+    }
+    case 'broadcastRadio': {
+      if (activeStructureLevel(s, 'radio') < 1) throw new ActionError('Çalışır durumda bir telsiz gerekiyor.');
+      if (s.radioUsedDay === s.day) throw new ActionError('Bugün telsizden zaten yayın yapıldı.');
+      s.radioUsedDay = s.day;
+      const strong = activeStructureLevel(s, 'radio') >= 2;
+      if (a.kind === 'trade') {
+        pushRadio(s, 'diplomacy', 'Telsizden açık takas çağrısı yaptınız; yarın sabah komşulardan teklifler gelebilir.');
+        log(s, 'radio', 'Telsiz: şehir frekansından takas çağrısı yayınlandı.');
+      } else {
+        for (const n of s.neighbors) {
+          if (n.alive && n.attitude >= -1 && n.attitude < 2) {
+            n.attitude = clamp(n.attitude + (strong || n.persona === 'cooperative' ? 1 : 0), -3, 3);
+          }
+        }
+        addRep(s, 'neighbors', strong ? 1 : 0);
+        pushRadio(s, 'diplomacy', 'Telsizden barışçıl koordinasyon çağrısı yaptınız.');
+        log(s, 'radio', 'Telsiz: mahalleye ateşkes ve dayanışma çağrısı geçildi.');
+      }
       return s;
     }
     case 'useMeds': {
@@ -295,7 +405,7 @@ export function act(prev: GameState, a: Action): GameState {
     case 'endDay':
       if (s.pendingEvent) throw new ActionError('Önce sabahki olaya karar ver.');
       if (s.pendingLaw) throw new ActionError('Önce ev kuralını seç.');
-      return resolveDay(s);
+      return resolveDay(s, a.interactive);
   }
 }
 
@@ -304,31 +414,25 @@ export const ITEM_NAME: Record<MarketItem, string> = { ...RES_NAME, weapon: 'tab
 
 // ---------- Seyyar tüccar ----------
 
-/** Tüccar bugün mü geldi? Dört günde bir; çete size kin tutuyorsa (itibar ≤ -2) uğramaz. */
 export function marketOpen(s: GameState): boolean {
   return !s.over && s.day % MARKET_EVERY === 0 && s.rep.gang > -2;
 }
-/** Tüccarın bir sonraki gelişine kaç gün var (bugünse 0). */
 export function marketIn(s: GameState): number {
   return (MARKET_EVERY - (s.day % MARKET_EVERY)) % MARKET_EVERY;
 }
-/** Tohuma ve güne bağlı küçük oynama (zar akışını bozmaz): 0..1. */
 function wobble(s: GameState, salt: string): number {
   let h = s.seed >>> 0;
   for (const ch of `${s.day}:${salt}`) h = Math.imul(h ^ ch.charCodeAt(0), 2654435761) >>> 0;
   return ((h >>> 8) % 1000) / 1000;
 }
-/** Bir şeyin bugünkü değeri: mevsim çarpanı × ±%15 oynama. */
 export function marketPrice(s: GameState, item: MarketItem): number {
   const base = item === 'weapon' || item === 'tool' ? ITEM_VALUE[item] : RES_VALUE[item] * SEASON_PRICE[phaseOf(s.day)][item];
   return round2(base * (0.85 + 0.3 * wobble(s, item)));
 }
-/** Verdiğine karşılık alacağın (tam sayı). Çeteyle aran iyiyse (≥1) tüccar %10 daha cömert. */
 export function marketQuote(s: GameState, give: Resource, giveN: number, get: MarketItem): number {
   const friend = s.rep.gang >= 1 ? 1.1 : 1;
   return Math.floor((giveN * marketPrice(s, give) * MARKET_SPREAD.sell * friend) / (marketPrice(s, get) * MARKET_SPREAD.buy) + 1e-9);
 }
-/** Tüccarın getirdiği mal: kışın yakıtı az, son baskıda ilacı az. */
 function marketStock(s: GameState): NonNullable<GameState['market']>['stock'] {
   const ph = phaseOf(s.day);
   const n = (lo: number, hi: number, salt: string) => lo + Math.floor(wobble(s, `stock-${salt}`) * (hi - lo + 1));
@@ -351,9 +455,14 @@ function livingPerson(s: GameState, id: PersonId): Person {
 
 function validateJob(s: GameState, p: Person, job: Job) {
   if (p.injury >= 2 && job.kind !== 'rest') throw new ActionError(`${p.name} ağır yaralı, yalnız dinlenebilir.`);
-  if (job.kind === 'build' && s.structures[job.target]) throw new ActionError(`${STRUCTURES[job.target].name} zaten var.`);
-  if (job.kind === 'craft' && !s.structures.workshop) throw new ActionError('Önce atölye kurulmalı.');
+  if (job.kind === 'build' && s.structures[job.target] >= 2) throw new ActionError(`${STRUCTURES[job.target].name} zaten son seviyede.`);
+  if (job.kind === 'repair' && !s.damaged?.[job.target]) throw new ActionError(`${STRUCTURES[job.target].name} hasarlı değil.`);
+  if (job.kind === 'craft' && activeStructureLevel(s, 'workshop') < 1) throw new ActionError('Önce çalışır durumda atölye kurulmalı.');
   if (job.kind === 'scout' && !LOCATIONS[job.target]) throw new ActionError('Böyle bir yer yok.');
+  if (job.kind === 'spy') {
+    const n = s.neighbors.find((x) => x.id === job.target);
+    if (!n || !n.alive) throw new ActionError('Gözetlenecek aktif sığınak yok.');
+  }
 }
 
 export function choiceAvailable(s: GameState, c: Choice): boolean {
@@ -366,10 +475,11 @@ export function choiceAvailable(s: GameState, c: Choice): boolean {
   return true;
 }
 
-export function tradeQuote(s: GameState, nid: GameState['neighbors'][number]['id'], give: Resource, giveN: number, get: Resource): number {
+export function tradeQuote(s: GameState, nid: NeighborId, give: Resource, giveN: number, get: Resource): number {
   const n = s.neighbors.find((x) => x.id === nid);
   if (!n) return 0;
-  const rate = 0.75 + 0.1 * n.attitude;
+  const pactBonus = n.pact === 'supply' ? 0.15 : 0;
+  const rate = 0.75 + 0.1 * n.attitude + pactBonus;
   let got = Math.round((giveN * RES_VALUE[give] * rate) / RES_VALUE[get]);
   if (got > 0 && hasPerk(s, 'trader')) got += 1;
   return got;
@@ -389,7 +499,7 @@ function applyEffect(s: GameState, e: Effect, rng: Rng, subject?: string, who?: 
     if (e.dislikes?.includes(p.id)) m -= 6;
     p.morale = clamp(p.morale + m, 0, 100);
     if (e.health) p.health = clamp(p.health + e.health, 1, 100);
-    if (e.sickChance && rng.chance((s.structures.filter ?? 0) > 0 ? e.sickChance / 2 : e.sickChance)) p.sick = true;
+    if (e.sickChance && rng.chance(activeStructureLevel(s, 'filter') > 0 ? e.sickChance / 2 : e.sickChance)) p.sick = true;
   }
   if (e.woundRandom) {
     const ps = alive(s).filter((p) => p.injury < 2);
@@ -466,7 +576,6 @@ function efficiency(p: Person) {
 const firstName = (n: string) => n.split(' ')[0]!;
 const MOOD_RANK: Record<Mood, number> = { steady: 0, sad: 1, depressed: 2, broken: 3 };
 
-/** Vicdan: savunmasızdan alınanın bedeli (sayılar odds.guiltOf ile aynı; arayüz önceden gösterir). */
 function applyGuilt(s: GameState, opener: string): void {
   const list = guiltOf(s, s.night);
   if (!list.length) return;
@@ -482,7 +591,6 @@ function applyGuilt(s: GameState, opener: string): void {
   );
 }
 
-/** Ruh hâli değişince sabah raporuna düşen tek cümle (kim, nasıl). */
 function moodLine(s: GameState, p: Person, from: Mood, to: Mood, rng: Rng): string | null {
   const n = firstName(p.name);
   if (MOOD_RANK[to] > MOOD_RANK[from] && to === 'depressed')
@@ -494,14 +602,25 @@ function moodLine(s: GameState, p: Person, from: Mood, to: Mood, rng: Rng): stri
   return null;
 }
 
-function resolveDay(s: GameState): GameState {
+function resolveDay(s: GameState, interactive?: InteractiveTripResult): GameState {
   const rng = new Rng(s.rngState);
   const dmg: DayDamage = {};
   const rested = new Set<PersonId>();
   const crew = alive(s);
   const moodBefore = new Map(crew.map((p) => [p.id, moodOf(p.morale)] as const));
   const workBoost = s.laws.share === 'workersFirst' ? 1.25 : 1;
+  const filterLvl = activeStructureLevel(s, 'filter');
+  const stoveLvl = activeStructureLevel(s, 'stove');
+  const doorLvl = activeStructureLevel(s, 'door');
+  const gardenLvl = activeStructureLevel(s, 'garden');
+  const workshopLvl = activeStructureLevel(s, 'workshop');
+  const radioLvl = activeStructureLevel(s, 'radio');
   s.lastLoot = null;
+
+  // Pasif Seviye 2 yapı üretimleri.
+  if (filterLvl >= 2) s.stock.water = round2(s.stock.water + 1);
+  if (gardenLvl >= 2 && gardenReady(s)) s.stock.food = round2(s.stock.food + 1.5);
+  else if (gardenLvl === 1 && gardenReady(s) && phaseOf(s.day) !== 'winter') s.stock.food = round2(s.stock.food + 0.5);
 
   // 1. Gündüz işleri.
   for (const p of crew) {
@@ -518,22 +637,32 @@ function resolveDay(s: GameState): GameState {
         rested.add(p.id);
         break;
       case 'chores': {
-        s.stock.water = round2(s.stock.water + (2.5 + s.structures.filter) * e);
-        if (gardenReady(s)) s.stock.food = round2(s.stock.food + 1 * e);
-        if (!s.structures.filter && rng.chance(0.08)) p.sick = true;
+        s.stock.water = round2(s.stock.water + (2.5 + filterLvl) * e);
+        if (gardenReady(s) && gardenLvl >= 1) s.stock.food = round2(s.stock.food + 1 * e);
+        if (filterLvl < 1 && rng.chance(0.08)) p.sick = true;
         break;
       }
       case 'build': {
-        if (s.structures[job.target]) break;
+        if (s.structures[job.target] >= 2) break;
         const work = ((1 + p.skills.craft) * e + (PEOPLE[p.id].perk === 'builder' ? 1 : 0)) * workBoost;
         const prog = (s.buildProgress[job.target] ?? 0) + work;
         s.buildProgress[job.target] = round2(prog);
         gainXp(p, 'craft');
         break;
       }
+      case 'repair': {
+        if (!s.damaged?.[job.target]) break;
+        const wMul = workshopLvl >= 2 ? 1.5 : 1;
+        const work = ((1 + p.skills.craft) * e + (PEOPLE[p.id].perk === 'builder' ? 1 : 0)) * workBoost * wMul;
+        s.repairProgress = s.repairProgress ?? {};
+        s.repairProgress[job.target] = round2((s.repairProgress[job.target] ?? 0) + work);
+        gainXp(p, 'craft');
+        break;
+      }
       case 'craft': {
-        if (!s.structures.workshop) break;
-        const work = (1 + p.skills.craft) * e * (PEOPLE[p.id].perk === 'tinker' ? 2 : 1) * workBoost;
+        if (workshopLvl < 1) break;
+        const benchMul = workshopLvl >= 2 ? 1.35 : 1;
+        const work = (1 + p.skills.craft) * e * (PEOPLE[p.id].perk === 'tinker' ? 2 : 1) * workBoost * benchMul;
         s.craftProgress[job.target] = round2((s.craftProgress[job.target] ?? 0) + work);
         gainXp(p, 'craft');
         break;
@@ -555,7 +684,6 @@ function resolveDay(s: GameState): GameState {
         break;
       }
       case 'comfort': {
-        // En umutsuz kişiyle bütün gün konuşur; kimse dibe vurmamışsa sohbet herkese biraz iyi gelir.
         const target = crew.filter((o) => o.id !== p.id && o.morale < 60).sort((a, b) => a.morale - b.morale)[0];
         if (target) {
           target.morale = clamp(target.morale + Math.round((COMFORT.base + COMFORT.perCare * p.skills.care) * e), 0, 100);
@@ -575,95 +703,137 @@ function resolveDay(s: GameState): GameState {
         gainXp(p, 'scav');
         break;
       }
+      case 'spy': {
+        const spied = spyShelter(s, job.target);
+        if (spied?.intel) {
+          log(
+            s,
+            'info',
+            `Gözetleme (${spied.name}): ${spied.intel.people} kişi, savunma ${spied.intel.defense}, silah ${spied.intel.weapons}${spied.intel.nightHint ? `, bu gece ${LOCATIONS[spied.intel.nightHint].name} yönüne çıkabilirler` : ''}.`,
+          );
+        }
+        gainXp(p, 'scav');
+        break;
+      }
     }
   }
   finishProjects(s);
 
-  // 2. Gece seferi.
+  // 2. Gece seferi (etkileşimli ya da hızlı çözüm).
   const outTonight = new Set<PersonId>();
-  const odds = tripOdds(s, s.night);
-  if (odds && s.night.target) {
+  const playerLocId = s.night.target?.kind === 'loc' ? s.night.target.id : null;
+  if (interactive && s.night.target?.kind === 'loc' && teamOf(s, s.night).length > 0) {
     for (const p of teamOf(s, s.night)) outTonight.add(p.id);
-    resolveTrip(s, odds, rng, dmg);
+    applyInteractiveTrip(s, interactive, dmg);
+  } else {
+    const odds = tripOdds(s, s.night);
+    if (odds && s.night.target) {
+      for (const p of teamOf(s, s.night)) outTonight.add(p.id);
+      resolveTrip(s, odds, rng, dmg);
+    }
   }
 
-  // 3. Komşular ve eve baskın. Nöbet tutan uyumaz: ertesi gün yorgundur.
+  // 3. Ortak şehir rakip sığınaklar ve eve baskın.
   const guardedTonight = new Set(s.guards.filter((g) => personOf(s, g)?.status === 'ok'));
   const angry = hostileNeighbor(s);
-  stepNeighbors(s, rng);
+  const { betrayerRaid } = stepRivalCity(s, rng, playerLocId);
   const ro = raidOdds(s);
-  if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) resolveRaid(s, rng, dmg, angry?.name);
+  if (betrayerRaid) {
+    resolveRaid(s, rng, dmg, betrayerRaid.name);
+  } else if (rng.chance(ro.chance) || (angry && rng.chance(0.12))) {
+    resolveRaid(s, rng, dmg, angry?.name);
+  }
 
-  // 4. Tüketim ve ihtiyaçlar.
+  // 4. Tüketim ve bireysel ihtiyaçlar.
   const now = alive(s);
   const n = now.length;
   if (n) {
     const cookMul = hasPerk(s, 'cook') ? 0.8 : 1;
-    const foodNeed = n * NEEDS.foodPerPerson * (s.ration / 2) * cookMul;
-    const foodCover = foodNeed > 0 ? Math.min(1, s.stock.food / foodNeed) : 1;
-    s.stock.food = round2(Math.max(0, s.stock.food - foodNeed));
-    const effRation = s.ration === 0 ? 0 : (s.ration / 2) * foodCover;
+    const desiredFood = now.reduce((sum, p) => sum + NEEDS.foodPerPerson * (personRation(s, p) / 2) * cookMul, 0);
+    const foodCover = desiredFood > 0 ? Math.min(1, s.stock.food / desiredFood) : 1;
+    s.stock.food = round2(Math.max(0, s.stock.food - desiredFood));
     const waterNeed = n * NEEDS.waterPerPerson;
     const waterCover = Math.min(1, s.stock.water / waterNeed);
     s.stock.water = round2(Math.max(0, s.stock.water - waterNeed));
     const winter = phaseOf(s.day) === 'winter';
-    const fNeed = fuelNeed(s.day, s.structures.door > 0);
+    const blizzard = !!s.blizzard;
+    const fNeed = fuelNeed(s.day, doorLvl > 0, stoveLvl, blizzard);
     let heatCover = 1;
     if (fNeed > 0) {
-      if (s.structures.stove) {
+      if (stoveLvl >= 1) {
         heatCover = Math.min(1, s.stock.fuel / fNeed);
         s.stock.fuel = round2(Math.max(0, s.stock.fuel - fNeed));
       } else heatCover = 0;
     }
-    // Kışın sobanın üstünde kar eritilir.
-    if (winter && s.structures.stove && heatCover > 0) s.stock.water = round2(s.stock.water + NEEDS.snowMelt * heatCover);
+    if (winter && stoveLvl >= 1 && heatCover > 0) s.stock.water = round2(s.stock.water + NEEDS.snowMelt * heatCover);
+
+    // Kişisel tayın eşitsizliği: aynı sofrada birine tam, birine yok verildiyse bağlar gerilebilir.
+    const rations = now.map((p) => personRation(s, p));
+    const rationSpread = Math.max(...rations) - Math.min(...rations);
+
     for (const p of now) {
+      const pr = personRation(s, p);
+      const effRation = pr === 0 ? 0 : (pr / 2) * foodCover;
       // Yiyecek
       if (effRation >= 0.99) {
         hurt(dmg, p, 'hunger', NEEDS.fullRation.health);
-        p.morale += NEEDS.fullRation.morale + (s.laws.share === 'equalShare' ? 2 : 0);
+        p.morale += NEEDS.fullRation.morale + (s.laws.share === 'equalShare' && rationSpread === 0 ? 2 : 0);
       } else if (effRation >= 0.49) {
-        const k = (1 - effRation) * 2; // 0 (tam) .. 1 (yarım)
+        const k = (1 - effRation) * 2;
         hurt(dmg, p, 'hunger', NEEDS.halfRation.health * k);
         p.morale += NEEDS.halfRation.morale * k;
       } else {
-        const k = 1 - effRation * 2; // 0 (yarım) .. 1 (hiç)
+        const k = 1 - effRation * 2;
         hurt(dmg, p, 'hunger', NEEDS.halfRation.health + (NEEDS.noRation.health - NEEDS.halfRation.health) * k);
         p.morale += NEEDS.halfRation.morale + (NEEDS.noRation.morale - NEEDS.halfRation.morale) * k;
       }
+      if (rationSpread >= 2 && pr === 0) p.morale -= 2;
+
       // Su
       if (waterCover < 1) {
         hurt(dmg, p, 'thirst', NEEDS.thirst.health * (1 - waterCover));
         p.morale += NEEDS.thirst.morale * (1 - waterCover);
       }
-      // Isı
+      // Isı (sıcak yatak önceliği tipi/soğuk darbesini yarıya indirir)
       if (heatCover < 1) {
+        const warmShield = p.warmBed ? 0.55 : 1;
         const c = winter ? NEEDS.cold : NEEDS.chill;
-        hurt(dmg, p, 'cold', c.health * (1 - heatCover));
-        if (winter && heatCover < 0.5 && rng.chance(NEEDS.coldSick)) p.sick = true;
-        p.morale += c.morale * (1 - heatCover);
+        const blizzMul = blizzard ? 1.25 : 1;
+        hurt(dmg, p, 'cold', c.health * (1 - heatCover) * warmShield * blizzMul);
+        if (winter && heatCover < 0.5 && rng.chance(NEEDS.coldSick * warmShield * blizzMul)) p.sick = true;
+        p.morale += c.morale * (1 - heatCover) * warmShield;
       }
       // Yara ve hastalık
       if (p.injury === 1) hurt(dmg, p, 'wound', NEEDS.wound1);
       if (p.injury === 2) hurt(dmg, p, 'wound', NEEDS.wound2);
       if (p.sick) hurt(dmg, p, 'sickness', NEEDS.sickness);
-      if (!s.structures.filter && rng.chance(NEEDS.dirtyWaterSick)) p.sick = true;
-      // Dinlenme ve iyileşme
+      if (filterLvl < 1 && rng.chance(NEEDS.dirtyWaterSick)) p.sick = true;
+
+      // Dinlenme, sıcak yatak ve iyileşme
+      const bedBonus = p.warmBed ? 0.15 : 0;
       if (rested.has(p.id) && !outTonight.has(p.id)) {
-        if (effRation >= 0.49 && waterCover >= 0.99) hurt(dmg, p, 'hunger', NEEDS.rest.health);
-        p.morale += NEEDS.rest.morale;
-        if (p.injury === 1 && rng.chance(0.3)) p.injury = 0;
-        if (p.sick && rng.chance(0.25)) p.sick = false;
-      } else if (p.injury === 2 && rng.chance(0.15)) p.injury = 1;
-      // Toparlanma: tok, susuz değil ve ısınıyorsa beden kendini onarır.
+        if (effRation >= 0.49 && waterCover >= 0.99) hurt(dmg, p, 'hunger', NEEDS.rest.health + (p.warmBed ? 3 : 0));
+        p.morale += NEEDS.rest.morale + (p.warmBed ? 1 : 0);
+        if (p.injury === 1 && rng.chance(0.3 + bedBonus)) p.injury = 0;
+        if (p.sick && rng.chance(0.25 + bedBonus)) p.sick = false;
+      } else if (p.injury === 2 && rng.chance(0.15 + bedBonus)) p.injury = 1;
+
       if (effRation >= 0.99 && waterCover >= 0.99 && heatCover >= 0.99 && !p.sick && p.injury === 0) hurt(dmg, p, 'hunger', NEEDS.recover);
-      // Moral: kuşatma yorgunluğu her gün biraz götürür.
       p.morale += winter ? NEEDS.siegeFatigueWinter : NEEDS.siegeFatigue;
-      if (s.structures.radio) p.morale += 2;
+      if (radioLvl >= 1) p.morale += 2;
       if (hasPerk(s, 'wise')) p.morale += 2;
       if (s.laws.share === 'workersFirst' && (rested.has(p.id) || p.injury)) p.morale -= 2;
       if (p.health < 30) p.morale -= 2;
       p.morale = clamp(p.morale, 0, 100);
+    }
+
+    // Tipi gecesinde yalıtım zayıfsa bahçe veya filtre don hasarı görebilir (nadir bakım gerilimi).
+    if (blizzard && stoveLvl < 2 && rng.chance(0.18)) {
+      const target: StructureId | undefined = s.structures.filter >= 1 && !s.damaged?.filter ? 'filter' : s.structures.garden >= 1 && !s.damaged?.garden ? 'garden' : undefined;
+      if (target) {
+        s.damaged = { ...(s.damaged ?? {}), [target]: true };
+        log(s, 'build', `Şiddetli tipi ${STRUCTURES[target].name.toLocaleLowerCase('tr')} tesisatını dondurdu; tamir gerekiyor.`);
+      }
     }
   }
 
@@ -683,7 +853,6 @@ function resolveDay(s: GameState): GameState {
     }
   }
 
-  // Ruh hâli değişenler sabah raporunda kendi cümleleriyle anlatılır.
   for (const p of alive(s)) {
     const from = moodBefore.get(p.id);
     const to = moodOf(p.morale);
@@ -733,19 +902,39 @@ function gardenReady(s: GameState) {
 }
 
 function finishProjects(s: GameState) {
-  for (const [id, prog] of Object.entries(s.buildProgress) as [keyof typeof STRUCTURES, number][]) {
+  for (const [id, prog] of Object.entries(s.buildProgress) as [StructureId, number][]) {
     const def = STRUCTURES[id];
-    if (s.structures[id] || prog < def.work) continue;
-    if (s.stock.parts < def.parts) {
-      log(s, 'build', `${def.name} hazır ama ${def.parts} parça gerekiyor.`);
+    const lvl = s.structures[id];
+    if (lvl >= 2) continue;
+    const reqWork = lvl === 0 ? def.work : def.upgrade.work;
+    const reqParts = lvl === 0 ? def.parts : def.upgrade.parts;
+    const label = lvl === 0 ? def.name : def.upgrade.name;
+    if (prog < reqWork) continue;
+    if (s.stock.parts < reqParts) {
+      log(s, 'build', `${label} hazır ama ${reqParts} parça gerekiyor.`);
       continue;
     }
-    s.stock.parts = round2(s.stock.parts - def.parts);
-    s.structures[id] = 1;
+    s.stock.parts = round2(s.stock.parts - reqParts);
+    s.structures[id] = lvl + 1;
     delete s.buildProgress[id];
-    if (id === 'garden') s.gardenDay = s.day;
-    log(s, 'build', `${def.name} kuruldu.`);
+    if (id === 'garden' && lvl === 0) s.gardenDay = s.day;
+    log(s, 'build', lvl === 0 ? `${def.name} kuruldu.` : `${def.name} yükseltildi: ${def.upgrade.name}.`);
   }
+
+  if (s.repairProgress) {
+    for (const [id, prog] of Object.entries(s.repairProgress) as [StructureId, number][]) {
+      if (!s.damaged?.[id] || prog < REPAIR_WORK) continue;
+      if (s.stock.parts < REPAIR_PARTS) {
+        log(s, 'build', `${STRUCTURES[id].name} tamiri için ${REPAIR_PARTS} parça gerekiyor.`);
+        continue;
+      }
+      s.stock.parts = round2(s.stock.parts - REPAIR_PARTS);
+      delete s.damaged[id];
+      delete s.repairProgress[id];
+      log(s, 'build', `${STRUCTURES[id].name} tamir edildi.`);
+    }
+  }
+
   for (const [id, prog] of Object.entries(s.craftProgress) as [keyof typeof CRAFTS, number][]) {
     const def = CRAFTS[id];
     let p = prog;
@@ -768,6 +957,100 @@ function reveal(s: GameState, id: LocationId) {
   ls.knownPool = { ...ls.pool };
 }
 
+function applyInteractiveTrip(s: GameState, res: InteractiveTripResult, dmg: DayDamage) {
+  const team = teamOf(s, s.night);
+  const def = LOCATIONS[res.targetId];
+  const ls = s.locations[res.targetId];
+  const names = team.map((p) => p.name.split(' ').slice(-2)[0]).join(' ve ');
+
+  for (const p of team) {
+    gainXp(p, 'scav');
+    if (s.laws.night === 'everyoneTakesTurns') p.morale = clamp(p.morale - 3, 0, 100);
+    if (s.laws.night === 'volunteersOnly' && res.outcome !== 'caught') p.morale = clamp(p.morale + 3, 0, 100);
+  }
+  if (team.length === 2) {
+    const k = bondKey(team[0]!.id, team[1]!.id);
+    const step = res.outcome === 'caught' ? 0 : s.laws.night === 'everyoneTakesTurns' ? 1 : res.outcome === 'ok' ? 0.5 : 0.25;
+    s.bonds[k] = clamp(round2((s.bonds[k] ?? 0) + step), -2, 2);
+  }
+
+  s.noise[def.district] = clamp(s.noise[def.district] + (s.night.approach === 'quiet' ? 1 : 2) + res.extraNoise, 0, 10);
+  if (def.controller === 'neighbors') addRep(s, 'neighbors', -1);
+
+  for (const r of RESOURCES) {
+    const taken = Math.min(ls.pool[r], res.loot[r]);
+    ls.pool[r] = round2(Math.max(0, ls.pool[r] - taken));
+  }
+  addStock(s.stock, res.loot);
+  s.lastLoot = { ...res.loot };
+  if (res.weaponFound) s.gear.weapons += 1;
+  reveal(s, res.targetId);
+
+  if (res.deadId) {
+    const dead = personOf(s, res.deadId);
+    if (dead && dead.status === 'ok') die(s, dead, 'violence');
+  } else if (res.woundedId) {
+    const w = personOf(s, res.woundedId);
+    if (w && w.status === 'ok') {
+      w.injury = Math.min(2, w.injury + 1) as 1 | 2;
+      hurt(dmg, w, 'violence', res.outcome === 'caught' ? -18 : -10);
+    }
+  }
+
+  if (res.outcome === 'caught') s.stats.tripsCaught++;
+  else if (res.outcome === 'wounded') s.stats.tripsWounded++;
+  else s.stats.tripsOk++;
+
+  log(
+    s,
+    'night',
+    `${names} ${ablative(def.name)} ${res.outcome === 'caught' ? 'eli boş kaçtı' : `${stockText(res.loot)} ile döndü`}.${res.weaponFound ? ' Bir tabanca da aldılar.' : ''}`,
+  );
+
+  // Rakip karşılaşmasının diplomatik sonuçları!
+  if (res.encounter) {
+    const n = s.neighbors.find((x) => x.id === res.encounter!.shelterId);
+    if (n && n.alive) {
+      if (res.encounter.resolution === 'shared') {
+        n.attitude = clamp(n.attitude + 1, -3, 3);
+        n.trust = clamp(n.trust + 1, -3, 3);
+        pushRadio(s, 'diplomacy', `${n.name} ile ${locative(def.name)} barışçıl paylaşım yapıldı.`);
+      } else if (res.encounter.resolution === 'hid') {
+        spyShelter(s, n.id);
+      } else if (res.encounter.resolution === 'threatened') {
+        n.attitude = clamp(n.attitude - 2, -3, 3);
+        pushRadio(s, 'conflict', `${locative(def.name)} ${n.name} ekibiyle gerginlik yaşandı.`);
+      } else if (res.encounter.resolution === 'ambushed') {
+        n.food = round2(Math.max(0, n.food - 2));
+        if (n.pact) {
+          const bLine = triggerBetrayal(s, n, `${locative(def.name)} kurulan pusu`);
+          log(s, 'morale', bLine);
+        } else {
+          n.attitude = -3;
+          addRep(s, 'neighbors', -1);
+          for (const p of alive(s)) {
+            const c = PEOPLE[p.id].conscience;
+            if (c) p.morale = clamp(p.morale - c * 4, 0, 100);
+          }
+          pushRadio(s, 'conflict', `${locative(def.name)} ${n.name} ekibine pusu kurulduğu konuşuluyor.`);
+        }
+      } else if (res.encounter.resolution === 'betrayed_by_rival') {
+        n.pact = null;
+        n.pactUntil = 0;
+        n.attitude = -3;
+        n.trust = -3;
+        pushRadio(s, 'conflict', `${n.name} ekibi ${locative(def.name)} sözünden dönüp saldırdı.`);
+      }
+      log(s, 'info', res.encounter.note);
+    }
+  }
+
+  if (def.harm && RESOURCES.some((r) => res.loot[r] > 0)) {
+    const what = def.harmText ? def.harmText.charAt(0).toLocaleUpperCase('tr') + def.harmText.slice(1) : 'Getirilenler';
+    applyGuilt(s, `${what} masaya konduğunda kimse sevinmedi.`);
+  }
+}
+
 function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>>, rng: Rng, dmg: DayDamage) {
   const team = teamOf(s, s.night);
   const target = s.night.target!;
@@ -787,8 +1070,13 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
 
   if (target.kind === 'shelter') {
     const n = s.neighbors.find((x) => x.id === target.id)!;
-    n.attitude = -3;
-    addRep(s, 'neighbors', -1);
+    if (n.pact) {
+      const bLine = triggerBetrayal(s, n, 'gece sığınak baskını');
+      log(s, 'morale', bLine);
+    } else {
+      n.attitude = -3;
+      addRep(s, 'neighbors', -1);
+    }
     s.noise[n.district] = clamp(s.noise[n.district] + 3, 0, 10);
     applyGuilt(s, `${n.name} kapısı kırıldıktan sonra bodrumda kimse kimsenin yüzüne bakamadı.`);
     if (outcome === 'ok') {
@@ -862,7 +1150,6 @@ function resolveTrip(s: GameState, odds: NonNullable<ReturnType<typeof tripOdds>
     s.stats.tripsOk++;
     log(s, 'night', `${names} ${ablative(def.name)} sessizce döndü: ${stockText(loot)}.${extra}`);
   }
-  // Vicdan: sefer anlatıldıktan sonra, getirilenin kimden alındığı
   if (def.harm) {
     const what = def.harmText ? def.harmText.charAt(0).toLocaleUpperCase('tr') + def.harmText.slice(1) : 'Getirilenler';
     applyGuilt(s, `${what} masaya konduğunda kimse sevinmedi.`);
@@ -883,7 +1170,6 @@ function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
   const attack = raidAttackBase(threat, !!by) + rng.int(0, 4);
   const defense = homeDefense(s);
   const who = by ? `${by} sığınağından gelenler` : 'Yağmacılar';
-  // Kurulu tuzaklardan biri bu baskında harcanır; dost komşular sesi duyup gelir
   const trapped = (s.gear.traps ?? 0) > 0;
   if (trapped) s.gear.traps = (s.gear.traps ?? 0) - 1;
   const helpers = allies(s).filter((n) => n.name !== by);
@@ -899,11 +1185,21 @@ function resolveRaid(s: GameState, rng: Rng, dmg: DayDamage, by?: string) {
     return;
   }
   s.stats.raidsLost++;
-  const k = clamp(0.25 + 0.05 * (attack - defense), 0.25, 0.6);
+  const doorMit = activeStructureLevel(s, 'door') >= 2 ? 0.8 : 1;
+  const k = clamp((0.25 + 0.05 * (attack - defense)) * doorMit, 0.2, 0.55);
   const lost = emptyStock();
   for (const r of ['food', 'meds', 'parts', 'fuel'] as Resource[]) {
     lost[r] = round2(s.stock[r] * k);
     s.stock[r] = round2(s.stock[r] - lost[r]);
+  }
+  // Baskın kaybedilince kapı veya atölye hasar görebilir.
+  if (rng.chance(0.35)) {
+    const breakable = (['door', 'workshop'] as StructureId[]).filter((id) => s.structures[id] >= 1 && !s.damaged?.[id]);
+    if (breakable.length) {
+      const hit = rng.pick(breakable);
+      s.damaged = { ...(s.damaged ?? {}), [hit]: true };
+      log(s, 'build', `Baskında ${STRUCTURES[hit].name.toLocaleLowerCase('tr')} hasar gördü; tamir edilmeli.`);
+    }
   }
   const victims = alive(s).filter((p) => p.injury < 2);
   if (victims.length) {
@@ -919,6 +1215,7 @@ function die(s: GameState, p: Person, cause: DeathCause) {
   p.status = 'dead';
   p.cause = cause;
   p.health = 0;
+  p.warmBed = false;
   const why: Record<DeathCause, string> = {
     hunger: 'açlıktan',
     thirst: 'susuzluktan',
@@ -936,25 +1233,11 @@ function die(s: GameState, p: Person, cause: DeathCause) {
   s.guards = s.guards.filter((g) => g !== p.id);
 }
 
-function stepNeighbors(s: GameState, rng: Rng) {
-  for (const n of s.neighbors) {
-    if (!n.alive) continue;
-    const quiet = s.noise[n.district] < 4 ? 1 : 0.6;
-    n.food = round2(n.food - n.people * 0.7 + rng.next() * n.people * 1.45 * quiet);
-    n.parts = round2(n.parts + rng.next() * 0.6);
-    if (n.food < 0) {
-      n.food = 0;
-      n.people -= 1;
-      if (n.attitude > -3 && rng.chance(0.5)) n.attitude -= 1;
-      if (n.people <= 0) {
-        n.alive = false;
-        log(s, 'info', `${n.name} sığınağından artık ses gelmiyor.`);
-      } else log(s, 'info', `${n.name} sığınağında biri açlıktan öldü, diyorlar.`);
-    }
-  }
-}
-
 function morning(s: GameState, rng: Rng) {
+  s.blizzard = isBlizzardDay(s.day);
+  if (s.blizzard) {
+    log(s, 'info', 'Şiddetli tipi bastırdı: yakıt tüketimi arttı, sıcak yataklar soğuğa karşı kritik.');
+  }
   s.market = marketOpen(s) ? { day: s.day, stock: marketStock(s) } : null;
   const law = LAW_SCHEDULE.find((l) => l.day === s.day && !s.laws[l.slot]);
   if (law) s.pendingLaw = law.slot;
@@ -984,27 +1267,38 @@ function morning(s: GameState, rng: Rng) {
       s.pendingEvent = { id: ev.id, subject: ev.needsNeighbor?.(s)?.id, person: ev.needsPerson?.(s, roll)?.id };
     }
   }
-  // Telsiz: büyük olayları önceden duyurur.
-  const reach = s.structures.radio ? 2 : hasPerk(s, 'informant') ? 1 : 0;
+  const reach = activeStructureLevel(s, 'radio') >= 1 ? 2 : hasPerk(s, 'informant') ? 1 : 0;
   s.forecast = CALENDAR_EVENTS.filter((c) => c.day > s.day && c.day <= s.day + reach);
   for (const f of s.forecast) log(s, 'radio', `Telsiz: ${f.day - s.day} gün sonra "${EVENTS_BY_ID[f.id]!.title}" bekleniyor.`);
+  buildMorningDiplomacy(s, rng);
 }
 
 /** Yarın sabaha kadar tüketim tahmini (arayüz ve bot için). */
 export function dailyNeeds(s: GameState): Stock {
-  const n = alive(s).length;
+  const crew = alive(s);
+  const n = crew.length;
   const cookMul = hasPerk(s, 'cook') ? 0.8 : 1;
+  const food = crew.reduce((sum, p) => sum + NEEDS.foodPerPerson * (personRation(s, p) / 2) * cookMul, 0);
+  const stoveLvl = activeStructureLevel(s, 'stove');
+  const doorLvl = activeStructureLevel(s, 'door');
   return {
-    food: round2(n * NEEDS.foodPerPerson * (s.ration / 2) * cookMul),
+    food: round2(food),
     water: n * NEEDS.waterPerPerson,
-    fuel: s.structures.stove ? fuelNeed(s.day, s.structures.door > 0) : 0,
+    fuel: stoveLvl >= 1 ? fuelNeed(s.day, doorLvl > 0, stoveLvl, !!s.blizzard) : 0,
     meds: 0,
     parts: 0,
   };
 }
 
-/** Sezon puanı: hayatta kalanlar, sağlıkları ve itibar. */
+/** Sezon puanı: hayatta kalanlar, sağlıkları, itibar ve anlaşmalar. */
 export function score(s: GameState): number {
   const ppl = alive(s);
-  return Math.round(ppl.length * 100 + ppl.reduce((a, p) => a + p.health / 2 + p.morale / 4, 0) + (s.rep.neighbors + 3) * 10);
+  const pacts = s.neighbors.filter((n) => n.alive && n.pact).length;
+  return Math.round(
+    ppl.length * 100 +
+      ppl.reduce((a, p) => a + p.health / 2 + p.morale / 4, 0) +
+      (s.rep.neighbors + 3) * 10 +
+      pacts * 15 -
+      (s.betrayals ?? 0) * 35,
+  );
 }

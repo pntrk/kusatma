@@ -1,5 +1,5 @@
-// Kuşatma v2 içerik tabloları: karakterler, mekânlar, yapılar, kurallar, takvim.
-// Sayılar burada; kurallar engine.ts'te. Denge ayarı bu dosyadan yapılır.
+// Kuşatma v2 içerik tabloları: karakterler, mekânlar, yapılar, yükseltmeler, kurallar, takvim ve rakip sığınaklar.
+// Sayılar burada; kurallar engine.ts, diplomacy.ts ve nightRaid.ts'te. Denge ayarı bu dosyadan yapılır.
 import type {
   CraftId,
   DistrictId,
@@ -8,8 +8,10 @@ import type {
   LawSlot,
   LocationId,
   NeighborShelter,
+  PactKind,
   PersonId,
   Resource,
+  RivalPersona,
   Skill,
   Stock,
   StructureId,
@@ -24,6 +26,10 @@ export const START_STOCK: Stock = { food: 8, water: 6, fuel: 4, meds: 2, parts: 
 /** Takvim: 1–10 sonbahar, 11–22 kış, 23–30 son baskı. */
 export const WINTER_START = 11;
 export const WINTER_END = 22;
+/** Kışın aşırı soğuk tipi günleri (telsiz önceden uyarır). */
+export const BLIZZARD_DAYS: readonly number[] = [14, 18, 21];
+export const isBlizzardDay = (day: number) => BLIZZARD_DAYS.includes(day);
+
 export type SeasonPhase = 'autumn' | 'winter' | 'final';
 export function phaseOf(day: number): SeasonPhase {
   if (day < WINTER_START) return 'autumn';
@@ -37,15 +43,28 @@ export function threatOf(day: number): number {
   if (p === 'winter') return 1;
   return day >= 26 ? 3 : 2;
 }
-/** Günlük yakıt ihtiyacı (soba yanarken). Sonbaharda gece serinliği, kışta asıl yük. */
-export function fuelNeed(day: number, sealed = false): number {
-  const p = phaseOf(day);
-  const base = p === 'winter' ? 1.5 : p === 'final' ? 1 : day >= 6 ? 0.5 : 0;
-  // Sağlam kapı ve sıkıştırılmış kenarlar ısıyı içeride tutar.
-  return sealed && base > 0.5 ? base - DOOR_HEAT_SAVING : base;
-}
 /** Sağlam kapı kurulunca kış ve son baskıda günlük yakıt ihtiyacından düşen miktar. */
 export const DOOR_HEAT_SAVING = 0.25;
+/** Yalıtımlı soba (Sv.2) ek yakıt tasarrufu çarpanı. */
+export const STOVE_V2_MULT = 0.72;
+/** Tipi gününde ek yakıt ihtiyacı. */
+export const BLIZZARD_EXTRA_FUEL = 0.5;
+
+/** Günlük yakıt ihtiyacı (soba yanarken). Sonbaharda gece serinliği, kışta ve tipide asıl yük. */
+export function fuelNeed(day: number, sealed = false, stoveLevel = 1, blizzard = false): number {
+  const p = phaseOf(day);
+  let base = p === 'winter' ? 1.5 : p === 'final' ? 1 : day >= 6 ? 0.5 : 0;
+  if (blizzard && base > 0) base += BLIZZARD_EXTRA_FUEL;
+  if (sealed && base > 0.5) base -= DOOR_HEAT_SAVING;
+  if (stoveLevel >= 2 && base > 0) base *= STOVE_V2_MULT;
+  return Math.round(Math.max(0, base) * 100) / 100;
+}
+
+export const MAX_WARM_BEDS = 2;
+export const BURN_PARTS_COST = 2;
+export const BURN_FUEL_GAIN = 1;
+export const REPAIR_PARTS = 2;
+export const REPAIR_WORK = 2;
 
 export type Perk =
   | 'medic'
@@ -91,7 +110,7 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
     conscience: 1,
     skills: { scav: 1, fight: 1, craft: 3, care: 0 },
     perk: 'builder',
-    perkText: 'Yapı işinde fazladan 1 iş gücü.',
+    perkText: 'Yapı ve tamir işinde fazladan 1 iş gücü.',
   },
   cook: {
     id: 'cook',
@@ -240,10 +259,6 @@ export const LOCATION_IDS = Object.keys(LOCATIONS) as LocationId[];
 /** Komşu sığınağı basmak: savunmasız insanlardan almaktır. */
 export const SHELTER_HARM = 2;
 
-/**
- * Ruh hâli: moral eşiklerine göre adı ve bedeli olan haller.
- * Üzgün iş verimini düşürür, çökkün bazı günler hiç çalışmaz, kırılmış hiç çalışmaz ve gidebilir.
- */
 export type Mood = 'steady' | 'sad' | 'depressed' | 'broken';
 export function moodOf(morale: number): Mood {
   if (morale < 10) return 'broken';
@@ -268,14 +283,62 @@ export interface StructureDef {
   parts: number;
   work: number;
   text: string;
+  upgrade: {
+    name: string;
+    parts: number;
+    work: number;
+    text: string;
+  };
 }
 export const STRUCTURES: Record<StructureId, StructureDef> = {
-  stove: { id: 'stove', name: 'Soba', parts: 4, work: 4, text: 'Kışın yakıtla evi ısıtır; sobasız kış her gün sağlık ve moral götürür.' },
-  filter: { id: 'filter', name: 'Su filtresi', parts: 5, work: 4, text: 'Ev işinde +1 su; ham sudan hastalık kapma biter.' },
-  door: { id: 'door', name: 'Sağlam kapı', parts: 6, work: 5, text: 'Eve baskında savunmaya +4. Kenarları sıkıştırılır: kışın günde 0,25 daha az yakıt yanar.' },
-  garden: { id: 'garden', name: 'Avlu bahçesi', parts: 2, work: 4, text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha.' },
-  workshop: { id: 'workshop', name: 'Atölye', parts: 5, work: 4, text: 'İlaç, silah ve alet yapılmasını sağlar.' },
-  radio: { id: 'radio', name: 'Telsiz', parts: 4, work: 3, text: 'Büyük olayları 2 gün önceden duyurur; akşam haberleri herkese +2 moral.' },
+  stove: {
+    id: 'stove',
+    name: 'Soba',
+    parts: 4,
+    work: 4,
+    text: 'Kışın yakıtla evi ısıtır; sobasız kış her gün sağlık ve moral götürür.',
+    upgrade: { name: 'Yalıtımlı soba', parts: 4, work: 4, text: 'Günlük yakıt tüketimini %28 azaltır; tipi soğuğunda ısıyı tutar.' },
+  },
+  filter: {
+    id: 'filter',
+    name: 'Su filtresi',
+    parts: 5,
+    work: 4,
+    text: 'Ev işinde +1 su; ham sudan hastalık kapma biter.',
+    upgrade: { name: 'Yağmur toplama sistemi', parts: 4, work: 4, text: 'Ev işinde +2 su ve her sabah kendiliğinden +1 temiz su.' },
+  },
+  door: {
+    id: 'door',
+    name: 'Sağlam kapı',
+    parts: 6,
+    work: 5,
+    text: 'Eve baskında savunmaya +4. Kenarları sıkıştırılır: kışın günde 0,25 daha az yakıt yanar.',
+    upgrade: { name: 'Çelik barikat', parts: 5, work: 5, text: 'Ev savunmasına toplam +6,5 verir; baskın hasarını azaltır.' },
+  },
+  garden: {
+    id: 'garden',
+    name: 'Avlu bahçesi',
+    parts: 2,
+    work: 4,
+    text: 'Kurulduktan 3 gün sonra her gün +1 yiyecek; ev işi yapan biri +1 daha.',
+    upgrade: { name: 'Kapalı sera', parts: 4, work: 4, text: 'Kış ve tipide bile her gün +1,5 yiyecek verir.' },
+  },
+  workshop: {
+    id: 'workshop',
+    name: 'Atölye',
+    parts: 5,
+    work: 4,
+    text: 'İlaç, silah ve alet yapılmasını sağlar.',
+    upgrade: { name: 'Hassas tezgâh', parts: 5, work: 4, text: 'Atölye üretimi %35 hızlanır; tamir işleri yarım emek ister.' },
+  },
+  radio: {
+    id: 'radio',
+    name: 'Telsiz',
+    parts: 4,
+    work: 3,
+    text: 'Büyük olayları ve tipiyi 2 gün önceden duyurur; şehir haberlerini ve akşam moralini (+2) getirir.',
+    upgrade: { name: 'Şifreli alıcı', parts: 4, work: 3, text: 'Rakip sığınakların gece rotalarından ipucu yakalar; diplomatik yayın gücünü artırır.' },
+  },
 };
 export const STRUCTURE_IDS = Object.keys(STRUCTURES) as StructureId[];
 
@@ -295,14 +358,23 @@ export const CRAFTS: Record<CraftId, CraftDef> = {
 /** Tuzak: tek kullanımlık; bir sonraki baskında savunmaya eklenir, sonra harcanır. */
 export const TRAP_DEFENSE = 2;
 export const MAX_TRAPS = 3;
-/** Dost komşu (tutumu ≥2): baskının sesini duyunca yardıma koşar. */
+/** Dost komşu (tutumu ≥2 veya ittifak): baskının sesini duyunca yardıma koşar. */
 export const ALLY_DEFENSE = 1.5;
 export const ALLY_ATTITUDE = 2;
 
-/**
- * Seyyar tüccar: dört günde bir sabah gelir (çete ona düşmansa gelmez). Elindeki mal sınırlıdır;
- * fiyatlar mevsime göre değişir: yakıt sonbaharda ucuz, kışın pahalı; son baskıda ilaç pahalı, parça ucuz.
- */
+export const PACT_INFO: Record<PactKind, { name: string; days: number; minAttitude: number; text: string }> = {
+  truce: { name: 'Ateşkes', days: 6, minAttitude: -1, text: '6 gün karşılıklı saldırmazlık ve mekânda barışçıl geçiş önceliği.' },
+  alliance: { name: 'Savunma ittifakı', days: 8, minAttitude: 1, text: '8 gün baskında karşılıklı yardım (+2 savunma) ve gece paylaşımı.' },
+  supply: { name: 'Tedarik sözü', days: 5, minAttitude: 0, text: '5 gün boyunca avantajlı takas oranı ve karşılıklı acil stok haberi.' },
+};
+
+export const PERSONA_INFO: Record<RivalPersona, { name: string; hint: string }> = {
+  cooperative: { name: 'İşbirlikçi', hint: 'Sözüne sadık, ittifak ve paylaşmaya açık.' },
+  trader: { name: 'Tüccar', hint: 'Kâr odaklı; çıkarına gelirse anlaşır, zararda mesafelidir.' },
+  opportunist: { name: 'Fırsatçı', hint: 'Güçsüzlük görürse anlaşmayı bozabilir; istihbaratla izlenmeli.' },
+  desperate: { name: 'Çaresiz', hint: 'Erzağı tükenince sertleşir; yardımla dost, açlıkla düşman olur.' },
+};
+
 export const MARKET_EVERY = 4;
 export type MarketItem = Resource | 'weapon' | 'tool';
 export const ITEM_VALUE: Record<'weapon' | 'tool', number> = { weapon: 12, tool: 7 };
@@ -311,7 +383,6 @@ export const SEASON_PRICE: Record<SeasonPhase, Record<Resource, number>> = {
   winter: { food: 1.3, water: 0.8, fuel: 1.8, meds: 1.2, parts: 1 },
   final: { food: 1.2, water: 1, fuel: 1, meds: 1.5, parts: 0.7 },
 };
-/** Tüccar satarken pahalı, alırken ucuz: ara fark onun kazancı. */
 export const MARKET_SPREAD = { buy: 1.25, sell: 0.8 };
 
 export interface LawDef {
@@ -341,9 +412,86 @@ export const LAW_SCHEDULE: { day: number; slot: LawSlot; options: [LawId, LawId]
 ];
 
 export const NEIGHBOR_START: NeighborShelter[] = [
-  { id: 'hilal', name: 'Hilal apartmanı', district: 'oldQuarter', people: 4, food: 10, parts: 4, attitude: 1, alive: true },
-  { id: 'nalbant', name: 'Nalbant sokağı bodrumu', district: 'marketSq', people: 5, food: 8, parts: 6, attitude: 0, alive: true },
-  { id: 'kuyu', name: 'Kuyu başı ailesi', district: 'riverbank', people: 3, food: 6, parts: 2, attitude: -1, alive: true },
+  {
+    id: 'hilal',
+    name: 'Hilal apartmanı',
+    district: 'oldQuarter',
+    persona: 'cooperative',
+    people: 4,
+    food: 10,
+    parts: 4,
+    fuel: 6,
+    weapons: 1,
+    defense: 5,
+    attitude: 1,
+    trust: 2,
+    pact: null,
+    pactUntil: 0,
+    betrayed: false,
+    nightTarget: null,
+    intel: null,
+    alive: true,
+  },
+  {
+    id: 'nalbant',
+    name: 'Nalbant sokağı bodrumu',
+    district: 'marketSq',
+    persona: 'trader',
+    people: 5,
+    food: 8,
+    parts: 7,
+    fuel: 6,
+    weapons: 1,
+    defense: 6,
+    attitude: 0,
+    trust: 1,
+    pact: null,
+    pactUntil: 0,
+    betrayed: false,
+    nightTarget: null,
+    intel: null,
+    alive: true,
+  },
+  {
+    id: 'kuyu',
+    name: 'Kuyu başı ailesi',
+    district: 'riverbank',
+    persona: 'desperate',
+    people: 3,
+    food: 6,
+    parts: 3,
+    fuel: 4,
+    weapons: 1,
+    defense: 4,
+    attitude: -1,
+    trust: 0,
+    pact: null,
+    pactUntil: 0,
+    betrayed: false,
+    nightTarget: null,
+    intel: null,
+    alive: true,
+  },
+  {
+    id: 'demirhane',
+    name: 'Demirhane ekibi',
+    district: 'industrial',
+    persona: 'opportunist',
+    people: 4,
+    food: 7,
+    parts: 8,
+    fuel: 7,
+    weapons: 2,
+    defense: 7,
+    attitude: 0,
+    trust: -1,
+    pact: null,
+    pactUntil: 0,
+    betrayed: false,
+    nightTarget: null,
+    intel: null,
+    alive: true,
+  },
 ];
 
 /** Komşuyla takas: verdiğinin değeri, aldığın değer kadar (tutuma göre kesinti). */
